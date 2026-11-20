@@ -2,6 +2,7 @@ import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/ui/common/fmp_button.dart';
+import 'package:fmp/ui/common/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 警示框（`.alert`，`docs/design/DESIGN.md`〈對話框〉）：置中的厚玻璃，兩顆等寬
@@ -17,15 +18,27 @@ Future<bool> showConfirmDialog(
   bool destructive = false,
 }) async {
   final colors = context.fmpColors;
-  final confirmed = await showDialog<bool>(
-    context: context,
-    barrierColor: colors.scrim,
-    builder: (context) => _ConfirmDialog(
-      title: title,
-      message: message,
-      cancelLabel: cancelLabel,
-      confirmLabel: confirmLabel,
-      destructive: destructive,
+  // 減少動態效果時淡入照原本的時長（DESIGN.md〈狀態變化對照〉）。
+  final confirmed = await Navigator.of(context, rootNavigator: true).push(
+    PreservedDialogRoute<bool>(
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: colors.scrim,
+      transitionDuration: FmpMotion.fast,
+      transitionBuilder: (context, animation, _, child) => FadeTransition(
+        key: const Key('dialog-fade'),
+        opacity: CurvedAnimation(parent: animation, curve: FmpMotion.outCurve),
+        child: child,
+      ),
+      pageBuilder: (context, _, _) => SafeArea(
+        child: _ConfirmDialog(
+          title: title,
+          message: message,
+          cancelLabel: cancelLabel,
+          confirmLabel: confirmLabel,
+          destructive: destructive,
+        ),
+      ),
     ),
   );
   return confirmed ?? false;
