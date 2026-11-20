@@ -16,7 +16,6 @@ import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/common/equalizer.dart';
 import 'package:fmp/ui/common/fmp_button.dart';
-import 'package:fmp/ui/library/library_page.dart';
 import 'package:fmp/ui/now_playing/play_modes.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
 import 'package:fmp/ui/queue/queue_page.dart';
@@ -409,6 +408,7 @@ void main() {
             of: finder,
             matching: find.byWidgetPredicate(
               (w) => w is FadeTransition || w is SliverFadeTransition,
+              skipOffstage: false,
             ),
           ),
         )
@@ -569,7 +569,10 @@ void main() {
         await tester.pump();
         await tester.pump();
         await tester.pump(halfway);
-        expect(opacityOf(tester, find.text('佇列是空的')), inExclusiveRange(0, 1));
+        // 清空前捲在第 21 首：收起的列還佔著高度時，空狀態可能還在畫面下緣
+        // 外，淡入照樣在走。
+        final empty = find.text('佇列是空的', skipOffstage: false);
+        expect(opacityOf(tester, empty), inExclusiveRange(0, 1));
         await tester.pumpAndSettle();
         expect(opacityOf(tester, find.text('佇列是空的')), 1);
       });
@@ -636,12 +639,13 @@ void main() {
   });
 
   group('empty queue', () {
-    testWidgets('explains itself, leads to search and the library, and '
-        'disables clearing', (tester) async {
+    testWidgets('explains itself, offers no way into playlists or the '
+        'library before they exist, and disables clearing', (tester) async {
       await start(tester, phone, count: 0);
 
       expect(find.text('佇列是空的'), findsOneWidget);
-      expect(find.text('從搜尋或歌單加入曲目，就會排在這裡'), findsOneWidget);
+      expect(find.text('從搜尋加入曲目，就會排在這裡'), findsOneWidget);
+      expect(find.text('打開音樂庫'), findsNothing);
       expect(find.textContaining('首 ·'), findsNothing);
 
       await tester.tap(find.byTooltip('清空佇列'));
@@ -651,10 +655,6 @@ void main() {
         tester.widget<GlassIconButton>(find.byType(GlassIconButton)).onTap,
         isNull,
       );
-
-      await tester.tap(find.text('打開音樂庫'));
-      await tester.pumpAndSettle();
-      expect(find.byType(LibraryPage), findsOneWidget);
     });
 
     testWidgets('the search button opens search', (tester) async {

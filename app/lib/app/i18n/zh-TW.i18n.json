@@ -106,9 +106,8 @@
     },
     "empty": {
       "title": "佇列是空的",
-      "body": "從搜尋或歌單加入曲目，就會排在這裡",
-      "search": "去搜尋",
-      "library": "打開音樂庫"
+      "body": "從搜尋加入曲目，就會排在這裡",
+      "search": "去搜尋"
     },
     "columns": {
       "track": "曲目",
@@ -323,7 +322,7 @@
     "glassFull": "完整",
     "glassFullHint": "折射、模糊與高光",
     "glassLite": "輕量",
-    "glassLiteHint": "只有模糊，比較省效能",
+    "glassLiteHint": "只有模糊，沒有折射",
     "glassOff": "關閉",
     "glassOffHint": "實心背景",
     "progress": "進度",

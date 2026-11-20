@@ -271,7 +271,7 @@ function stDeskAppearance(ctx, mid) {
     stFoot('可選：跟隨系統、繁體中文、简体中文、English。') +
     stHead('玻璃效果') + stGroup([
       glass('完整', '折射、模糊與高光', true),
-      glass('輕量', '只有模糊，比較省效能'),
+      glass('輕量', '只有模糊，沒有折射'),
       glass('關閉', '實心背景'),
     ]);
   return stDesk(ctx, { cat: 'appearance', pane, mid });

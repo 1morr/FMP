@@ -192,7 +192,7 @@ void main() {
       expect(glassTiers(tester), {GlassTier.refract});
 
       await tap(tester, find.text('玻璃效果'));
-      for (final hint in ['折射、模糊與高光', '只有模糊，比較省效能', '實心背景']) {
+      for (final hint in ['折射、模糊與高光', '只有模糊，沒有折射', '實心背景']) {
         expect(find.text(hint), findsOneWidget, reason: hint);
       }
       await tap(tester, menuItem('關閉'));
@@ -263,7 +263,7 @@ void main() {
         'together', (tester) async {
       await start(tester, desktop);
 
-      for (final hint in ['折射、模糊與高光', '只有模糊，比較省效能', '實心背景']) {
+      for (final hint in ['折射、模糊與高光', '只有模糊，沒有折射', '實心背景']) {
         expect(find.text(hint), findsOneWidget, reason: hint);
       }
       await tap(tester, find.text('輕量'));
