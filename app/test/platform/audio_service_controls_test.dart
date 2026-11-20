@@ -55,6 +55,30 @@ void main() {
     expect(item.duration, const Duration(minutes: 3));
   });
 
+  test('a track with a large cover shows the large one', () {
+    controls.show(
+      const NowPlaying(
+        track: Track(
+          ref: TrackRef(pluginId: 'songs', trackId: 'b'),
+          title: 'Title',
+          author: 'Author',
+          coverUrl: 'https://img.example.com/b-160.webp',
+          coverLargeUrl: 'https://img.example.com/b-720.webp',
+        ),
+        status: PlaybackStatus.playing,
+        position: Duration.zero,
+        duration: null,
+        canPrevious: false,
+        canNext: false,
+      ),
+    );
+
+    expect(
+      controls.mediaItem.value!.artUri,
+      Uri.parse('https://img.example.com/b-720.webp'),
+    );
+  });
+
   test('a playing track shows the pause button, the skip buttons and a '
       'seekable position', () {
     controls.show(nowPlaying());

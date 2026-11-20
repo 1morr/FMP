@@ -39,7 +39,7 @@ class AudioServiceControls extends BaseAudioHandler implements MediaControls {
       title: track.title,
       artist: track.author,
       duration: nowPlaying.duration,
-      artUri: switch (track.coverUrl) {
+      artUri: switch (track.coverLargeUrl ?? track.coverUrl) {
         final url? => Uri.tryParse(url),
         null => null,
       },
