@@ -67,3 +67,4 @@
 - 2026-11-20 M1（Agent 定）：驗收 code-review 與各票未處理的發現歸到 roadmap 各小節（標「M1 驗收」）；判斷題 smell 進〈不排里程碑〉。
 - 2026-11-20 M1（Agent 定）：Windows 播放回歸（時間不前進、預載卡住、預載時崩潰）開修復票 19e，排在 19d 之後、20 之前。`.scratch/m1/issues/19e-windows-playback.md`
 - 2026-11-20 M1（Agent 定）：實跑驅動在 Windows 接上 `resize`（`shot.ps1 -AppPid -Size`），`*_states_run` 的桌面寬度改成 macOS 與 Windows 都跑。`docs/development.md`〈實跑驅動〉
+- 2026-11-20 M1（使用者定）：擁有者試用等票 19e 修好、驗收票補完 Windows 實跑後，四平台一起試。
