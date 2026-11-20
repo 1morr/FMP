@@ -113,7 +113,7 @@ class RealRun {
   /// 請宿主做一件系統的事（`tool/real_run_system.sh` 的 [action]，例如
   /// `background`、`notification`、`tap Pause`），記成一步 `NN-<name>`：
   /// 讀回的文字存成 `.txt`，要截系統畫面的動作存成 `.png`。不 pump：App 在
-  /// 背景時不出幀，pump 會卡住。只有 macOS、iOS、Android（Windows 跳過）。
+  /// 背景時不出幀，pump 會卡住。Windows 只接了 `resize`。
   Future<String> system(
     String name,
     String action, [
@@ -297,10 +297,39 @@ final class _LocalCapture implements _Capture {
     File('${dir.path}/$name.txt').writeAsStringSync(body);
   }
 
+  /// Windows 只接了 `resize <寬>x<高>`：經 `shot.ps1 -AppPid -Size` 調整 App
+  /// 的視窗（含邊框，同 macOS 的 `resize`），不動游標、不拉前景；它順手截的
+  /// 圖不留。其他動作還沒接。
   @override
-  Future<String> system(String name, String action, List<String> args) =>
+  Future<String> system(String name, String action, List<String> args) async {
+    if (action != 'resize' || args.length != 1) {
       throw UnsupportedError(
-        'System actions are not wired up on Windows yet (Windows is skipped '
-        'for now, docs/decisions.md).',
+        'Only `resize <w>x<h>` is wired up on Windows; `$action` is not.',
       );
+    }
+    final size = args.single.replaceAll('x', ',');
+    final out = '${Directory.systemTemp.path}/fmp-real-run-resize.png';
+    final result = await Process.run('powershell.exe', [
+      '-NoProfile',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      shotPs1,
+      '-AppPid',
+      '$pid',
+      '-Size',
+      size,
+      '-Out',
+      out,
+    ]);
+    if (result.exitCode != 0) {
+      throw StateError(
+        'shot.ps1 -AppPid $pid -Size $size failed (${result.exitCode}): '
+        '${result.stdout}${result.stderr}',
+      );
+    }
+    final body = 'resized to ${args.single}\n';
+    await text(name, body);
+    return body;
+  }
 }

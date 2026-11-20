@@ -71,7 +71,10 @@ void main() {
     await openDestination(tester, Destination.settings);
     await run.waitFor(find.byType(SettingsPage));
 
-    if (defaultTargetPlatform == TargetPlatform.macOS) {
+    if (const {
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }.contains(defaultTargetPlatform)) {
       for (final (width, size) in [
         ('wide', '1280x800'),
         ('medium', '960x720'),
