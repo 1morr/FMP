@@ -25,7 +25,7 @@ spec = importlib.util.spec_from_file_location("docs_moved_lines", SCRIPT)
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
-PROGRESS = "# 進度\n\n## Session 紀錄\n\n| 日期 | 票 | 結果 | 下一步 |\n| --- | --- | --- | --- |\n| 2026-01-02 | M0 01 | 做完，見 [票](../.scratch/m0/issues/01-x.md) | `/implement 02` |\n| 2026-01-03 | M0 02 | 驗收 | `/1morr:checkpoint M0` |\n"
+PROGRESS = "# 進度\n\n## Session 紀錄\n\n| 日期 | 票 | 結果 | 下一步 |\n| --- | --- | --- | --- |\n| 2026-01-02 | M0 01 | 做完，見 [票](../.scratch/m0/issues/01-x.md) | `/implement 02` |\n| 2026-01-03 | M0 02 | 驗收 | `/to-tickets docs/roadmap.md 拆 M1 的票` |\n"
 DECISIONS = "# 決策\n\n## 紀錄\n\n- 2026-01-02 M0（使用者定）：用 Rust。\n- 2026-01-03 M0 票 01（Agent 定）：用 X。\n"
 
 
@@ -44,7 +44,7 @@ class MovedLinesTest(unittest.TestCase):
         log = [l for l in DECISIONS.split("\n") if l.startswith("- ")]
         self.archive = "# M0\n\n## Session 紀錄\n\n| 日期 | 票 | 結果 | 下一步 |\n|:---|:---|:---|:---|\n" + "\n".join(rows).replace("](../", "](../../") + "\n\n## 決定\n\n" + "\n".join(log) + "\n"
         self.write("docs/archive/M0.md", self.archive)
-        self.write("docs/progress.md", PROGRESS.replace(rows[0] + "\n", "").replace(rows[1] + "\n", "| 2026-01-04 | M1 準備 | 封存了 | `/1morr:checkpoint M0` |\n"))
+        self.write("docs/progress.md", PROGRESS.replace(rows[0] + "\n", "").replace(rows[1] + "\n", "| 2026-01-04 | M1 準備 | 封存了 | `/to-tickets docs/roadmap.md 拆 M1 的票` |\n"))
         self.write("docs/decisions.md", DECISIONS.replace(log[0] + "\n", "").replace(log[1] + "\n", ""))
 
     def write(self, rel, text):
@@ -71,11 +71,11 @@ class MovedLinesTest(unittest.TestCase):
                          (0, "刪 4 行，找到 4，遺失 0\n"))
 
     def test_a_lost_row_and_a_reworded_decision_are_listed(self):
-        self.write("docs/archive/M0.md", self.archive.replace("| 2026-01-03 | M0 02 | 驗收 | `/1morr:checkpoint M0` |\n", "").replace("用 Rust。", "用 Rust 寫。"))
+        self.write("docs/archive/M0.md", self.archive.replace("| 2026-01-03 | M0 02 | 驗收 | `/to-tickets docs/roadmap.md 拆 M1 的票` |\n", "").replace("用 Rust。", "用 Rust 寫。"))
         code, out = self.run_it("HEAD", "docs/progress.md", "docs/decisions.md", "--", "docs/archive/M0.md")
         self.assertEqual(code, 1)
         lines = out.strip().split("\n")
-        self.assertEqual((lines[0], sorted(lines[1:])), ("刪 4 行，找到 2，遺失 2", ["  遺失：- 2026-01-02 M0（使用者定）：用 Rust。", "  遺失：| 2026-01-03 | M0 02 | 驗收 | `/1morr:checkpoint M0` |"]))
+        self.assertEqual((lines[0], sorted(lines[1:])), ("刪 4 行，找到 2，遺失 2", ["  遺失：- 2026-01-02 M0（使用者定）：用 Rust。", "  遺失：| 2026-01-03 | M0 02 | 驗收 | `/to-tickets docs/roadmap.md 拆 M1 的票` |"]))
 
     def test_indentation_separator_rows_and_order_do_not_matter(self):
         lines = [l for l in self.archive.split("\n") if l.strip()]

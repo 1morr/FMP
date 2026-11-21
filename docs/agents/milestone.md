@@ -30,19 +30,20 @@
 依序做，前一步成立才做下一步：
 
 1. 從里程碑開工的 commit 起跑 `mattpocock-skills:code-review`。
-2. spec〈驗收〉的 Agent 驗逐條對到證據；在乾淨的 checkout 跑全部檢查。
+2. 用 `git log --first-parent` 排除並行分支雜訊、核對主線變更與計畫偏差；查證程式碼現況必附 `檔案:行`，若發現設計文件／ADR 與程式不符，單獨列出「文件與程式對不上」詢問擁有者修哪邊，不自行挑一邊當真。spec〈驗收〉的 Agent 驗逐條對到證據；在乾淨的 checkout 跑全部檢查。
 3. 各票 Comments 沒處理的發現逐條歸位：修掉、延後（寫進 roadmap 接手的那個里程碑的小節，沒人接的進〈不排里程碑〉）或不做。
-4. **使用者試**：把啟動方式與 spec 的使用者試清單給使用者，progress.md 的「下一步」寫 `等使用者：試用 <里程碑>`，結束 session。使用者回覆後在新 session 接著做這張票：
-   - 不滿意的項目各開一張修復票（`NNb-<slug>`，排在驗收票之前），修完再請使用者試。
-   - 使用者要 agent 代測：照做，並在 `docs/decisions.md` 記一條（使用者定），寫明哪幾項沒有人親手試過。
-   - 使用者說可以了才往下。
+4. **使用者試與決策追認**：把啟動方式、spec 的使用者試清單、本段所有 `（Agent 定）` 決策（跑 `python3 scripts/ticket_notes.py <里程碑的目錄名>` 與 `docs/decisions.md` 彙整）、未接手遺留與計畫偏差題目同輪呈交擁有者試用並追認或推翻，progress.md 的「下一步」寫 `等使用者：試用 <里程碑>`，結束 session。擁有者回覆後在新 session 接著做這張票：
+   - 不滿意的項目各開一張修復票（`NNb-<slug>`，排在驗收票之前），修完再請擁有者試。
+   - 擁有者追認或推翻改定的決策寫回對應正式文件（brief、`ARCHITECTURE.md`、ADR、`GLOSSARY.md` 等），並在票或 `docs/decisions.md` 記明定案與決定者。
+   - 擁有者要 agent 代測：照做，並在 `docs/decisions.md` 記一條（使用者定），寫明哪幾項沒有人親手試過。
+   - 擁有者說可以了且決策都定案才往下。
 5. **封存**：建 `docs/archive/<里程碑>.md`，三段：
    - `## Session 紀錄`：progress.md 裡這個里程碑的整張表連表頭搬過來，後面接 `python3 scripts/ticket_notes.py <里程碑的目錄名> --archive` 印的列。
    - `## 決定`：`docs/decisions.md` 裡標著這個里程碑的條目搬過來，後面接同一個指令印的條目。
    - `## 使用者試`：spec 的使用者試清單逐項寫結果；代測的寫誰測、哪幾項沒有人親手試過。
 
-   `python3 scripts/ticket_notes.py <里程碑的目錄名> --changelog` 印的條目併進 `CHANGELOG.md` 的 `## [Unreleased]`，同一個分類的接在一起；同一個功能在這個里程碑裡先 Added 又 Changed 的，併成一條 Added。要不要發版先問使用者。
+   `python3 scripts/ticket_notes.py <里程碑的目錄名> --changelog` 印的條目併進 `CHANGELOG.md` 的 `## [Unreleased]`，同一個分類的接在一起；同一個功能在這個里程碑裡先 Added 又 Changed 的，併成一條 Added。要不要發版先問擁有者。
 
-   票檔留在 `.scratch/` 不動。commit 之前跑 `python3 scripts/docs_moved_lines.py HEAD docs/progress.md docs/decisions.md -- docs/archive/<里程碑>.md`。同一個 commit 把 `docs/roadmap.md` 里程碑表的狀態改成「已驗收，封存在 `docs/archive/<里程碑>.md`」、下一個里程碑標成進行中，progress.md 加一列，「下一步」寫 `/1morr:checkpoint <封存的里程碑>`。
+   票檔留在 `.scratch/` 不動。commit 之前跑 `python3 scripts/docs_moved_lines.py HEAD docs/progress.md docs/decisions.md -- docs/archive/<里程碑>.md`。同一個 commit 把 `docs/roadmap.md` 里程碑表的狀態改成「已驗收，封存在 `docs/archive/<里程碑>.md`」，progress.md 加一列，「下一步」寫下個里程碑開工／拆票指令 `/to-tickets docs/roadmap.md 拆 <下一個里程碑> 的票`（若有排在它之後、已拆好票的工作佇列則將該列改標「進行中」並寫第一張票的 `/implement <票路徑>`；若無下個里程碑則寫明已全部完成）。
 
-完成條件：spec〈驗收〉每一條都有證據或使用者的回覆；每個發現都歸了位；`docs_moved_lines.py` 印「遺失 0」；`ticket_notes.py --archive` 印的每一行都在封存檔裡，`--changelog` 印的每個功能都在 `CHANGELOG.md`；progress.md 與 decisions.md 只剩下一個里程碑的。
+完成條件：spec〈驗收〉每一條都有證據或擁有者的回覆；所有 `（Agent 定）` 決策與發現都已追認寫回並歸了位；`docs_moved_lines.py` 印「遺失 0」；`ticket_notes.py --archive` 印的每一行都在封存檔裡，`--changelog` 印的每個功能都在 `CHANGELOG.md`；progress.md 與 decisions.md 只剩下一個里程碑的。

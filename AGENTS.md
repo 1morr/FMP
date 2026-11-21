@@ -41,11 +41,11 @@ Flutter 音樂播放器，音源是 Bilibili、YouTube、網易雲音樂。新�
 - 做票時要推翻已定的決定（brief、`ARCHITECTURE.md`、ADR、spec、`docs/decisions.md` 裡的）：停下來問擁有者。同意後，同一個 commit 改文件，並記一條決定。
 - 問擁有者決定（對話裡，或留給下一個 session 的 `等使用者：`）：每題寫成沒讀過票也看得懂的話，依序是背景一句、選項、你的建議、不決定會卡住什麼；票號、函式名、章節號後面跟一句它是什麼。
 - 擁有者回「照建議」，只算同意這一則訊息裡列出來的那幾題。
-- 每個決定佔一行並標**決定者**，做票時定的記在票上（見〈每個 session 的流程〉），其餘記在 `docs/decisions.md`：`（使用者定）` 擁有者自己定的、`（使用者同意）` agent 提議而擁有者同意的、`（Agent 定）` 擁有者沒看過的。做票時在兩種做法之間選了一種，就是一個 `（Agent 定）` 的決定；協調者（`/1morr:ticket-coordinator`）代答的題也是；`/1morr:checkpoint` 會把它們拿給擁有者看。
+- 每個決定佔一行並標**決定者**，做票時定的記在票上，其餘記在 `docs/decisions.md`：`（使用者定）` 擁有者自己定的、`（使用者同意）` agent 提議而擁有者同意的、`（Agent 定）` 擁有者沒看過的（含做票自行取捨與 `/1morr:ticket-coordinator` 代答）；里程碑驗收票會把它們拿給擁有者追認。
 
 ## 每個 session 的流程
 
-工作單位是**票**：`.scratch/<里程碑>/issues/NN-slug.md`，由里程碑開工的 session 產生（見〈Skills〉）。一個 session 只做一張票，在自己的分支上做。
+一個 session 只在自己的分支上做一張**票**（`.scratch/<里程碑>/issues/NN-slug.md`）：
 
 1. 讀 `docs/progress.md`、`docs/decisions.md`、該里程碑的 spec，跑 `python3 scripts/ticket_notes.py <里程碑的目錄名>` 看先前的票定過什麼，再讀票；只讀票列出的架構與 brief 章節，其他按需讀。
 2. `/implement <票路徑>`：tdd、定期 typecheck、結尾從開工時的 commit 起跑 `mattpocock-skills:code-review`、commit。
@@ -54,13 +54,13 @@ Flutter 音樂播放器，音源是 Bilibili、YouTube、網易雲音樂。新�
 5. 票的 `Status:` 改為 `done`、勾掉驗收條件、code-review 未處理的發現記到票的 `## Comments`；Comments 最後加一行 `Session 紀錄：<YYYY-MM-DD> <做了什麼，一句>`，做票時定的每個選擇各加一行 `決定：<一句>（<決定者>）`，使用者看得到的每個改動各加一行 `變更：<分類>｜<功能>｜<使用者看得懂的一句>`（分類是 Keep a Changelog 的 Added、Changed、Deprecated、Removed、Fixed、Security 之一；`<功能>` 沿用 `CHANGELOG.md` 與名詞表的名字；沒有寫 `變更：無`）；commit。票是這些紀錄唯一的來源，沒有人抄：做票的分支不改 progress.md、decisions.md 與 `CHANGELOG.md`，平行的票才不會互撞。
 6. 合併：在 main 上 `git merge --no-ff <票分支>`，merge commit 寫 `merge: ticket NN <slug>`，再 push main。協調者（`/1morr:ticket-coordinator`）開的 session 只在自己的分支 commit，這一步留給協調者。不開 PR；擁有者靠票上的紀錄與里程碑驗收跟進度。
 7. 事實編號、資料庫 migration 編號這類全專案遞增的號，票在分支上先用當時的下一號；合併時撞號，合併的人把後合併的那張改成下一個空號，連同引用它的地方。
-8. 驗收票被其他所有票擋、不會平行：它自己改 progress.md 與 decisions.md，封存時把各票的紀錄組進封存檔與 `CHANGELOG.md`（`docs/agents/milestone.md`〈驗收票〉）。
+8. 驗收票被其他所有票擋、不會平行：同輪做 `--first-parent` 偏差對帳與 `（Agent 定）` 追認寫回，封存時改 progress.md、decisions.md 與 `CHANGELOG.md`（`docs/agents/milestone.md`〈驗收票〉）。
 
 完成標準：票上每個驗收條件打勾、全部檢查與 test 綠燈、Comments 有帶日期的 `Session 紀錄：` 與至少一行 `變更：`、已合併並 push main（協調者開的 session 到已 commit 為止）。缺一就還沒完成。
 
 **所有 session 的結尾**（做票、訪談、寫架構、里程碑開工都算），依序：
 
-1. 不是做票的 session 在 progress.md 加一列，「下一步」寫下一個 session 要下的完整指令：里程碑做完是 `/1morr:checkpoint <剛做完的里程碑>`（它結束時寫 `/to-tickets docs/roadmap.md 拆 <下一個里程碑> 的票`），拆完票是第一張票的 `/implement <票路徑>`。
+1. 不是做票的 session 在 progress.md 加一列，「下一步」寫下一個 session 要下的完整指令：里程碑驗收封存後是 `/to-tickets docs/roadmap.md 拆 <下一個里程碑> 的票`，拆完票是第一張票的 `/implement <票路徑>`。
 2. 要擁有者先決定才能繼續：做票的 session 在票的 `## Comments` 加一行 `等使用者：<要決定什麼>`，票不改 `done`；其他 session 寫進 progress.md 的「下一步」。擁有者回答後，接手的 session 在那一行下面記 `決定：<一句>（使用者定）`，那一題就結了。
 3. commit 之後跑 `python3 scripts/next_step.py`，照它的結果告訴使用者下一步：等擁有者決定的每一題用你的話講（寫法照〈擁有者確認〉），下一條指令照它印的放進 code block；它說的和你剛做的對不上時，說明差在哪。協調者開的 session 只回報做完了，下一步由協調者報。
 
@@ -68,7 +68,8 @@ Flutter 音樂播放器，音源是 Bilibili、YouTube、網易雲音樂。新�
 
 - 三個音源的端點、參數、簽名與風控行為，Flutter、套件與各平台框架的行為，只信兩處：`docs/research/facts-*.md` 的〈事實〉段，以及現查（context7、官方文件）。沒寫的先查再用，查到的補進對應主題的檔，給編號、附來源；新開的檔加進 brief〈事實索引〉。
 - 程式碼、測試與註解要指向文件時，引 ADR 編號或事實編號；brief 的章節號只寫在文件與票裡，節才能搬動（`scripts/check_docs.py` 擋）。
-- 現況以指令為準：`git log`、`git status`、測試輸出。progress.md 與 repo 不符時以 repo 為準並修 progress.md。
+- 現況以指令與原始碼為準（`git log`、`git status`、測試輸出），查證程式碼現況必附 `檔案:行`；progress.md 與 repo 不符時以 repo 為準並修 progress.md。
+- 發現設計文件／ADR 與程式碼不符時，單獨列出「文件與程式對不上」詢問擁有者修哪邊，不自行挑一邊當真。
 
 ## 上下文紀律
 
@@ -115,7 +116,7 @@ GitHub `1morr/FMP` 的 issue 收外部回報，用 `gh` 處理；工作用的票
 - 需求與設計訪談：`/grill-with-docs`（邊問邊寫 `GLOSSARY.md` 與 ADR，照〈擁有者確認〉先給草稿），結論寫回 brief。
 - 里程碑開工（使用者在新 session 下 `/to-tickets docs/roadmap.md 拆 <里程碑> 的票`）、做驗收票 `NN-<里程碑>-acceptance`：先讀 `docs/agents/milestone.md`，照它的步驟做。
 - 做票：一張票一個 session，`/implement`；整批跑票：`/1morr:ticket-coordinator`。
-- 里程碑之間：`/1morr:checkpoint`；想看懂某樣東西現在怎麼運作：`/1morr:explain`；里程碑、票、決定的總覽頁：`/1morr:dashboard`。
+- 里程碑、票、決定的總覽頁：`uvx --from <skills-repo> 1morr-skel dashboard --serve .`。
 - 新功能與修 bug：`mattpocock-skills:tdd`。
 - 設計模組邊界（音源、播放、平台層之間）：`mattpocock-skills:codebase-design`。
 - 用實驗回答設計問題（平台框架行為、音源回應實測）：`mattpocock-skills:prototype`，決定寫回 brief，量到的數字寫進 `docs/research/`。實驗腳本留在 `scripts/experiments/`，換版本時要重量。

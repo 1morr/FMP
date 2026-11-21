@@ -11,7 +11,7 @@
       /implement .scratch/m1/issues/04-y.md
       M1 票 04 <標題>。開一個新的 session 貼上這條指令。
     之後
-      - M1 還有 3 張票，最後一張是驗收票；驗收後是 /1morr:checkpoint M1
+      - M1 還有 3 張票，最後一張是驗收票（含試用與決策追認）
       - docs-diet 文件瘦身：5 張票，排在 M1 之後
       - M2 匯出：還沒拆票
 
@@ -21,7 +21,7 @@
   現在      「目前的工作」是 docs/roadmap.md 里程碑表裡狀態以「進行中」開頭的那一列；沒有的話，是第一個有票沒做完、而且狀態寫的
             「排在 <某一列> 之後」那一列已經結束（或沒寫排在誰之後）的列。它的第一張沒做完、擋它的票都做完（或不做）、沒在等使用者
             的票就是現在要做的；同時有兩張以上做得了的，另印整批跑的指令。
-            目前的工作沒有票可做時，照 docs/progress.md 最後一列的「下一步」（訪談、寫架構、拆票、回顧這些沒有票的階段靠它）。
+            目前的工作沒有票可做時，照 docs/progress.md 最後一列的「下一步」（訪談、寫架構、拆票這些沒有票的階段靠它）。
             progress.md 在等使用者時，先印那一題，指令標成「答完之後」。
   之後      目前的工作剩幾張票；狀態寫「排在 … 之後」的工作；還沒拆票的里程碑（照表的順序）
 只用標準函式庫。
@@ -204,9 +204,9 @@ def later(listed: list, now, ready: list) -> list:
         last = now["tickets"][-1]
         accept = MILESTONE_DIR.match(now["dir"]) and last["file"].endswith(ACCEPTANCE_SUFFIXES) and not last["closed"]
         if rest > 0:
-            out.append(f"{now['label']} 還有 {rest} 張票" + ("，最後一張是驗收票（你要親手試）；驗收後是 /1morr:checkpoint " + now["label"] if accept else ""))
+            out.append(f"{now['label']} 還有 {rest} 張票" + ("，最後一張是驗收票（含試用與決策追認）" if accept else ""))
         elif accept:
-            out.append(f"這張是 {now['label']} 的驗收票（你要親手試）；驗收後是 /1morr:checkpoint {now['label']}")
+            out.append(f"這張是 {now['label']} 的驗收票（含試用與決策追認）")
     for w in listed:
         if w is now or is_closed(w):
             continue

@@ -61,7 +61,7 @@ class NextStepTest(unittest.TestCase):
         self.assertEqual((f["waiting"], f["command"]), ([], "/implement .scratch/m1/issues/01-a.md"))
         self.assertIn("M1 票 01 甲。", f["why"])
         self.assertNotIn("整批", f["why"])
-        self.assertEqual(f["later"], ["M1 還有 3 張票，最後一張是驗收票（你要親手試）；驗收後是 /1morr:checkpoint M1", "M2 介面：還沒拆票"])
+        self.assertEqual(f["later"], ["M1 還有 3 張票，最後一張是驗收票（含試用與決策追認）", "M2 介面：還沒拆票"])
 
     def test_done_dropped_and_blocked_tickets_are_skipped(self):
         self.done("m1/issues/01-a.md")
@@ -70,7 +70,7 @@ class NextStepTest(unittest.TestCase):
         self.done("m1/issues/03-c.md")
         f = self.found()
         self.assertEqual((f["command"], f["later"][0]), ("/implement .scratch/m1/issues/04-m1-acceptance.md",
-                                                         "這張是 M1 的驗收票（你要親手試）；驗收後是 /1morr:checkpoint M1"))
+                                                         "這張是 M1 的驗收票（含試用與決策追認）"))
 
     def test_the_progress_cursor_does_not_override_the_tickets(self):
         self.done("m1/issues/01-a.md")
@@ -81,8 +81,12 @@ class NextStepTest(unittest.TestCase):
         self.assertIn("同時做得了的有 2 張，要整批跑：/1morr:ticket-coordinator .scratch/m1/issues", self.found()["why"])
 
     def test_how_the_ticket_head_is_written_does_not_matter(self):
-        self.write(".scratch/m1/issues/01-a.md", "# 01 — 甲\n\n**Status:** done\n\n**Blocked by:** None (can start immediately)\n\n## Comments\n")
+        self.write(".scratch/m1/issues/01-a.md", "# 01 — 甲\n\n**Status:** ready-for-agent\n\n**Blocked by:** None (can start immediately)\n\n## Comments\n")
         self.write(".scratch/m1/issues/02-b.md", "# 02 — 乙\n\n**Status:** ready-for-agent\n\n**Blocked by:** 01\n\n## 做什麼\n\nStatus: done 寫在內文不算。\n")
+        f = self.found()
+        self.assertEqual(f["command"], "/implement .scratch/m1/issues/01-a.md")
+        self.assertNotIn("整批", f["why"])  # 粗體 **Blocked by:** 01 照樣擋住 02
+        self.write(".scratch/m1/issues/01-a.md", "# 01 — 甲\n\n**Status:** done\n\n**Blocked by:** None (can start immediately)\n\n## Comments\n")
         f = self.found()
         self.assertEqual((f["command"], f["why"].split("。")[0]), ("/implement .scratch/m1/issues/02-b.md", "M1 票 02 乙"))
 
@@ -156,7 +160,7 @@ class NextStepTest(unittest.TestCase):
             code = m.main([str(self.repo)])
         self.assertEqual(code, 0)
         self.assertEqual(out.getvalue(), "等你決定（1）\n  - M1 票 01：上限寫死還是做成設定？（.scratch/m1/issues/01-a.md）\n現在\n  /implement .scratch/m1/issues/02-b.md\n"
-                         "  M1 票 02 乙。開一個新的 session 貼上這條指令。\n之後\n  - M1 還有 3 張票，最後一張是驗收票（你要親手試）；驗收後是 /1morr:checkpoint M1\n  - M2 介面：還沒拆票\n")
+                         "  M1 票 02 乙。開一個新的 session 貼上這條指令。\n之後\n  - M1 還有 3 張票，最後一張是驗收票（含試用與決策追認）\n  - M2 介面：還沒拆票\n")
         empty = Path(tempfile.mkdtemp(prefix="next-step-empty-"))
         self.addCleanup(shutil.rmtree, empty, ignore_errors=True)
         with contextlib.redirect_stdout(io.StringIO()):
