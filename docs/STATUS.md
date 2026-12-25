@@ -2,8 +2,8 @@
 
 ## Next
 
-Opus 與 Fable 各自從零設計新 UI 的樣稿，做好後並排給擁有者挑；挑定後寫成 `DESIGN.md` 再改 App。之後做「歌回拆成一首首歌」的試用分支。Windows 測試機開機後先修 Windows 播放。
-> 兩份樣稿做好就給我看
+Opus 與 Fable 各自從零設計新 UI 的樣稿（用與不用 `impeccable` 各一份，共四份），做好後並排給擁有者挑；挑定後寫成 `DESIGN.md` 再改 App。之後做「歌回拆成一首首歌」的試用分支。Windows 測試機開機後先修 Windows 播放。
+> 四份樣稿做好就給我看
 
 ## Waiting on you
 
