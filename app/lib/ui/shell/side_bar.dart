@@ -12,7 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// 桌面左側的浮動玻璃側欄（`FMP.side`，`docs/design/DESIGN.md`〈桌面〉）：搜尋欄、
 /// 首頁、音樂庫、佇列，底部設定。歌單清單在 M3 才有，現在不出現。外框寬
-/// [width]，圓角 12。
+/// [width]，圓角 18。
 class SideBar extends StatelessWidget {
   const SideBar({
     super.key,
@@ -46,6 +46,7 @@ class SideBar extends StatelessWidget {
       onTap: () => onSelect(d),
     );
     return Glass(
+      variant: GlassVariant.side,
       radius: context.fmpMetrics.radii.sidebar,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
@@ -130,9 +131,9 @@ class _NavItem extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 9),
         decoration: BoxDecoration(
           color: selected
-              ? colors.glassInk.withValues(alpha: .11)
-              : hovered
               ? colors.glassPress
+              : hovered
+              ? colors.glassInk.withValues(alpha: .07)
               : null,
           borderRadius: BorderRadius.circular(8),
         ),

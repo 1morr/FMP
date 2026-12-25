@@ -42,6 +42,7 @@ class NavRail extends StatelessWidget {
     );
     final lights = !touch && WindowChrome.insetTrafficLights;
     return Glass(
+      variant: GlassVariant.side,
       radius: touch ? 22 : 16,
       child: Semantics(
         container: true,

@@ -16,6 +16,7 @@ import 'package:fmp/ui/common/track_actions.dart';
 import 'package:fmp/ui/home/chart_rows.dart';
 import 'package:fmp/ui/home/chart_section.dart';
 import 'package:fmp/ui/home/continue_listening.dart';
+import 'package:fmp/ui/home/cover_shelf.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:fmp/ui/common/table_focus.dart';
 import 'package:material_ui/material_ui.dart';
@@ -182,6 +183,11 @@ class _HomePageState extends ConsumerState<HomePage> {
       _ => const EdgeInsets.symmetric(horizontal: 4),
     };
 
+    // 側欄底下要有東西流過（決定 0127）：榜上的歌再排一列可以橫捲的封面。
+    final shelf = layout == HomeLayout.wide
+        ? [for (final s in charts.sources) ...?s.chart?.tracks]
+        : const <Track>[];
+
     final sections = <Widget>[
       Padding(
         padding: titlePadding,
@@ -218,6 +224,14 @@ class _HomePageState extends ConsumerState<HomePage> {
       children: [
         for (final section in sections)
           Padding(padding: horizontal, child: section),
+        if (shelf.isNotEmpty)
+          CoverShelf(
+            tracks: shelf,
+            leading: insets.left,
+            trailing: insets.right,
+            onPlay: _play,
+            onMenu: _menu,
+          ),
       ],
     );
     if (touch) {

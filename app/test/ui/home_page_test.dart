@@ -20,6 +20,7 @@ import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/home/chart_rows.dart';
 import 'package:fmp/ui/queue/queue_page.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
+import 'package:fmp/ui/shell/side_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/motion.dart' as motion;
@@ -392,6 +393,12 @@ void main() {
     expect(rank(6).dx, greaterThan(rank(1).dx));
   }
 
+  /// 榜上那一列的曲名；同一首在下面的封面列也有一個。
+  Finder inChart(String title) => find.descendant(
+    of: find.byType(ChartDeskRow),
+    matching: find.text(title),
+  );
+
   group('wide', () {
     final playing = Queue.empty.add([track('q1'), track('q2')]).jumpTo(0);
 
@@ -404,12 +411,12 @@ void main() {
       final other = tester.getTopLeft(rowTitled('Song other1'));
       expect(other.dy, demo.dy);
       expect(other.dx, greaterThan(demo.dx));
-      expect(find.text('Song other6'), findsNothing);
+      expect(inChart('Song other6'), findsNothing);
 
       await tester.tap(find.text('顯示第 6–10 名'));
       await _settle(tester);
-      expect(find.text('Song demo6'), findsOneWidget);
-      expect(find.text('Song other6'), findsOneWidget);
+      expect(inChart('Song demo6'), findsOneWidget);
+      expect(inChart('Song other6'), findsOneWidget);
       // 第 10 名的兩位數不折成兩行（名次欄只有 14 寬）。
       expect(tester.getSize(find.text('10').first).height, lessThan(20));
     });
@@ -425,7 +432,7 @@ void main() {
       final sixth = tester.getTopLeft(rowTitled('Song demo6'));
       expect(sixth.dy, first.dy);
       expect(sixth.dx, greaterThan(first.dx));
-      expect(find.text('Song demo10'), findsOneWidget);
+      expect(inChart('Song demo10'), findsOneWidget);
       expect(find.text('顯示第 6–10 名'), findsNothing);
       expect(find.byType(FilterChipButton), findsNothing);
     });
@@ -470,7 +477,7 @@ void main() {
 
       await _settle(tester);
       expect(find.byType(ChartSkeletonRow), findsNothing);
-      expect(find.text('Song other1'), findsOneWidget);
+      expect(inChart('Song other1'), findsOneWidget);
     });
 
     testMac('one source that failed without a saved chart says why and '
@@ -531,7 +538,7 @@ void main() {
       tester,
     ) async {
       await start(tester, desktop);
-      await tester.tap(find.text('Song demo5'));
+      await tester.tap(inChart('Song demo5'));
       await tester.pump(const Duration(milliseconds: 400));
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -555,22 +562,22 @@ void main() {
     testMac('a click selects, a double click or Enter plays', (tester) async {
       await start(tester, desktop);
 
-      await tester.tap(find.text('Song demo2'));
+      await tester.tap(inChart('Song demo2'));
       await tester.pump(const Duration(milliseconds: 400));
       expect(queue.calls, isEmpty);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       expect(queue.calls, ['temporary demo2']);
 
-      await tester.tap(find.text('Song demo3'));
+      await tester.tap(inChart('Song demo3'));
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.tap(find.text('Song demo3'));
+      await tester.tap(inChart('Song demo3'));
       await tester.pump(const Duration(milliseconds: 500));
       expect(queue.calls.last, 'temporary demo3');
     });
 
     testMac('arrow keys move the selection and Enter plays it', (tester) async {
       await start(tester, desktop);
-      await tester.tap(find.text('Song demo1'));
+      await tester.tap(inChart('Song demo1'));
       await tester.pump(const Duration(milliseconds: 400));
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -587,7 +594,7 @@ void main() {
       bool ringed(String title) => find
           .descendant(
             of: find.ancestor(
-              of: find.text(title),
+              of: inChart(title),
               matching: find.byType(ChartDeskRow),
             ),
             matching: find.byWidgetPredicate(
@@ -612,7 +619,7 @@ void main() {
       expect(ringed('Song demo2'), isTrue);
       expect(ringed('Song demo1'), isFalse);
 
-      await tester.tap(find.text('Song demo3'), kind: PointerDeviceKind.mouse);
+      await tester.tap(inChart('Song demo3'), kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
       expect(ringed('Song demo3'), isFalse);
     });
@@ -620,7 +627,7 @@ void main() {
     testMac('the keyboard opens the selected row menu: Shift+F10, or Tab to '
         'its more button and Enter', (tester) async {
       await start(tester, desktop);
-      await tester.tap(find.text('Song demo1'));
+      await tester.tap(inChart('Song demo1'));
       await tester.pump(const Duration(milliseconds: 400));
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
@@ -659,7 +666,7 @@ void main() {
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
       await mouse.addPointer(location: Offset.zero);
-      await mouse.moveTo(tester.getCenter(find.text('Song demo1')));
+      await mouse.moveTo(tester.getCenter(inChart('Song demo1')));
       await tester.pump();
 
       expect(find.byTooltip('播放'), findsOneWidget);
@@ -674,6 +681,28 @@ void main() {
             .first,
       );
       expect(play.shortestSide, greaterThanOrEqualTo(28));
+    });
+
+    testMac('the covers start at the page edge, scroll under the side bar and '
+        'play when clicked', (tester) async {
+      await start(tester, desktop);
+      final side = tester.getRect(find.byType(SideBar));
+      final shelf = find.byKey(const Key('cover-shelf'));
+      final first = find.descendant(
+        of: shelf,
+        matching: find.text('Song demo1'),
+      );
+      expect(tester.getTopLeft(first).dx, side.right + 24);
+
+      await tester.drag(shelf, const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(first).dx, lessThan(side.right));
+
+      await tester.tap(
+        find.descendant(of: shelf, matching: find.text('Song demo2')),
+      );
+      await tester.pump();
+      expect(queue.calls, ['temporary demo2']);
     });
   });
 

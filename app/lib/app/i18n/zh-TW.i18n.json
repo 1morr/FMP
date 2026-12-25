@@ -288,6 +288,7 @@
       "offlineTitle": "沒有網路，排行榜載入不了",
       "offlineBody": "連上網路後按重試。佇列照常可用。"
     },
+    "coverShelf": "看封面挑歌",
     "continueListening": "繼續聽",
     "nowPlaying": "正在播放",
     "temporary": "臨時播放 · 播完回到佇列第 $number 首",

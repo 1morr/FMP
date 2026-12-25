@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
@@ -291,53 +292,53 @@ class _AppShellState extends ConsumerState<AppShell>
 
   Widget _phone(BuildContext context) {
     final media = MediaQuery.of(context);
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: _content(
-            EdgeInsets.fromLTRB(
-              20,
-              media.viewPadding.top + 62,
-              20,
-              phoneDockHeight + 20,
+    return GlassStage(
+      background: _content(
+        EdgeInsets.fromLTRB(
+          20,
+          media.viewPadding.top + 62,
+          20,
+          phoneDockHeight + 20,
+        ),
+        // `.ptop`：狀態列下方、高 52、左右 16。
+        ShellTopBar(
+          top: media.viewPadding.top,
+          height: 52,
+          left: 16,
+          right: 16,
+        ),
+      ),
+      child: Stack(
+        children: [
+          // 頁面要 dock 讓位時（搜尋多選）往下淡出，回來時反過來（小元件的
+          // 出現與消失，減少動態效果時只淡入淡出）。
+          Positioned.fill(
+            child: AppearSwitcher(
+              child: ref.watch(dockHiddenProvider)
+                  ? null
+                  : PhoneDock(
+                      key: const ValueKey('dock'),
+                      current: _current,
+                      lastTab: _lastTab,
+                      onTab: _select,
+                      onSearch: _openSearch,
+                      onLeaveSearch: _leaveSearch,
+                    ),
             ),
-            // `.ptop`：狀態列下方、高 52、左右 16。
-            ShellTopBar(
-              top: media.viewPadding.top,
-              height: 52,
-              left: 16,
-              right: 16,
+          ),
+          // 稿的 844 高框裡：有迷你播放器時離底 176，沒有時 112；安全區更高
+          // 時和 dock 一起上移。
+          Positioned.fill(
+            child: ToastLayer(
+              bottom:
+                  (_hasTrack ? 176.0 : 112.0) +
+                  math.max(0.0, media.viewPadding.bottom - 34),
+              stretch: true,
+              touch: true,
             ),
           ),
-        ),
-        // 頁面要 dock 讓位時（搜尋多選）往下淡出，回來時反過來（小元件的
-        // 出現與消失，減少動態效果時只淡入淡出）。
-        Positioned.fill(
-          child: AppearSwitcher(
-            child: ref.watch(dockHiddenProvider)
-                ? null
-                : PhoneDock(
-                    key: const ValueKey('dock'),
-                    current: _current,
-                    lastTab: _lastTab,
-                    onTab: _select,
-                    onSearch: _openSearch,
-                    onLeaveSearch: _leaveSearch,
-                  ),
-          ),
-        ),
-        // 稿的 844 高框裡：有迷你播放器時離底 176，沒有時 112；安全區更高
-        // 時和 dock 一起上移。
-        Positioned.fill(
-          child: ToastLayer(
-            bottom:
-                (_hasTrack ? 176.0 : 112.0) +
-                math.max(0.0, media.viewPadding.bottom - 34),
-            stretch: true,
-            touch: true,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -405,92 +406,95 @@ class _AppShellState extends ConsumerState<AppShell>
     // 頂端 58 是拖動視窗的區域（macOS、Windows）；包在外面，裡面的按鈕先拿到點擊。
     return WindowDragArea(
       height: top0 + 58,
-      child: Stack(
-        children: [
-          Positioned(
-            left: side,
-            top: 0,
-            right: 0,
-            bottom: 0,
-            child: _content(
-              EdgeInsets.fromLTRB(
-                24,
-                top0 + (touch ? 62 : 66),
-                32,
-                touch ? 150 : _transportInset,
-              ),
-              // `.wtop`：離頂 8、高 50（平板 6、52），左 24；右端讓出詳情面板鈕。
-              ShellTopBar(
-                top: top0 + (touch ? 6 : 8),
-                height: touch ? 52 : 50,
-                left: 24,
-                right: _mediumTopBarInset(touch),
-              ),
-              dragStrip: top0 + 58,
+      child: GlassStage(
+        background: Padding(
+          padding: EdgeInsets.only(left: side),
+          child: _content(
+            EdgeInsets.fromLTRB(
+              24,
+              top0 + (touch ? 62 : 66),
+              32,
+              touch ? 150 : _transportInset,
             ),
-          ),
-          Positioned(
-            left: 8,
-            top: top0 + 8,
-            bottom: bottom,
-            width: NavRail.widthOf(touch: touch),
-            child: NavRail(current: _current, touch: touch, onSelect: _select),
-          ),
-          ..._transport(
-            left: side + 24,
-            right: transportRight,
-            bottom: touch ? bottom : 16,
-            touch: touch,
-          ),
-          // Windows 的叫出鈕在視窗鈕那一列（[CaptionButtons]）。
-          if (!WindowChrome.captionButtons && !_floatMotion.isCompleted)
-            _detailButton(touch, top0, _openFloatingDetail, inert: opened),
-          // 點外面關掉。
-          if (opened)
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _closeFloatingDetail,
-              ),
+            // `.wtop`：離頂 8、高 50（平板 6、52），左 24；右端讓出詳情面板鈕。
+            ShellTopBar(
+              top: top0 + (touch ? 6 : 8),
+              height: touch ? 52 : 50,
+              left: 24,
+              right: _mediumTopBarInset(touch),
             ),
-          if (panelShown)
+            dragStrip: top0 + 58,
+          ),
+        ),
+        child: Stack(
+          children: [
             Positioned(
-              // Windows 上從視窗鈕下方開始。
-              top: top0 + WindowChrome.captionButtonsHeight + 8,
-              right: 8,
+              left: 8,
+              top: top0 + 8,
               bottom: bottom,
-              width: panelWidth,
-              // 從視窗右緣外滑進來。
-              child: _panelMotion(
-                opened: opened,
-                t: t,
-                slide: panelWidth + 8,
-                fade: true,
-                child: CallbackShortcuts(
-                  bindings: {
-                    const SingleActivator(LogicalKeyboardKey.escape):
-                        _closeFloatingDetail,
-                  },
-                  child: Focus(
-                    focusNode: _floatingDetailFocus,
-                    // 只為了接 Esc；整塊面板對螢幕閱讀器不是一個可聚焦的東西。
-                    includeSemantics: false,
-                    child: DetailPanel(
-                      touch: touch,
-                      floating: true,
-                      onHide: _closeFloatingDetail,
+              width: NavRail.widthOf(touch: touch),
+              child: NavRail(
+                current: _current,
+                touch: touch,
+                onSelect: _select,
+              ),
+            ),
+            ..._transport(
+              left: side + 24,
+              right: transportRight,
+              bottom: touch ? bottom : 16,
+              touch: touch,
+            ),
+            // Windows 的叫出鈕在視窗鈕那一列（[CaptionButtons]）。
+            if (!WindowChrome.captionButtons && !_floatMotion.isCompleted)
+              _detailButton(touch, top0, _openFloatingDetail, inert: opened),
+            // 點外面關掉。
+            if (opened)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _closeFloatingDetail,
+                ),
+              ),
+            if (panelShown)
+              Positioned(
+                // Windows 上從視窗鈕下方開始。
+                top: top0 + WindowChrome.captionButtonsHeight + 8,
+                right: 8,
+                bottom: bottom,
+                width: panelWidth,
+                // 從視窗右緣外滑進來。
+                child: _panelMotion(
+                  opened: opened,
+                  t: t,
+                  slide: panelWidth + 8,
+                  fade: true,
+                  child: CallbackShortcuts(
+                    bindings: {
+                      const SingleActivator(LogicalKeyboardKey.escape):
+                          _closeFloatingDetail,
+                    },
+                    child: Focus(
+                      focusNode: _floatingDetailFocus,
+                      // 只為了接 Esc；整塊面板對螢幕閱讀器不是一個可聚焦的東西。
+                      includeSemantics: false,
+                      child: DetailPanel(
+                        touch: touch,
+                        floating: true,
+                        onHide: _closeFloatingDetail,
+                      ),
                     ),
                   ),
                 ),
               ),
+            _transportToast(
+              left: side + 24,
+              right: transportRight,
+              bottom: touch ? bottom : 16,
+              touch: touch,
             ),
-          _transportToast(
-            left: side + 24,
-            right: transportRight,
-            bottom: touch ? bottom : 16,
-            touch: touch,
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -515,80 +519,79 @@ class _AppShellState extends ConsumerState<AppShell>
     final taken = _panelLerp(t, 0, panelWidth, opened: open);
     // 播放膠囊：左右各離側欄與詳情面板 24（left 280、right 344）。
     final transportRight = taken + 24;
+    // 側欄佔掉的寬度，與頁面伸到它底下多少。
+    const beside = SideBar.width + 8;
+    final under = _current == Destination.home ? beside : 0.0;
     // 頂端 58 是拖動視窗的區域（macOS、Windows）；包在外面，裡面的按鈕先拿到點擊。
     return WindowDragArea(
       height: top0 + 58,
-      child: Stack(
-        children: [
-          Positioned(
-            left: SideBar.width + 8,
-            top: 0,
-            right: taken,
-            bottom: 0,
-            child: _content(
-              EdgeInsets.fromLTRB(24, top0 + 66, 32, _transportInset),
-              ShellTopBar(
-                top: top0 + (touch ? 6 : 8),
-                height: touch ? 52 : 50,
-                left: 24,
-                right: _panelLerp(
-                  t,
-                  _detailButtonInset(touch),
-                  16,
-                  opened: open,
-                ),
-              ),
-              dragStrip: top0 + 58,
-              detailPanelOpen: open,
+      child: GlassStage(
+        background: Padding(
+          // 首頁從視窗左緣排起，封面橫捲時從側欄底下過；其他頁照舊從側欄右邊
+          // 開始。讓出的寬度一樣，頁面看到的左緣不變。
+          padding: EdgeInsets.only(left: beside - under, right: taken),
+          child: _content(
+            EdgeInsets.fromLTRB(under + 24, top0 + 66, 32, _transportInset),
+            ShellTopBar(
+              top: top0 + (touch ? 6 : 8),
+              height: touch ? 52 : 50,
+              left: under + 24,
+              right: _panelLerp(t, _detailButtonInset(touch), 16, opened: open),
             ),
+            dragStrip: top0 + 58,
+            detailPanelOpen: open,
           ),
-          Positioned(
-            left: 8,
-            top: top0 + 8,
-            bottom: math.max(8.0, media.viewPadding.bottom),
-            width: SideBar.width,
-            child: SideBar(
-              current: _current,
-              touch: touch,
-              onSelect: _select,
-              onSearch: _focusSearch,
-            ),
-          ),
-          ..._transport(
-            left: SideBar.width + 8 + 24,
-            right: transportRight,
-            bottom: transportBottom,
-            touch: touch,
-          ),
-          if (!_dockMotion.isCompleted)
-            _detailButton(touch, top0, () => _setDetail(true), inert: open),
-          if (!_dockMotion.isDismissed)
+        ),
+        child: Stack(
+          children: [
             Positioned(
-              top: 0,
-              right: 0,
-              bottom: 0,
-              width: panelWidth,
-              // 面板跟著讓出的寬度從右緣推進來（寬度不變，內容不重排）。
-              child: _panelMotion(
-                opened: open,
-                t: t,
-                slide: panelWidth,
-                fade: false,
-                child: DetailPanel(
-                  touch: touch,
-                  // Windows 上標頭讓出視窗鈕那一列。
-                  topInset: top0 + WindowChrome.captionButtonsHeight,
-                  onHide: () => _setDetail(false),
-                ),
+              left: 8,
+              top: top0 + 8,
+              bottom: math.max(8.0, media.viewPadding.bottom),
+              width: SideBar.width,
+              child: SideBar(
+                current: _current,
+                touch: touch,
+                onSelect: _select,
+                onSearch: _focusSearch,
               ),
             ),
-          _transportToast(
-            left: SideBar.width + 8 + 24,
-            right: transportRight,
-            bottom: transportBottom,
-            touch: touch,
-          ),
-        ],
+            ..._transport(
+              left: SideBar.width + 8 + 24,
+              right: transportRight,
+              bottom: transportBottom,
+              touch: touch,
+            ),
+            if (!_dockMotion.isCompleted)
+              _detailButton(touch, top0, () => _setDetail(true), inert: open),
+            if (!_dockMotion.isDismissed)
+              Positioned(
+                top: 0,
+                right: 0,
+                bottom: 0,
+                width: panelWidth,
+                // 面板跟著讓出的寬度從右緣推進來（寬度不變，內容不重排）。
+                child: _panelMotion(
+                  opened: open,
+                  t: t,
+                  slide: panelWidth,
+                  fade: false,
+                  child: DetailPanel(
+                    touch: touch,
+                    // Windows 上標頭讓出視窗鈕那一列。
+                    topInset: top0 + WindowChrome.captionButtonsHeight,
+                    onHide: () => _setDetail(false),
+                  ),
+                ),
+              ),
+            _transportToast(
+              left: SideBar.width + 8 + 24,
+              right: transportRight,
+              bottom: transportBottom,
+              touch: touch,
+            ),
+          ],
+        ),
       ),
     );
   }

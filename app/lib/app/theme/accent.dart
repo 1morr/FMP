@@ -4,10 +4,10 @@ import 'package:material_ui/material_ui.dart';
 /// 一個。只用在主要動作、選取與開啟中的狀態、正在播放、連結。
 enum Accent {
   none(
-    tone500: Color(0xFF15141A),
+    tone500: Color(0xFF141616),
     tone300: Color(0xFFFFFFFF),
     softDark: Color.fromRGBO(255, 255, 255, .16),
-    softLight: Color.fromRGBO(21, 20, 26, .08),
+    softLight: Color.fromRGBO(20, 23, 23, .08),
   ),
   violet(
     tone500: Color(0xFF5E4BFF),

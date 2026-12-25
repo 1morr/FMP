@@ -288,6 +288,7 @@
       "offlineTitle": "No connection, so the charts can't load",
       "offlineBody": "Connect and tap Retry. The queue still works."
     },
+    "coverShelf": "Pick by cover",
     "continueListening": "Continue listening",
     "nowPlaying": "Now playing",
     "temporary": "Temporary play · back to queue track $number after",
