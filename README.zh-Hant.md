@@ -120,6 +120,7 @@ flutter test --exclude-tags live
 |---|---|
 | [docs/STATUS.md](docs/STATUS.md) | 現在在做什麼、等誰決定、能試什麼 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 分幾個階段、各要達到什麼 |
+| [DESIGN.md](DESIGN.md) | 畫面長什麼樣：顏色、字級、封面、玻璃 |
 | [docs/WORKFLOW.md](docs/WORKFLOW.md) | 一個想法怎麼走到合併 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 模組、依賴規則、用的技術 |
 | [docs/design-brief.md](docs/design-brief.md) | 產品要做什麼、為什麼 |
