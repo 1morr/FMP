@@ -1,0 +1,24 @@
+# 新測試在改前的 lib/ui（93aff067）
++0 -1: now_playing_test.dart: the capsule beside the floating panel at 720 wide it keeps the title [E]
++0 -2: now_playing_test.dart: the capsule beside the floating panel at 800 wide it keeps the title [E]
++0 -3: home_page_test.dart: keyboard through the covers switching apps gives the focus back to a cover without scrolling to it [E]
++0 -4: now_playing_test.dart: the capsule beside the floating panel at 900 wide it keeps the title [E]
++0 -5: player_page_test.dart: a toast on the player has at least 4.5 contrast in the light theme [E]
++0 -6: home_page_test.dart: keyboard through the covers closing a menu gives the focus back to a cover without scrolling to it [E]
++0 -7: queue_page_test.dart: accessibility desktop: Down and Up keep the selected row clear of the bars [E]
++0 -8: home_page_test.dart: keyboard through the covers 720 x 560: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -9: home_page_test.dart: keyboard through the covers 800 x 600: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -10: home_page_test.dart: keyboard through the covers 1000 x 760: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -11: home_page_test.dart: keyboard through the covers 1200 x 800 with the panel: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -12: home_page_test.dart: keyboard through the covers 1200 x 800 without the panel: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -13: home_page_test.dart: keyboard through the covers 1280 x 800 with the panel: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -14: home_page_test.dart: keyboard through the covers 1280 x 800 without the panel: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -15: home_page_test.dart: keyboard through the covers 1440 x 900 with the panel: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -16: home_page_test.dart: keyboard through the covers 1440 x 900 without the panel: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -17: home_page_test.dart: keyboard through the covers 800 x 600: ↓ and ↑ walk the chart and keep the selected row in sight [E]
++2 -18: home_page_test.dart: growing the window until the page scrolls back leaves only the large title [E]
++2 -19: home_page_test.dart: accessibility resizing across the width classes with a row selected keeps the semantics intact and the menu key working [E]
++2 -19: Some tests failed.
+
+# 同樣的測試，改後
++21: All tests passed!
