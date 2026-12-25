@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 # pre-commit hook 裡 git 會設絕對路徑的 GIT_DIR、GIT_INDEX_FILE：在暫存目錄跑的 git 繼承它們，就把假檔案寫進外面那個 repo 的
 # index、把它的 config 改成 core.bare = true。專案常用自己的 hook 跑這些測試，所以由測試自己清；測試只碰自己建的暫存 repo。
@@ -65,6 +66,12 @@ class SubjectTest(unittest.TestCase):
 
 
 class FileTest(unittest.TestCase):
+    def setUp(self):
+        # 合併有衝突時，pre-commit 會在有 MERGE_HEAD 的 repo 裡跑這些測試；規則不能跟著放行。
+        patch = mock.patch.object(m, "merging", return_value=False)
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def run_file(self, text):
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stderr(io.StringIO()):
             p = Path(d) / "MSG"
