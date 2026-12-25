@@ -12,10 +12,11 @@
 | [建置與發布指南](legacy/build-and-release.md) | 操作指南、參考 | 發新版本、調整 CI 或 Release 流程 | CI、產物命名、Release workflow、簽名 secrets、應用內更新資產 |
 | [疑難排解](legacy/troubleshooting.md) | 參考 | 看到像錯誤的建置或 runtime log，或遇到修不掉只能繞過的行為 | 新查明的噪音或已知行為 |
 | [設計綱要](design-brief.md) | 說明 | 想知道新版要做什麼、為什麼這樣決定 | 訪談拍板的需求、決定與查證過的事實 |
-| [新版架構](../ARCHITECTURE.md)、[路線圖](roadmap.md)、[新版開發](development.md) | 說明、參考 | 想知道新版的架構、里程碑與怎麼建置驗證 | 架構、里程碑或閘門改動 |
-| [進度](progress.md) | 參考 | 想知道新版做到哪、下一步是什麼 | 不是做票的 session 結尾（做票的紀錄在票上） |
-| [CHANGELOG](../CHANGELOG.md) | 參考 | 想知道新版的使用者拿到什麼、改了什麼 | 里程碑驗收時從各票的 `變更：` 行組進來 |
-| [adr/](adr/) | 說明 | 想知道某個跨模組決定「當初為什麼這樣選」 | 新的跨模組決策（決定、理由、被否決的方案） |
+| [新版架構](ARCHITECTURE.md)、[路線圖](ROADMAP.md)、[新版開發](development.md) | 說明、參考 | 想知道新版的架構、里程碑與怎麼建置驗證 | 架構、里程碑或閘門改動 |
+| [現況](STATUS.md)、[做事的方法](WORKFLOW.md) | 參考 | 想知道做到哪、下一步是什麼、一張票怎麼走 | 每次合併或停下來之前 |
+| [票](tickets/)、[階段的範圍](specs/) | 參考 | 想知道某個功能做了什麼、怎麼驗的 | 合併票時 |
+| [CHANGELOG](../CHANGELOG.md) | 參考 | 想知道新版的使用者拿到什麼、改了什麼 | 合併票時 |
+| [decisions/](decisions/) | 說明 | 想知道某個跨模組決定「當初為什麼這樣選」 | 新的跨模組決策（決定、理由、被否決的方案）；0001–0007 只描述舊版 |
 | [名詞表](../GLOSSARY.md) | 參考 | 命名程式碼、票或文件裡的領域概念 | 新增或改寫領域名詞（先經擁有者確認） |
 | [research/](research/) | 參考 | 想看 brief〈查證過的事實〉某條的原始研究與來源 | 新的對外查證 |
 | [verify-legacy-on-device skill](../.claude/skills/verify-legacy-on-device/SKILL.md) | 操作指南 | 舊專案緊急修正改了使用者可見行為，要做強制的實機驗證 | 模擬器啟動方式、驗證流程、裝置端限制 |

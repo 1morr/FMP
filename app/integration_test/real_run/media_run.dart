@@ -208,7 +208,7 @@ void main() {
     } else {
       fail(
         'The system side of this scenario is not wired up on Windows yet '
-        '(Windows is skipped for now, docs/decisions.md 2026-11-18).',
+        '(Windows is skipped for now, docs/decisions/0091).',
       );
     }
   });

@@ -128,7 +128,7 @@ void main() {
 
 const _verifier = 'tool/release/verify_release_assets.dart';
 
-/// Release 對外之前的閘門（docs/adr/0006）：`verify` 等所有 build job 完成才跑
+/// Release 對外之前的閘門（docs/decisions/0006）：`verify` 等所有 build job 完成才跑
 /// 檢查腳本，`release` 等 `verify` 通過才跑，而且只上傳 `verify` 檢查過、打包成
 /// `release-assets` 的那一份。回傳違反的條目。
 List<String> releaseGateProblems(String workflowYaml) {

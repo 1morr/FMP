@@ -6,7 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../../tool/release/verify_release_assets.dart';
 
-/// `verify` job 是 Release 對外之前唯一看過產物的東西（docs/adr/0006），這裡用
+/// `verify` job 是 Release 對外之前唯一看過產物的東西（docs/decisions/0006），這裡用
 /// 假產物證明它擋得住該擋的，也不會被無關的差異擋下。
 void main() {
   const tag = 'v1.2.3';

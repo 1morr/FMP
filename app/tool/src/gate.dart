@@ -35,7 +35,7 @@ List<CheckStep> gateSteps({
     schemaSnapshotStep(app: app, shell: shell, out: out),
     // 文件檢查是 Python 腳本（規則寫在它的 docstring），在 repo 根目錄跑。
     commandStep('doc gate', shell, 'python3', [
-      'scripts/check_docs.py',
+      'scripts/docs_check.py',
     ], workingDirectory: app.parent),
     commandStep('doc gate tests', shell, 'python3', [
       '-m',

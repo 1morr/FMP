@@ -130,6 +130,23 @@ The in-depth docs are written in Traditional Chinese.
 | [docs/legacy/build-and-release.md](docs/legacy/build-and-release.md) | CI, releases, signing, in-app update assets |
 | [docs/legacy/troubleshooting.md](docs/legacy/troubleshooting.md) | Common build and runtime problems |
 
+## Project documents
+
+Written in Traditional Chinese; they describe the rewrite in `app/`.
+
+| | |
+|---|---|
+| [docs/STATUS.md](docs/STATUS.md) | What is happening now, what is waiting, what to try |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Phases and what each one has to reach |
+| [docs/WORKFLOW.md](docs/WORKFLOW.md) | How a change goes from idea to merge |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modules, dependency rules, technology |
+| [docs/design-brief.md](docs/design-brief.md) | What the product does and why |
+| [docs/tickets/](docs/tickets/), [docs/decisions/](docs/decisions/) | Tickets and decisions, one file each |
+| [docs/RESEARCH.md](docs/RESEARCH.md) | Verified facts, measurements, similar products |
+| [docs/development.md](docs/development.md) | Building and running the rewrite on each platform |
+| [GLOSSARY.md](GLOSSARY.md), [CHANGELOG.md](CHANGELOG.md), [AGENTS.md](AGENTS.md) | Terms, changes, notes for agents |
+| [docs/archive/](docs/archive/) | Session log and ticket numbers of the previous workflow |
+
 ## Privacy and disclaimer
 
 FMP hosts no music. It reads the public interfaces of platforms you already have

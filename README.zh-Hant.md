@@ -112,6 +112,23 @@ flutter test --exclude-tags live
 | [docs/legacy/build-and-release.md](docs/legacy/build-and-release.md) | CI、發布流程、簽章、應用內更新資源 |
 | [docs/legacy/troubleshooting.md](docs/legacy/troubleshooting.md) | 常見的建置與執行期問題 |
 
+## 專案文件
+
+描述的是 `app/` 裡重做中的新版。
+
+| | |
+|---|---|
+| [docs/STATUS.md](docs/STATUS.md) | 現在在做什麼、等誰決定、能試什麼 |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | 分幾個階段、各要達到什麼 |
+| [docs/WORKFLOW.md](docs/WORKFLOW.md) | 一個想法怎麼走到合併 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 模組、依賴規則、用的技術 |
+| [docs/design-brief.md](docs/design-brief.md) | 產品要做什麼、為什麼 |
+| [docs/tickets/](docs/tickets/)、[docs/decisions/](docs/decisions/) | 票與決定，各一個檔 |
+| [docs/RESEARCH.md](docs/RESEARCH.md) | 查證過的事實、量測、同類產品 |
+| [docs/development.md](docs/development.md) | 新版怎麼建置、在各平台實跑 |
+| [GLOSSARY.md](GLOSSARY.md)、[CHANGELOG.md](CHANGELOG.md)、[AGENTS.md](AGENTS.md) | 名詞、變更、給 agent 的說明 |
+| [docs/archive/](docs/archive/) | 舊流程的 session 紀錄與舊票號對照 |
+
 ## 隱私與免責聲明
 
 FMP 不託管任何音樂。它讀取的是你已經擁有帳號的那些平台的公開介面，你的收聽紀錄、播放清單、設定、憑證與下載內容全部留在你自己的裝置上。裡面沒有任何廣告或分析 SDK。

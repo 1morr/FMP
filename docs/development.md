@@ -1,6 +1,6 @@
 # FMP 新版開發
 
-> 新版（`app/`）怎麼建置、在各平台實跑驗證、閘門怎麼跑。架構在根目錄的 `ARCHITECTURE.md`。舊版的開發文件是 `docs/legacy/development.md`。
+> 新版（`app/`）怎麼建置、在各平台實跑驗證、閘門怎麼跑。架構在 `docs/ARCHITECTURE.md`。舊版的開發文件是 `docs/legacy/development.md`。
 
 ## 平台
 
@@ -142,9 +142,9 @@ log：`ssh winpc 'Get-Content "$env:APPDATA\com.personal.fmp\FMP Dev\logs\fmp.lo
 
 ## 開發環境與閘門
 
-- `dart run tool/check.dart --quick`（在 `app/` 裡跑）：產生 i18n、codegen（build_runner）、format、analyze、單元測試、schema 快照檢查（`ARCHITECTURE.md`〈測試策略〉）、文件閘門（`python3 scripts/check_docs.py` 與它的測試，在 repo 根目錄跑，要 Python 3；規則寫在腳本開頭）；commit 改到 `app/` 時由 `.githooks/pre-commit` 執行；沒改到 `app/`、但改到 `scripts/` 的檢查腳本或它們的測試時，hook 跑 `python3 scripts/check_docs.py` 與 `python3 -m unittest discover -s scripts/tests`；只改到 `docs/`、`.scratch/`、`AGENTS.md`、`ARCHITECTURE.md` 或 `CHANGELOG.md` 時只跑 `python3 scripts/check_docs.py`。
-- `dart run tool/check.dart`（完整版）：quick 之後依序做 macOS、iOS 模擬器、Android 模擬器、Windows（SSH 同步工作樹到 `winpc`、以排程工作執行，不靠 push）的建置，再跑 macOS 的原生測試（`native tests macos`）與四平台的 `integration_test`（指令見〈平台〉各平台的「閘門」），最後檢查插件打包產物是否最新（`plugin bundles (esbuild)`：在 `app/plugins/` 跑 `npm ci` 與 `npm run build -- --outdir <暫存目錄>`，含型別檢查，再和提交的各插件 `dist/` 逐位元組比對）。前面的步驟失敗也照跑完，最後列出每一步的結果；步驟名稱帶平台，失敗時印成 `FAIL build ios`、`FAIL integration_test windows: integration_test/<檔>`，退出碼非零。前置條件：在 Mac 上跑（iOS 建置要 Xcode），Android 模擬器先開好，`winpc` 的桌面有人登入；iOS 至少要有一台可用的 iPhone 模擬器，沒開著時閘門會開最近用過的那台（〈iOS 模擬器〉）。每張票合併前跑完整版。
-- `dart run tool/check.dart --skip-windows`：完整版，但不碰 `winpc`：Windows 的同步、建置與 `integration_test` 不跑，結果列成 `SKIP <步驟> (<原因>)`、不算失敗，其他步驟都綠就退出碼 0。2026-11-18 起 `winpc` 常藍屏（`docs/decisions.md`），擁有者說它恢復前，每張票合併前都用這個旗標跑完整版；沒跑的 Windows 實跑在票的 Comments 記一行 `Windows 跳過：…`，等恢復後由 M1 驗收票一次補。
+- `dart run tool/check.dart --quick`（在 `app/` 裡跑）：產生 i18n、codegen（build_runner）、format、analyze、單元測試、schema 快照檢查（`docs/ARCHITECTURE.md`〈測試策略〉）、文件閘門（`python3 scripts/docs_check.py` 與 `scripts/tests/`，在 repo 根目錄跑，要 Python 3；規則寫在腳本開頭）；commit 改到 `app/` 時由 `.githooks/pre-commit` 執行；沒改到 `app/`、但改到 `scripts/` 的檢查腳本或它們的測試時，hook 跑 `python3 scripts/docs_check.py` 與 `python3 -m unittest discover -s scripts/tests`；只改到 `docs/`、`AGENTS.md` 或 `CHANGELOG.md` 時只跑 `python3 scripts/docs_check.py`。
+- `dart run tool/check.dart`（完整版）：quick 之後依序做 macOS、iOS 模擬器、Android 模擬器、Windows（SSH 同步工作樹到 `winpc`、以排程工作執行，不靠 push）的建置，再跑 macOS 的原生測試（`native tests macos`）與四平台的 `integration_test`（指令見〈平台〉各平台的「閘門」），最後檢查插件打包產物是否最新（`plugin bundles (esbuild)`：在 `app/plugins/` 跑 `npm ci` 與 `npm run build -- --outdir <暫存目錄>`，含型別檢查，再和提交的各插件 `dist/` 逐位元組比對）。前面的步驟失敗也照跑完，最後列出每一步的結果；步驟名稱帶平台，失敗時印成 `FAIL build ios`、`FAIL integration_test windows: integration_test/<檔>`，退出碼非零。前置條件：在 Mac 上跑（iOS 建置要 Xcode），Android 模擬器先開好，`winpc` 的桌面有人登入；iOS 至少要有一台可用的 iPhone 模擬器，沒開著時閘門會開最近用過的那台（〈iOS 模擬器〉）。什麼時候要跑到哪些平台見 `docs/WORKFLOW.md`〈機器擋什麼〉。
+- `dart run tool/check.dart --skip-windows`：完整版，但不碰 `winpc`：Windows 的同步、建置與 `integration_test` 不跑，結果列成 `SKIP <步驟> (<原因>)`、不算失敗，其他步驟都綠就退出碼 0。2026-11-18 起 `winpc` 常藍屏（決定 0091），擁有者說它恢復前，每張票合併前都用這個旗標跑完整版；沒跑的 Windows 實跑在票的 Comments 記一行 `Windows 跳過：…`，等恢復後由 M1 驗收票一次補。
 - **共用裝置鎖**：完整版在 Mac 上的建置（三個平台與 macOS 的原生測試）之後、`build windows` 之前跑 `lock shared devices`，四平台的 `integration_test` 跑完後跑 `unlock shared devices`；中間的步驟（`winpc` 的同步、建置與 integration_test，macOS 的原生測試，模擬器與 macOS 的 integration_test）持有鎖時才跑，沒拿到就判失敗。同一時間只有一個 worktree 的完整版在碰共用裝置。
   - 位置：`git rev-parse --path-format=absolute --git-common-dir` 底下（所有 worktree 共用的 `.git`）的 `fmp-device.lock`，持有者資訊在同目錄的 `fmp-device.lock.holder`（JSON：`worktree`、`pid`、`started`）。實作在 `app/tool/src/device_lock.dart`。
   - 包裝指令：`dart run tool/device_lock.dart [--repo <目錄>] -- <指令> [參數…]`（在 `app/` 裡跑，照 util-linux `flock(1)` 包住一個指令的慣例）拿目前目錄所在 repo 的鎖、執行指令、指令結束就放鎖，退出碼是指令的退出碼（被訊號結束時是 128 + 訊號編號）；收到 SIGINT、SIGTERM、SIGHUP 時轉給指令。訊息印到 stderr。`--held` 只回答這個 worktree 是否持有這把鎖（是 0，否則 1）。
@@ -159,7 +159,7 @@ log：`ssh winpc 'Get-Content "$env:APPDATA\com.personal.fmp\FMP Dev\logs\fmp.lo
 
 ## 閘門
 
-成熟專案都有的幾道檢查各對到哪個指令；怎麼跑、跑在哪裡見〈開發環境與閘門〉。標「待定」的由 `.scratch/gates/` 的票補上，做完把那一列換成指令或設定檔。
+成熟專案都有的幾道檢查各對到哪個指令；怎麼跑、跑在哪裡見〈開發環境與閘門〉。標「待定」的由 Phase 3 的票補上，做完把那一列換成指令或設定檔。
 
 | 閘門 | 指令或設定檔 | 擋什麼 |
 | --- | --- | --- |
@@ -169,10 +169,10 @@ log：`ssh winpc 'Get-Content "$env:APPDATA\com.personal.fmp\FMP Dev\logs\fmp.lo
 | 單元測試 | `flutter test`（`--quick`） | 行為退化 |
 | 端到端冒煙 | `integration_test/` 的每個 `*_test.dart`，四平台各跑一次（`dart run tool/check.dart` 完整版） | 各模組都過、接起來卻跑不動 |
 | 原生測試 | macOS 的 `macos/RunnerTests`（XCTest；`dart run tool/check.dart` 完整版的 `native tests macos`） | Dart 看不到的原生行為退化，例如紅綠燈跑回原位、快速縮放視窗閃退（事實 M17） |
-| 密鑰掃描 | 待定，由 `.scratch/gates/issues/01-secret-scan.md` 補 | token、密碼被 commit 進公開 repo |
-| 依賴漏洞 | 待定，由 `.scratch/gates/issues/02-dependency-audit.md` 補 | 用到有已知漏洞的套件 |
-| 依賴更新 | 待定，由 `.scratch/gates/issues/03-dependency-updates.md` 補 | 依賴長期沒更新 |
+| 密鑰掃描 | 待定，由 `docs/tickets/046-secret-scan.md` 補 | token、密碼被 commit 進公開 repo |
+| 依賴漏洞 | 待定，由 `docs/tickets/047-dependency-audit.md` 補 | 用到有已知漏洞的套件 |
+| 依賴更新 | 待定，由 `docs/tickets/048-dependency-updates.md` 補 | 依賴長期沒更新 |
 
 ## Commit message
 
-Conventional Commits：`<type>(<scope>): <subject>`，英文祈使句、小寫開頭、無句號，標題不超過 72 字元。type 是 feat、fix、docs、style、refactor、perf、test、build、ci、chore、revert。`.githooks/commit-msg` 跑 `scripts/check_commit_msg.py` 擋不合格的；照收的例外：git 預設的合併與 revert 訊息，以及合併票用的 `merge: ticket NN <slug>`（正在合併時的訊息一律放行）。舊版的緊急修正也照這個格式。
+Conventional Commits：`<type>(<scope>): <subject>`，英文祈使句、小寫開頭、無句號，標題不超過 72 字元。type 是 feat、fix、docs、style、refactor、perf、test、build、ci、chore、revert。`.githooks/commit-msg` 跑 `scripts/check_commit_msg.py` 擋不合格的；照收的例外：git 預設的合併與 revert 訊息，以及合併票用的 `merge: ticket NNN <slug>`（正在合併時的訊息一律放行）。舊版的緊急修正也照這個格式。

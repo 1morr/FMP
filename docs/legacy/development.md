@@ -9,7 +9,7 @@
 | Android | `JustAudioService` / ExoPlayer | 背景播放、通知列控制、儲存權限 |
 | Windows | `MediaKitAudioService` / libmpv | 音訊裝置切換、SMTC、系統匣、全域快速鍵、歌詞子視窗 |
 
-為什麼保留兩個後端見 [ADR 0003](../adr/0003-two-audio-backends.md)。技術棧見 [README](../../README.md#built-with)，版本以 `pubspec.yaml` 為準；Windows 本機建置需要的原生工具見〈[建置指南](building.md)〉。
+為什麼保留兩個後端見 [ADR 0003](../decisions/0003-two-audio-backends.md)。技術棧見 [README](../../README.md#built-with)，版本以 `pubspec.yaml` 為準；Windows 本機建置需要的原生工具見〈[建置指南](building.md)〉。
 
 ## 架構地圖
 

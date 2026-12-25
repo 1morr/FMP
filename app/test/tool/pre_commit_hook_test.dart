@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// `.githooks/pre-commit`：staged 檔案含 `app/` 時跑
 /// `dart run tool/check.dart --quick`；沒有 `app/`、但有文件或票時跑
-/// `python3 scripts/check_docs.py`；只改舊版時都不跑。在暫存 repo 裡用真的
+/// `python3 scripts/docs_check.py`；只改舊版時都不跑。在暫存 repo 裡用真的
 /// `git commit` 驗證，兩支檢查都換成留下記號的替身。
 void main() {
   final hook = File('../.githooks/pre-commit');
@@ -89,7 +89,7 @@ void main(List<String> args) {
 
   /// 文件檢查的替身：留下記號，`DOCS_FAIL` 存在時失敗。
   void fakeDocsCheck() {
-    write('scripts/check_docs.py', '''
+    write('scripts/docs_check.py', '''
 import os, sys
 open("docs-check-ran", "w").write(" ".join(k for k in os.environ if k.startswith("GIT_")))
 sys.exit(1 if os.path.exists("DOCS_FAIL") else 0)
@@ -111,10 +111,10 @@ sys.exit(1 if os.path.exists("DOCS_FAIL") else 0)
   });
 
   for (final path in [
-    'docs/progress.md',
-    '.scratch/m1/issues/01-x.md',
+    'docs/STATUS.md',
+    'docs/tickets/001-x.md',
     'AGENTS.md',
-    'ARCHITECTURE.md',
+    'docs/ARCHITECTURE.md',
   ]) {
     test('a commit touching $path runs only the docs check', () {
       fakeDocsCheck();
@@ -131,8 +131,8 @@ sys.exit(1 if os.path.exists("DOCS_FAIL") else 0)
   test('a failing docs check blocks the commit', () {
     fakeDocsCheck();
     write('DOCS_FAIL', '');
-    write('docs/progress.md', '# 進度\n');
-    git(['add', 'docs/progress.md']);
+    write('docs/STATUS.md', '# 進度\n');
+    git(['add', 'docs/STATUS.md']);
     expect(git(['commit', '-q', '-m', 'docs change']).exitCode, isNot(0));
     expect(
       git(['log', '--oneline']).stdout.toString().trim().split('\n'),

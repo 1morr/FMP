@@ -119,3 +119,28 @@ repo 根目錄的現行 App，凍結中，只收緊急修正。
 
 **新版（New app）**：
 這次從零重寫、將取代舊版的 App。
+
+## 現場與直播
+
+**歌回（Singing stream）**：
+主播以唱歌為主的直播，錄影常是一支兩三小時的長影片，裡面有十幾到幾十首歌。
+
+**拆歌（Song segmentation）**：
+把一支長影片切成一首首有起訖時間的歌，每首可以單獨播放與排進佇列。
+
+**版本（Version）**：
+同一首歌的不同錄音或演出，例如原版、現場、翻唱。
+
+## 技術
+
+**fjs**：
+在 App 裡跑插件的 JS 引擎，底層是 QuickJS-NG。
+
+**HLS（HTTP Live Streaming）**：
+把一段音訊描述成許多小段的播放清單；Apple 平台播 B 站的音訊靠它避免播到一半中斷。
+
+**drift**：
+Dart 的 SQLite 函式庫，佇列、設定與搜尋紀錄存在這裡。
+
+**SMTC（System Media Transport Controls）**：
+Windows 的系統媒體浮層與媒體鍵。

@@ -19,14 +19,14 @@ if echo "$staged" | grep -q '^app/'; then
 fi
 cd "$root" || exit 1
 if echo "$staged" | grep -qE '^(scripts/[^/]+\.py$|scripts/tests/)'; then
-  python3 scripts/check_docs.py || exit 1
+  python3 scripts/docs_check.py || exit 1
   python3 -m unittest discover -s scripts/tests >/dev/null 2>&1 || {
     echo "pre-commit: scripts/tests 沒過，跑 python3 -m unittest discover -s scripts/tests 看是哪一條" >&2
     exit 1
   }
   exit 0
 fi
-if echo "$staged" | grep -qE '^(docs/|\.scratch/|AGENTS\.md$|ARCHITECTURE\.md$|CHANGELOG\.md$)'; then
-  exec python3 scripts/check_docs.py
+if echo "$staged" | grep -qE '^(docs/|AGENTS\.md$|CHANGELOG\.md$)'; then
+  exec python3 scripts/docs_check.py
 fi
 exit 0

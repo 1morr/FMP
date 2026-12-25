@@ -3,7 +3,7 @@
 ///     AAPT2=<aapt2 路徑> dart run tool/release/verify_release_assets.dart \
 ///         <產物目錄> <tag> <versionCode>
 ///
-/// Release 不再建成草稿等人按 publish（`docs/adr/0006`），發布前看過產物的只有
+/// Release 不再建成草稿等人按 publish（`docs/decisions/0006`），發布前看過產物的只有
 /// 這支腳本。它只擋結構性錯誤：缺檔或多檔、checksums 對不上、APK 的版本不是 tag
 /// 的版本、Windows 安裝檔不是執行檔。執行期才會壞的 build 它看不到。
 library;

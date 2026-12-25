@@ -356,7 +356,7 @@ jobs:
           path: fmp-*.exe
           retention-days: 30
 
-  # Release 不建草稿、不等人按 publish（docs/adr/0006），對外之前看過產物的只有
+  # Release 不建草稿、不等人按 publish（docs/decisions/0006），對外之前看過產物的只有
   # 這個 job。release job 上傳的就是它檢查過、再打包成 release-assets 的那一份。
   verify:
     name: Verify release assets
