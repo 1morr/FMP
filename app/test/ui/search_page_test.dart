@@ -20,6 +20,7 @@ import 'package:fmp/search/parts.dart';
 import 'package:fmp/search/search_history.dart';
 import 'package:fmp/ui/common/format.dart';
 import 'package:fmp/ui/search/search_page.dart';
+import 'package:fmp/ui/search/search_rows.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/ui/common/empty_state.dart';
 import 'package:fmp/ui/search/search_parts.dart';
@@ -212,7 +213,7 @@ void main() {
 
     /// 按 Tab 直到表格有鍵盤焦點。
     Future<void> tabIntoTable(WidgetTester tester) async {
-      for (var i = 0; i < 20; i++) {
+      for (var i = 0; i < 120; i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pumpAndSettle();
         if (FocusManager.instance.primaryFocus?.debugLabel ==
@@ -249,6 +250,61 @@ void main() {
       expect(queue.calls, ['playTemporarily 2']);
       done();
     });
+
+    /// [count] 首結果；第 1 首與最後一首有分 P。
+    SearchState manyResults(int count) => SearchState(
+      query: '夜',
+      sources: [
+        SourceResults(
+          manifest: _songsManifest,
+          isEnd: true,
+          pages: [
+            [
+              for (var i = 1; i <= count; i++)
+                _track(
+                  '$i',
+                  title: '歌 $i',
+                  partCount: i == 1 || i == count ? 40 : null,
+                ),
+            ],
+          ],
+        ),
+      ],
+    );
+
+    for (final (size, count, expanded) in [
+      (desktop, 35, false),
+      (desktop, 500, false),
+      (const Size(800, 600), 35, true),
+      (const Size(800, 600), 500, true),
+    ]) {
+      final name =
+          '${size.width.toInt()} wide, $count results'
+          '${expanded ? ' with parts open' : ''}';
+      testWidgets('$name: the keyboard brings back a selected row that is '
+          'scrolled far away', (tester) async {
+        await start(tester, size, mouse: true, state: manyResults(count));
+        listParts = (_) async => [
+          for (var i = 1; i <= 40; i++) _track('p$i', title: '分 P $i'),
+        ];
+        if (expanded) {
+          await tester.tap(find.byTooltip('展開分 P').first);
+          await tester.pumpAndSettle();
+          expect(find.text('分 P 1'), findsOneWidget);
+        }
+        await tabIntoTable(tester);
+        await expectFarRowsComeBack(
+          tester,
+          table: 'search results',
+          row: (number) => find.byKey(
+            ValueKey(TrackRef(pluginId: 'songs', trackId: '$number')),
+          ),
+          isRow: (widget) => widget is SearchTableRow,
+          menuItem: '加入佇列',
+        );
+        done();
+      });
+    }
 
     testWidgets('desktop: switching apps leaves the results where the mouse '
         'scrolled them', (tester) async {

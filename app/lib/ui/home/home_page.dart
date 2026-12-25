@@ -100,6 +100,11 @@ class _HomePageState extends ConsumerState<HomePage> {
   void _menu(Track track, Offset at) =>
       unawaited(showTrackActions(context, ref, track, at: at));
 
+  Future<void> _menuOnRow(Track track) async {
+    final at = await _selectedRow.revealForMenu();
+    if (at != null && mounted) _menu(track, at);
+  }
+
   void _select(Track track) {
     setState(() => _selected = track.ref);
     _focus.requestFocus();
@@ -138,11 +143,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final tracks = _visibleTracks();
     final at = tracks.indexWhere((t) => t.ref == _selected);
     if (isMenuKey(event) && at >= 0) {
-      if (event is KeyDownEvent) {
-        if (_selectedRow.position case final point?) {
-          _menu(tracks[at], point);
-        }
-      }
+      if (event is KeyDownEvent) unawaited(_menuOnRow(tracks[at]));
       return KeyEventResult.handled;
     }
     switch (event.logicalKey) {
@@ -153,11 +154,11 @@ class _HomePageState extends ConsumerState<HomePage> {
         setState(
           () => _selected = tracks[math.min(at + 1, tracks.length - 1)].ref,
         );
-        _selectedRow.reveal();
+        unawaited(_selectedRow.reveal());
         return KeyEventResult.handled;
       case LogicalKeyboardKey.arrowUp when tracks.isNotEmpty:
         setState(() => _selected = tracks[math.max(at - 1, 0)].ref);
-        _selectedRow.reveal();
+        unawaited(_selectedRow.reveal());
         return KeyEventResult.handled;
       default:
         return KeyEventResult.ignored;

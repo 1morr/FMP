@@ -357,7 +357,7 @@ class SearchTableHeader extends StatelessWidget {
   }
 }
 
-/// 表格的一列（`.srh-tr`）：高 50、圓角 8。按下就選取（⌘ 加減、⇧ 選一段，
+/// 表格的一列（`.srh-tr`）：高 [height]、圓角 8。按下就選取（⌘ 加減、⇧ 選一段，
 /// 由 [onPointerDown] 判斷），雙擊或按序號位置的播放鈕臨時播放，右鍵或 ⋮
 /// 開選單。滑過時序號變播放鈕，⋮ 只在滑過或選取時出現。
 class SearchTableRow extends ConsumerStatefulWidget {
@@ -381,6 +381,9 @@ class SearchTableRow extends ConsumerStatefulWidget {
     this.loadingParts = false,
     this.onToggleParts,
   });
+
+  /// 定值：清單靠它直接算出遠處的列在哪裡。
+  static const height = 50.0;
 
   final Track track;
 
@@ -469,7 +472,7 @@ class _SearchTableRowState extends ConsumerState<SearchTableRow> {
             selectedRow: widget.selectedRow,
             onActivate: widget.onPlay,
             child: Container(
-              height: 50,
+              height: SearchTableRow.height,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
                 color: widget.selected

@@ -79,7 +79,10 @@ class ShellInsets extends InheritedWidget {
 /// 把 [context] 那一塊捲到頁面上看得到的地方：讓出浮在頁面上的側欄、頂列與
 /// 播放列（[ShellInsets]），已經看得到就不動。框架自己的捲動
 /// （[Scrollable.ensureVisible]）不知道畫面邊緣蓋著這些東西。
-void revealInPage(BuildContext context) {
+///
+/// [rect] 是 [context] 裡面的一塊；null 是整塊。[context] 是清單（sliver）時
+/// 可以指定還沒建出來的一列，座標從清單的開頭算。
+void revealInPage(BuildContext context, {Rect? rect}) {
   final page = ShellInsets.of(context);
   final bar = ShellInsets.topBarOf(context);
   final target = context.findRenderObject()!;
@@ -92,8 +95,10 @@ void revealInPage(BuildContext context) {
       Axis.horizontal => (page.left, page.right),
     };
     final position = scroll.position;
-    final last = viewport.getOffsetToReveal(target, 0).offset - before;
-    final first = viewport.getOffsetToReveal(target, 1).offset + after;
+    final last =
+        viewport.getOffsetToReveal(target, 0, rect: rect).offset - before;
+    final first =
+        viewport.getOffsetToReveal(target, 1, rect: rect).offset + after;
     // 放不下時先顧開頭。
     final to = math
         .min(last, math.max(first, position.pixels))

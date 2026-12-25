@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -419,16 +420,15 @@ class _QueuePageState extends ConsumerState<QueuePage>
     final entries = ref.read(queueProvider).entries;
     final alt = HardwareKeyboard.instance.isAltPressed;
     if (isMenuKey(event)) {
-      final at = _selectedRow.position;
-      if (at != null) _showMenu(_selectedId!, at);
+      unawaited(_menuOnRow(_selectedId!));
     } else if (!alt && key == LogicalKeyboardKey.arrowUp) {
       if (index > 0) setState(() => _selectedId = entries[index - 1].id);
-      _selectedRow.reveal();
+      unawaited(_selectedRow.reveal());
     } else if (!alt && key == LogicalKeyboardKey.arrowDown) {
       if (index < entries.length - 1) {
         setState(() => _selectedId = entries[index + 1].id);
       }
-      _selectedRow.reveal();
+      unawaited(_selectedRow.reveal());
     } else if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter) {
       _queue.playAt(index);
@@ -447,6 +447,11 @@ class _QueuePageState extends ConsumerState<QueuePage>
       return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
+  }
+
+  Future<void> _menuOnRow(int id) async {
+    final at = await _selectedRow.revealForMenu();
+    if (at != null && mounted) await _showMenu(id, at);
   }
 
   Future<void> _showMenu(int id, Offset at) async {
@@ -580,6 +585,10 @@ class _QueuePageState extends ConsumerState<QueuePage>
         return _cardExtent(layout, queue, temporary!, rewind, width);
       }
 
+      final selected = items.indexWhere(
+        (item) => item is TrackItem && item.entry.id == _selectedId,
+      );
+
       // 收起中每一幀重排列高。
       scroll = AnimatedBuilder(
         animation: _ghostMotion,
@@ -593,38 +602,45 @@ class _QueuePageState extends ConsumerState<QueuePage>
             ),
             SliverPadding(
               padding: horizontal,
-              sliver: SliverReorderableList(
-                itemCount: items.length,
-                itemExtentBuilder: (index, dimensions) =>
-                    extentOf(items[index], dimensions.crossAxisExtent),
-                proxyDecorator: (child, index, animation) =>
-                    queueLift(context, child),
-                onReorderItem: (from, to) => _onReorder(items, from, to),
-                onReorderStart: (_) => _reordering = true,
-                onReorderEnd: (_) {
-                  _reordering = false;
-                  // 放下的這一幀之後再拿掉，免得和這次排序的重建撞在一起。
-                  WidgetsBinding.instance.addPostFrameCallback(
-                    (_) => _dropFinishedGhosts(),
-                  );
-                },
-                findChildIndexCallback: (key) {
-                  if (key is! ValueKey<int>) return null;
-                  final at = items.indexWhere(
-                    (item) => item is TrackItem && item.entry.id == key.value,
-                  );
-                  return at < 0 ? null : at;
-                },
-                itemBuilder: (context, i) => _item(
-                  context,
-                  layout,
-                  items,
-                  i,
-                  queue: queue,
-                  current: current,
-                  playing: playing,
-                  temporary: temporary,
-                  rewind: rewind,
+              sliver: SelectedRowSliver(
+                selectedRow: selected >= 0 ? _selectedRow : null,
+                topIn: (width) => items
+                    .take(selected)
+                    .fold(0, (sum, item) => sum + extentOf(item, width)),
+                height: layout.rowExtent,
+                sliver: SliverReorderableList(
+                  itemCount: items.length,
+                  itemExtentBuilder: (index, dimensions) =>
+                      extentOf(items[index], dimensions.crossAxisExtent),
+                  proxyDecorator: (child, index, animation) =>
+                      queueLift(context, child),
+                  onReorderItem: (from, to) => _onReorder(items, from, to),
+                  onReorderStart: (_) => _reordering = true,
+                  onReorderEnd: (_) {
+                    _reordering = false;
+                    // 放下的這一幀之後再拿掉，免得和這次排序的重建撞在一起。
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => _dropFinishedGhosts(),
+                    );
+                  },
+                  findChildIndexCallback: (key) {
+                    if (key is! ValueKey<int>) return null;
+                    final at = items.indexWhere(
+                      (item) => item is TrackItem && item.entry.id == key.value,
+                    );
+                    return at < 0 ? null : at;
+                  },
+                  itemBuilder: (context, i) => _item(
+                    context,
+                    layout,
+                    items,
+                    i,
+                    queue: queue,
+                    current: current,
+                    playing: playing,
+                    temporary: temporary,
+                    rewind: rewind,
+                  ),
                 ),
               ),
             ),

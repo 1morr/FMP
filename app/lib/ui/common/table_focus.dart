@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderSliver;
 import 'package:flutter/services.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
@@ -79,7 +82,7 @@ class TableFocus extends StatelessWidget {
       NotificationListener<FocusMovedNotification>(
         onNotification: (moved) {
           if (moved.target != node.context) return false;
-          selectedRow.reveal();
+          unawaited(selectedRow.reveal());
           return true;
         },
         child: Focus(
@@ -139,27 +142,79 @@ class _FocusableTableRowState extends State<FocusableTableRow> {
   }
 }
 
+/// 表格裡的一段列（[sliver]）。長的清單會卸掉捲遠的列，選取的列不在時，
+/// 靠這裡登記的位置捲回去：[topIn] 是 [sliver] 這麼寬時，那一列離它的開頭
+/// 多遠，[height] 是那一列的高。
+class SelectedRowSliver extends StatefulWidget {
+  const SelectedRowSliver({
+    super.key,
+    required this.selectedRow,
+    required this.topIn,
+    required this.height,
+    required this.sliver,
+  });
+
+  /// null 時選取的列不在這一段。
+  final SelectedRow? selectedRow;
+  final double Function(double width) topIn;
+  final double height;
+  final Widget sliver;
+
+  @override
+  State<SelectedRowSliver> createState() => _SelectedRowSliverState();
+}
+
+class _SelectedRowSliverState extends State<SelectedRowSliver> {
+  @override
+  void didUpdateWidget(SelectedRowSliver old) {
+    super.didUpdateWidget(old);
+    if (old.selectedRow?._place == this) old.selectedRow!._place = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    widget.selectedRow?._place = this;
+    return widget.sliver;
+  }
+
+  void _reveal() {
+    final list = context.findRenderObject()! as RenderSliver;
+    final width = list.constraints.crossAxisExtent;
+    revealInPage(
+      context,
+      rect: Rect.fromLTWH(0, widget.topIn(width), width, widget.height),
+    );
+  }
+}
+
 /// 表格選取的那一列現在在哪裡；列畫出來時自己登記
-/// （[FocusableTableRow.selectedRow]）。不用 GlobalKey：視窗跨過寬度分級時，
-/// 它會在排版途中從舊的列搬到新的列，輔助功能開著時框架的斷言就一直跳。
+/// （[FocusableTableRow.selectedRow]），長的清單另外登記它該在的位置
+/// （[SelectedRowSliver]）。不用 GlobalKey：視窗跨過寬度分級時，它會在排版
+/// 途中從舊的列搬到新的列，輔助功能開著時框架的斷言就一直跳。
 class SelectedRow {
   BuildContext? _row;
+  _SelectedRowSliverState? _place;
 
-  /// 左下角的螢幕座標，鍵盤開選單時從這裡長出來；那一列不在畫面上時是 null。
-  Offset? get position {
+  /// 等選取或焦點的變化畫出來，再把那一列捲到看得到的地方。只在使用者用
+  /// 鍵盤移動或開選單時呼叫；切回 App、關掉選單時框架把焦點還回來，不捲。
+  Future<void> reveal() async {
+    // 列不在時先捲到它該在的位置，下一幀建出來再對準。清單的總長在捲到之前
+    // 是估的，往底部跳可能先被截短，所以多試幾次。
+    for (var i = 0; i < 6; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (_row case final row? when row.mounted) return revealInPage(row);
+      if (_place case final place? when place.mounted) place._reveal();
+    }
+  }
+
+  /// 鍵盤開選單的位置：把那一列捲出來，回傳它左下角的螢幕座標；沒有那一列
+  /// 時是 null。
+  Future<Offset?> revealForMenu() async {
+    await reveal();
+    await WidgetsBinding.instance.endOfFrame;
     final row = _row;
     if (row == null || !row.mounted) return null;
     final box = row.findRenderObject()! as RenderBox;
     return box.localToGlobal(box.size.bottomLeft(Offset.zero));
-  }
-
-  /// 等選取或焦點的變化畫出來，再把那一列捲到看得到的地方。只在使用者用
-  /// 鍵盤移動時呼叫；切回 App、關掉選單時框架把焦點還回來，不捲。
-  void reveal() {
-    WidgetsBinding.instance
-      ..addPostFrameCallback((_) {
-        if (_row case final row? when row.mounted) revealInPage(row);
-      })
-      ..ensureVisualUpdate();
   }
 }

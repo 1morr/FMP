@@ -1242,6 +1242,56 @@ void main() {
       expect(current(), 'Song 20');
     });
 
+    for (final (size, count, temporary) in [
+      (desktop, 35, false),
+      (desktop, 500, false),
+      (const Size(800, 600), 35, false),
+      (const Size(800, 600), 500, true),
+    ]) {
+      final name =
+          '${size.width.toInt()} wide, $count tracks'
+          '${temporary ? ' with a temporary one' : ''}';
+      desktopTest('$name: the keyboard brings back a selected row that is '
+          'scrolled far away', (tester) async {
+        await start(
+          tester,
+          size,
+          count: count,
+          current: 1,
+          temporary: temporary ? song(900) : null,
+          platform: TargetPlatform.macOS,
+        );
+        await tabIntoTable(tester);
+        await expectFarRowsComeBack(
+          tester,
+          table: 'queue table',
+          row: (number) => rowOf('Song $number'),
+          isRow: (widget) => widget is QueueTableRow,
+          menuItem: '從佇列移除',
+        );
+      });
+    }
+
+    for (final (playing, top) in [(250, false), (500, true), (1, false)]) {
+      desktopTest('desktop: the first Tab into the table goes to playing row '
+          '$playing of 500 even when it is scrolled far away', (tester) async {
+        await start(
+          tester,
+          desktop,
+          count: 500,
+          current: playing,
+          platform: TargetPlatform.macOS,
+        );
+        await wheelToEnd(tester, top: top);
+        expect(rowOf('Song $playing'), findsNothing);
+        await tabIntoTable(tester);
+        expect(ringed(tester, 'Song $playing'), isTrue);
+        final row = tester.getRect(rowOf('Song $playing'));
+        expect(row.top, greaterThanOrEqualTo(58));
+        expect(row.bottom, lessThanOrEqualTo(desktop.height - 80));
+      });
+    }
+
     desktopTest('desktop: switching apps leaves the page where the mouse '
         'scrolled it', (tester) async {
       await start(tester, desktop, platform: TargetPlatform.macOS);
