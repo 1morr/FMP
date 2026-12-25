@@ -5,6 +5,7 @@ Flutter 音樂播放器，音源是 Bilibili、YouTube、網易雲音樂。新�
 ## 動手前先讀
 
 - 做事的方法：`docs/WORKFLOW.md`。現況與下一步：`docs/STATUS.md`。票：`docs/tickets/`。
+- 畫面長什麼樣：根目錄的 `DESIGN.md`；它沒寫到的頁面與行為照 `docs/design/DESIGN.md`。
 - 模組怎麼分、誰能依賴誰：`docs/ARCHITECTURE.md`。產品要做什麼：`docs/design-brief.md`，方向衝突時以它為準。命名用 `GLOSSARY.md` 的詞。
 - 建置、在各平台實跑、閘門的前置條件：`docs/development.md`。
 - 只讀票列的和這次用得上的章節，不必整份讀完。
