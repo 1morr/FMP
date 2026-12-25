@@ -103,8 +103,13 @@ class CoverShelf extends StatelessWidget {
     );
   }
 
-  Widget _cover(Track track) =>
-      Cover(url: track.coverUrl, size: _height, width: _width, radius: 12);
+  /// 清單用的小圖只有 160 見方，放到這麼大會糊，用大圖。
+  Widget _cover(Track track) => Cover(
+    url: track.largestCoverUrl,
+    size: _height,
+    width: _width,
+    radius: 12,
+  );
 
   Widget _card(BuildContext context, Track track) {
     final colors = context.fmpColors;
