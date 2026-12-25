@@ -514,7 +514,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final id = source.manifest.id;
     const heading = ChartsHeading(
       desk: true,
-      padding: EdgeInsets.fromLTRB(4, 14, 4, 0),
+      padding: EdgeInsets.fromLTRB(4, 30, 4, 0),
     );
     if (charts.neverLoadedOffline) {
       return Column(
@@ -529,7 +529,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       children: [
         heading,
         Padding(
-          padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
+          padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
           child: ChartChips(
             sources: charts.sources,
             selected: id,

@@ -112,7 +112,6 @@ class _TransportBarState extends ConsumerState<TransportBar> {
                 Cover(
                   url: track.coverUrl,
                   size: touch ? 48 : 44,
-                  width: touch ? 85 : 78,
                   radius: 10,
                   crossFade: true,
                 ),

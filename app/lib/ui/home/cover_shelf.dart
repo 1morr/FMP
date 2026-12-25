@@ -8,7 +8,7 @@ import 'package:fmp/ui/common/source_mark.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 首頁可以橫捲的 16:9 封面（根目錄 `DESIGN.md` 5.1、6.5）：整組從視窗左緣
+/// 首頁可以橫捲的正方形封面（根目錄 `DESIGN.md` 5.1、6.5）：整組從視窗左緣
 /// 排起，第一張對齊頁面左緣 [leading]，往左捲時從側欄底下過。還沒捲時側欄
 /// 底下鋪開頭那幾張的鏡像，只是裝飾，螢幕閱讀器讀不到。
 ///
@@ -30,16 +30,14 @@ class CoverShelf extends StatelessWidget {
   final ValueChanged<Track> onPlay;
   final void Function(Track track, Offset at) onMenu;
 
-  /// 音源的封面常是 640 寬，兩倍像素下最多放到 320 才不糊。
-  static const _width = 320.0;
-  static const _height = 180.0;
+  static const _size = 168.0;
   static const _rows = 2;
   static const _gap = 16.0;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.fmpColors;
-    const step = _width + _gap;
+    const step = _size + _gap;
     final columns = (tracks.length / _rows).ceil();
     final rows = [
       for (var from = 0; from < tracks.length; from += columns)
@@ -63,40 +61,54 @@ class CoverShelf extends StatelessWidget {
             ),
           ),
         ),
-        SingleChildScrollView(
-          key: const Key('cover-shelf'),
-          scrollDirection: Axis.horizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 20,
-            children: [
-              for (final row in rows)
-                Stack(
-                  children: [
-                    for (var i = 0; i * step < leading && i < row.length; i++)
-                      Positioned(
-                        left: leading - step * (i + 1),
-                        top: 0,
-                        child: ExcludeSemantics(
-                          child: Transform.flip(
-                            flipX: true,
-                            child: _cover(row[i]),
+        LayoutBuilder(
+          builder: (context, box) => SingleChildScrollView(
+            key: const Key('cover-shelf'),
+            scrollDirection: Axis.horizontal,
+            // 一列只有 5 張，寬視窗裡一次就排得下；至少留一個側欄的寬度可以捲，
+            // 封面才到得了側欄底下。
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: box.maxWidth + leading),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 20,
+                children: [
+                  for (final row in rows)
+                    Stack(
+                      children: [
+                        for (
+                          var i = 0;
+                          i * step < leading && i < row.length;
+                          i++
+                        )
+                          Positioned(
+                            left: leading - step * (i + 1),
+                            top: 0,
+                            child: ExcludeSemantics(
+                              child: Transform.flip(
+                                flipX: true,
+                                child: _cover(row[i]),
+                              ),
+                            ),
+                          ),
+                        Padding(
+                          padding: EdgeInsets.only(
+                            left: leading,
+                            right: trailing,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: _gap,
+                            children: [
+                              for (final track in row) _card(context, track),
+                            ],
                           ),
                         ),
-                      ),
-                    Padding(
-                      padding: EdgeInsets.only(left: leading, right: trailing),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: _gap,
-                        children: [
-                          for (final track in row) _card(context, track),
-                        ],
-                      ),
+                      ],
                     ),
-                  ],
-                ),
-            ],
+                ],
+              ),
+            ),
           ),
         ),
       ],
@@ -104,12 +116,8 @@ class CoverShelf extends StatelessWidget {
   }
 
   /// 清單用的小圖只有 160 見方，放到這麼大會糊，用大圖。
-  Widget _cover(Track track) => Cover(
-    url: track.largestCoverUrl,
-    size: _height,
-    width: _width,
-    radius: 12,
-  );
+  Widget _cover(Track track) =>
+      Cover(url: track.largestCoverUrl, size: _size, radius: 12);
 
   Widget _card(BuildContext context, Track track) {
     final colors = context.fmpColors;
@@ -120,7 +128,7 @@ class CoverShelf extends StatelessWidget {
         onTap: () => onPlay(track),
         focusRadius: 12,
         builder: (context, _) => SizedBox(
-          width: _width,
+          width: _size,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

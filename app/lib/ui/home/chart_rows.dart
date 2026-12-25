@@ -196,7 +196,7 @@ class TrackSubLine extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: desk ? 12 : 13,
-              height: desk ? 15 / 12 : 17 / 13,
+              height: desk ? 16 / 12 : 17 / 13,
               letterSpacing: 0,
               color: colors.label2,
             ),
@@ -213,8 +213,8 @@ Offset anchorOf(BuildContext context) {
   return box.localToGlobal(box.size.bottomRight(Offset.zero));
 }
 
-/// 桌面與窄視窗的排行榜一列（`.hm-dr`）：名次 14、封面 32、曲名＋音源符號
-/// ＋作者，欄夠寬（[showDuration]）時尾端有時長。單擊選取、雙擊播放
+/// 桌面與窄視窗的排行榜一列（根目錄 `DESIGN.md` 第 4 節）：固定高 [height]，
+/// 各欄才逐列對齊；名次 14、封面 [cover]、曲名（最多兩行）＋音源符號＋作者，欄夠寬（[showDuration]）時尾端有時長。單擊選取、雙擊播放
 /// （設計稿〈待確認〉1）；滑過時名次變播放鈕、尾端浮出 ⋮；右鍵與 ⋮ 開同一個
 /// 選單。
 class ChartDeskRow extends ConsumerStatefulWidget {
@@ -249,6 +249,9 @@ class ChartDeskRow extends ConsumerStatefulWidget {
 
   /// 榜有鍵盤焦點、選取的是這列：畫焦點外框。
   final bool focused;
+
+  static const height = 62.0;
+  static const cover = 40.0;
 
   /// 欄寬到這裡才放時長（`.hm-col` 的 container query）。
   static const durationFrom = 280.0;
@@ -325,7 +328,7 @@ class _ChartDeskRowState extends ConsumerState<ChartDeskRow> {
               anchorKey: widget.menuAnchor,
               onActivate: widget.onPlay,
               child: Container(
-                height: 46,
+                height: ChartDeskRow.height,
                 padding: const EdgeInsets.only(left: 4, right: 6),
                 decoration: BoxDecoration(
                   color: background,
@@ -348,7 +351,7 @@ class _ChartDeskRowState extends ConsumerState<ChartDeskRow> {
                         const SizedBox(width: 9),
                         Cover(
                           url: track.coverUrl,
-                          size: 32,
+                          size: ChartDeskRow.cover,
                           radius: context.fmpMetrics.radii.thumbnail,
                         ),
                         const SizedBox(width: 9),
@@ -359,7 +362,7 @@ class _ChartDeskRowState extends ConsumerState<ChartDeskRow> {
                             children: [
                               Text(
                                 track.title,
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 13,
@@ -369,7 +372,7 @@ class _ChartDeskRowState extends ConsumerState<ChartDeskRow> {
                                       ? colors.accent
                                       : colors.label,
                                   fontWeight: widget.isCurrent
-                                      ? FontWeight.w600
+                                      ? FontWeight.w700
                                       : FontWeight.w500,
                                 ),
                               ),
@@ -406,7 +409,7 @@ class _ChartDeskRowState extends ConsumerState<ChartDeskRow> {
                     if (_hovered || widget.selected)
                       Positioned(
                         right: -4,
-                        top: 9,
+                        top: (ChartDeskRow.height - 28) / 2,
                         child: Container(
                           padding: const EdgeInsets.only(left: 12),
                           decoration: BoxDecoration(
@@ -462,9 +465,9 @@ class ChartSkeletonRow extends StatelessWidget {
         ),
       ),
     );
-    final cover = desk ? 32.0 : 48.0;
+    final cover = desk ? ChartDeskRow.cover : 48.0;
     return Container(
-      height: desk ? 46 : 60,
+      height: desk ? ChartDeskRow.height : 60,
       padding: desk
           ? const EdgeInsets.only(left: 4, right: 6)
           : const EdgeInsets.symmetric(horizontal: 16),

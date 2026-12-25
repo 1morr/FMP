@@ -683,6 +683,27 @@ void main() {
       expect(play.shortestSide, greaterThanOrEqualTo(28));
     });
 
+    testMac('a row is 62 high whether its title takes one line or two', (
+      tester,
+    ) async {
+      final long = Track(
+        ref: const TrackRef(pluginId: 'demo', trackId: 'long'),
+        title: 'Song ${'long title ' * 12}',
+        author: 'Artist',
+      );
+      await start(
+        tester,
+        desktop,
+        sources: [
+          ready('demo', tracks: [long, ...ten().skip(1)]),
+        ],
+      );
+      expect(tester.getSize(inChart(long.title)).height, 34);
+      for (final row in find.byType(ChartDeskRow).evaluate()) {
+        expect(row.size!.height, 62);
+      }
+    });
+
     testMac('the covers start at the page edge, scroll under the side bar and '
         'play when clicked', (tester) async {
       await start(tester, desktop);
@@ -699,10 +720,10 @@ void main() {
       expect(tester.getTopLeft(first).dx, lessThan(side.right));
 
       await tester.tap(
-        find.descendant(of: shelf, matching: find.text('Song demo2')),
+        find.descendant(of: shelf, matching: find.text('Song demo4')),
       );
       await tester.pump();
-      expect(queue.calls, ['temporary demo2']);
+      expect(queue.calls, ['temporary demo4']);
     });
   });
 

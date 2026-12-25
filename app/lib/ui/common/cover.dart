@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/platform/cover_image.dart';
@@ -20,18 +18,12 @@ class Cover extends ConsumerWidget {
     super.key,
     required this.url,
     required this.size,
-    this.width,
     required this.radius,
     this.crossFade = false,
   });
 
   final String? url;
-
-  /// 高；沒給 [width] 時也是寬。
   final double size;
-
-  /// 寬，16:9 的格子用；圖填滿格子，比例不合的裁掉。
-  final double? width;
   final double radius;
 
   /// 換成另一張封面時 out 280 交叉淡出（換歌時的迷你播放器、播放膠囊、
@@ -44,13 +36,9 @@ class Cover extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.fmpColors;
     final load = ref.watch(coverImageLoaderProvider);
-    // 解碼到格子長邊的像素數。
-    final pixels =
-        (math.max(size, width ?? size) * MediaQuery.devicePixelRatioOf(context))
-            .round();
-    return SizedBox(
-      width: width ?? size,
-      height: size,
+    final pixels = (size * MediaQuery.devicePixelRatioOf(context)).round();
+    return SizedBox.square(
+      dimension: size,
       child: DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(
@@ -94,7 +82,7 @@ class Cover extends ConsumerWidget {
     final url => Image(
       image: _provider(load, url, pixels),
       fit: BoxFit.cover,
-      width: width ?? size,
+      width: size,
       height: size,
       gaplessPlayback: !crossFade,
       excludeFromSemantics: true,

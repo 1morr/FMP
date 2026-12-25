@@ -139,16 +139,16 @@ void main() {
     transportTest('dragging seeks once, on release, to where it is dropped', (
       tester,
     ) async {
-      final gesture = await tester.startGesture(onCapsule(tester, .3));
+      final gesture = await tester.startGesture(onCapsule(tester, .25));
       await gesture.moveBy(
         Offset(
-          tester.getSize(find.byKey(const Key('transport-seek'))).width * .1,
+          tester.getSize(find.byKey(const Key('transport-seek'))).width * .125,
           0,
         ),
       );
       await gesture.moveBy(
         Offset(
-          tester.getSize(find.byKey(const Key('transport-seek'))).width * .1,
+          tester.getSize(find.byKey(const Key('transport-seek'))).width * .125,
           0,
         ),
       );
@@ -192,12 +192,12 @@ void main() {
       // 只是移上去，沒有 seek。
       expect(playback.seeks, isEmpty);
 
-      await mouse.moveTo(onCapsule(tester, .3));
+      await mouse.moveTo(onCapsule(tester, .25));
       await tester.pump();
       expect(
         find.descendant(
           of: find.byKey(const Key('transport-seek-time')),
-          matching: find.text('1:12'),
+          matching: find.text('1:00'),
         ),
         findsOneWidget,
       );

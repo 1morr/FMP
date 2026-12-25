@@ -213,6 +213,7 @@ Future<String> perf({
   final p = horizontal ? scrolls(Axis.horizontal).first : page;
   final reach = distance.clamp(0.0, p.maxScrollExtent);
   final timings = <FrameTiming>[];
+  final ticks = <(int, double, double)>[];
   void collect(List<FrameTiming> t) => timings.addAll(t);
   final done = Completer<void>();
   Duration? start;
@@ -226,6 +227,7 @@ Future<String> perf({
     final period = 2 * reach / speed;
     final phase = (t % period) / period;
     p.jumpTo(reach * (phase < .5 ? phase * 2 : 2 - phase * 2));
+    ticks.add((SchedulerBinding.instance.currentSystemFrameTimeStamp.inMicroseconds, p.pixels, phase));
     SchedulerBinding.instance.scheduleFrameCallback(tick);
   }
 
@@ -238,7 +240,10 @@ Future<String> perf({
   final first = timings.first.timestampInMicroseconds(FramePhase.vsyncStart);
   final kept = [
     for (final t in timings)
-      if (t.timestampInMicroseconds(FramePhase.vsyncStart) - first > 1000000) t,
+      // 前一秒熱身不算；捲完之後畫面靜止，那段空檔也不算。
+      if (t.timestampInMicroseconds(FramePhase.vsyncStart) - first > 1000000 &&
+          t.timestampInMicroseconds(FramePhase.vsyncStart) <= ticks.last.$1)
+        t,
   ];
   final view = PlatformDispatcher.instance.views.first;
   final hz = view.display.refreshRate;
@@ -258,11 +263,21 @@ Future<String> perf({
 
   // 兩幀開始顯示的間隔超過 1.5 個更新週期，中間就有掉的。
   var dropped = 0;
+  final gaps = <String>[];
   for (var i = 1; i < kept.length; i++) {
     final gap =
         kept[i].timestampInMicroseconds(FramePhase.vsyncStart) -
         kept[i - 1].timestampInMicroseconds(FramePhase.vsyncStart);
-    dropped += (gap / budget).round() - 1;
+    final missed = (gap / budget).round() - 1;
+    dropped += missed;
+    if (missed > 0) {
+      final from = kept[i - 1].timestampInMicroseconds(FramePhase.vsyncStart);
+      final to = kept[i].timestampInMicroseconds(FramePhase.vsyncStart);
+      final inside = [for (final t in ticks) if (t.$1 > from + 500 && t.$1 < to - 500) t];
+      gaps.add('missed $missed, frames begun meanwhile ${inside.length}, at offset '
+          '${ticks.lastWhere((t) => t.$1 <= from + 500, orElse: () => ticks.first).$2.toStringAsFixed(0)} '
+          'phase ${ticks.lastWhere((t) => t.$1 <= from + 500, orElse: () => ticks.first).$3.toStringAsFixed(2)}');
+    }
   }
   return const JsonEncoder.withIndent('  ').convert({
     'axis': horizontal ? 'x' : 'y',
@@ -272,6 +287,7 @@ Future<String> perf({
     'hz': hz,
     'frames': kept.length,
     'dropped': dropped,
+    'gaps': gaps,
     'build_ms': stats((t) => t.buildDuration),
     'raster_ms': stats((t) => t.rasterDuration),
   });

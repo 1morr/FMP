@@ -115,10 +115,10 @@ class ChartsHeading extends StatelessWidget {
       padding:
           padding ??
           (desk
-              ? const EdgeInsets.fromLTRB(4, 18, 4, 8)
+              ? const EdgeInsets.fromLTRB(4, 30, 4, 10)
               : const EdgeInsets.fromLTRB(20, 20, 20, 4)),
       child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: desk ? 28 : 44),
+        constraints: BoxConstraints(minHeight: desk ? 0 : 44),
         child: Align(
           alignment: Alignment.centerLeft,
           child: Semantics(header: true, child: text),
