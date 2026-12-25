@@ -104,8 +104,6 @@ class _AppShellState extends ConsumerState<AppShell>
     super.dispose();
   }
 
-  final _traversal = ShellTraversalPolicy();
-
   void _openFloatingDetail() {
     setState(() => _floatingDetail = true);
     _floatMotion.forward();
@@ -202,31 +200,29 @@ class _AppShellState extends ConsumerState<AppShell>
             PreviousFocusIntent: _SkipEmptyPage<PreviousFocusIntent>(
               forward: false,
             ),
+            DirectionalFocusIntent: _MoveInDirection(),
           },
-          child: FocusTraversalGroup(
-            policy: _traversal,
-            child: Scaffold(
-              backgroundColor: context.fmpColors.bg,
-              resizeToAvoidBottomInset: false,
-              body: WindowChrome.captionButtons
-                  ? Stack(
-                      children: [
-                        Positioned.fill(child: shell),
-                        Positioned(
-                          top: 0,
-                          right: 0,
-                          // 中寬度的「顯示詳情面板」是視窗鈕列的第四顆。
-                          child: CaptionButtons(
-                            onShowDetail: form.widthClass == WidthClass.medium
-                                ? _openFloatingDetail
-                                : null,
-                            showDetailVisible: !_floatingDetail,
-                          ),
+          child: Scaffold(
+            backgroundColor: context.fmpColors.bg,
+            resizeToAvoidBottomInset: false,
+            body: WindowChrome.captionButtons
+                ? Stack(
+                    children: [
+                      Positioned.fill(child: shell),
+                      Positioned(
+                        top: 0,
+                        right: 0,
+                        // 中寬度的「顯示詳情面板」是視窗鈕列的第四顆。
+                        child: CaptionButtons(
+                          onShowDetail: form.widthClass == WidthClass.medium
+                              ? _openFloatingDetail
+                              : null,
+                          showDetailVisible: !_floatingDetail,
                         ),
-                      ],
-                    )
-                  : shell,
-            ),
+                      ),
+                    ],
+                  )
+                : shell,
           ),
         ),
       ),
@@ -690,7 +686,21 @@ class _SkipEmptyPage<T extends Intent> extends Action<T> {
     // 焦點在 microtask 裡才換過去；換完落在空的頁面上就再走一格。
     scheduleMicrotask(() {
       if (_emptyPage case final page?) _step(page.enclosingScope!);
+      scheduleMicrotask(FocusMovedNotification.dispatchFromFocus);
     });
     return moved;
+  }
+}
+
+/// 方向鍵照框架預設移動焦點，另外告訴頁面。
+///
+/// 這裡和 [_SkipEmptyPage] 發 [FocusMovedNotification]，不靠
+/// `FocusTraversalPolicy.requestFocusCallback`：Tab 走完一圈繞回來時，框架用
+/// 的是 App 外面（`View`）的 policy，換不掉。
+class _MoveInDirection extends DirectionalFocusAction {
+  @override
+  void invoke(DirectionalFocusIntent intent) {
+    super.invoke(intent);
+    scheduleMicrotask(FocusMovedNotification.dispatchFromFocus);
   }
 }

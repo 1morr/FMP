@@ -28,6 +28,7 @@ import 'package:fmp/ui/shell/nav_rail.dart';
 import 'package:fmp/ui/shell/side_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/focus.dart';
 import '../support/motion.dart' as motion;
 
 /// 首頁（`docs/design/home.html`）：近期熱門的各種狀態、繼續聽、四種版面與
@@ -896,37 +897,23 @@ void main() {
           .pixels,
     );
 
-    /// 滑鼠滾輪；不按下，鍵盤焦點留在原處。
-    Future<void> wheel(WidgetTester tester, Offset delta) async {
-      final mouse = TestPointer(1, PointerDeviceKind.mouse);
-      final at = tester
+    Future<void> wheel(WidgetTester tester, Offset delta) => wheelAt(
+      tester,
+      tester
           .getRect(shelf)
-          .intersect(Offset.zero & tester.view.physicalSize);
-      await tester.sendEventToBinding(mouse.hover(at.center));
-      await tester.sendEventToBinding(mouse.scroll(delta));
-      await tester.pumpAndSettle();
-    }
+          .intersect(Offset.zero & tester.view.physicalSize)
+          .center,
+      delta,
+    );
 
-    Future<void> switchApps(WidgetTester tester) async {
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      await tester.pumpAndSettle();
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpAndSettle();
-    }
-
-    Future<void> openAndCloseMenu(WidgetTester tester) async {
-      final covers = find.descendant(of: shelf, matching: find.byType(Cover));
-      await tester.tap(covers.at(2), buttons: kSecondaryButton);
-      await tester.pumpAndSettle();
-      expect(find.text('加入佇列'), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      expect(find.text('加入佇列'), findsNothing);
-    }
+    Future<void> closeMenu(WidgetTester tester) => openAndCloseMenu(
+      tester,
+      find.descendant(of: shelf, matching: find.byType(Cover)).at(2),
+    );
 
     for (final (name, leave) in [
       ('switching apps', switchApps),
-      ('closing a menu', openAndCloseMenu),
+      ('closing a menu', closeMenu),
     ]) {
       testMac('$name gives the focus back to a cover without scrolling '
           'to it', (tester) async {
@@ -1002,6 +989,38 @@ void main() {
       }
       final tooltip = find.ancestor(of: shown, matching: find.byType(Tooltip));
       return tester.widget<Tooltip>(tooltip.first).message!;
+    }
+
+    for (final (name, leave) in [
+      ('switching apps', switchApps),
+      ('closing a menu', closeMenu),
+    ]) {
+      testMac('$name gives the focus back to the chart without scrolling to '
+          'the selected row', (tester) async {
+        await startPlaying(tester, desktop);
+        await tab(tester);
+        expect(stop(tester, desktop), startsWith('1 Song demo1 '));
+
+        await wheel(tester, const Offset(0, 900));
+        final bottom = scrolled(tester);
+        expect(bottom.$1, greaterThan(200));
+        await leave(tester);
+        expect(scrolled(tester), bottom);
+
+        // 焦點還在榜上：下一次按方向鍵才把選取的列捲出來。
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        expect(stop(tester, desktop), startsWith('2 Song demo2 '));
+
+        // 再捲開，Tab 走到下一站、Shift+Tab 走回榜，也都捲出來。
+        await wheel(tester, const Offset(0, 900));
+        await leave(tester);
+        await tab(tester);
+        stop(tester, desktop);
+        await wheel(tester, const Offset(0, 900));
+        await tab(tester, back: true);
+        expect(stop(tester, desktop), startsWith('2 Song demo2 '));
+      });
     }
 
     for (final (size, panel) in sizes) {

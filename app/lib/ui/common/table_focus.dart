@@ -53,8 +53,46 @@ class KeyboardFocus extends ValueNotifier<bool> {
   }
 }
 
-/// 表格的一列在 [focused] 時畫焦點外框，剛變成焦點時捲進看得到的地方；
-/// 選取的列帶著 [anchor]，鍵盤開選單時從它的左下角長出來。
+/// 表格的鍵盤焦點停在 [node]：[onKeyEvent] 接表格的按鍵，Tab 走進來時把
+/// 選取的列捲出來。對螢幕閱讀器，可聚焦的是一列一列（[FocusableTableRow]），
+/// 不是整張表。
+class TableFocus extends StatelessWidget {
+  const TableFocus({
+    super.key,
+    required this.node,
+    required this.selectedRow,
+    required this.isEmpty,
+    required this.onKeyEvent,
+    required this.child,
+  });
+
+  final FocusNode node;
+  final SelectedRow selectedRow;
+
+  /// 沒有列可畫外框，不是 Tab 停點。
+  final bool isEmpty;
+  final FocusOnKeyEventCallback onKeyEvent;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<FocusMovedNotification>(
+        onNotification: (moved) {
+          if (moved.target != node.context) return false;
+          selectedRow.reveal();
+          return true;
+        },
+        child: Focus(
+          focusNode: node,
+          onKeyEvent: onKeyEvent,
+          includeSemantics: false,
+          skipTraversal: isEmpty,
+          child: child,
+        ),
+      );
+}
+
+/// 表格的一列，在 [focused] 時畫焦點外框。選取的那列帶著 [selectedRow]。
 class FocusableTableRow extends StatefulWidget {
   const FocusableTableRow({
     super.key,
@@ -62,7 +100,7 @@ class FocusableTableRow extends StatefulWidget {
     required this.radius,
     required this.child,
     required this.onActivate,
-    this.anchor,
+    this.selectedRow,
   });
 
   final bool focused;
@@ -71,7 +109,7 @@ class FocusableTableRow extends StatefulWidget {
   /// Tab 停點，但對螢幕閱讀器是表格裡可聚焦的一項，[focused] 時是焦點。
   final VoidCallback onActivate;
   final double radius;
-  final RowMenuAnchor? anchor;
+  final SelectedRow? selectedRow;
   final Widget child;
 
   @override
@@ -82,17 +120,12 @@ class _FocusableTableRowState extends State<FocusableTableRow> {
   @override
   void didUpdateWidget(FocusableTableRow old) {
     super.didUpdateWidget(old);
-    if (old.anchor?._row == context) old.anchor!._row = null;
-    if (widget.focused && !old.focused) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) revealInPage(context);
-      });
-    }
+    if (old.selectedRow?._row == context) old.selectedRow!._row = null;
   }
 
   @override
   Widget build(BuildContext context) {
-    widget.anchor?._row = context;
+    widget.selectedRow?._row = context;
     return Semantics(
       focusable: true,
       focused: widget.focused,
@@ -106,17 +139,27 @@ class _FocusableTableRowState extends State<FocusableTableRow> {
   }
 }
 
-/// 鍵盤開選單的位置：帶著它的那一列（[FocusableTableRow.anchor]）的左下角。
-/// 不用 GlobalKey：視窗跨過寬度分級時，它會在排版途中從舊的列搬到新的列，
-/// 輔助功能開著時框架的斷言就一直跳。
-class RowMenuAnchor {
+/// 表格選取的那一列現在在哪裡；列畫出來時自己登記
+/// （[FocusableTableRow.selectedRow]）。不用 GlobalKey：視窗跨過寬度分級時，
+/// 它會在排版途中從舊的列搬到新的列，輔助功能開著時框架的斷言就一直跳。
+class SelectedRow {
   BuildContext? _row;
 
-  /// 螢幕座標；那一列不在畫面上時是 null。
+  /// 左下角的螢幕座標，鍵盤開選單時從這裡長出來；那一列不在畫面上時是 null。
   Offset? get position {
     final row = _row;
     if (row == null || !row.mounted) return null;
     final box = row.findRenderObject()! as RenderBox;
     return box.localToGlobal(box.size.bottomLeft(Offset.zero));
+  }
+
+  /// 等選取或焦點的變化畫出來，再把那一列捲到看得到的地方。只在使用者用
+  /// 鍵盤移動時呼叫；切回 App、關掉選單時框架把焦點還回來，不捲。
+  void reveal() {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (_row case final row? when row.mounted) revealInPage(row);
+      })
+      ..ensureVisualUpdate();
   }
 }

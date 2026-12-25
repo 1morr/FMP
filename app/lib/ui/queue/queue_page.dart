@@ -72,7 +72,7 @@ class _QueuePageState extends ConsumerState<QueuePage>
   final _headKey = GlobalKey();
   final _focus = FocusNode(debugLabel: 'queue table');
   late final KeyboardFocus _keyboard;
-  final _menuAnchor = RowMenuAnchor();
+  final _selectedRow = SelectedRow();
   final _scrolled = ValueNotifier(false);
   late final ScrollController _scroll;
   bool _initialized = false;
@@ -419,14 +419,16 @@ class _QueuePageState extends ConsumerState<QueuePage>
     final entries = ref.read(queueProvider).entries;
     final alt = HardwareKeyboard.instance.isAltPressed;
     if (isMenuKey(event)) {
-      final at = _menuAnchor.position;
+      final at = _selectedRow.position;
       if (at != null) _showMenu(_selectedId!, at);
     } else if (!alt && key == LogicalKeyboardKey.arrowUp) {
       if (index > 0) setState(() => _selectedId = entries[index - 1].id);
+      _selectedRow.reveal();
     } else if (!alt && key == LogicalKeyboardKey.arrowDown) {
       if (index < entries.length - 1) {
         setState(() => _selectedId = entries[index + 1].id);
       }
+      _selectedRow.reveal();
     } else if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter) {
       _queue.playAt(index);
@@ -655,14 +657,11 @@ class _QueuePageState extends ConsumerState<QueuePage>
       ],
     );
     if (layout.isTable) {
-      // 整頁只為了接表格的按鍵；對螢幕閱讀器，可聚焦的是一列一列
-      // （`FocusableTableRow`）。
-      page = Focus(
-        focusNode: _focus,
+      page = TableFocus(
+        node: _focus,
+        selectedRow: _selectedRow,
+        isEmpty: queue.isEmpty,
         onKeyEvent: _onKey,
-        includeSemantics: false,
-        // 佇列是空的時不是 Tab 停點：沒有列可畫外框。
-        skipTraversal: queue.isEmpty,
         child: page,
       );
     }
@@ -758,7 +757,7 @@ class _QueuePageState extends ConsumerState<QueuePage>
         dimmed: index < current,
         selected: id == _selectedId,
         focused: id == _selectedId && _keyboard.value,
-        menuAnchor: id == _selectedId ? _menuAnchor : null,
+        selectedRow: id == _selectedId ? _selectedRow : null,
         playing: isCurrent && playing,
         returnNote: returnNote,
         onSelect: () => _select(id),

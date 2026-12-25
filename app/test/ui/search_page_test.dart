@@ -30,6 +30,7 @@ import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/a11y.dart';
+import '../support/focus.dart';
 import '../support/motion.dart';
 
 import '../support/shell.dart';
@@ -246,6 +247,36 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(queue.calls, ['playTemporarily 2']);
+      done();
+    });
+
+    testWidgets('desktop: switching apps leaves the results where the mouse '
+        'scrolled them', (tester) async {
+      await start(
+        tester,
+        desktop,
+        mouse: true,
+        state: SearchState(
+          query: '夜',
+          sources: [
+            SourceResults(
+              manifest: _songsManifest,
+              isEnd: true,
+              pages: [
+                [for (var i = 1; i <= 40; i++) _track('$i', title: '歌 $i')],
+              ],
+            ),
+          ],
+        ),
+      );
+      await tabIntoTable(tester);
+      expect(ringed(tester, 0), isTrue);
+      await expectTableStaysWhenFocusReturns(
+        tester,
+        row: find.text('歌 1'),
+        next: find.text('歌 2'),
+        under: false,
+      );
       done();
     });
 

@@ -104,34 +104,19 @@ void revealInPage(BuildContext context) {
   }
 }
 
-/// 鍵盤（Tab、方向鍵）把焦點移到了 [target]。頁面可以接來把它捲到看得到的
-/// 地方（[revealInPage]）。切回 App、關掉選單時框架把焦點還給原來的東西，
-/// 不會發，畫面才留在使用者捲到的地方。
+/// 使用者用鍵盤（Tab、方向鍵）把焦點移到了 [target]，外殼發的（`AppShell`）。
+/// 頁面可以接來把它捲到看得到的地方（[revealInPage]）。切回 App、關掉選單時
+/// 框架把焦點還給原來的東西，不會發，畫面才留在使用者捲到的地方。
 class FocusMovedNotification extends Notification {
   const FocusMovedNotification(this.target);
 
   final BuildContext target;
-}
 
-/// 外殼裡 Tab 與方向鍵怎麼走：照框架預設，另外發 [FocusMovedNotification]。
-class ShellTraversalPolicy extends ReadingOrderTraversalPolicy {
-  ShellTraversalPolicy() : super(requestFocusCallback: _focus);
-
-  static void _focus(
-    FocusNode node, {
-    ScrollPositionAlignmentPolicy? alignmentPolicy,
-    double? alignment,
-    Duration? duration,
-    Curve? curve,
-  }) {
-    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
-      node,
-      alignmentPolicy: alignmentPolicy,
-      alignment: alignment,
-      duration: duration,
-      curve: curve,
-    );
-    FocusMovedNotification(node.context!).dispatch(node.context);
+  /// 焦點換過去之後，從它現在在的地方發。
+  static void dispatchFromFocus() {
+    if (FocusManager.instance.primaryFocus?.context case final context?) {
+      FocusMovedNotification(context).dispatch(context);
+    }
   }
 }
 

@@ -28,6 +28,7 @@ import 'package:fmp/ui/shell/side_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/a11y.dart';
+import '../support/focus.dart';
 import '../support/motion.dart';
 import '../support/shell.dart';
 
@@ -1239,6 +1240,18 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(current(), 'Song 20');
+    });
+
+    desktopTest('desktop: switching apps leaves the page where the mouse '
+        'scrolled it', (tester) async {
+      await start(tester, desktop, platform: TargetPlatform.macOS);
+      await tabIntoTable(tester);
+      await expectTableStaysWhenFocusReturns(
+        tester,
+        row: rowOf('Song 21'),
+        next: rowOf('Song 22'),
+        under: true,
+      );
     });
 
     desktopTest(

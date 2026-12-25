@@ -62,7 +62,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   final _scroll = ScrollController();
   final _scrolled = ValueNotifier(false);
   final _focus = FocusNode(debugLabel: 'home charts');
-  final _menuAnchor = RowMenuAnchor();
+  final _selectedRow = SelectedRow();
   late final KeyboardFocus _keyboard;
 
   /// 手機與桌面的榜展開到第 10 名。
@@ -139,7 +139,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final at = tracks.indexWhere((t) => t.ref == _selected);
     if (isMenuKey(event) && at >= 0) {
       if (event is KeyDownEvent) {
-        if (_menuAnchor.position case final point?) {
+        if (_selectedRow.position case final point?) {
           _menu(tracks[at], point);
         }
       }
@@ -153,9 +153,11 @@ class _HomePageState extends ConsumerState<HomePage> {
         setState(
           () => _selected = tracks[math.min(at + 1, tracks.length - 1)].ref,
         );
+        _selectedRow.reveal();
         return KeyEventResult.handled;
       case LogicalKeyboardKey.arrowUp when tracks.isNotEmpty:
         setState(() => _selected = tracks[math.max(at - 1, 0)].ref);
+        _selectedRow.reveal();
         return KeyEventResult.handled;
       default:
         return KeyEventResult.ignored;
@@ -265,19 +267,14 @@ class _HomePageState extends ConsumerState<HomePage> {
         child: scroll,
       );
     } else {
-      // 只為了接榜的按鍵；對螢幕閱讀器，可聚焦的是一列一列。
-      scroll = Focus(
-        focusNode: _focus,
+      scroll = TableFocus(
+        node: _focus,
+        selectedRow: _selectedRow,
+        isEmpty: _visibleTracks().isEmpty,
         onKeyEvent: _onKey,
-        includeSemantics: false,
-        // 還沒有榜時不是 Tab 停點：沒有列可畫外框。
-        skipTraversal: _visibleTracks().isEmpty,
         // 頁面裡的東西自成一組、排在榜後面：不分組時，捲到畫面上緣外面的
         // 會排到榜前面，Tab 走到底又繞回榜。
-        child: FocusTraversalGroup(
-          policy: FocusTraversalGroup.of(context),
-          child: scroll,
-        ),
+        child: FocusTraversalGroup(child: scroll),
       );
     }
 
@@ -615,7 +612,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       isCurrent: isCurrent,
       playing: playing,
       selected: track.ref == _selected,
-      menuAnchor: track.ref == _selected ? _menuAnchor : null,
+      selectedRow: track.ref == _selected ? _selectedRow : null,
       focused: track.ref == _selected && _keyboard.value,
       showDuration: showDuration,
       onSelect: () => _select(track),

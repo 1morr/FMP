@@ -66,7 +66,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
   final _scroll = ScrollController();
   final _focus = FocusNode(debugLabel: 'search results');
   late final KeyboardFocus _keyboard;
-  final _menuAnchor = RowMenuAnchor();
+  final _selectedRow = SelectedRow();
 
   late final DockHidden _dock;
 
@@ -249,7 +249,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
     if (!node.hasPrimaryFocus) return KeyEventResult.ignored;
     final at = tracks.indexWhere((t) => t.ref == _anchor);
     if (isMenuKey(event) && at >= 0) {
-      final point = _menuAnchor.position;
+      final point = _selectedRow.position;
       if (point != null) {
         showTrackActions(context, ref, tracks[at], at: point);
       }
@@ -265,6 +265,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
           ? math.max(0, at - 1)
           : math.min(tracks.length - 1, at + 1);
       setState(() => _selectOnly(tracks[next].ref));
+      _selectedRow.reveal();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.enter ||
@@ -454,13 +455,10 @@ class _SearchPageState extends ConsumerState<SearchPage>
       ],
     );
     if (table) {
-      // 整頁只為了接表格的按鍵；對螢幕閱讀器，可聚焦的是一列一列
-      // （`FocusableTableRow`）。
-      page = Focus(
-        focusNode: _focus,
-        includeSemantics: false,
-        // 沒有結果（搜尋紀錄、找不到）時不是 Tab 停點：沒有列可畫外框。
-        skipTraversal: tracks.isEmpty,
+      page = TableFocus(
+        node: _focus,
+        selectedRow: _selectedRow,
+        isEmpty: tracks.isEmpty,
         onKeyEvent: (node, event) => _onKey(node, event, tracks),
         child: page,
       );
@@ -680,7 +678,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
         playing: playing,
         selected: _selected.contains(track.ref),
         focused: track.ref == _anchor && _keyboard.value,
-        menuAnchor: track.ref == _anchor ? _menuAnchor : null,
+        selectedRow: track.ref == _anchor ? _selectedRow : null,
         // 中間隔著展開的分 P 列時不相接。
         joinAbove:
             i > 0 &&
