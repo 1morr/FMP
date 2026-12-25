@@ -683,6 +683,25 @@ void main() {
       expect(play.shortestSide, greaterThanOrEqualTo(28));
     });
 
+    testMac('Tab reaches the covers, and the focus ring of the top row is not '
+        'cut off', (tester) async {
+      await start(tester, desktop);
+      final shelf = find.byKey(const Key('cover-shelf'));
+      final ring = find.descendant(
+        of: shelf,
+        matching: find.byWidgetPredicate((w) => w is FocusRing && w.visible),
+      );
+      for (var i = 0; i < 20 && ring.evaluate().isEmpty; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+      }
+      expect(ring, findsOneWidget);
+      expect(
+        tester.getRect(ring).top - FocusRing.offset - FocusRing.width,
+        greaterThanOrEqualTo(tester.getRect(shelf).top),
+      );
+    });
+
     testMac('a row is 62 high whether its title takes one line or two', (
       tester,
     ) async {

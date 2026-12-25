@@ -4,6 +4,7 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/ui/common/cover.dart';
+import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/common/source_mark.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,6 +35,9 @@ class CoverShelf extends StatelessWidget {
   static const _rows = 2;
   static const _gap = 16.0;
 
+  /// 鍵盤的焦點外框畫到卡片外面這麼多；捲動區上下留著，外框才不會被裁掉。
+  static const _ring = FocusRing.offset + FocusRing.width;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.fmpColors;
@@ -47,7 +51,7 @@ class CoverShelf extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(leading, 30, trailing, 10),
+          padding: EdgeInsets.fromLTRB(leading, 30, trailing, 10 - _ring),
           child: Semantics(
             header: true,
             child: Text(
@@ -65,6 +69,7 @@ class CoverShelf extends StatelessWidget {
           builder: (context, box) => SingleChildScrollView(
             key: const Key('cover-shelf'),
             scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(vertical: _ring),
             // 一列只有 5 張，寬視窗裡一次就排得下；至少留一個側欄的寬度可以捲，
             // 封面才到得了側欄底下。
             child: ConstrainedBox(
