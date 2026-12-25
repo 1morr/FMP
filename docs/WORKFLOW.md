@@ -63,7 +63,7 @@ flowchart TD
 ## 畫面怎麼定
 
 - UI 重做中（`docs/ROADMAP.md` Phase 4）：先做打得開的樣稿，擁有者點頭後寫成根目錄的 `DESIGN.md`，之後有畫面的票都對照它，審查也拿它比。定案前不照 `docs/design/` 開新畫面。
-- 這一輪用 `impeccable`，以現在這版或舊版為底（決定 0126）。定案後，照定稿做的畫面可以用專案裡的 `apple-design` skill（`.claude/skills/apple-design/`，來自 dickwu/apple-design-skill `1a49b22` 的 plugin 版，MIT）審查。沒有它時：逐頁查對比、點擊區大小、三種寬度與深淺色。
+- 這一輪用 `impeccable`，以 A 稿為底合併（決定 0127）。定案後，照定稿做的畫面可以用專案裡的 `apple-design` skill（`.claude/skills/apple-design/`，來自 dickwu/apple-design-skill `1a49b22` 的 plugin 版，MIT）審查。沒有它時：逐頁查對比、點擊區大小、三種寬度與深淺色。
 - 樣稿先由沒參與製作的 session 看過，不夠好就退回，才給擁有者看。
 - 封面不放大：顯示寬度的兩倍不超過原圖寬度。音源的封面常常畫質差，不拿來鋪滿畫面。
 - 會新增畫面或改版面的票，列出畫面上每個會變化的狀態（出現、消失、展開、換內容、選取），每個都有過渡；用一條在動畫中途檢查的測試，或一張動畫中途的截圖證明。
