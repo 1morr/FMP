@@ -357,7 +357,7 @@ class QueueTableRow extends ConsumerStatefulWidget {
   final bool focused;
 
   /// 鍵盤開選單時從這列的左下角長出來。
-  final GlobalKey? menuAnchor;
+  final RowMenuAnchor? menuAnchor;
 
   final QueueEntry entry;
 
@@ -421,7 +421,7 @@ class _QueueTableRowState extends ConsumerState<QueueTableRow> {
           child: FocusableTableRow(
             focused: widget.focused,
             radius: 8,
-            anchorKey: widget.menuAnchor,
+            anchor: widget.menuAnchor,
             onActivate: widget.onPlay,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10),

@@ -66,7 +66,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
   final _scroll = ScrollController();
   final _focus = FocusNode(debugLabel: 'search results');
   late final KeyboardFocus _keyboard;
-  final _menuAnchor = GlobalKey(debugLabel: 'search menu anchor');
+  final _menuAnchor = RowMenuAnchor();
 
   late final DockHidden _dock;
 
@@ -249,7 +249,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
     if (!node.hasPrimaryFocus) return KeyEventResult.ignored;
     final at = tracks.indexWhere((t) => t.ref == _anchor);
     if (isMenuKey(event) && at >= 0) {
-      final point = menuAnchorOf(_menuAnchor);
+      final point = _menuAnchor.position;
       if (point != null) {
         showTrackActions(context, ref, tracks[at], at: point);
       }

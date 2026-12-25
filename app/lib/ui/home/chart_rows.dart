@@ -245,7 +245,7 @@ class ChartDeskRow extends ConsumerStatefulWidget {
 
   /// 鍵盤開選單（Shift+F10、選單鍵）時從這列的左下角長出來
   /// （`table_focus.dart`）。
-  final GlobalKey? menuAnchor;
+  final RowMenuAnchor? menuAnchor;
 
   /// 榜有鍵盤焦點、選取的是這列：畫焦點外框。
   final bool focused;
@@ -325,7 +325,7 @@ class _ChartDeskRowState extends ConsumerState<ChartDeskRow> {
             child: FocusableTableRow(
               focused: widget.focused,
               radius: 8,
-              anchorKey: widget.menuAnchor,
+              anchor: widget.menuAnchor,
               onActivate: widget.onPlay,
               child: Container(
                 height: ChartDeskRow.height,

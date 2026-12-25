@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
+import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 桌面表格（佇列、搜尋結果）的鍵盤焦點：整張表是一個 Tab 停點，選取的那列
@@ -53,7 +54,7 @@ class KeyboardFocus extends ValueNotifier<bool> {
 }
 
 /// 表格的一列在 [focused] 時畫焦點外框，剛變成焦點時捲進看得到的地方；
-/// [anchorKey] 標在列的左下角，鍵盤開選單時從那裡長出來。
+/// 選取的列帶著 [anchor]，鍵盤開選單時從它的左下角長出來。
 class FocusableTableRow extends StatefulWidget {
   const FocusableTableRow({
     super.key,
@@ -61,7 +62,7 @@ class FocusableTableRow extends StatefulWidget {
     required this.radius,
     required this.child,
     required this.onActivate,
-    this.anchorKey,
+    this.anchor,
   });
 
   final bool focused;
@@ -70,7 +71,7 @@ class FocusableTableRow extends StatefulWidget {
   /// Tab 停點，但對螢幕閱讀器是表格裡可聚焦的一項，[focused] 時是焦點。
   final VoidCallback onActivate;
   final double radius;
-  final GlobalKey? anchorKey;
+  final RowMenuAnchor? anchor;
   final Widget child;
 
   @override
@@ -81,41 +82,41 @@ class _FocusableTableRowState extends State<FocusableTableRow> {
   @override
   void didUpdateWidget(FocusableTableRow old) {
     super.didUpdateWidget(old);
+    if (old.anchor?._row == context) old.anchor!._row = null;
     if (widget.focused && !old.focused) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        for (final policy in [
-          ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-          ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-        ]) {
-          Scrollable.ensureVisible(context, alignmentPolicy: policy);
-        }
+        if (mounted) revealInPage(context);
       });
     }
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-    children: [
-      Semantics(
-        focusable: true,
-        focused: widget.focused,
-        onTap: widget.onActivate,
-        child: FocusRing(
-          visible: widget.focused,
-          radius: widget.radius,
-          child: widget.child,
-        ),
+  Widget build(BuildContext context) {
+    widget.anchor?._row = context;
+    return Semantics(
+      focusable: true,
+      focused: widget.focused,
+      onTap: widget.onActivate,
+      child: FocusRing(
+        visible: widget.focused,
+        radius: widget.radius,
+        child: widget.child,
       ),
-      if (widget.anchorKey case final key?)
-        Positioned(left: 0, bottom: 0, child: SizedBox.shrink(key: key)),
-    ],
-  );
+    );
+  }
 }
 
-/// [key] 標的那一點的螢幕座標（[FocusableTableRow.anchorKey]）。
-Offset? menuAnchorOf(GlobalKey key) {
-  final box = key.currentContext?.findRenderObject();
-  if (box is! RenderBox || !box.attached) return null;
-  return box.localToGlobal(Offset.zero);
+/// 鍵盤開選單的位置：帶著它的那一列（[FocusableTableRow.anchor]）的左下角。
+/// 不用 GlobalKey：視窗跨過寬度分級時，它會在排版途中從舊的列搬到新的列，
+/// 輔助功能開著時框架的斷言就一直跳。
+class RowMenuAnchor {
+  BuildContext? _row;
+
+  /// 螢幕座標；那一列不在畫面上時是 null。
+  Offset? get position {
+    final row = _row;
+    if (row == null || !row.mounted) return null;
+    final box = row.findRenderObject()! as RenderBox;
+    return box.localToGlobal(box.size.bottomLeft(Offset.zero));
+  }
 }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -72,6 +74,65 @@ class ShellInsets extends InheritedWidget {
       old.padding != padding ||
       old.topBar != topBar ||
       old.detailPanelOpen != detailPanelOpen;
+}
+
+/// 把 [context] 那一塊捲到頁面上看得到的地方：讓出浮在頁面上的側欄、頂列與
+/// 播放列（[ShellInsets]），已經看得到就不動。框架自己的捲動
+/// （[Scrollable.ensureVisible]）不知道畫面邊緣蓋著這些東西。
+void revealInPage(BuildContext context) {
+  final page = ShellInsets.of(context);
+  final bar = ShellInsets.topBarOf(context);
+  final target = context.findRenderObject()!;
+  var viewport = RenderAbstractViewport.maybeOf(target);
+  var scroll = Scrollable.maybeOf(context);
+  while (viewport != null && scroll != null) {
+    final (before, after) = switch (axisDirectionToAxis(scroll.axisDirection)) {
+      // 頂列底下還有 24 高的淡出（`home_page.dart` 的 `.edge-top`）。
+      Axis.vertical => (bar.top + bar.height + 24, page.bottom),
+      Axis.horizontal => (page.left, page.right),
+    };
+    final position = scroll.position;
+    final last = viewport.getOffsetToReveal(target, 0).offset - before;
+    final first = viewport.getOffsetToReveal(target, 1).offset + after;
+    // 放不下時先顧開頭。
+    final to = math
+        .min(last, math.max(first, position.pixels))
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    if (to != position.pixels) position.jumpTo(to);
+    viewport = RenderAbstractViewport.maybeOf(viewport.parent);
+    scroll = Scrollable.maybeOf(scroll.context);
+  }
+}
+
+/// 鍵盤（Tab、方向鍵）把焦點移到了 [target]。頁面可以接來把它捲到看得到的
+/// 地方（[revealInPage]）。切回 App、關掉選單時框架把焦點還給原來的東西，
+/// 不會發，畫面才留在使用者捲到的地方。
+class FocusMovedNotification extends Notification {
+  const FocusMovedNotification(this.target);
+
+  final BuildContext target;
+}
+
+/// 外殼裡 Tab 與方向鍵怎麼走：照框架預設，另外發 [FocusMovedNotification]。
+class ShellTraversalPolicy extends ReadingOrderTraversalPolicy {
+  ShellTraversalPolicy() : super(requestFocusCallback: _focus);
+
+  static void _focus(
+    FocusNode node, {
+    ScrollPositionAlignmentPolicy? alignmentPolicy,
+    double? alignment,
+    Duration? duration,
+    Curve? curve,
+  }) {
+    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+      node,
+      alignmentPolicy: alignmentPolicy,
+      alignment: alignment,
+      duration: duration,
+      curve: curve,
+    );
+    FocusMovedNotification(node.context!).dispatch(node.context);
+  }
 }
 
 /// 外殼裡的一頁：大標題，下面接著 [children]，整頁一起捲動；沒有內容時

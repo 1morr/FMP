@@ -402,7 +402,7 @@ class SearchTableRow extends ConsumerStatefulWidget {
   final bool focused;
 
   /// 鍵盤開選單時從這列的左下角長出來。
-  final GlobalKey? menuAnchor;
+  final RowMenuAnchor? menuAnchor;
 
   /// 上下也是選取的列：相接的那邊不圓角。
   final bool joinAbove;
@@ -466,7 +466,7 @@ class _SearchTableRowState extends ConsumerState<SearchTableRow> {
           child: FocusableTableRow(
             focused: widget.focused,
             radius: 8,
-            anchorKey: widget.menuAnchor,
+            anchor: widget.menuAnchor,
             onActivate: widget.onPlay,
             child: Container(
               height: 50,

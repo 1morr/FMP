@@ -104,6 +104,8 @@ class _AppShellState extends ConsumerState<AppShell>
     super.dispose();
   }
 
+  final _traversal = ShellTraversalPolicy();
+
   void _openFloatingDetail() {
     setState(() => _floatingDetail = true);
     _floatMotion.forward();
@@ -201,27 +203,30 @@ class _AppShellState extends ConsumerState<AppShell>
               forward: false,
             ),
           },
-          child: Scaffold(
-            backgroundColor: context.fmpColors.bg,
-            resizeToAvoidBottomInset: false,
-            body: WindowChrome.captionButtons
-                ? Stack(
-                    children: [
-                      Positioned.fill(child: shell),
-                      Positioned(
-                        top: 0,
-                        right: 0,
-                        // 中寬度的「顯示詳情面板」是視窗鈕列的第四顆。
-                        child: CaptionButtons(
-                          onShowDetail: form.widthClass == WidthClass.medium
-                              ? _openFloatingDetail
-                              : null,
-                          showDetailVisible: !_floatingDetail,
+          child: FocusTraversalGroup(
+            policy: _traversal,
+            child: Scaffold(
+              backgroundColor: context.fmpColors.bg,
+              resizeToAvoidBottomInset: false,
+              body: WindowChrome.captionButtons
+                  ? Stack(
+                      children: [
+                        Positioned.fill(child: shell),
+                        Positioned(
+                          top: 0,
+                          right: 0,
+                          // 中寬度的「顯示詳情面板」是視窗鈕列的第四顆。
+                          child: CaptionButtons(
+                            onShowDetail: form.widthClass == WidthClass.medium
+                                ? _openFloatingDetail
+                                : null,
+                            showDetailVisible: !_floatingDetail,
+                          ),
                         ),
-                      ),
-                    ],
-                  )
-                : shell,
+                      ],
+                    )
+                  : shell,
+            ),
           ),
         ),
       ),

@@ -1241,6 +1241,32 @@ void main() {
       expect(current(), 'Song 20');
     });
 
+    desktopTest(
+      'desktop: Down and Up keep the selected row clear of the bars',
+      (tester) async {
+        await start(tester, desktop, platform: TargetPlatform.macOS);
+        await tabIntoTable(tester);
+
+        Future<void> press(LogicalKeyboardKey key) async {
+          await tester.sendKeyEvent(key);
+          await tester.pumpAndSettle();
+          final row = tester.getRect(
+            find.byWidgetPredicate((w) => w is FocusRing && w.visible),
+          );
+          expect(row.top, greaterThanOrEqualTo(58));
+          // 播放列離底 16、高 64。
+          expect(row.bottom, lessThanOrEqualTo(desktop.height - 80));
+        }
+
+        for (var i = 0; i < 16; i++) {
+          await press(LogicalKeyboardKey.arrowDown);
+        }
+        for (var i = 0; i < 24; i++) {
+          await press(LogicalKeyboardKey.arrowUp);
+        }
+      },
+    );
+
     desktopTest('desktop: Shift+F10 or the menu key opens the menu of the '
         'selected row', (tester) async {
       await start(tester, desktop, platform: TargetPlatform.macOS);

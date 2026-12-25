@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
@@ -61,7 +62,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   final _scroll = ScrollController();
   final _scrolled = ValueNotifier(false);
   final _focus = FocusNode(debugLabel: 'home charts');
-  final _menuAnchor = GlobalKey(debugLabel: 'home menu anchor');
+  final _menuAnchor = RowMenuAnchor();
   late final KeyboardFocus _keyboard;
 
   /// 手機與桌面的榜展開到第 10 名。
@@ -74,9 +75,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   void initState() {
     super.initState();
     _keyboard = KeyboardFocus(_focus)..addListener(_onKeyboardFocus);
-    _scroll.addListener(
-      () => _scrolled.value = _scroll.offset > _titleGoneOffset,
-    );
+    _scroll.addListener(_updateScrolled);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(ref.read(chartsProvider.notifier).refreshStale());
     });
@@ -90,6 +89,8 @@ class _HomePageState extends ConsumerState<HomePage> {
     _focus.dispose();
     super.dispose();
   }
+
+  void _updateScrolled() => _scrolled.value = _scroll.offset > _titleGoneOffset;
 
   Charts get _charts => ref.read(chartsProvider.notifier);
 
@@ -138,7 +139,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final at = tracks.indexWhere((t) => t.ref == _selected);
     if (isMenuKey(event) && at >= 0) {
       if (event is KeyDownEvent) {
-        if (menuAnchorOf(_menuAnchor) case final point?) {
+        if (_menuAnchor.position case final point?) {
           _menu(tracks[at], point);
         }
       }
@@ -221,6 +222,9 @@ class _HomePageState extends ConsumerState<HomePage> {
       controller: _scroll,
       // 內容不滿一頁時也拉得動，下拉刷新才用得了。
       physics: const AlwaysScrollableScrollPhysics(),
+      // 整頁都留著，不卸掉畫面外的：卸掉的列與按鈕 Tab 走不到。首頁就這幾
+      // 塊，全部留著也不多。
+      scrollCacheExtent: const ScrollCacheExtent.pixels(100000),
       padding: EdgeInsets.only(top: insets.top, bottom: insets.bottom),
       children: [
         for (final section in sections)
@@ -234,6 +238,23 @@ class _HomePageState extends ConsumerState<HomePage> {
             onMenu: _menu,
           ),
       ],
+    );
+    // Tab 走到的按鈕與封面捲到沒被蓋住的地方。
+    scroll = NotificationListener<FocusMovedNotification>(
+      onNotification: (moved) {
+        revealInPage(moved.target);
+        return true;
+      },
+      child: scroll,
+    );
+    // 視窗拉高、內容變矮時捲動位置會被帶回來，這時捲動位置的 listener 不會
+    // 響，要另外聽。
+    scroll = NotificationListener<ScrollMetricsNotification>(
+      onNotification: (notification) {
+        if (notification.depth == 0) _updateScrolled();
+        return false;
+      },
+      child: scroll,
     );
     if (touch) {
       scroll = RefreshIndicator(
@@ -253,7 +274,10 @@ class _HomePageState extends ConsumerState<HomePage> {
         skipTraversal: _visibleTracks().isEmpty,
         // 頁面裡的東西自成一組、排在榜後面：不分組時，捲到畫面上緣外面的
         // 會排到榜前面，Tab 走到底又繞回榜。
-        child: FocusTraversalGroup(child: scroll),
+        child: FocusTraversalGroup(
+          policy: FocusTraversalGroup.of(context),
+          child: scroll,
+        ),
       );
     }
 

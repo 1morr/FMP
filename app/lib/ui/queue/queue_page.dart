@@ -72,7 +72,7 @@ class _QueuePageState extends ConsumerState<QueuePage>
   final _headKey = GlobalKey();
   final _focus = FocusNode(debugLabel: 'queue table');
   late final KeyboardFocus _keyboard;
-  final _menuAnchor = GlobalKey(debugLabel: 'queue menu anchor');
+  final _menuAnchor = RowMenuAnchor();
   final _scrolled = ValueNotifier(false);
   late final ScrollController _scroll;
   bool _initialized = false;
@@ -419,7 +419,7 @@ class _QueuePageState extends ConsumerState<QueuePage>
     final entries = ref.read(queueProvider).entries;
     final alt = HardwareKeyboard.instance.isAltPressed;
     if (isMenuKey(event)) {
-      final at = menuAnchorOf(_menuAnchor);
+      final at = _menuAnchor.position;
       if (at != null) _showMenu(_selectedId!, at);
     } else if (!alt && key == LogicalKeyboardKey.arrowUp) {
       if (index > 0) setState(() => _selectedId = entries[index - 1].id);
