@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,6 +49,9 @@ Future<void> main() async {
         playbackProvider.overrideWith(() => playback),
         queueProvider.overrideWith(() => queue),
         coverImageLoaderProvider.overrideWithValue(NetworkImage.new),
+        // 重現修正前的樣子：不能折射的裝置也照走折射級。
+        if (Platform.environment['LAB_FORCE_REFRACT'] == '1')
+          glassCanRefractProvider.overrideWithValue(true),
       ],
     ),
   );
@@ -179,12 +183,22 @@ Future<String> command(Uri uri) async {
         }
       }
       return 'no panel button';
+    case '/hover':
+      GestureBinding.instance.handlePointerEvent(
+        PointerHoverEvent(
+          kind: PointerDeviceKind.mouse,
+          device: 77,
+          position: Offset(double.parse(q['x']!), double.parse(q['y']!)),
+        ),
+      );
     case '/frame':
       SchedulerBinding.instance.scheduleFrame();
       await SchedulerBinding.instance.endOfFrame.timeout(
         const Duration(seconds: 3),
       );
       return 'ok';
+    case '/tier-drawn':
+      return '${container.read(drawnGlassTierProvider)} shader filter: ${ImageFilter.isShaderFilterSupported}';
     case '/size':
       final view = PlatformDispatcher.instance.views.first;
       return '${view.physicalSize / view.devicePixelRatio} '
