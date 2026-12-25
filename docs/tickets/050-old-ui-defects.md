@@ -1,5 +1,5 @@
 ---
-status: todo
+status: review
 phase: 4
 feature: UI 重新設計
 ---
@@ -29,3 +29,7 @@ feature: UI 重新設計
 - 封面區兩個鍵盤問題的原因與修法建議：焦點被框架還回來時不該捲，只在 Tab 移過來時捲；排行榜拿到焦點而選取的列不在畫面上時，先把頁面捲回榜（`cover_shelf.dart` 的 `_reveal`、`home_page.dart` 的 `_onKeyboardFocus`）。
 - 每一個都先重現，再加一條會失敗的測試。
 - 和「改其他畫面」的票碰到同樣的檔案，不要同時做。
+
+## Evidence
+
+改前改後的截圖、數字與測試結果在 [`docs/evidence/050/`](../evidence/050/README.md)，改前是 `93aff067`，改後是 `8c4c83f9`。
