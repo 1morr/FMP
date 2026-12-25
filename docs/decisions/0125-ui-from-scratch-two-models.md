@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 0126
 decided-by: you
 feature: UI 重新設計
 ---

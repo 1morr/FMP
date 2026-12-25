@@ -30,7 +30,7 @@
 
 擁有者 2026-12-25：現在的 UI「看起來比較差，不像其他成熟的 App 那樣品質比較高」。新版要「好看點，比如更像液態玻璃，當前的像塑料」。
 
-- Opus 與 Fable 各自從零做打得開的樣稿，用與不用 `impeccable` 各一份，共四份，不給參考（[決定 0125](decisions/0125-ui-from-scratch-two-models.md)）。擁有者挑定才動 `app/lib/ui/`。
+- Opus 與 Fable 各以現在這版和舊版為底做打得開的樣稿，共四份（[決定 0126](decisions/0126-ui-from-existing-bases.md)）；都不如現在這版，就保留它、只改玻璃。擁有者挑定才動 `app/lib/ui/`。
 - 換 UI 時順手整理 M1 驗收 code-review 指出的重複：搜尋與排行榜的載入邏輯、錯誤原因的 switch 三份、`ui/common` 反向依賴 `ui/shell`。
 - 播放、佇列、插件、資料庫不動；M1 驗收裡照舊稿比對的項目停做，播放與背景播放的項目照驗。
 
