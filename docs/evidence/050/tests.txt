@@ -32,3 +32,34 @@
 
 # 第二輪：改後（85bcb743）
 +7: All tests passed!
+
+# 第三輪：新測試在 main（93aff067）
++0 -1: search_page_test.dart: accessibility 1280 wide, 35 results: the keyboard brings back a selected row that is scrolled far away [E]
++0 -2: queue_page_test.dart: accessibility 1280 wide, 35 tracks: the keyboard brings back a selected row that is scrolled far away [E]
++0 -3: queue_page_test.dart: accessibility 1280 wide, 500 tracks: the keyboard brings back a selected row that is scrolled far away [E]
++0 -4: queue_page_test.dart: accessibility 800 wide, 35 tracks: the keyboard brings back a selected row that is scrolled far away [E]
++0 -5: queue_page_test.dart: accessibility 800 wide, 500 tracks with a temporary one: the keyboard brings back a selected row that is scrolled far away [E]
++0 -6: search_page_test.dart: accessibility 1280 wide, 500 results: the keyboard brings back a selected row that is scrolled far away [E]
++0 -7: queue_page_test.dart: accessibility desktop: the first Tab into the table goes to playing row 250 of 500 even when it is scrolled far away [E]
++0 -8: queue_page_test.dart: accessibility desktop: the first Tab into the table goes to playing row 500 of 500 even when it is scrolled far away [E]
++0 -9: search_page_test.dart: accessibility 800 wide, 35 results with parts open: the keyboard brings back a selected row that is scrolled far away [E]
++0 -10: queue_page_test.dart: accessibility desktop: the first Tab into the table goes to playing row 1 of 500 even when it is scrolled far away [E]
++0 -11: search_page_test.dart: accessibility 800 wide, 500 results with parts open: the keyboard brings back a selected row that is scrolled far away [E]
++0 -11: Some tests failed.
+
+# 第三輪：改前（7359f755）
++0 -1: queue_page_test.dart: accessibility 1280 wide, 35 tracks: the keyboard brings back a selected row that is scrolled far away [E]
++0 -2: search_page_test.dart: accessibility 1280 wide, 35 results: the keyboard brings back a selected row that is scrolled far away [E]
++0 -3: queue_page_test.dart: accessibility 1280 wide, 500 tracks: the keyboard brings back a selected row that is scrolled far away [E]
++0 -4: queue_page_test.dart: accessibility 800 wide, 35 tracks: the keyboard brings back a selected row that is scrolled far away [E]
++0 -5: queue_page_test.dart: accessibility 800 wide, 500 tracks with a temporary one: the keyboard brings back a selected row that is scrolled far away [E]
++0 -6: search_page_test.dart: accessibility 1280 wide, 500 results: the keyboard brings back a selected row that is scrolled far away [E]
++0 -7: queue_page_test.dart: accessibility desktop: the first Tab into the table goes to playing row 250 of 500 even when it is scrolled far away [E]
++0 -8: search_page_test.dart: accessibility 800 wide, 35 results with parts open: the keyboard brings back a selected row that is scrolled far away [E]
++0 -9: queue_page_test.dart: accessibility desktop: the first Tab into the table goes to playing row 500 of 500 even when it is scrolled far away [E]
++0 -10: queue_page_test.dart: accessibility desktop: the first Tab into the table goes to playing row 1 of 500 even when it is scrolled far away [E]
++0 -11: search_page_test.dart: accessibility 800 wide, 500 results with parts open: the keyboard brings back a selected row that is scrolled far away [E]
++0 -11: Some tests failed.
+
+# 第三輪：改後（51da9bcf）
++11: All tests passed!

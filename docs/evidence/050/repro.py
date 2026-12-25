@@ -4,7 +4,7 @@
   python3 repro.py <App 的路徑或 pid> [情況,情況…] [--out 資料夾] [--at x,y]
 
 給路徑時腳本自己開 App（不搶前景）、跑完關掉；給 pid 時用已經開著的那個。
-情況：toast panel title queue restore table laps a11y，不寫就全跑。
+情況：toast panel title queue restore table long laps a11y，不寫就全跑。
 --out：截圖放哪裡，預設 build/t050。--at：視窗左上角放哪裡，預設 0,30。
 """
 
@@ -102,7 +102,9 @@ def switch_apps():
 
 
 def close_menu():
-    # 1280 寬時這裡一定是一張封面。
+    # 剛捲完要先畫出來，不然點到的是舊位置。1280 寬時這裡一定是一張封面。
+    c("/frame")
+    time.sleep(0.1)
     c("/tapat", x=540, y=560, right="1")
     time.sleep(0.6)
     if "加入佇列" not in c("/texts"):
@@ -189,6 +191,42 @@ def table():
         shot(f"table-{page[1:]}-{leave.__name__}")
 
 
+def long():
+    """選取的列被捲遠、清單已經卸掉它：按鍵要把它捲回來。"""
+    for count in (35, 500):
+        for page, node in [("/queue", "queue table"), ("/search", "search results")]:
+            open_page(800, 600, path=page, covers=",".join("abcdefghij"[i % 10] for i in range(count)))
+            tab_until(node)
+
+            def far():
+                # 清單的總長在捲到之前是估的，多捲幾次才到底。
+                for _ in range(3):
+                    c("/scroll", axis="y", v="max")
+                    time.sleep(0.15)
+                return at()
+
+            for key in ("down", "f10", "tab"):
+                before = far()
+                if key == "tab":
+                    c("/key", k="tab")
+                    for _ in range(20):
+                        c("/key", k="tab", shift="1")
+                        time.sleep(0.12)
+                        if node in c("/focus"):
+                            break
+                else:
+                    c("/key", k=key, shift="1" if key == "f10" else "0")
+                time.sleep(0.6)
+                menu = ""
+                if key == "f10":
+                    menu = f"，選單開了：{'加入佇列' in c('/texts') or '從佇列移除' in c('/texts')}"
+                    shot(f"long-{page[1:]}-{count}-menu")
+                    c("/key", k="esc")
+                    time.sleep(0.5)
+                print(f"{page} {count} 首，{key}：{before} → {at()} {c('/focus')}{menu}", flush=True)
+            shot(f"long-{page[1:]}-{count}")
+
+
 def laps():
     open_page(800, 600)
     stops = []
@@ -220,7 +258,7 @@ def a11y():
         print(errors[:800])
 
 
-CASES = dict(toast=toast, panel=panel, title=title, queue=queue, restore=restore, table=table, laps=laps, a11y=a11y)
+CASES = dict(toast=toast, panel=panel, title=title, queue=queue, restore=restore, table=table, long=long, laps=laps, a11y=a11y)
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("app")
