@@ -33,7 +33,7 @@ Flutter 音樂播放器，音源是 Bilibili、YouTube、網易雲音樂。新�
 | `.scratch/` | 里程碑的 spec 與票 |
 | `scripts/` | 文件檢查 `check_docs.py`、commit message 檢查、`ticket_notes.py`、`docs_moved_lines.py` 與它們的測試（`app/` 的快速閘門會跑，要 Python 3）；設計實驗在 `scripts/experiments/` |
 | `.github/workflows/` | `ci.yml`、`release.yml` 都屬於舊版 |
-| `.claude/skills/` | `verify-legacy-on-device`：舊版緊急修正的實機驗證 |
+| `.claude/skills/` | `verify-legacy-on-device`：舊版緊急修正的實機驗證；`apple-design`：UI 設計與審查 |
 
 ## 擁有者確認
 

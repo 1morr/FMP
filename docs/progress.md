@@ -26,3 +26,4 @@
 | 2026-11-14 | M1 開工 | spec 與 20 張票在 `.scratch/m1/`；ARCHITECTURE 加〈快取〉、事實 T1 補 Material 棄用時程；決定記在 `docs/decisions.md` | 新 session 下 `/implement .scratch/m1/issues/01-plugin-host-races.md` |
 | 2026-11-15 | 流程 | 對齊新版 project-init：加 `next_step.py`、票上的 `等使用者：`、〈閘門〉表；缺的三道閘門開成 `.scratch/gates/`，排在 M1 之後 | 新 session 下 `/implement .scratch/m1/issues/01-plugin-host-races.md` |
 | 2026-11-22 | 流程 | 對齊新版 1morr/skills：移除 checkpoint／explain／dashboard 引用，驗收票整合 `--first-parent` 偏差對帳與 Agent 定追認 | 新 session 下 `/implement .scratch/m1/issues/19e-windows-playback.md` |
+| 2026-12-25 | 流程 | 盤點同類產品、重定定位與順序、決定重做 UI（`docs/decisions.md`）；winpc 連不上，票 19e 等擁有者開機 | winpc 開機後，新 session 下 `/implement .scratch/m1/issues/19e-windows-playback.md` |
