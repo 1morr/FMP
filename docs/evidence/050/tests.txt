@@ -22,3 +22,13 @@
 
 # 同樣的測試，改後
 +21: All tests passed!
+
+# 第二輪：新測試在改前（06076596）
++1 -1: queue_page_test.dart: accessibility desktop: switching apps leaves the page where the mouse scrolled it [E]
++1 -2: search_page_test.dart: accessibility desktop: switching apps leaves the results where the mouse scrolled them [E]
++2 -3: home_page_test.dart: keyboard through the covers switching apps gives the focus back to the chart without scrolling to the selected row [E]
++2 -4: home_page_test.dart: keyboard through the covers closing a menu gives the focus back to the chart without scrolling to the selected row [E]
++3 -4: Some tests failed.
+
+# 第二輪：改後（85bcb743）
++7: All tests passed!

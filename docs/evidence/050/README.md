@@ -1,6 +1,6 @@
 # 票 050 的證據
 
-macOS，真的外殼與頁面、假資料、不聯網，獨立的 bundle id。改前是 `93aff067`，改後是 `8c4c83f9`。
+macOS，真的外殼與頁面、假資料、不聯網，獨立的 bundle id。改前是 `93aff067`，改後是 `8c4c83f9`。審查打回後又改了一輪（`85bcb743`），debug 版的情況照〈重跑〉在它上面再跑過，數字相同；提示的對比、profile 那一列沒有重量，截圖是 `8c4c83f9` 的。
 
 | 情況 | 改前 | 改後 | 檔 |
 | --- | --- | --- | --- |
@@ -12,15 +12,45 @@ macOS，真的外殼與頁面、假資料、不聯網，獨立的 bundle id。�
 | 同上，右鍵點另一張再按 Esc | 橫捲變 0 | 200 | `restore.jpg` |
 | 同上，整頁捲回最上再切 App | 直捲 0 變 202 | 0 | `restore.jpg` |
 | 800×600 Tab 走兩圈（一圈 25 步） | 第二圈少兩站，前兩步沒有外框 | 兩圈順序相同，每步有外框 | `second-lap.jpg`、`runs.txt` |
+| 焦點在排行榜的列，捲到底，切 App 或關掉右鍵選單 | 直捲 436 變 110（`06076596`） | 436 | `runs.txt` |
+| 同上，佇列（800×600），切 App | 255 變 97（`06076596`） | 255 | `runs.txt` |
+| 同上，搜尋（800×600），切 App | 354 變 138（`06076596`） | 354 | `runs.txt` |
 | 輔助功能開著，焦點在排行榜，1280 縮到 800，debug 版 | 例外 30 個 | 0 | `runs.txt` |
 | 同上，profile 版 | 例外 0，語意樹和重開的相同（49 個節點） | 一樣 | 沒有截圖 |
 
-`runs.txt` 是 `repro.py` 印出的數字；`tests.txt` 是新測試在改前（19 條紅）與改後（全綠）的結果。
+`runs.txt` 是 `repro.py` 印出的數字；`tests.txt` 是新測試在改前與改後的結果：第一輪 19 條紅，第二輪 4 條紅，改後都全綠。
 
 和票寫的不同：
 
 - 螢幕中途只剩 720 高，寬 1280 的截圖是 1280×690。1280×800 改前量過一次，數字是橫捲 200 變 0、直捲 0 變 92；改後的 1280×800 由 `home_page_test.dart` 守著，沒有實跑。
 - 切 App 是送 App 生命週期事件，按鍵從 App 裡面送，都不是真的切視窗、真的鍵盤。
-- 圖裡播放頁左下的黃黑條紋是改前就有的溢位：視窗 690 高時，桌面播放頁左欄差 16 px。
+- 圖裡播放頁左下的黃黑條紋是改前就有的溢位：審查者量到左欄差 2 px，視窗 690 與 560 高都有。
 
-重跑：用 `lab.dart` 當入口建 App（`flutter build macos --debug -t <lab.dart>`），`covers.py` 給封面，再跑 `repro.py`。視窗要露出一角。
+## 幀時間（審查者量的）
+
+首頁現在整頁都留著，所以和 main 比過。`06076596` 對 `93aff067`，macOS profile 版，60 Hz，深色完整玻璃，10 首假排行與佇列。每輪 3.4 秒、205 幀，各三輪。兩版都沒有掉幀，也沒有一幀超過 16.67 ms。單位 ms，三輪的中位數。
+
+| 視窗、方向 | main build p50／p99 | 這張票 | main raster p50／p99 | 這張票 |
+| --- | --- | --- | --- | --- |
+| 1280×800 直捲 | 1.26／2.60 | 1.08／2.18 | 2.60／4.93 | 2.91／4.84 |
+| 1280×800 橫捲 | 0.88／1.92 | 0.88／1.57 | 2.35／4.72 | 2.32／4.65 |
+| 800×600 直捲 | 1.14／2.82 | 1.06／2.41 | 2.29／4.93 | 2.16／4.21 |
+| 800×600 橫捲 | 0.62／0.92 | 0.55／0.78 | 2.82／4.57 | 1.97／3.59 |
+
+第二輪沒有再量：只改了按鍵時怎麼捲，沒有動捲動時畫什麼。
+
+## 重跑
+
+在 `app/` 裡（先照 `docs/development.md` 跑過 `flutter pub get`、build_runner 與 slang）。用自己的名字與 bundle id 建，才不會碰到平常的「FMP Dev」；建完還原設定：
+
+```sh
+C=macos/Runner/Configs/AppInfo.xcconfig
+sed -i '' -e 's/^PRODUCT_NAME = .*/PRODUCT_NAME = FMP T050/' -e 's/^PRODUCT_BUNDLE_IDENTIFIER = .*/PRODUCT_BUNDLE_IDENTIFIER = com.personal.fmp.t050/' $C
+flutter build macos --debug -t ../docs/evidence/050/lab.dart
+git checkout $C
+python3 ../docs/evidence/050/repro.py "build/macos/Build/Products/Debug/FMP T050.app"
+```
+
+腳本自己開 App、給封面、查視窗 id（`window.swift`），跑完關掉。全部約 70 秒；只跑幾個情況時在後面加名字，例如 `restore,table`。App 已經開著時，路徑換成它的 pid。截圖在 `build/t050/`。
+
+要有：Xcode 的 `swift`，終端機的「輔助使用」（調視窗大小）與「螢幕錄製」（截圖）權限。視窗要露出一角，被完全蓋住時 macOS 不更新畫面，腳本會印「App 沒有出幀」；用 `--at x,y` 換位置。
