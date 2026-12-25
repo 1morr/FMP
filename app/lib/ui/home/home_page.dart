@@ -16,6 +16,7 @@ import 'package:fmp/ui/common/track_actions.dart';
 import 'package:fmp/ui/home/chart_rows.dart';
 import 'package:fmp/ui/home/chart_section.dart';
 import 'package:fmp/ui/home/continue_listening.dart';
+import 'package:fmp/ui/home/cover_shelf.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:fmp/ui/common/table_focus.dart';
 import 'package:material_ui/material_ui.dart';
@@ -182,6 +183,12 @@ class _HomePageState extends ConsumerState<HomePage> {
       _ => const EdgeInsets.symmetric(horizontal: 4),
     };
 
+    // 側欄與播放列底下要有東西流過（決定 0127）：榜上的歌再排一次可以橫捲的
+    // 封面。只有滑鼠密度的視窗放，手機與平板（含橫放的大平板）不放。
+    final shelf = FormFactor.of(context).density == Density.pointer
+        ? [for (final s in charts.sources) ...?s.chart?.tracks]
+        : const <Track>[];
+
     final sections = <Widget>[
       Padding(
         padding: titlePadding,
@@ -218,6 +225,14 @@ class _HomePageState extends ConsumerState<HomePage> {
       children: [
         for (final section in sections)
           Padding(padding: horizontal, child: section),
+        if (shelf.isNotEmpty)
+          CoverShelf(
+            tracks: shelf,
+            leading: insets.left,
+            trailing: insets.right,
+            onPlay: _play,
+            onMenu: _menu,
+          ),
       ],
     );
     if (touch) {
@@ -236,7 +251,9 @@ class _HomePageState extends ConsumerState<HomePage> {
         includeSemantics: false,
         // 還沒有榜時不是 Tab 停點：沒有列可畫外框。
         skipTraversal: _visibleTracks().isEmpty,
-        child: scroll,
+        // 頁面裡的東西自成一組、排在榜後面：不分組時，捲到畫面上緣外面的
+        // 會排到榜前面，Tab 走到底又繞回榜。
+        child: FocusTraversalGroup(child: scroll),
       );
     }
 
@@ -500,7 +517,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final id = source.manifest.id;
     const heading = ChartsHeading(
       desk: true,
-      padding: EdgeInsets.fromLTRB(4, 14, 4, 0),
+      padding: EdgeInsets.fromLTRB(4, 30, 4, 0),
     );
     if (charts.neverLoadedOffline) {
       return Column(
@@ -515,7 +532,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       children: [
         heading,
         Padding(
-          padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
+          padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
           child: ChartChips(
             sources: charts.sources,
             selected: id,

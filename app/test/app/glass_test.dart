@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/glass/glass.dart';
@@ -6,13 +8,19 @@ import 'package:fmp/platform/form_factor.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 玻璃元件的三級、三種變體與「玻璃效果」切換（`docs/design/DESIGN.md`
-/// 〈三個變體〉〈三級與平台〉）。級數從畫出來的東西認：折射級是 `LiquidGlassLens`，standard
+/// 玻璃元件的三級、四種變體與「玻璃效果」切換（根目錄 `DESIGN.md` 第 6 節、
+/// `docs/design/DESIGN.md`〈三級與平台〉）。級數從畫出來的東西認：折射級是 `LiquidGlassLens`，standard
 /// 是 `LiquidGlassLite`，minimal 兩者都沒有、只有實心填色。
 void main() {
   late ProviderContainer container;
 
-  setUp(() => container = ProviderContainer());
+  /// 測試不走 Impeller，預設當成能折射的裝置。
+  ProviderContainer containerThat({required bool canRefract}) =>
+      ProviderContainer(
+        overrides: [glassCanRefractProvider.overrideWithValue(canRefract)],
+      );
+
+  setUp(() => container = containerThat(canRefract: true));
   tearDown(() => container.dispose());
 
   Future<void> pump(
@@ -95,6 +103,27 @@ void main() {
     }
   });
 
+  testWidgets('a device that cannot refract draws full glass as lite', (
+    tester,
+  ) async {
+    container.dispose();
+    container = containerThat(canRefract: false);
+    await pump(
+      tester,
+      GlassStage(
+        background: const SizedBox.expand(),
+        child: Center(child: glass(key: a)),
+      ),
+    );
+    expect(tierOf(tester, a), GlassTier.standard);
+    expect(
+      tester.widget<LiquidGlassLite>(inGlass(a, LiquidGlassLite)).blur,
+      standardBlur,
+    );
+    // 設定裡選的沒有變。
+    expect(container.read(glassEffectProvider), GlassTier.refract);
+  });
+
   testWidgets('an instance can lower its own tier at runtime', (tester) async {
     await pump(tester, glass(key: a, tier: GlassTier.standard));
     expect(tierOf(tester, a), GlassTier.standard);
@@ -109,14 +138,14 @@ void main() {
     expect(tierOf(tester, a), GlassTier.minimal);
   });
 
-  testWidgets('regular glass refracts with a 5 px pre-blur', (tester) async {
+  testWidgets('regular glass refracts with a 2.8 px blur', (tester) async {
     await pump(tester, glass(key: a));
     final style = tester
         .widget<LiquidGlassLens>(inGlass(a, LiquidGlassLens))
         .style;
     expect(style.liteGlass, isFalse);
-    expect(style.blur, 5);
-    expect(style.saturation, 1.9);
+    expect(style.blur, 2.8);
+    expect(style.saturation, 2.3);
   });
 
   testWidgets('standard glass blurs by the lite blur value', (tester) async {
@@ -128,13 +157,13 @@ void main() {
     );
   });
 
-  testWidgets('clear glass refracts with a 0.6 px pre-blur', (tester) async {
+  testWidgets('clear glass refracts with a 2.4 px blur', (tester) async {
     await pump(tester, glass(key: a, variant: GlassVariant.clear));
     final style = tester
         .widget<LiquidGlassLens>(inGlass(a, LiquidGlassLens))
         .style;
-    expect(style.blur, 0.6);
-    expect(style.saturation, 1.5);
+    expect(style.blur, 2.4);
+    expect(style.saturation, 1.7);
   });
 
   testWidgets('thick glass never refracts and blurs 28 px', (tester) async {
@@ -146,24 +175,20 @@ void main() {
     );
   });
 
-  testWidgets('clear glass bends harder than regular at the same size', (
+  testWidgets('the edge of a 64 px capsule moves the backdrop by 32 px', (
     tester,
   ) async {
-    const b = Key('b');
     await pump(
       tester,
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          glass(key: a),
-          glass(key: b, variant: GlassVariant.clear),
-        ],
-      ),
+      const Glass(key: a, child: SizedBox(width: 400, height: 64)),
     );
-    LiquidGlassStyle styleOf(Key key) =>
-        tester.widget<LiquidGlassLens>(inGlass(key, LiquidGlassLens)).style;
-    expect(styleOf(b).refractionIndex, greaterThan(styleOf(a).refractionIndex));
-    expect(styleOf(b).dispersion, greaterThan(styleOf(a).dispersion));
+    final style = tester
+        .widget<LiquidGlassLens>(inGlass(a, LiquidGlassLens))
+        .style;
+    // 套件在最外緣移 70 × √(1 − 1/n²)。
+    final n = style.refractionIndex;
+    expect(70 * math.sqrt(1 - 1 / (n * n)), closeTo(32, .01));
+    expect(style.refractionWidth, 24);
   });
 
   testWidgets('thick glass stays 28 px thick at standard', (tester) async {
@@ -195,7 +220,7 @@ void main() {
   testWidgets('minimal clear glass is a dark translucent fill', (tester) async {
     container.read(glassEffectProvider.notifier).set(GlassTier.minimal);
     await pump(tester, glass(key: a, variant: GlassVariant.clear));
-    expect(solidFillOf(tester, a), const Color.fromRGBO(20, 18, 28, .72));
+    expect(solidFillOf(tester, a), const Color.fromRGBO(22, 23, 24, .72));
   });
 
   testWidgets('text on clear glass is white in light theme too', (

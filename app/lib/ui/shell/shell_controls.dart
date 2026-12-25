@@ -185,6 +185,7 @@ class GlassIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final side = touch ? 44.0 : 34.0;
+    final glyph = FmpIcon(icon, size: touch ? 20 : 17);
     return ShellButton(
       onTap: onTap,
       tooltip: tooltip,
@@ -197,7 +198,11 @@ class GlassIconButton extends StatelessWidget {
           variant: variant,
           child: SizedBox.square(
             dimension: side,
-            child: Center(child: FmpIcon(icon, size: touch ? 20 : 17)),
+            child: Center(
+              child: variant == GlassVariant.regular
+                  ? GlassPad(opacity: .3, circle: true, child: glyph)
+                  : glyph,
+            ),
           ),
         ),
       ),

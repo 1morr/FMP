@@ -2,11 +2,11 @@ import 'package:fmp/app/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 書脊式進度（`docs/design/DESIGN.md`〈手機〉）：膠囊本身就是進度條。
-/// 已播放的部分 [progress]（0–1）疊一層 15% 的玻璃字色，交界是 2 寬的強調色
-/// 折線，只露出上下各 11，不切過文字。放在玻璃裡、內容底下。
+/// 已播放的部分 [progress]（0–1）疊一層 13% 的玻璃字色，交界是 1.5 寬的強調色
+/// 折線，只露出上下各 7，不切過文字。放在玻璃裡、內容底下。
 ///
 /// 桌面的播放膠囊可以改進度：滑鼠移到空白處時 [hovered] 讓折線加粗到 3，
-/// [hint] 是滑鼠位置（0–1），在那裡畫一條淡刻線（同折線只露上下各 11）。
+/// [hint] 是滑鼠位置（0–1），在那裡畫一條淡刻線（同折線只露上下各 7）。
 class Spine extends StatelessWidget {
   const Spine({
     super.key,
@@ -30,9 +30,9 @@ class Spine extends StatelessWidget {
         heightFactor: 1,
         child: CustomPaint(
           painter: _CreasePainter(
-            fill: colors.glassInk.withValues(alpha: .15),
-            crease: colors.accent,
-            width: hovered ? 3 : 2,
+            fill: colors.glassInk.withValues(alpha: .13),
+            crease: colors.accent.withValues(alpha: .7),
+            width: hovered ? 3 : 1.5,
           ),
         ),
       ),
@@ -67,7 +67,7 @@ class _CreasePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.width <= 0) return;
     canvas.drawRect(Offset.zero & size, Paint()..color = fill);
-    // `.played::after`：right -1、寬 2，遮罩只留上下各 11。
+    // `.played::after`：right -1、寬 2，遮罩只留上下各 7。
     _drawCrease(canvas, size, size.width - width / 2, width, crease);
   }
 
@@ -94,8 +94,8 @@ class _HintPainter extends CustomPainter {
 void _drawCrease(Canvas canvas, Size size, double x, double w, Color color) {
   final paint = Paint()..color = color;
   canvas
-    ..drawRect(Rect.fromLTWH(x, 0, w, 11), paint)
-    ..drawRect(Rect.fromLTWH(x, size.height - 11, w, 11), paint);
+    ..drawRect(Rect.fromLTWH(x, 0, w, 7), paint)
+    ..drawRect(Rect.fromLTWH(x, size.height - 7, w, 7), paint);
 }
 
 /// [position] 佔 [duration] 的比例；長度不知道或是 0 時是 0。

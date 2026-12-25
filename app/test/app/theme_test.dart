@@ -3,8 +3,8 @@ import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 主題的 token 對到 `docs/design/DESIGN.md`〈顏色〉〈字體、間距、圓角、動態〉；
-/// 期望值抄自設計稿的表（深色的 label-2/3/4 照 `docs/design/assets/fmp.css`）。
+/// 主題的 token：顏色對到根目錄 `DESIGN.md` 第 2、6 節，其餘對到
+/// `docs/design/DESIGN.md`〈字體、間距、圓角、動態〉。
 void main() {
   ThemeData theme(
     Brightness brightness, {
@@ -16,20 +16,20 @@ void main() {
     final colors = theme(Brightness.dark).extension<FmpColors>()!;
 
     test('match the neutral and functional tokens', () {
-      expect(colors.bg, const Color(0xFF0D0C11));
-      expect(colors.cell, const Color(0xFF19181F));
-      expect(colors.label, const Color(0xFFF5F4FA));
-      expect(colors.label2, const Color.fromRGBO(238, 236, 247, .62));
+      expect(colors.bg, const Color(0xFF0D0D0D));
+      expect(colors.cell, const Color(0xFF191A1A));
+      expect(colors.label, const Color(0xFFF4F5F5));
+      expect(colors.label2, const Color.fromRGBO(236, 239, 239, .66));
       expect(colors.sep, const Color.fromRGBO(255, 255, 255, .09));
-      expect(colors.danger, const Color(0xFFFF6961));
-      expect(colors.scrim, const Color.fromRGBO(0, 0, 0, .5));
-      expect(colors.glassPress, const Color.fromRGBO(255, 255, 255, .14));
+      expect(colors.danger, const Color(0xFFFF7167));
+      expect(colors.scrim, const Color.fromRGBO(0, 0, 0, .46));
+      expect(colors.glassPress, const Color.fromRGBO(255, 255, 255, .15));
     });
 
     test('use a light fill with dark ink when there is no accent', () {
       expect(colors.accent, const Color(0xFFFFFFFF));
-      expect(colors.accentFill, const Color(0xFFF5F4FA));
-      expect(colors.accentInk, const Color(0xFF15141A));
+      expect(colors.accentFill, const Color(0xFFF4F5F5));
+      expect(colors.accentInk, const Color(0xFF141616));
       expect(colors.accentSoft, const Color.fromRGBO(255, 255, 255, .16));
     });
 
@@ -49,17 +49,17 @@ void main() {
 
     test('match the neutral and functional tokens', () {
       expect(colors.bg, const Color(0xFFFFFFFF));
-      expect(colors.bgGrouped, const Color(0xFFF2F1F6));
-      expect(colors.label, const Color(0xFF15141A));
-      expect(colors.label3, const Color.fromRGBO(21, 20, 26, .40));
-      expect(colors.fill2, const Color.fromRGBO(21, 20, 26, .10));
+      expect(colors.bgGrouped, const Color(0xFFF1F2F2));
+      expect(colors.label, const Color(0xFF141616));
+      expect(colors.label3, const Color.fromRGBO(20, 23, 23, .60));
+      expect(colors.fill2, const Color.fromRGBO(20, 23, 23, .11));
       expect(colors.ok, const Color(0xFF148A4C));
-      expect(colors.scrim, const Color.fromRGBO(20, 16, 40, .28));
-      expect(colors.glassSolid, const Color(0xFFF7F6FA));
+      expect(colors.scrim, const Color.fromRGBO(18, 22, 22, .26));
+      expect(colors.glassSolid, const Color(0xFFF6F7F7));
     });
 
     test('use the 500 tone for text and fills', () {
-      expect(colors.accent, const Color(0xFF15141A));
+      expect(colors.accent, const Color(0xFF141616));
       expect(colors.accentInk, const Color(0xFFFFFFFF));
       final teal = theme(
         Brightness.light,
@@ -74,12 +74,12 @@ void main() {
   test('the Material theme follows the tokens', () {
     final dark = theme(Brightness.dark);
     expect(dark.brightness, Brightness.dark);
-    expect(dark.scaffoldBackgroundColor, const Color(0xFF0D0C11));
-    expect(dark.colorScheme.onSurface, const Color(0xFFF5F4FA));
+    expect(dark.scaffoldBackgroundColor, const Color(0xFF0D0D0D));
+    expect(dark.colorScheme.onSurface, const Color(0xFFF4F5F5));
     final light = theme(Brightness.light, accent: Accent.indigo);
     expect(light.brightness, Brightness.light);
     expect(light.colorScheme.primary, const Color(0xFF3D5BD9));
-    expect(light.colorScheme.error, const Color(0xFFE5372B));
+    expect(light.colorScheme.error, const Color(0xFFC22A1E));
   });
 
   group('text styles', () {
@@ -115,7 +115,7 @@ void main() {
     test('body is the default text style', () {
       final textTheme = theme(Brightness.dark).textTheme;
       expect(textTheme.bodyMedium!.fontSize, 17);
-      expect(textTheme.bodyMedium!.color, const Color(0xFFF5F4FA));
+      expect(textTheme.bodyMedium!.color, const Color(0xFFF4F5F5));
     });
   });
 

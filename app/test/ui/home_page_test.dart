@@ -13,13 +13,19 @@ import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/temporary_play.dart';
 import 'package:fmp/domain/track.dart';
+import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/common/filter_chip_button.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
+import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/ui/home/chart_rows.dart';
+import 'package:fmp/ui/now_playing/transport_bar.dart';
 import 'package:fmp/ui/queue/queue_page.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
+import 'package:fmp/ui/home/home_page.dart';
+import 'package:fmp/ui/shell/nav_rail.dart';
+import 'package:fmp/ui/shell/side_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/motion.dart' as motion;
@@ -100,6 +106,7 @@ void main() {
     bool starting = false,
     Queue initialQueue = Queue.empty,
     TemporaryPlay? temporary,
+    PlaybackState? playback,
     bool reduceMotion = false,
   }) async {
     tester.view
@@ -122,6 +129,8 @@ void main() {
           chartsProvider.overrideWith(() => charts),
           chartsClockProvider.overrideWithValue(() => now),
           queueProvider.overrideWith(() => queue),
+          if (playback != null)
+            playbackProvider.overrideWith(() => _FixedPlayback(playback)),
           temporaryPlayProvider.overrideWith(() => _FixedTemporary(temporary)),
         ],
       ),
@@ -392,6 +401,12 @@ void main() {
     expect(rank(6).dx, greaterThan(rank(1).dx));
   }
 
+  /// 榜上那一列的曲名；同一首在下面的封面列也有一個。
+  Finder inChart(String title) => find.descendant(
+    of: find.byType(ChartDeskRow),
+    matching: find.text(title),
+  );
+
   group('wide', () {
     final playing = Queue.empty.add([track('q1'), track('q2')]).jumpTo(0);
 
@@ -404,12 +419,12 @@ void main() {
       final other = tester.getTopLeft(rowTitled('Song other1'));
       expect(other.dy, demo.dy);
       expect(other.dx, greaterThan(demo.dx));
-      expect(find.text('Song other6'), findsNothing);
+      expect(inChart('Song other6'), findsNothing);
 
       await tester.tap(find.text('顯示第 6–10 名'));
       await _settle(tester);
-      expect(find.text('Song demo6'), findsOneWidget);
-      expect(find.text('Song other6'), findsOneWidget);
+      expect(inChart('Song demo6'), findsOneWidget);
+      expect(inChart('Song other6'), findsOneWidget);
       // 第 10 名的兩位數不折成兩行（名次欄只有 14 寬）。
       expect(tester.getSize(find.text('10').first).height, lessThan(20));
     });
@@ -425,7 +440,7 @@ void main() {
       final sixth = tester.getTopLeft(rowTitled('Song demo6'));
       expect(sixth.dy, first.dy);
       expect(sixth.dx, greaterThan(first.dx));
-      expect(find.text('Song demo10'), findsOneWidget);
+      expect(inChart('Song demo10'), findsOneWidget);
       expect(find.text('顯示第 6–10 名'), findsNothing);
       expect(find.byType(FilterChipButton), findsNothing);
     });
@@ -470,7 +485,7 @@ void main() {
 
       await _settle(tester);
       expect(find.byType(ChartSkeletonRow), findsNothing);
-      expect(find.text('Song other1'), findsOneWidget);
+      expect(inChart('Song other1'), findsOneWidget);
     });
 
     testMac('one source that failed without a saved chart says why and '
@@ -531,7 +546,7 @@ void main() {
       tester,
     ) async {
       await start(tester, desktop);
-      await tester.tap(find.text('Song demo5'));
+      await tester.tap(inChart('Song demo5'));
       await tester.pump(const Duration(milliseconds: 400));
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -555,22 +570,22 @@ void main() {
     testMac('a click selects, a double click or Enter plays', (tester) async {
       await start(tester, desktop);
 
-      await tester.tap(find.text('Song demo2'));
+      await tester.tap(inChart('Song demo2'));
       await tester.pump(const Duration(milliseconds: 400));
       expect(queue.calls, isEmpty);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       expect(queue.calls, ['temporary demo2']);
 
-      await tester.tap(find.text('Song demo3'));
+      await tester.tap(inChart('Song demo3'));
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.tap(find.text('Song demo3'));
+      await tester.tap(inChart('Song demo3'));
       await tester.pump(const Duration(milliseconds: 500));
       expect(queue.calls.last, 'temporary demo3');
     });
 
     testMac('arrow keys move the selection and Enter plays it', (tester) async {
       await start(tester, desktop);
-      await tester.tap(find.text('Song demo1'));
+      await tester.tap(inChart('Song demo1'));
       await tester.pump(const Duration(milliseconds: 400));
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -587,7 +602,7 @@ void main() {
       bool ringed(String title) => find
           .descendant(
             of: find.ancestor(
-              of: find.text(title),
+              of: inChart(title),
               matching: find.byType(ChartDeskRow),
             ),
             matching: find.byWidgetPredicate(
@@ -612,7 +627,7 @@ void main() {
       expect(ringed('Song demo2'), isTrue);
       expect(ringed('Song demo1'), isFalse);
 
-      await tester.tap(find.text('Song demo3'), kind: PointerDeviceKind.mouse);
+      await tester.tap(inChart('Song demo3'), kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
       expect(ringed('Song demo3'), isFalse);
     });
@@ -620,7 +635,7 @@ void main() {
     testMac('the keyboard opens the selected row menu: Shift+F10, or Tab to '
         'its more button and Enter', (tester) async {
       await start(tester, desktop);
-      await tester.tap(find.text('Song demo1'));
+      await tester.tap(inChart('Song demo1'));
       await tester.pump(const Duration(milliseconds: 400));
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
@@ -659,7 +674,7 @@ void main() {
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
       await mouse.addPointer(location: Offset.zero);
-      await mouse.moveTo(tester.getCenter(find.text('Song demo1')));
+      await mouse.moveTo(tester.getCenter(inChart('Song demo1')));
       await tester.pump();
 
       expect(find.byTooltip('播放'), findsOneWidget);
@@ -675,6 +690,49 @@ void main() {
       );
       expect(play.shortestSide, greaterThanOrEqualTo(28));
     });
+
+    testMac('a row is 62 high whether its title takes one line or two', (
+      tester,
+    ) async {
+      final long = Track(
+        ref: const TrackRef(pluginId: 'demo', trackId: 'long'),
+        title: 'Song ${'long title ' * 12}',
+        author: 'Artist',
+      );
+      await start(
+        tester,
+        desktop,
+        sources: [
+          ready('demo', tracks: [long, ...ten().skip(1)]),
+        ],
+      );
+      expect(tester.getSize(inChart(long.title)).height, 34);
+      for (final row in find.byType(ChartDeskRow).evaluate()) {
+        expect(row.size!.height, 62);
+      }
+    });
+
+    testMac('the covers start at the page edge, scroll under the side bar and '
+        'play when clicked', (tester) async {
+      await start(tester, desktop);
+      final side = tester.getRect(find.byType(SideBar));
+      final shelf = find.byKey(const Key('cover-shelf'));
+      final first = find.descendant(
+        of: shelf,
+        matching: find.text('Song demo1'),
+      );
+      expect(tester.getTopLeft(first).dx, side.right + 24);
+
+      await tester.drag(shelf, const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(first).dx, lessThan(side.right));
+
+      await tester.tap(
+        find.descendant(of: shelf, matching: find.text('Song demo4')),
+      );
+      await tester.pump();
+      expect(queue.calls, ['temporary demo4']);
+    });
   });
 
   testMac('a narrow window shows one chart as 1–5 and 6–10 side by side', (
@@ -687,6 +745,206 @@ void main() {
     expect(sixth.dy, first.dy);
     expect(sixth.dx, greaterThan(first.dx));
   });
+
+  /// 鍵盤走封面區：Tab 依序走完 10 張再離開首頁，Shift+Tab 反過來；拿到
+  /// 焦點的那張連外框整張看得到，不在側欄或細欄底下，也沒被頂列、播放列或
+  /// 右側面板蓋住。
+  group('keyboard through the covers', () {
+    final shelf = find.byKey(const Key('cover-shelf'));
+    final ring = find.descendant(
+      of: shelf,
+      matching: find.byWidgetPredicate((w) => w is FocusRing && w.visible),
+    );
+    final all = [for (var i = 1; i <= 10; i++) 'Song demo$i'];
+
+    bool inHome() =>
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<HomePage>() !=
+        null;
+
+    /// 焦點停在哪一張封面；不在封面上是 null。
+    String? focusedCover(WidgetTester tester) => ring.evaluate().isEmpty
+        ? null
+        : tester
+              .widget<Text>(
+                find.descendant(of: ring, matching: find.byType(Text)).first,
+              )
+              .data;
+
+    Future<void> tab(WidgetTester tester, {bool back = false}) async {
+      if (back) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      if (back) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+    }
+
+    void expectInSight(WidgetTester tester, String title, Size size) {
+      final card = tester
+          .getRect(ring)
+          .inflate(FocusRing.offset + FocusRing.width);
+      final side = size.width < 1200
+          ? find.byType(NavRail)
+          : find.byType(SideBar);
+      final bar = tester.getRect(find.byType(TransportBar));
+      final shown = Rect.fromLTRB(
+        tester.getRect(side).right,
+        58,
+        tester.getRect(find.byType(HomePage)).right,
+        bar.top,
+      );
+      expect(
+        shown.expandToInclude(card),
+        shown,
+        reason: '$title at $card is not inside $shown',
+      );
+      // 捲動區也沒有把外框裁掉。
+      final clip = tester.getRect(shelf);
+      expect(card.top, greaterThanOrEqualTo(clip.top));
+      expect(card.bottom, lessThanOrEqualTo(clip.bottom));
+    }
+
+    for (final (size, panel) in [
+      // 視窗能縮到的最小。
+      (const Size(720, 560), false),
+      (const Size(800, 600), false),
+      (window, false),
+      (const Size(1200, 800), true),
+      (const Size(1200, 800), false),
+      (desktop, true),
+      (desktop, false),
+      (const Size(1440, 900), true),
+      (const Size(1440, 900), false),
+    ]) {
+      final name =
+          '${size.width.toInt()} x ${size.height.toInt()}'
+          '${size.width < 1200
+              ? ''
+              : panel
+              ? ' with the panel'
+              : ' without the panel'}';
+      testMac('$name: Tab walks all ten and leaves the page, Shift+Tab walks '
+          'them back', (tester) async {
+        final upNext = Queue.empty
+            .add([track('q1'), track('q2'), track('q3')])
+            .jumpTo(0);
+        await start(
+          tester,
+          size,
+          initialQueue: upNext,
+          playback: PlaybackState(
+            track: track('q1'),
+            status: PlaybackStatus.paused,
+            position: Duration.zero,
+            duration: const Duration(minutes: 4),
+          ),
+        );
+        if (size.width >= 1200 && !panel) {
+          await tester.tap(find.byTooltip('收起面板'));
+          await _settle(tester);
+        }
+
+        for (var i = 0; i < 40 && focusedCover(tester) == null; i++) {
+          await tab(tester);
+        }
+        final forward = <String?>[];
+        while (inHome() && forward.length < 12) {
+          forward.add(focusedCover(tester));
+          if (forward.last case final title?) {
+            expectInSight(tester, title, size);
+          }
+          await tab(tester);
+        }
+        expect(forward, all);
+
+        await tab(tester, back: true);
+        final backward = <String?>[];
+        while (focusedCover(tester) != null && backward.length < 12) {
+          backward.add(focusedCover(tester));
+          expectInSight(tester, backward.last!, size);
+          await tab(tester, back: true);
+        }
+        expect(backward, all.reversed);
+        for (var i = 0; i < 12 && inHome(); i++) {
+          await tab(tester, back: true);
+          expect(focusedCover(tester), isNull);
+        }
+        expect(inHome(), isFalse);
+      });
+    }
+
+    testMac('dragging the covers under the rail with the mouse leaves them '
+        'there', (tester) async {
+      await start(tester, const Size(800, 600));
+      final rail = tester.getRect(find.byType(NavRail));
+      await tester.scrollUntilVisible(
+        shelf,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(HomePage),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.drag(shelf, const Offset(-150, 0));
+      await tester.pumpAndSettle();
+      final first = find.descendant(
+        of: shelf,
+        matching: find.text('Song demo1'),
+      );
+      final left = tester.getTopLeft(first).dx;
+      expect(left, lessThan(rail.right));
+
+      final second = find.descendant(
+        of: shelf,
+        matching: find.text('Song demo2'),
+      );
+      await tester.tap(second);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(first).dx, left);
+    });
+  });
+
+  testMac('a narrow window has the covers too: they start at the page edge and '
+      'scroll under the rail', (tester) async {
+    await start(tester, window);
+    final rail = tester.getRect(find.byType(NavRail));
+    final shelf = find.byKey(const Key('cover-shelf'));
+    await tester.scrollUntilVisible(
+      shelf,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(HomePage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    final first = find.descendant(of: shelf, matching: find.text('Song demo1'));
+    expect(tester.getTopLeft(first).dx, rail.right + 24);
+    // 同一首只有一張：側欄底下不鋪倒影。
+    expect(
+      find.descendant(of: shelf, matching: find.byType(Cover)),
+      findsNWidgets(10),
+    );
+
+    await tester.drag(shelf, const Offset(-150, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(first).dx, lessThan(rail.right));
+  });
+
+  for (final (name, size) in [
+    ('phone', phone),
+    ('tablet', tablet),
+    ('landscape tablet', const Size(1366, 1024)),
+  ]) {
+    testWidgets('a $name has no cover shelf', (tester) async {
+      await start(tester, size);
+      expect(find.byKey(const Key('cover-shelf')), findsNothing);
+    });
+  }
 
   testWidgets('a tablet shows one chart in two columns without durations', (
     tester,
@@ -866,6 +1124,18 @@ class _FakeQueue extends QueueController {
 
   @override
   Future<void> playAt(int index) async => calls.add('playAt $index');
+}
+
+class _FixedPlayback extends Playback {
+  _FixedPlayback(this._state);
+
+  final PlaybackState _state;
+
+  @override
+  PlaybackState? build() => _state;
+
+  @override
+  void preloadNext(Track? track) {}
 }
 
 class _FixedTemporary extends TemporaryPlayHolder {

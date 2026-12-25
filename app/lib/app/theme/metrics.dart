@@ -60,9 +60,9 @@ class FmpRadii {
   final double glassSheetInset = 8;
   final double menu;
 
-  /// 桌面視窗；側欄內縮 8 後是 [sidebar]（同心）。
+  /// 桌面視窗與側欄。
   final double window = 16;
-  final double sidebar = 12;
+  final double sidebar = 18;
 
   /// 輸入欄位。
   final double field;
