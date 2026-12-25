@@ -106,9 +106,8 @@
     },
     "empty": {
       "title": "The queue is empty",
-      "body": "Add tracks from search or a playlist and they’ll line up here",
-      "search": "Search",
-      "library": "Open Library"
+      "body": "Add tracks from search and they’ll line up here",
+      "search": "Search"
     },
     "columns": {
       "track": "Track",
@@ -323,7 +322,7 @@
     "glassFull": "Full",
     "glassFullHint": "Refraction, blur and highlights",
     "glassLite": "Light",
-    "glassLiteHint": "Blur only, easier on performance",
+    "glassLiteHint": "Blur only, no refraction",
     "glassOff": "Off",
     "glassOffHint": "Solid background",
     "progress": "Position",

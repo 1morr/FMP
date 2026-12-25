@@ -824,6 +824,55 @@ void main() {
       expect(playing(), 'a');
     });
 
+    test('隨機時臨時播放：播完回到佇列原本那首，接下來照打亂的順序播', () async {
+      await queue().add([for (final id in 'abcdef'.split('')) track(id)]);
+      queue().toggleShuffle();
+      await queue().next();
+      final shuffled = ids();
+      final back = currentInQueue()!;
+
+      await queue().playTemporarily(track('x'));
+      await settle();
+      await finishTemporary();
+
+      expect(playing(), back);
+      expect(ids(), shuffled);
+      finishCurrent();
+      await settle();
+      expect(playing(), shuffled[shuffled.indexOf(back) + 1]);
+    });
+
+    test('臨時播放中開隨機：回到的仍是原本那首，它排在最上方，關掉隨機時恢復原順序', () async {
+      await queue().add([for (final id in 'abcdef'.split('')) track(id)]);
+      await queue().next();
+      await queue().playTemporarily(track('x'));
+      await settle();
+
+      queue().toggleShuffle();
+      expect(playing(), 'x');
+      expect(ids().first, 'b');
+      await finishTemporary();
+      expect(playing(), 'b');
+
+      queue().toggleShuffle();
+      expect(ids(), ['a', 'b', 'c', 'd', 'e', 'f']);
+      expect(currentInQueue(), 'b');
+    });
+
+    test('列表循環時在最後一首臨時播放：回到最後一首，播完接第一首', () async {
+      await queue().add([track('a'), track('b')]);
+      queue().cycleRepeat();
+      await queue().next();
+      await queue().playTemporarily(track('x'));
+      await settle();
+
+      await finishTemporary();
+      expect(playing(), 'b');
+      finishCurrent();
+      await settle();
+      expect(playing(), 'a');
+    });
+
     group('一組分 P（brief〈播放〉：整組當成一首）', () {
       final parts = [track('p1'), track('p2'), track('p3')];
 

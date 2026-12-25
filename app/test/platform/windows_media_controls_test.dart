@@ -25,11 +25,12 @@ void main() {
   late WindowsMediaControls controls;
   late List<MediaCommand> commands;
 
-  Track track(String id, {String? cover}) => Track(
+  Track track(String id, {String? cover, String? largeCover}) => Track(
     ref: TrackRef(pluginId: 'songs', trackId: id),
     title: 'Title $id',
     author: 'Author $id',
     coverUrl: cover,
+    coverLargeUrl: largeCover,
   );
 
   NowPlaying nowPlaying(
@@ -115,6 +116,27 @@ void main() {
       'canNext': true,
     });
   });
+
+  test(
+    'a track with a large cover sends the large one as the thumbnail',
+    () async {
+      controls.show(
+        nowPlaying(
+          track(
+            'a',
+            cover: 'https://img.example.com/a-160.webp',
+            largeCover: 'https://img.example.com/a-720.webp',
+          ),
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        calls[0].arguments['thumbnail'],
+        'https://img.example.com/a-720.webp',
+      );
+    },
+  );
 
   test('the same track only sends the playback state again', () async {
     controls.show(nowPlaying(track('a')));

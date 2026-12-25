@@ -106,9 +106,8 @@
     },
     "empty": {
       "title": "队列是空的",
-      "body": "从搜索或歌单添加曲目，就会排在这里",
-      "search": "去搜索",
-      "library": "打开音乐库"
+      "body": "从搜索添加曲目，就会排在这里",
+      "search": "去搜索"
     },
     "columns": {
       "track": "曲目",
@@ -323,7 +322,7 @@
     "glassFull": "完整",
     "glassFullHint": "折射、模糊与高光",
     "glassLite": "轻量",
-    "glassLiteHint": "只有模糊，比较省性能",
+    "glassLiteHint": "只有模糊，没有折射",
     "glassOff": "关闭",
     "glassOffHint": "实心背景",
     "progress": "进度",

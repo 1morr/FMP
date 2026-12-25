@@ -4,6 +4,7 @@ import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/platform/form_factor.dart';
+import 'package:fmp/ui/common/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 選單的一列或一條分隔線。
@@ -66,17 +67,22 @@ Future<T?> showGlassMenu<T>({
   Widget? header,
 }) {
   final touch = FormFactor.of(context).density == Density.touch;
-  return showGeneralDialog<T>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: const Color(0x00000000),
-    transitionDuration: FmpMotion.fast,
-    transitionBuilder: (context, animation, _, child) =>
-        FadeTransition(opacity: animation, child: child),
-    pageBuilder: (context, _, _) => CustomSingleChildLayout(
-      delegate: _MenuPosition(at),
-      child: _GlassMenu<T>(entries: entries, touch: touch, header: header),
+  // 減少動態效果時淡入照原本的時長（DESIGN.md〈狀態變化對照〉）。
+  return Navigator.of(context, rootNavigator: true).push(
+    PreservedDialogRoute<T>(
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: const Color(0x00000000),
+      transitionDuration: FmpMotion.fast,
+      transitionBuilder: (context, animation, _, child) => FadeTransition(
+        key: const Key('menu-fade'),
+        opacity: animation,
+        child: child,
+      ),
+      pageBuilder: (context, _, _) => CustomSingleChildLayout(
+        delegate: _MenuPosition(at),
+        child: _GlassMenu<T>(entries: entries, touch: touch, header: header),
+      ),
     ),
   );
 }

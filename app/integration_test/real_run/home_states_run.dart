@@ -68,7 +68,11 @@ void main() {
       ),
     );
     await run.waitFor(find.byType(HomePage));
-    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    // 桌面（macOS、Windows）截寬版與中寬度，手機截窄版。
+    final desktop = const {
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }.contains(defaultTargetPlatform);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(Navigator).first),
     );
@@ -149,7 +153,7 @@ void main() {
       matching: find.byType(Scrollable),
     );
 
-    if (mac) {
+    if (desktop) {
       // 啟動後還沒動過視窗（票 05d 的 `01-launch`；這裡是假的榜，不聯網）。
       playing();
       show(ready());

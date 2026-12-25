@@ -81,7 +81,7 @@ class WindowsMediaControls implements MediaControls {
       _invoke('metadata', {
         'title': track.title,
         'artist': track.author,
-        'thumbnail': ?track.coverUrl,
+        'thumbnail': ?(track.coverLargeUrl ?? track.coverUrl),
       });
     }
     _invoke('state', {

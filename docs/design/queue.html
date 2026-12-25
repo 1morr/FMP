@@ -389,7 +389,7 @@ FMP.page({
         { kind: 'phone', label: '空佇列', render: (ctx) => quPhone(ctx, { empty: true, repeat: 'all' }) },
         { kind: 'phone', label: '清空確認', render: (ctx) => quPhone(ctx, { repeat: 'all', overlay: '<div class="dialog-wrap"><div class="lg alert"><h4>清空佇列？</h4><p>會移除佇列裡全部 64 首曲目並停止播放。歌單不受影響。</p><div class="acts"><button class="btn btn-gray">取消</button><button class="btn btn-danger">清空</button></div></div></div>' }), after: (root) => quAfterPhone(root) },
       ],
-      notes: '<ul><li>空佇列：沒有迷你播放器、清空鈕變灰；隨機與循環照樣可以先設定好。主要動作「去搜尋」，次要「打開音樂庫」。</li>' +
+      notes: '<ul><li>空佇列：沒有迷你播放器、清空鈕變灰；隨機與循環照樣可以先設定好。主要動作「去搜尋」，次要「打開音樂庫」。還沒有歌單的版本（M3 之前）只有「去搜尋」，說明寫「從搜尋加入曲目，就會排在這裡」（擁有者 2026-11-20）。</li>' +
         '<li>清空一定要確認（舊版照舊），按鈕寫動作「清空」，用紅色。清空後畫面換成空佇列。</li></ul>',
     },
     {

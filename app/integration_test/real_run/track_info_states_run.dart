@@ -76,7 +76,11 @@ void main() {
       ),
     );
     await run.waitFor(find.byType(HomePage));
-    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    // 桌面（macOS、Windows）截寬版與中寬度，手機截窄版。
+    final desktop = const {
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }.contains(defaultTargetPlatform);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(Navigator).first),
     );
@@ -143,7 +147,7 @@ void main() {
     }
 
     Future<void> openPlayer() async {
-      final key = Key(mac ? 'transport-open' : 'mini-player');
+      final key = Key(desktop ? 'transport-open' : 'mini-player');
       await run.waitFor(find.byKey(key));
       await tester.tap(find.byKey(key), warnIfMissed: false);
       await run.waitFor(find.byType(PlayerPage));
@@ -158,7 +162,7 @@ void main() {
     }
 
     // 稿的詳情面板畫的是第 1 首「夜行列車」，播放頁是第 6 首。
-    if (mac) {
+    if (desktop) {
       await run.system('resize-wide', 'resize', ['1280x800']);
       await settle();
       await both('wide-detail-empty');

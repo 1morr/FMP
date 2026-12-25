@@ -62,7 +62,11 @@ void main() {
       ),
     );
     await run.waitFor(find.byType(HomePage));
-    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    // 桌面（macOS、Windows）截寬版與中寬度，手機截窄版。
+    final desktop = const {
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }.contains(defaultTargetPlatform);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(Navigator).first),
     );
@@ -113,9 +117,9 @@ void main() {
       await settle();
     }
 
-    final widths = mac ? ['wide', 'medium'] : ['narrow'];
+    final widths = desktop ? ['wide', 'medium'] : ['narrow'];
     for (final width in widths) {
-      if (mac) {
+      if (desktop) {
         await run.system('resize-$width', 'resize', [
           width == 'wide' ? '1280x800' : '960x720',
         ]);

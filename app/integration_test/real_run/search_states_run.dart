@@ -55,7 +55,11 @@ void main() {
       ),
     );
     await run.waitFor(find.byType(HomePage));
-    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    // 桌面（macOS、Windows）截寬版與中寬度，手機截窄版。
+    final desktop = const {
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }.contains(defaultTargetPlatform);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(Navigator).first),
     );
@@ -90,9 +94,9 @@ void main() {
       await settle();
     }
 
-    final widths = mac ? ['wide', 'medium'] : ['narrow'];
+    final widths = desktop ? ['wide', 'medium'] : ['narrow'];
     for (final width in widths) {
-      if (mac) {
+      if (desktop) {
         await run.system('resize-$width', 'resize', [
           width == 'wide' ? '1280x800' : '960x720',
         ]);
@@ -151,7 +155,7 @@ void main() {
       await show(_results(manifest));
       if (pointer) {
         await tester.tap(searchResultAt(1), kind: PointerDeviceKind.mouse);
-        final command = mac
+        final command = defaultTargetPlatform == TargetPlatform.macOS
             ? LogicalKeyboardKey.metaLeft
             : LogicalKeyboardKey.controlLeft;
         await tester.sendKeyDownEvent(command);

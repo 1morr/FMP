@@ -784,7 +784,8 @@ class _QueuePageState extends ConsumerState<QueuePage>
     );
   }
 
-  /// 空佇列（`.qu-empty`）：圖示、說明、「去搜尋」與「打開音樂庫」。
+  /// 空佇列（`.qu-empty`）：圖示、說明、「去搜尋」。稿上的「打開音樂庫」等歌單
+  /// 有了（M3）再加回來（擁有者 2026-11-20）。
   Widget _empty(BuildContext context) {
     final t = context.t.queue.empty;
     return EmptyState(
@@ -794,21 +795,11 @@ class _QueuePageState extends ConsumerState<QueuePage>
       body: t.body,
       action: SizedBox(
         width: 220,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            FmpButton(
-              label: t.search,
-              icon: FmpIcons.search,
-              variant: FmpButtonVariant.primary,
-              onTap: () => context.push(Destination.search.path),
-            ),
-            const SizedBox(height: 10),
-            FmpButton(
-              label: t.library,
-              onTap: () => context.go(Destination.library.path),
-            ),
-          ],
+        child: FmpButton(
+          label: t.search,
+          icon: FmpIcons.search,
+          variant: FmpButtonVariant.primary,
+          onTap: () => context.push(Destination.search.path),
         ),
       ),
     );

@@ -59,7 +59,11 @@ void main() {
       ),
     );
     await run.waitFor(find.byType(HomePage));
-    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    // 桌面（macOS、Windows）截寬版與中寬度，手機截窄版。
+    final desktop = const {
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }.contains(defaultTargetPlatform);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(Navigator).first),
     );
@@ -108,10 +112,10 @@ void main() {
 
     Future<void> openPlayer() async {
       await run.waitFor(
-        find.byKey(Key(mac ? 'transport-open' : 'mini-player')),
+        find.byKey(Key(desktop ? 'transport-open' : 'mini-player')),
       );
       await tester.tap(
-        find.byKey(Key(mac ? 'transport-open' : 'mini-player')),
+        find.byKey(Key(desktop ? 'transport-open' : 'mini-player')),
         warnIfMissed: false,
       );
       await run.waitFor(find.byType(PlayerPage));
@@ -125,16 +129,16 @@ void main() {
       await settle();
     }
 
-    final widths = mac ? ['wide', 'medium'] : ['narrow'];
+    final widths = desktop ? ['wide', 'medium'] : ['narrow'];
     for (final width in widths) {
-      if (mac) {
+      if (desktop) {
         await run.system('resize-$width', 'resize', [
           width == 'wide' ? '1280x800' : '960x720',
         ]);
         await settle();
       }
       await openPlayer();
-      if (mac) {
+      if (desktop) {
         await both('$width-columns');
         // 關掉右欄的佇列：左欄移到中間。
         await tester.tap(find.byKey(const Key('player-queue-toggle')));
@@ -173,7 +177,7 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pump(const Duration(seconds: 1));
         await settle();
-        if (!mac &&
+        if (!desktop &&
             find.text(t.search.actions.copyLink).evaluate().isNotEmpty) {
           await tester.tapAt(const Offset(20, 200));
           await tester.pump(const Duration(seconds: 1));
