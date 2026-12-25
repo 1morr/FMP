@@ -138,6 +138,7 @@ Written in Traditional Chinese; they describe the rewrite in `app/`.
 |---|---|
 | [docs/STATUS.md](docs/STATUS.md) | What is happening now, what is waiting, what to try |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Phases and what each one has to reach |
+| [DESIGN.md](DESIGN.md) | What the app looks like: colours, type, covers, glass |
 | [docs/WORKFLOW.md](docs/WORKFLOW.md) | How a change goes from idea to merge |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modules, dependency rules, technology |
 | [docs/design-brief.md](docs/design-brief.md) | What the product does and why |
