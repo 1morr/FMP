@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/data/settings_store.dart';
 
@@ -42,3 +44,17 @@ class GlassEffect extends EnumSetting<GlassTier> {
     GlassTier.minimal => 'off',
   };
 }
+
+/// 這台裝置能不能折射：折射靠 Impeller 的 shader 濾鏡，退回 Skia 的裝置沒有。
+/// 測試不走 Impeller，要看折射級時換成 true。
+final glassCanRefractProvider = Provider<bool>(
+  (_) => ui.ImageFilter.isShaderFilterSupported,
+);
+
+/// 玻璃實際畫到哪一級：不能折射的裝置選「完整」時畫「輕量」那一級。設定頁
+/// 顯示的仍是使用者選的 [glassEffectProvider]。
+final drawnGlassTierProvider = Provider<GlassTier>(
+  (ref) => ref
+      .watch(glassEffectProvider)
+      .atMost(ref.watch(glassCanRefractProvider) ? null : GlassTier.standard),
+);

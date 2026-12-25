@@ -141,7 +141,9 @@ class GlassStage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => lg.LiquidGlassView(
-    // 只讀亮度，不擷取整張背景：Impeller 直接折射畫面，Skia 上照舊用 lite。
+    // 只讀亮度，不必一直擷取整張背景：能折射時套件直接讀畫面；不能時玻璃不用
+    // `LiquidGlassLens`（[drawnGlassTierProvider]），否則它會拿這張不更新的
+    // 擷取當底。
     realTimeCapture: false,
     adaptiveSampling: const lg.LiquidGlassAdaptiveSampling(),
     // 頁面自己是透明的；沒有底色時空白處會被讀成黑的。
@@ -158,7 +160,7 @@ class GlassStage extends StatelessWidget {
 /// glass，minimal 是自己畫的實心填色（brief〈介面〉）。折射、模糊與
 /// 填色由套件畫，邊光與陰影三級共用，由這裡畫。
 ///
-/// 級數跟著 App 的「玻璃效果」（[glassEffectProvider]），[tier] 可以讓這個
+/// 級數跟著 App 的「玻璃效果」（[drawnGlassTierProvider]），[tier] 可以讓這個
 /// 實例再往下降。換級時版面不變，只有材質變。大小由 [child] 決定。
 ///
 /// [child] 裡的 `context.fmpColors` 是這塊玻璃上該用的顏色：淺色主題的玻璃
@@ -195,7 +197,7 @@ class _GlassState extends ConsumerState<Glass> {
 
   @override
   Widget build(BuildContext context) {
-    final tier = ref.watch(glassEffectProvider).atMost(widget.tier);
+    final tier = ref.watch(drawnGlassTierProvider).atMost(widget.tier);
     final brightness = Theme.of(context).brightness;
     final palette = _Palette.of(brightness);
     if (!widget.variant._spec.adaptive || tier == GlassTier.minimal) {
@@ -369,7 +371,7 @@ class GlassPad extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final shown =
         Theme.of(context).brightness == Brightness.dark &&
-        ref.watch(glassEffectProvider) == GlassTier.refract;
+        ref.watch(drawnGlassTierProvider) == GlassTier.refract;
     final color = Color.fromRGBO(12, 13, 14, opacity);
     return Stack(
       clipBehavior: Clip.none,

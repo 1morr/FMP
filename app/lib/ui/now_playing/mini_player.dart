@@ -23,7 +23,6 @@ class MiniPlayer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.fmpColors;
     final text = context.fmpText;
     final track = state.track;
     // 自成一個語意節點，螢幕閱讀器不把它和頁面的字併在一起。
@@ -61,14 +60,17 @@ class MiniPlayer extends ConsumerWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          NowPlayingTitle(
-                            title: track.title,
-                            style: text.body.copyWith(
-                              fontSize: 15,
-                              height: 19 / 15,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0,
-                              color: colors.glassInk,
+                          // 字色在玻璃裡面取，才會跟著底下的亮暗換。
+                          Builder(
+                            builder: (context) => NowPlayingTitle(
+                              title: track.title,
+                              style: text.body.copyWith(
+                                fontSize: 15,
+                                height: 19 / 15,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0,
+                                color: context.fmpColors.glassInk,
+                              ),
                             ),
                           ),
                           _Subtitle(state: state),

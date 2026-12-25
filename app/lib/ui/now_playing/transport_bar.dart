@@ -340,7 +340,6 @@ class _TimeBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.fmpColors;
     return LayoutBuilder(
       builder: (context, box) {
         final left = (box.maxWidth * at - _width / 2).clamp(
@@ -357,16 +356,22 @@ class _TimeBubble extends StatelessWidget {
               width: _width,
               height: _height,
               child: Glass(
-                child: Center(
-                  child: Text(
-                    time,
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0,
-                      color: colors.glassInk,
-                    ).tabular,
+                // 字色在玻璃裡面取，才會跟著底下的亮暗換。
+                child: Builder(
+                  builder: (context) => Center(
+                    child: GlassPad(
+                      opacity: .3,
+                      child: Text(
+                        time,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0,
+                          color: context.fmpColors.glassInk,
+                        ).tabular,
+                      ),
+                    ),
                   ),
                 ),
               ),

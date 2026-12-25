@@ -14,7 +14,13 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   late ProviderContainer container;
 
-  setUp(() => container = ProviderContainer());
+  /// 測試不走 Impeller，預設當成能折射的裝置。
+  ProviderContainer containerThat({required bool canRefract}) =>
+      ProviderContainer(
+        overrides: [glassCanRefractProvider.overrideWithValue(canRefract)],
+      );
+
+  setUp(() => container = containerThat(canRefract: true));
   tearDown(() => container.dispose());
 
   Future<void> pump(
@@ -95,6 +101,27 @@ void main() {
       await tester.pump();
       expect([for (final k in keys) tierOf(tester, k)], [tier, tier, tier]);
     }
+  });
+
+  testWidgets('a device that cannot refract draws full glass as lite', (
+    tester,
+  ) async {
+    container.dispose();
+    container = containerThat(canRefract: false);
+    await pump(
+      tester,
+      GlassStage(
+        background: const SizedBox.expand(),
+        child: Center(child: glass(key: a)),
+      ),
+    );
+    expect(tierOf(tester, a), GlassTier.standard);
+    expect(
+      tester.widget<LiquidGlassLite>(inGlass(a, LiquidGlassLite)).blur,
+      standardBlur,
+    );
+    // 設定裡選的沒有變。
+    expect(container.read(glassEffectProvider), GlassTier.refract);
   });
 
   testWidgets('an instance can lower its own tier at runtime', (tester) async {

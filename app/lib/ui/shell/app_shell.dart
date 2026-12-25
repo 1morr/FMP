@@ -378,6 +378,12 @@ class _AppShellState extends ConsumerState<AppShell>
     ),
   );
 
+  /// 頁面伸到側欄或細欄底下多少；它們佔掉 [beside]。桌面的首頁從視窗左緣
+  /// 排起，封面橫捲時從底下過；其他頁與觸控版面照舊從旁邊開始。內容的內距
+  /// 跟著加，頁面看到的左緣不變。
+  double _underSide(double beside, bool touch) =>
+      !touch && _current == Destination.home ? beside : 0;
+
   Widget _medium(BuildContext context, bool touch) {
     return AnimatedBuilder(
       animation: _float,
@@ -403,15 +409,16 @@ class _AppShellState extends ConsumerState<AppShell>
       opened: opened,
     );
     final panelShown = !_floatMotion.isDismissed;
+    final under = _underSide(side, touch);
     // 頂端 58 是拖動視窗的區域（macOS、Windows）；包在外面，裡面的按鈕先拿到點擊。
     return WindowDragArea(
       height: top0 + 58,
       child: GlassStage(
         background: Padding(
-          padding: EdgeInsets.only(left: side),
+          padding: EdgeInsets.only(left: side - under),
           child: _content(
             EdgeInsets.fromLTRB(
-              24,
+              under + 24,
               top0 + (touch ? 62 : 66),
               32,
               touch ? 150 : _transportInset,
@@ -420,7 +427,7 @@ class _AppShellState extends ConsumerState<AppShell>
             ShellTopBar(
               top: top0 + (touch ? 6 : 8),
               height: touch ? 52 : 50,
-              left: 24,
+              left: under + 24,
               right: _mediumTopBarInset(touch),
             ),
             dragStrip: top0 + 58,
@@ -521,14 +528,12 @@ class _AppShellState extends ConsumerState<AppShell>
     final transportRight = taken + 24;
     // 側欄佔掉的寬度，與頁面伸到它底下多少。
     const beside = SideBar.width + 8;
-    final under = _current == Destination.home ? beside : 0.0;
+    final under = _underSide(beside, touch);
     // 頂端 58 是拖動視窗的區域（macOS、Windows）；包在外面，裡面的按鈕先拿到點擊。
     return WindowDragArea(
       height: top0 + 58,
       child: GlassStage(
         background: Padding(
-          // 首頁從視窗左緣排起，封面橫捲時從側欄底下過；其他頁照舊從側欄右邊
-          // 開始。讓出的寬度一樣，頁面看到的左緣不變。
           padding: EdgeInsets.only(left: beside - under, right: taken),
           child: _content(
             EdgeInsets.fromLTRB(under + 24, top0 + 66, 32, _transportInset),

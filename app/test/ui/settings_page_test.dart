@@ -53,7 +53,13 @@ void main() {
       motion.reduceMotion(tester);
     }
     await tester.pumpWidget(
-      buildRoot(overrides: [savedSettingsProvider.overrideWithValue(saved)]),
+      buildRoot(
+        overrides: [
+          savedSettingsProvider.overrideWithValue(saved),
+          // 測試不走 Impeller；三級都要看得到，當成能折射的裝置。
+          glassCanRefractProvider.overrideWithValue(true),
+        ],
+      ),
     );
     await settle(tester);
     await openDestination(tester, Destination.settings);

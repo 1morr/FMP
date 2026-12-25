@@ -17,9 +17,12 @@ import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/common/filter_chip_button.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
+import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/ui/home/chart_rows.dart';
 import 'package:fmp/ui/queue/queue_page.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
+import 'package:fmp/ui/home/home_page.dart';
+import 'package:fmp/ui/shell/nav_rail.dart';
 import 'package:fmp/ui/shell/side_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -756,6 +759,46 @@ void main() {
     expect(sixth.dy, first.dy);
     expect(sixth.dx, greaterThan(first.dx));
   });
+
+  testMac('a narrow window has the covers too: they start at the page edge and '
+      'scroll under the rail', (tester) async {
+    await start(tester, window);
+    final rail = tester.getRect(find.byType(NavRail));
+    final shelf = find.byKey(const Key('cover-shelf'));
+    await tester.scrollUntilVisible(
+      shelf,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(HomePage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    final first = find.descendant(of: shelf, matching: find.text('Song demo1'));
+    expect(tester.getTopLeft(first).dx, rail.right + 24);
+    // 同一首只有一張：側欄底下不鋪倒影。
+    expect(
+      find.descendant(of: shelf, matching: find.byType(Cover)),
+      findsNWidgets(10),
+    );
+
+    await tester.drag(shelf, const Offset(-150, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(first).dx, lessThan(rail.right));
+  });
+
+  for (final (name, size) in [
+    ('phone', phone),
+    ('tablet', tablet),
+    ('landscape tablet', const Size(1366, 1024)),
+  ]) {
+    testWidgets('a $name has no cover shelf', (tester) async {
+      await start(tester, size);
+      expect(find.byKey(const Key('cover-shelf')), findsNothing);
+    });
+  }
 
   testWidgets('a tablet shows one chart in two columns without durations', (
     tester,

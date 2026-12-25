@@ -10,8 +10,7 @@ import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 首頁可以橫捲的正方形封面（根目錄 `DESIGN.md` 5.1、6.5）：整組從視窗左緣
-/// 排起，第一張對齊頁面左緣 [leading]，往左捲時從側欄底下過。還沒捲時側欄
-/// 底下鋪開頭那幾張的鏡像，只是裝飾，螢幕閱讀器讀不到。
+/// 排起，第一張對齊頁面左緣 [leading]，往左捲時從側欄底下過。
 ///
 /// 排成兩列、一起捲：榜短，只有一列時常用的視窗高度下，封面到不了播放列
 /// 底下。
@@ -41,7 +40,6 @@ class CoverShelf extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.fmpColors;
-    const step = _size + _gap;
     final columns = (tracks.length / _rows).ceil();
     final rows = [
       for (var from = 0; from < tracks.length; from += columns)
@@ -79,37 +77,15 @@ class CoverShelf extends StatelessWidget {
                 spacing: 20,
                 children: [
                   for (final row in rows)
-                    Stack(
-                      children: [
-                        for (
-                          var i = 0;
-                          i * step < leading && i < row.length;
-                          i++
-                        )
-                          Positioned(
-                            left: leading - step * (i + 1),
-                            top: 0,
-                            child: ExcludeSemantics(
-                              child: Transform.flip(
-                                flipX: true,
-                                child: _cover(row[i]),
-                              ),
-                            ),
-                          ),
-                        Padding(
-                          padding: EdgeInsets.only(
-                            left: leading,
-                            right: trailing,
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: _gap,
-                            children: [
-                              for (final track in row) _card(context, track),
-                            ],
-                          ),
-                        ),
-                      ],
+                    Padding(
+                      padding: EdgeInsets.only(left: leading, right: trailing),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: _gap,
+                        children: [
+                          for (final track in row) _card(context, track),
+                        ],
+                      ),
                     ),
                 ],
               ),
@@ -119,10 +95,6 @@ class CoverShelf extends StatelessWidget {
       ],
     );
   }
-
-  /// 清單用的小圖只有 160 見方，放到這麼大會糊，用大圖。
-  Widget _cover(Track track) =>
-      Cover(url: track.largestCoverUrl, size: _size, radius: 12);
 
   Widget _card(BuildContext context, Track track) {
     final colors = context.fmpColors;
@@ -137,7 +109,8 @@ class CoverShelf extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _cover(track),
+              // 清單用的小圖只有 160 見方，放到這麼大會糊，用大圖。
+              Cover(url: track.largestCoverUrl, size: _size, radius: 12),
               const SizedBox(height: 8),
               Text(
                 track.title,

@@ -183,8 +183,9 @@ class _HomePageState extends ConsumerState<HomePage> {
       _ => const EdgeInsets.symmetric(horizontal: 4),
     };
 
-    // 側欄底下要有東西流過（決定 0127）：榜上的歌再排一列可以橫捲的封面。
-    final shelf = layout == HomeLayout.wide
+    // 側欄與播放列底下要有東西流過（決定 0127）：榜上的歌再排一次可以橫捲的
+    // 封面。只有滑鼠密度的視窗放，手機與平板（含橫放的大平板）不放。
+    final shelf = FormFactor.of(context).density == Density.pointer
         ? [for (final s in charts.sources) ...?s.chart?.tracks]
         : const <Track>[];
 
