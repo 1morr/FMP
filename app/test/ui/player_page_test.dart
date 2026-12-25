@@ -4,10 +4,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/app.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
+import 'package:fmp/app/theme/appearance.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/temporary_play.dart';
@@ -25,7 +28,9 @@ import 'package:fmp/ui/player/player_queue.dart';
 import 'package:fmp/ui/queue/queue_rows.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
+import 'package:fmp/ui/shell/app_shell.dart';
 import 'package:fmp/ui/shell/detail_panel.dart';
+import 'package:fmp/ui/toast/toast.dart';
 
 import '../support/motion.dart' as motion;
 
@@ -211,6 +216,37 @@ void main() {
       matching: find.byType(GestureDetector),
     ),
   );
+
+  /// 播放頁的背景一律深、字一律白，提示的玻璃卻跟著主題的深淺：字也要跟著
+  /// 主題，淺色主題才不會是白字疊在淺色玻璃上。
+  for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+    playerTest(
+      'a toast on the player has at least 4.5 contrast in the '
+      '${mode.name} theme',
+      (tester) async {
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(AppShell)),
+        );
+        container.read(themeModeProvider.notifier).set(mode);
+        await openPlayer(tester, desktop: true);
+        container
+            .read(toastProvider.notifier)
+            .show(ToastMessage('播不了這首', action: ToastAction('重試', () {})));
+        await settle(tester);
+
+        for (final text in ['播不了這首', '重試']) {
+          expect(
+            await contrastIn(tester, find.text(text)),
+            greaterThanOrEqualTo(4.5),
+            reason: text,
+          );
+        }
+        await tester.pump(const Duration(seconds: 10));
+      },
+      size: desktop,
+      platform: TargetPlatform.macOS,
+    );
+  }
 
   group('opening and closing', () {
     playerTest('phone: the mini player opens the player on the cover pane, '
@@ -992,4 +1028,30 @@ class _FixedTemporary extends TemporaryPlayHolder {
 
   @override
   TemporaryPlay? build() => _initial;
+}
+
+/// [text] 那一塊畫出來的最亮與最暗的像素之間的對比（WCAG）：測試的字型是
+/// 實心方塊，兩者就是字與底。
+Future<double> contrastIn(WidgetTester tester, Finder text) async {
+  final rect = tester.getRect(text);
+  final view = tester.binding.renderViews.single;
+  final layer = view.debugLayer! as OffsetLayer;
+  final bytes = await tester.runAsync(() async {
+    final image = await layer.toImage(rect);
+    final data = await image.toByteData();
+    image.dispose();
+    return data!;
+  });
+  var (dark, light) = (1.0, 0.0);
+  for (var i = 0; i < bytes!.lengthInBytes; i += 4) {
+    final y = Color.fromARGB(
+      255,
+      bytes.getUint8(i),
+      bytes.getUint8(i + 1),
+      bytes.getUint8(i + 2),
+    ).computeLuminance();
+    dark = math.min(dark, y);
+    light = math.max(light, y);
+  }
+  return (light + .05) / (dark + .05);
 }

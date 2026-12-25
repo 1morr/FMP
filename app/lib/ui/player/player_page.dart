@@ -128,15 +128,19 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                             ),
                     ),
                   // 提示（例如「已複製連結」、播放失敗）浮在控制上方；手機在
-                  // 音源膠囊上面，其他在視窗底部置中。
+                  // 音源膠囊上面，其他在視窗底部置中。它的玻璃跟著主題的深淺，
+                  // 字也要：不用這一頁一律白字的顏色。
                   Positioned.fill(
-                    child: ToastLayer(
-                      bottom: swipe
-                          ? MediaQuery.viewPaddingOf(context).bottom + 290
-                          : 24,
-                      stretch: form.widthClass == WidthClass.narrow,
-                      touch: touch,
-                      reportsFailures: false,
+                    child: Theme(
+                      data: theme,
+                      child: ToastLayer(
+                        bottom: swipe
+                            ? MediaQuery.viewPaddingOf(context).bottom + 290
+                            : 24,
+                        stretch: form.widthClass == WidthClass.narrow,
+                        touch: touch,
+                        reportsFailures: false,
+                      ),
                     ),
                   ),
                   if (WindowChrome.insetTrafficLights && !swipe)
