@@ -13,12 +13,14 @@ import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/temporary_play.dart';
 import 'package:fmp/domain/track.dart';
+import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/common/filter_chip_button.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/ui/home/chart_rows.dart';
+import 'package:fmp/ui/now_playing/transport_bar.dart';
 import 'package:fmp/ui/queue/queue_page.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:fmp/ui/home/home_page.dart';
@@ -104,6 +106,7 @@ void main() {
     bool starting = false,
     Queue initialQueue = Queue.empty,
     TemporaryPlay? temporary,
+    PlaybackState? playback,
     bool reduceMotion = false,
   }) async {
     tester.view
@@ -126,6 +129,8 @@ void main() {
           chartsProvider.overrideWith(() => charts),
           chartsClockProvider.overrideWithValue(() => now),
           queueProvider.overrideWith(() => queue),
+          if (playback != null)
+            playbackProvider.overrideWith(() => _FixedPlayback(playback)),
           temporaryPlayProvider.overrideWith(() => _FixedTemporary(temporary)),
         ],
       ),
@@ -686,25 +691,6 @@ void main() {
       expect(play.shortestSide, greaterThanOrEqualTo(28));
     });
 
-    testMac('Tab reaches the covers, and the focus ring of the top row is not '
-        'cut off', (tester) async {
-      await start(tester, desktop);
-      final shelf = find.byKey(const Key('cover-shelf'));
-      final ring = find.descendant(
-        of: shelf,
-        matching: find.byWidgetPredicate((w) => w is FocusRing && w.visible),
-      );
-      for (var i = 0; i < 20 && ring.evaluate().isEmpty; i++) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.pumpAndSettle();
-      }
-      expect(ring, findsOneWidget);
-      expect(
-        tester.getRect(ring).top - FocusRing.offset - FocusRing.width,
-        greaterThanOrEqualTo(tester.getRect(shelf).top),
-      );
-    });
-
     testMac('a row is 62 high whether its title takes one line or two', (
       tester,
     ) async {
@@ -758,6 +744,166 @@ void main() {
     final sixth = tester.getTopLeft(rowTitled('Song demo6'));
     expect(sixth.dy, first.dy);
     expect(sixth.dx, greaterThan(first.dx));
+  });
+
+  /// 鍵盤走封面區：Tab 依序走完 10 張再離開首頁，Shift+Tab 反過來；拿到
+  /// 焦點的那張連外框整張看得到，不在側欄或細欄底下，也沒被頂列、播放列或
+  /// 右側面板蓋住。
+  group('keyboard through the covers', () {
+    final shelf = find.byKey(const Key('cover-shelf'));
+    final ring = find.descendant(
+      of: shelf,
+      matching: find.byWidgetPredicate((w) => w is FocusRing && w.visible),
+    );
+    final all = [for (var i = 1; i <= 10; i++) 'Song demo$i'];
+
+    bool inHome() =>
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<HomePage>() !=
+        null;
+
+    /// 焦點停在哪一張封面；不在封面上是 null。
+    String? focusedCover(WidgetTester tester) => ring.evaluate().isEmpty
+        ? null
+        : tester
+              .widget<Text>(
+                find.descendant(of: ring, matching: find.byType(Text)).first,
+              )
+              .data;
+
+    Future<void> tab(WidgetTester tester, {bool back = false}) async {
+      if (back) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      if (back) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+    }
+
+    void expectInSight(WidgetTester tester, String title, Size size) {
+      final card = tester
+          .getRect(ring)
+          .inflate(FocusRing.offset + FocusRing.width);
+      final side = size.width < 1200
+          ? find.byType(NavRail)
+          : find.byType(SideBar);
+      final bar = tester.getRect(find.byType(TransportBar));
+      final shown = Rect.fromLTRB(
+        tester.getRect(side).right,
+        58,
+        tester.getRect(find.byType(HomePage)).right,
+        bar.top,
+      );
+      expect(
+        shown.expandToInclude(card),
+        shown,
+        reason: '$title at $card is not inside $shown',
+      );
+      // 捲動區也沒有把外框裁掉。
+      final clip = tester.getRect(shelf);
+      expect(card.top, greaterThanOrEqualTo(clip.top));
+      expect(card.bottom, lessThanOrEqualTo(clip.bottom));
+    }
+
+    for (final (size, panel) in [
+      // 視窗能縮到的最小。
+      (const Size(720, 560), false),
+      (const Size(800, 600), false),
+      (window, false),
+      (const Size(1200, 800), true),
+      (const Size(1200, 800), false),
+      (desktop, true),
+      (desktop, false),
+      (const Size(1440, 900), true),
+      (const Size(1440, 900), false),
+    ]) {
+      final name =
+          '${size.width.toInt()} x ${size.height.toInt()}'
+          '${size.width < 1200
+              ? ''
+              : panel
+              ? ' with the panel'
+              : ' without the panel'}';
+      testMac('$name: Tab walks all ten and leaves the page, Shift+Tab walks '
+          'them back', (tester) async {
+        final upNext = Queue.empty
+            .add([track('q1'), track('q2'), track('q3')])
+            .jumpTo(0);
+        await start(
+          tester,
+          size,
+          initialQueue: upNext,
+          playback: PlaybackState(
+            track: track('q1'),
+            status: PlaybackStatus.paused,
+            position: Duration.zero,
+            duration: const Duration(minutes: 4),
+          ),
+        );
+        if (size.width >= 1200 && !panel) {
+          await tester.tap(find.byTooltip('收起面板'));
+          await _settle(tester);
+        }
+
+        for (var i = 0; i < 40 && focusedCover(tester) == null; i++) {
+          await tab(tester);
+        }
+        final forward = <String?>[];
+        while (inHome() && forward.length < 12) {
+          forward.add(focusedCover(tester));
+          if (forward.last case final title?) {
+            expectInSight(tester, title, size);
+          }
+          await tab(tester);
+        }
+        expect(forward, all);
+
+        await tab(tester, back: true);
+        final backward = <String?>[];
+        while (focusedCover(tester) != null && backward.length < 12) {
+          backward.add(focusedCover(tester));
+          expectInSight(tester, backward.last!, size);
+          await tab(tester, back: true);
+        }
+        expect(backward, all.reversed);
+        for (var i = 0; i < 12 && inHome(); i++) {
+          await tab(tester, back: true);
+          expect(focusedCover(tester), isNull);
+        }
+        expect(inHome(), isFalse);
+      });
+    }
+
+    testMac('dragging the covers under the rail with the mouse leaves them '
+        'there', (tester) async {
+      await start(tester, const Size(800, 600));
+      final rail = tester.getRect(find.byType(NavRail));
+      await tester.scrollUntilVisible(
+        shelf,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(HomePage),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.drag(shelf, const Offset(-150, 0));
+      await tester.pumpAndSettle();
+      final first = find.descendant(
+        of: shelf,
+        matching: find.text('Song demo1'),
+      );
+      final left = tester.getTopLeft(first).dx;
+      expect(left, lessThan(rail.right));
+
+      final second = find.descendant(
+        of: shelf,
+        matching: find.text('Song demo2'),
+      );
+      await tester.tap(second);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(first).dx, left);
+    });
   });
 
   testMac('a narrow window has the covers too: they start at the page edge and '
@@ -978,6 +1124,18 @@ class _FakeQueue extends QueueController {
 
   @override
   Future<void> playAt(int index) async => calls.add('playAt $index');
+}
+
+class _FixedPlayback extends Playback {
+  _FixedPlayback(this._state);
+
+  final PlaybackState _state;
+
+  @override
+  PlaybackState? build() => _state;
+
+  @override
+  void preloadNext(Track? track) {}
 }
 
 class _FixedTemporary extends TemporaryPlayHolder {

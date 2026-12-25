@@ -21,6 +21,7 @@ import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/common/cover.dart';
+import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -191,6 +192,49 @@ Future<String> command(Uri uri) async {
           position: Offset(double.parse(q['x']!), double.parse(q['y']!)),
         ),
       );
+    case '/tab':
+      // 視窗在背景，Flutter 會暫停焦點；當成在前景。
+      // ignore: invalid_use_of_protected_member
+      WidgetsBinding.instance.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      );
+      void put(KeyEvent e) {
+        HardwareKeyboard.instance.handleKeyEvent(e);
+        // ignore: deprecated_member_use
+        ServicesBinding.instance.keyEventManager.keyMessageHandler!(
+          // ignore: deprecated_member_use
+          KeyMessage([e], null),
+        );
+      }
+      const shift = (PhysicalKeyboardKey.shiftLeft, LogicalKeyboardKey.shiftLeft);
+      const tab = (PhysicalKeyboardKey.tab, LogicalKeyboardKey.tab);
+      KeyEvent down((PhysicalKeyboardKey, LogicalKeyboardKey) k) =>
+          KeyDownEvent(physicalKey: k.$1, logicalKey: k.$2, timeStamp: Duration.zero);
+      KeyEvent up((PhysicalKeyboardKey, LogicalKeyboardKey) k) =>
+          KeyUpEvent(physicalKey: k.$1, logicalKey: k.$2, timeStamp: Duration.zero);
+      if (q['back'] == '1') put(down(shift));
+      put(down(tab));
+      put(up(tab));
+      if (q['back'] == '1') put(up(shift));
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      for (final e in all((e) => e.widget is FocusRing && (e.widget as FocusRing).visible)) {
+        final box = e.renderObject! as RenderBox;
+        final r = box.localToGlobal(Offset.zero) & box.size;
+        String? text;
+        void find(Element c) {
+          if (text != null) return;
+          if (c.widget case final Text t) text = t.data;
+          c.visitChildren(find);
+        }
+        e.visitChildren(find);
+        var inShelf = false;
+        e.visitAncestorElements((a) {
+          if (a.widget.key == const Key('cover-shelf')) inShelf = true;
+          return !inShelf;
+        });
+        return '${inShelf ? 'cover' : 'other'} (${r.left.round()},${r.top.round()})-(${r.right.round()},${r.bottom.round()}) $text';
+      }
+      return 'no ring: ${FocusManager.instance.primaryFocus?.debugLabel}';
     case '/frame':
       SchedulerBinding.instance.scheduleFrame();
       await SchedulerBinding.instance.endOfFrame.timeout(

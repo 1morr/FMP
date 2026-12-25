@@ -251,7 +251,9 @@ class _HomePageState extends ConsumerState<HomePage> {
         includeSemantics: false,
         // 還沒有榜時不是 Tab 停點：沒有列可畫外框。
         skipTraversal: _visibleTracks().isEmpty,
-        child: scroll,
+        // 頁面裡的東西自成一組、排在榜後面：不分組時，捲到畫面上緣外面的
+        // 會排到榜前面，Tab 走到底又繞回榜。
+        child: FocusTraversalGroup(child: scroll),
       );
     }
 
