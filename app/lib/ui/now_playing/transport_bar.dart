@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
@@ -6,6 +8,7 @@ import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/ui/common/format.dart';
+import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/source_mark.dart';
 import 'package:fmp/ui/now_playing/now_playing.dart';
 import 'package:fmp/ui/now_playing/play_modes.dart';
@@ -17,8 +20,9 @@ import 'package:material_ui/material_ui.dart';
 /// 桌面與中寬度的播放膠囊（`.transport`，`docs/design/DESIGN.md`〈桌面〉
 /// 〈中寬度〉）：玻璃膠囊本身是書脊式進度條；三欄，左邊封面、標題、音源符號
 /// ＋作者（點了打開播放頁），中間隨機、上一首、播放、下一首、循環，右邊
-/// 時間。膠囊窄於 640 時收掉時間。歌詞、佇列、音量還沒有，不出現
-/// 入口。
+/// 時間。膠囊窄於 640 時收掉時間；再窄（中寬度叫出詳情面板時）中間往右靠，
+/// 還不夠就收掉隨機與循環（播放頁與佇列頁也有），曲名一直都在。歌詞、佇列、
+/// 音量還沒有，不出現入口。
 ///
 /// 滑鼠版（[touch] 是假）可以改進度：點或拖膠囊的空白處、拖折線，放開才
 /// 跳過去。滑鼠移到空白處時游標變成左右箭頭、折線加粗、滑鼠的位置畫一條淡
@@ -50,6 +54,11 @@ class _TransportBarState extends ConsumerState<TransportBar> {
     final duration = widget.state.effectiveDuration;
     return duration != null && duration > Duration.zero ? duration : null;
   }
+
+  /// 左邊（封面與曲名）至少留這麼寬，曲名才讀得到幾個字。
+  static const _infoWidth = 160.0;
+  static const _gap = 14.0;
+  static const _buttonGap = 6.0;
 
   double _fraction(Offset local, double width) => seekFraction(local.dx, width);
 
@@ -155,149 +164,199 @@ class _TransportBarState extends ConsumerState<TransportBar> {
               builder: (context, box) {
                 final compact = box.maxWidth < 640;
                 final width = box.maxWidth;
-                return Stack(
-                  children: [
-                    Positioned.fill(
-                      child: Spine(
-                        progress: progress,
-                        hovered: hint != null,
-                        hint: _hover != null && _drag == null ? _hover : null,
-                      ),
-                    ),
-                    // 空白處：內容沒接住的點擊、拖動與滑鼠移動落到這一層。
-                    // 螢幕閱讀器把這一層當成進度滑桿（同播放頁的進度條），不是
-                    // 一塊沒有名字的點擊區；鍵盤用 ←／→（`PlaybackShortcuts`）。
-                    if (seekable)
-                      Positioned.fill(
-                        child: Semantics(
-                          container: true,
-                          slider: true,
-                          label: context.t.player.progress,
-                          value: formatDuration(state.position),
-                          increasedValue: formatDuration(forward),
-                          decreasedValue: formatDuration(back),
-                          onIncrease: () =>
-                              ref.read(playbackProvider.notifier).seek(forward),
-                          onDecrease: () =>
-                              ref.read(playbackProvider.notifier).seek(back),
-                          child: MouseRegion(
-                            key: const Key('transport-seek'),
-                            cursor: SystemMouseCursors.resizeLeftRight,
-                            onHover: (event) => setState(
-                              () => _hover = _fraction(
-                                event.localPosition,
-                                width,
-                              ),
-                            ),
-                            onExit: (_) => setState(() => _hover = null),
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              excludeFromSemantics: true,
-                              onTapUp: (details) => _seek(
-                                _fraction(details.localPosition, width),
-                              ),
-                              onHorizontalDragStart: (details) => setState(
-                                () => _drag = _fraction(
-                                  details.localPosition,
-                                  width,
-                                ),
-                              ),
-                              onHorizontalDragUpdate: (details) => setState(
-                                () => _drag = _fraction(
-                                  details.localPosition,
-                                  width,
-                                ),
-                              ),
-                              onHorizontalDragEnd: (_) {
-                                final f = _drag;
-                                setState(() => _drag = null);
-                                if (f != null) _seek(f);
-                              },
-                              onHorizontalDragCancel: () =>
-                                  setState(() => _drag = null),
-                            ),
+                final padding = EdgeInsets.only(
+                  left: 10,
+                  right: touch ? 12 : 18,
+                );
+                // 封面與曲名、間距、中間的按鈕要分的寬度。
+                final room = width - padding.horizontal - _gap;
+                final cover = (touch ? 48.0 : 44.0) + 12;
+                final play = touch ? 50.0 : 38.0;
+                final button = (touch ? 44.0 : 32.0) + _buttonGap;
+                return PreservedTweenBuilder<double>(
+                  value: room - play - 4 * button >= _infoWidth ? 1 : 0,
+                  lerp: (a, b, t) => a + (b - a) * t,
+                  builder: (context, shown, _) {
+                    // 收到一半時膠囊可能還在變窄：剩多少地方就最多畫多少。
+                    final modes = math
+                        .min(
+                          shown,
+                          (room - play - 2 * button - cover) / (2 * button),
+                        )
+                        .clamp(0.0, 1.0);
+                    final controls = play + (2 + 2 * modes) * button;
+                    // 平常中間的按鈕置中；左邊不到 [_infoWidth] 時往右靠。
+                    final infoWidth = math.max(
+                      (room - _gap - controls) / 2,
+                      (room - controls).clamp(0.0, _infoWidth),
+                    );
+                    return Stack(
+                      children: [
+                        Positioned.fill(
+                          child: Spine(
+                            progress: progress,
+                            hovered: hint != null,
+                            hint: _hover != null && _drag == null
+                                ? _hover
+                                : null,
                           ),
                         ),
-                      ),
-                    Padding(
-                      padding: EdgeInsets.only(
-                        left: 10,
-                        right: touch ? 12 : 18,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: info,
+                        // 空白處：內容沒接住的點擊、拖動與滑鼠移動落到這一層。
+                        // 螢幕閱讀器把這一層當成進度滑桿（同播放頁的進度條），不是
+                        // 一塊沒有名字的點擊區；鍵盤用 ←／→（`PlaybackShortcuts`）。
+                        if (seekable)
+                          Positioned.fill(
+                            child: Semantics(
+                              container: true,
+                              slider: true,
+                              label: context.t.player.progress,
+                              value: formatDuration(state.position),
+                              increasedValue: formatDuration(forward),
+                              decreasedValue: formatDuration(back),
+                              onIncrease: () => ref
+                                  .read(playbackProvider.notifier)
+                                  .seek(forward),
+                              onDecrease: () => ref
+                                  .read(playbackProvider.notifier)
+                                  .seek(back),
+                              child: MouseRegion(
+                                key: const Key('transport-seek'),
+                                cursor: SystemMouseCursors.resizeLeftRight,
+                                onHover: (event) => setState(
+                                  () => _hover = _fraction(
+                                    event.localPosition,
+                                    width,
+                                  ),
+                                ),
+                                onExit: (_) => setState(() => _hover = null),
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  excludeFromSemantics: true,
+                                  onTapUp: (details) => _seek(
+                                    _fraction(details.localPosition, width),
+                                  ),
+                                  onHorizontalDragStart: (details) => setState(
+                                    () => _drag = _fraction(
+                                      details.localPosition,
+                                      width,
+                                    ),
+                                  ),
+                                  onHorizontalDragUpdate: (details) => setState(
+                                    () => _drag = _fraction(
+                                      details.localPosition,
+                                      width,
+                                    ),
+                                  ),
+                                  onHorizontalDragEnd: (_) {
+                                    final f = _drag;
+                                    setState(() => _drag = null);
+                                    if (f != null) _seek(f);
+                                  },
+                                  onHorizontalDragCancel: () =>
+                                      setState(() => _drag = null),
+                                ),
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 14),
-                          GlassPad(
-                            opacity: .24,
-                            inset: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 9,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                PlayModeIconButton.shuffle(touch: touch),
-                                const SizedBox(width: 6),
-                                SkipButton(
-                                  forward: false,
-                                  size: touch ? 44 : 32,
-                                  iconSize: 20,
+                        Padding(
+                          padding: padding,
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: infoWidth,
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: info,
                                 ),
-                                const SizedBox(width: 6),
-                                PlayPauseButton(
-                                  playing: state.playing,
-                                  size: touch ? 50 : 38,
-                                  iconSize: 24,
+                              ),
+                              const SizedBox(width: _gap),
+                              GlassPad(
+                                opacity: .24,
+                                inset: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 9,
                                 ),
-                                const SizedBox(width: 6),
-                                SkipButton(
-                                  forward: true,
-                                  size: touch ? 44 : 32,
-                                  iconSize: 20,
-                                ),
-                                const SizedBox(width: 6),
-                                PlayModeIconButton.repeat(touch: touch),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Align(
-                              alignment: Alignment.centerRight,
-                              child: compact
-                                  ? null
-                                  : IgnorePointer(
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(
-                                          right: 6,
-                                        ),
-                                        child: GlassPad(
-                                          child: Text(
-                                            playbackTime(state),
-                                            maxLines: 1,
-                                            style: text.cap
-                                                .copyWith(
-                                                  fontSize: touch ? 12 : 11,
-                                                  letterSpacing: 0,
-                                                  color: colors.glassInk2,
-                                                )
-                                                .tabular,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (modes > 0)
+                                      _Shrinking(
+                                        shown: modes,
+                                        child: Padding(
+                                          padding: const EdgeInsets.only(
+                                            right: _buttonGap,
+                                          ),
+                                          child: PlayModeIconButton.shuffle(
+                                            touch: touch,
                                           ),
                                         ),
                                       ),
+                                    SkipButton(
+                                      forward: false,
+                                      size: touch ? 44 : 32,
+                                      iconSize: 20,
                                     ),
-                            ),
+                                    const SizedBox(width: _buttonGap),
+                                    PlayPauseButton(
+                                      playing: state.playing,
+                                      size: touch ? 50 : 38,
+                                      iconSize: 24,
+                                    ),
+                                    const SizedBox(width: _buttonGap),
+                                    SkipButton(
+                                      forward: true,
+                                      size: touch ? 44 : 32,
+                                      iconSize: 20,
+                                    ),
+                                    if (modes > 0)
+                                      _Shrinking(
+                                        shown: modes,
+                                        child: Padding(
+                                          padding: const EdgeInsets.only(
+                                            left: _buttonGap,
+                                          ),
+                                          child: PlayModeIconButton.repeat(
+                                            touch: touch,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.centerRight,
+                                  child: compact
+                                      ? null
+                                      : IgnorePointer(
+                                          child: Padding(
+                                            padding: const EdgeInsets.only(
+                                              left: _gap,
+                                              right: 6,
+                                            ),
+                                            child: GlassPad(
+                                              child: Text(
+                                                playbackTime(state),
+                                                maxLines: 1,
+                                                style: text.cap
+                                                    .copyWith(
+                                                      fontSize: touch ? 12 : 11,
+                                                      letterSpacing: 0,
+                                                      color: colors.glassInk2,
+                                                    )
+                                                    .tabular,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                  ],
+                        ),
+                      ],
+                    );
+                  },
                 );
               },
             ),
@@ -325,6 +384,21 @@ class _TransportBarState extends ConsumerState<TransportBar> {
       ),
     );
   }
+}
+
+/// 收掉或叫回的途中，[child] 淡出並讓出寬度（[shown] 1 是整個在）。
+class _Shrinking extends StatelessWidget {
+  const _Shrinking({required this.shown, required this.child});
+
+  final double shown;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    widthFactor: shown,
+    heightFactor: 1,
+    child: Opacity(opacity: shown, child: child),
+  );
 }
 
 /// 膠囊上方 6 的小玻璃泡泡，寫滑鼠位置（或拖到的位置）的時間；水平置中在

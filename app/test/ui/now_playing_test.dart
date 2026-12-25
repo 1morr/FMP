@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/app.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
@@ -564,6 +565,76 @@ void main() {
       expect(find.text('1:36 / 4:12'), findsNothing);
       expect(find.text('晴天'), findsOneWidget);
     });
+  });
+
+  /// 中寬度叫出詳情面板時膠囊讓到面板左邊，可能只剩 264 寬：曲名還在，
+  /// 按鈕不溢位，過場的途中也是。
+  group('the capsule beside the floating panel', () {
+    final title = find.descendant(
+      of: find.byType(TransportBar),
+      matching: find.text('晴天'),
+    );
+
+    for (final (width, modes) in [
+      (720.0, false),
+      (800.0, false),
+      (900.0, true),
+    ]) {
+      testWidgets('at ${width.toInt()} wide it keeps the title', (
+        tester,
+      ) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+        await start(
+          tester,
+          Size(width, 600),
+          initial: state(PlaybackStatus.paused),
+          initialQueue: middle,
+        );
+        final shuffle = find.descendant(
+          of: find.byType(TransportBar),
+          matching: find.byTooltip('隨機'),
+        );
+        expect(shuffle, findsOneWidget);
+        final closed = tester.getRect(shuffle);
+
+        // 溢位在測試裡會丟例外，所以每一幀都查到了。
+        var halfway = false;
+        await tester.tap(find.byTooltip('顯示詳情面板'));
+        for (var i = 0; i < 60; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          if (shuffle.evaluate().isNotEmpty) {
+            final shown = tester
+                .widget<Opacity>(
+                  find
+                      .ancestor(of: shuffle, matching: find.byType(Opacity))
+                      .first,
+                )
+                .opacity;
+            halfway |= shown > 0 && shown < 1;
+          }
+        }
+        // 測試的字型一個字和字級一樣寬。
+        expect(tester.getSize(title).width, 2 * 13);
+        expect(shuffle, modes ? findsOneWidget : findsNothing);
+        expect(halfway, !modes);
+        final bar = tester.getRect(find.byType(TransportBar));
+        for (final name in ['上一首', '播放', '下一首']) {
+          final button = tester.getRect(
+            find.descendant(
+              of: find.byType(TransportBar),
+              matching: find.byTooltip(name),
+            ),
+          );
+          expect(bar.expandToInclude(button), bar, reason: name);
+          expect(button.left, greaterThan(tester.getRect(title).right));
+        }
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(shuffle), closed);
+        debugDefaultTargetPlatformOverride = null;
+      });
+    }
   });
 
   /// 詳情面板叫出與收起（`docs/design/DESIGN.md` §3.4 的 morph）：中寬度從
