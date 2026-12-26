@@ -1,6 +1,6 @@
 # 票 071 的證據
 
-2026-12-27，macOS 27，在 commit `8b825c47` 上驗；改之前的錄影是 `73b07c1d`。App 用假資料入口 `app/integration_test/real_run/window_app.dart`（profile 版；原生測試是 debug 版），不聯網、不出聲。
+2026-12-27，macOS 27，在 commit `8b825c47` 上驗；審查打回後的修正在 `552bbd6e` 上重跑全部 RunnerTests、重錄首頁 1280 寬（`after-home-1280-*`），其他圖沒有重錄。改之前的錄影是 `73b07c1d`。App 用假資料入口 `app/integration_test/real_run/window_app.dart`（profile 版；原生測試是 debug 版），不聯網、不出聲。
 
 螢幕是 1120×700 與 1280×720 兩個，1000×700 與 1400×880 放不下，改用 1000×690 與 1280×690；雙擊的 900×600 改用 900×560。
 
@@ -24,25 +24,50 @@
 
 ```text
 ** TEST EXECUTE SUCCEEDED **
+testAnInterruptedPressDoesNotSwallowTheNextDoubleClick() Passed 5秒
 testDoesNothingWhenTheSystemSettingIsNone() Passed 2秒
+testFillsAWindowThatIsNotQuiteFull() Passed 3秒
+testGoesBackAfterTheDockShowedOrHid() Passed 6秒
+testGoesBackAfterTheMaximizedWindowWasMoved() Passed 3秒
 testGoesBackAfterTheSystemFilledTheWindow() Passed 2秒
 testGoesBackAfterTheZoomButton() Passed 2秒
+testGoesBackToAHalfPointFrame() Passed 3秒
 testMaximizesOnceThenGoesBackAtEveryHeight() Passed 9秒
 testMinimizesWhenTheSystemSettingIsMinimize() Passed 4秒
+testTheGapsBetweenTheLightsBelongToTheSystem() Passed 5秒
 testZoomsWhenTheSystemSettingIsZoom() Passed 2秒
-testWindowAndLightsComeBackExactly() Passed 2秒
-testLightsFitInTheRailAfterTheWideLayout() Passed 0.26s
-testLightsFollowTheDesignInTheWideLayout() Passed 0.019s
+testBackBufferCacheSizeCheckIsInstalled() Passed 0.00071s
+testRapidBackAndForthResizesDoNotCrash() Passed 32秒
+testGoingStraightBackInDoesNotDrift() Passed 8秒
+testWindowAndLightsComeBackExactly() Passed 1秒
+testLightsFitInTheRailAfterTheWideLayout() Passed 0.25s
+testLightsFollowTheDesignInTheWideLayout() Passed 0.023s
 testLightsShowInTheSystemSpotWithoutASidebarOrRail() Passed 0.22s
-testLightsSitInTheRailAfterLaunch() Passed 0.00038s
-testLightsStayAfterAppearanceChange() Passed 0.4s
-testLightsStayAfterTitleChange() Passed 0.29s
-testBackBufferCacheSizeCheckIsInstalled() Passed 0.00058s
-testRapidBackAndForthResizesDoNotCrash() Passed 30秒
+testLightsSitInTheRailAfterLaunch() Passed 0.00033s
+testLightsStayAfterAppearanceChange() Passed 0.41s
+testLightsStayAfterTitleChange() Passed 0.27s
 ```
 
-- 同一組 `TitleBarDoubleClickTests` 放在改之前的 `MainFlutterWindow.swift` 上，6 個都紅。
+- 第一輪的 6 個 `TitleBarDoubleClickTests` 放在改之前的 `MainFlutterWindow.swift` 上都紅。
 - 另外用臨時測試試過：真的系統設定（`Fill`）、經輔助使用按真的「Fill」選單放大，再雙擊離頂 10 的地方回到原本的框；合成點擊離頂 29 的收起鈕，播放頁收起。
+
+## 審查打回後的修正
+
+先在 `8b825c47` 的 `MainFlutterWindow.swift` 上跑（只加注入點），再修：
+
+| 測試 | 修之前 |
+| --- | --- |
+| `testGoesBackAfterTheMaximizedWindowWasMoved` | 紅：回到滿版大小 |
+| `testFillsAWindowThatIsNotQuiteFull` | 紅：縮回舊的框 |
+| `testTheGapsBetweenTheLightsBelongToTheSystem` | 紅（在修好的檔上換回舊的燈範圍判斷）：兩個縫都叫到 App 的處理 |
+| `testAnInterruptedPressDoesNotSwallowTheNextDoubleClick` | 紅：拖過視窗後，下一次雙擊沒反應 |
+| `testGoingStraightBackInDoesNotDrift` | 紅：漂移 1 到 2 點 |
+| `testGoesBackToAHalfPointFrame` | 沒在舊檔上跑；同一個問題是另一條測試碰巧遇到半點的框時紅的，差 0.5 點 |
+| `testGoesBackAfterTheDockShowedOrHid` | 只看結果時是綠的（系統自己記的框碰巧救回來），之後加驗記住的框，沒再回舊檔跑 |
+
+- Dock 是注入假的可用範圍測的，沒有動擁有者的 Dock。
+- 容差：經輔助使用按真的「Fill」再按「Zoom」，1120×580 變成 1100×560，寬高各少 20；手動四邊各差 20 是各少 40。所以寬高各差 24 以內算最大。系統的視窗間距目前關著，不改系統設定就打不開，「填滿」留邊時的實際大小沒有量到。
+- 紅綠燈的縫交給系統後，系統自己把它當標題列：設定是「填滿」時，雙擊縫仍會填滿，是系統做的。
 
 ## 沒驗到
 
