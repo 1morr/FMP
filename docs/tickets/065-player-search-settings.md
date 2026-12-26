@@ -40,6 +40,7 @@ needs: 064
 - 票 [055](055-queue-search.md)、[056](056-settings-page.md) 併進這張，細節在它們的 Done when。
 
 ## Notes
+- 紅綠燈會動的原因：側欄放在離左邊 24、細欄 21，播放頁自己寫成 14；`player_page_test.dart` 把 14 當成正確。外殼與播放頁要讀同一組位置。
 - Y 版的程式碼在 repo 外，任務書給路徑。
 - 三個語言的字串一起改。
 
