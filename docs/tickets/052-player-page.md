@@ -1,7 +1,8 @@
 ---
-status: todo
+status: done
 phase: 4
 feature: UI 重新設計
+reviewed: aba29b64
 ---
 # 播放頁換成新樣子
 
@@ -25,10 +26,12 @@ feature: UI 重新設計
 - 播放頁按 Tab 走一圈，每一步都有外框（現在多一站什麼都沒有）。
 
 ## Approach
-1. 從封面取最常見的 4 個顏色，轉到 OKLCH，照 `DESIGN.md` 5.2 移開紫色段、藍底不配紅、夾住明度與彩度。
-2. 最常見的當底色，另外三個畫成緩慢漂移的柔邊色團；不放大封面圖。
-3. 字色與按鈕的玻璃跟主題走：深色主題白字、淺色主題深字。
+
+1. 從封面取最常見的 4 個顏色，相近的先合成一群再比多寡，轉到 OKLCH 後照 `DESIGN.md` 5.2 移開紫色段、藍底不配紅、紅底的藍收成灰、夾住明度與彩度。計算是純函式（`app/lib/ui/player/ambient_colors.dart`）。
+2. 最常見的當底色，另外三個用放射漸層畫成緩慢漂移的色團；不放大封面圖。
+3. 字色與按鈕的玻璃跟主題走：深色主題白字、淺色主題深字。這一頁不用強調色。
 4. 左欄依視窗高度縮小封面與間距，放不下時先縮封面。
+5. 打開與收起從播放列的位置長大、縮回（`player_transition.dart`）；播放列包一層 `PlayerCapsule` 讓過場知道位置。
 
 ## References
 - [`DESIGN.md`](../../DESIGN.md)：定案的樣子；`docs/evidence/049/draft-*.jpg` 是樣稿的截圖（圖上的長方形封面改用正方形）。
@@ -42,3 +45,13 @@ feature: UI 重新設計
 - 從票 051 併進來：左欄超出、多一站 Tab。
 
 ## Evidence
+
+截圖、數字、和樣稿不同的地方與重跑方法在 [`docs/evidence/052/`](../evidence/052/README.md)，改前是 `c2ccb63b`，改後是 `eaf19dfe`。
+- 合併前（`aba29b64`）：macOS 與 iOS 的建置、macOS 原生測試、兩邊各 7 個 integration_test、插件打包檢查全過。
+- 沒驗的：Android、Windows、iPad 的實際畫面。
+
+## Review
+
+沒參與實作的 session（Gemini 4 Carbon）審了一輪，核准 `aba29b64`：`## Done when` 逐條親自在 macOS 與 iPhone 18 Pro 模擬器上走過，另外用自製的封面、快速連換、縮放、放大字級、一首真的 B 站影片試過，並和改之前的版本各量三輪流暢度。
+
+不擋合併的發現都有下落：開到一半就收起會跳一格、手機下拉收起時頂端露出空白，在[票 053](053-menus-sheets-toasts.md)；佇列欄再打開時短暫重疊，在[票 055](055-queue-search.md)；背景一直用約 40% 的一個 CPU 核心（之前就這樣），在[票 059](059-player-background-power.md)。

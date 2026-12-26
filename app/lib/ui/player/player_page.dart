@@ -13,6 +13,7 @@ import 'package:fmp/platform/window_chrome.dart';
 import 'package:fmp/platform/window_drag.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/ui/common/cover.dart';
+import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/track_actions.dart';
 import 'package:fmp/ui/player/ambient_colors.dart';
 import 'package:fmp/ui/player/player_background.dart';
@@ -40,11 +41,11 @@ class PlayerQueueShown extends Notifier<bool> {
   void toggle() => state = !state;
 }
 
-/// 全螢幕播放頁（`docs/design/player.html`，`docs/design/DESIGN.md`〈播放頁
-/// 音源膠囊〉）：蓋住整個外殼，背景是封面色場，上面一律白字。手機與平板直向
-/// 是「佇列 ← 封面」左右滑（[PlayerSwipe]）；桌面、窄視窗與平板橫向是兩欄：
-/// 左邊封面與控制，右邊佇列（頂列右端可關）。Esc、左上的收起或系統返回
-/// 回原頁；手機也能往下拉收起。沒有目前曲目時（佇列清空）自己收起。
+/// 全螢幕播放頁（根目錄 `DESIGN.md`）：蓋住整個外殼，背景的顏色從封面取，深色
+/// 主題白字、淺色主題深字。手機與平板直向是「佇列 ← 封面」左右滑
+/// （[PlayerSwipe]）；桌面、窄視窗與平板橫向是兩欄：左邊封面與控制，右邊佇列
+/// （頂列右端可關）。Esc、左上的收起或系統返回回原頁；手機也能往下拉收起。沒有
+/// 目前曲目時（佇列清空）自己收起。
 ///
 /// 還沒有的功能不出現入口：歌詞、加入歌單、存取等級與音質、桌面的音量（還沒有
 /// 音量控制）。
@@ -80,37 +81,51 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final shown = track ?? _lastTrack;
     _lastTrack = shown;
     final theme = Theme.of(context);
-    final colors = context.fmpColors.onMedia;
-    final ambient = switch (shown) {
-      null => AmbientColors.fallback,
-      final t =>
-        ref.watch(ambientColorsProvider(t.largestCoverUrl)).value ??
-            _lastAmbient ??
-            AmbientColors.fallback,
-    };
-    _lastAmbient = ambient;
+    // 新封面的顏色取出來以前，背景留著上一首的。
+    final cover = shown == null
+        ? _cover
+        : ref.watch(coverColorsProvider(shown.largestCoverUrl)).value ?? _cover;
+    _cover = cover;
+    final dark = theme.brightness == Brightness.dark;
     final form = FormFactor.of(context);
     final size = MediaQuery.sizeOf(context);
     final touch = form.density == Density.touch;
     final swipe =
         form.widthClass == WidthClass.narrow ||
         (touch && size.height > size.width);
-    // 色場上一律白字：狀態列圖示也用淺色。
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: Theme(
-        data: theme.copyWith(
-          extensions: [colors, context.fmpText, context.fmpMetrics],
+      // 深色主題白字、淺色主題深字，狀態列的圖示也是。
+      value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: PreservedTweenBuilder<double>(
+        // 切深淺色時字和背景一起換，不會有一瞬間深字壓在深底上。
+        value: dark ? 1 : 0,
+        lerp: (a, b, t) => a + (b - a) * t,
+        builder: (context, dark, child) => Theme(
+          data: theme.copyWith(
+            extensions: [
+              FmpColors.onField(Brightness.light)
+                  .lerp(FmpColors.onField(Brightness.dark), dark),
+              context.fmpText,
+              context.fmpMetrics,
+            ],
+          ),
+          child: child!,
         ),
         child: CallbackShortcuts(
           bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
           child: Focus(
             autofocus: true,
+            // 只為了收得到 Esc；Tab 不停在這裡，不然會有一站什麼都沒有。
+            skipTraversal: true,
             child: Material(
               type: MaterialType.transparency,
               child: Stack(
                 children: [
-                  Positioned.fill(child: PlayerBackground(colors: ambient)),
+                  Positioned.fill(
+                    child: PlayerBackground(
+                      colors: AmbientColors.of(cover, theme.brightness),
+                    ),
+                  ),
                   if (shown != null)
                     Positioned.fill(
                       child: swipe
@@ -123,13 +138,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                           : _Columns(
                               track: shown,
                               touch: touch,
-                              wide: form.widthClass == WidthClass.wide,
                               topBar: _topBar(shown, touch: touch),
                             ),
                     ),
                   // 提示（例如「已複製連結」、播放失敗）浮在控制上方；手機在
-                  // 音源膠囊上面，其他在視窗底部置中。它的玻璃跟著主題的深淺，
-                  // 字也要：不用這一頁一律白字的顏色。
+                  // 音源膠囊上面，其他在視窗底部置中。它的玻璃是厚的，
+                  // 用主題的顏色，不用色場上的。
                   Positioned.fill(
                     child: Theme(
                       data: theme,
@@ -144,10 +158,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                     ),
                   ),
                   if (WindowChrome.insetTrafficLights && !swipe)
-                    // 紅綠燈留在左上（`.side` 在 top 4、left 6，燈從 (8, 14) 起）。
+                    // 紅綠燈留在左上，和頂列的按鈕對齊中線。
                     const Positioned(
                       left: 6,
-                      top: 4,
+                      top: 8,
                       child: TrafficLightsArea(
                         spot: Offset(8, 14),
                         child: SizedBox(width: 80, height: 40),
@@ -165,7 +179,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   }
 
   Track? _lastTrack;
-  AmbientColors? _lastAmbient;
+  List<Oklch> _cover = neutralCover;
 
   PlayerTopButtons _topBar(Track track, {required bool touch}) =>
       PlayerTopButtons(track: track, touch: touch, onClose: _close);
@@ -256,7 +270,7 @@ class _QueueToggle extends ConsumerWidget {
     final on = ref.watch(playerQueueShownProvider);
     final (height, padding, font, icon) = touch
         ? (38.0, 16.0, 15.0, 18.0)
-        : (28.0, 14.0, 12.5, 14.0);
+        : (28.0, 13.0, 13.0, 15.0);
     return Glass(
       variant: GlassVariant.clear,
       child: Padding(
@@ -299,80 +313,86 @@ class _QueueToggle extends ConsumerWidget {
   }
 }
 
-/// 播放頁的大封面（`.pl-cover`／`.pl-dcover`）：圓角 14、浮起的陰影。用插件
-/// 給的大圖，沒有就用縮圖。
+/// 播放頁的大封面：正方形、圓角 14、浮起的陰影，邊長是 [maxSize] 和放得下的
+/// 空間裡較小的。用插件給的大圖，沒有就用縮圖。
 class PlayerCover extends StatelessWidget {
-  const PlayerCover({super.key, required this.track, required this.size});
+  const PlayerCover({super.key, required this.track, required this.maxSize});
+
+  /// 插件給的大圖是 720，兩倍螢幕上再大就糊了（根目錄 `DESIGN.md` 5.1）。
+  static const largest = 360.0;
 
   final Track track;
-  final double size;
+  final double maxSize;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(context.fmpMetrics.radii.coverLarge),
-      boxShadow: [
-        BoxShadow(
-          color: const Color.fromRGBO(0, 0, 0, .38),
-          // 手機 0 24 50、桌面 0 30 60（`.pl-cover`、`.pl-dcover`）。
-          offset: Offset(0, size > 340 ? 30 : 24),
-          blurRadius: size > 340 ? 60 : 50,
-        ),
-      ],
-    ),
-    child: Cover(
-      url: track.largestCoverUrl,
-      size: size,
-      radius: context.fmpMetrics.radii.coverLarge,
-      crossFade: true,
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: maxSize, maxHeight: maxSize),
+    child: AspectRatio(
+      aspectRatio: 1,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final size = box.maxWidth;
+          if (size < 1) return const SizedBox.shrink();
+          final radius = context.fmpMetrics.radii.coverLarge;
+          final dark = Theme.of(context).brightness == Brightness.dark;
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              boxShadow: [
+                BoxShadow(
+                  color: Color.fromRGBO(0, 0, 0, dark ? .55 : .4),
+                  offset: Offset(0, dark ? 26 : 24),
+                  blurRadius: dark ? 54 : 44,
+                  spreadRadius: dark ? -16 : -18,
+                ),
+              ],
+            ),
+            child: Cover(
+              url: track.largestCoverUrl,
+              size: size,
+              radius: radius,
+              crossFade: true,
+            ),
+          );
+        },
+      ),
     ),
   );
 }
 
-/// 曲名與作者（`.pl-title`、`.pl-artist`）。
+/// 曲名（最多兩行）與作者。
 class PlayerTitle extends StatelessWidget {
-  const PlayerTitle({
-    super.key,
-    required this.track,
-    required this.titleSize,
-    required this.artistSize,
-    this.titleHeight,
-    this.artistHeight,
-  });
+  const PlayerTitle({super.key, required this.track, required this.touch});
 
   final Track track;
-  final double titleSize;
-  final double artistSize;
-  final double? titleHeight;
-  final double? artistHeight;
+  final bool touch;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.fmpColors;
-    final text = context.fmpText;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           track.title,
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: text.title2.copyWith(
-            fontSize: titleSize,
-            height: titleHeight,
+          style: context.fmpText.title2.copyWith(
+            fontSize: touch ? 22 : 21,
+            height: touch ? 28 / 22 : 27 / 21,
             fontWeight: FontWeight.w700,
             color: colors.label,
           ),
         ),
-        const SizedBox(height: 1),
+        const SizedBox(height: 3),
         Text(
           track.author,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: artistSize,
-            height: artistHeight,
+            fontSize: touch ? 17 : 15,
+            height: touch ? 22 / 17 : 20 / 15,
             letterSpacing: 0,
             color: colors.label2,
           ),
@@ -382,89 +402,30 @@ class PlayerTitle extends StatelessWidget {
   }
 }
 
-/// 兩欄（桌面、窄視窗、平板橫向，`plDesk`／`plMid` 的兩欄版）：左欄封面、
-/// 曲名作者、音源膠囊、進度、控制，在頂列與底邊之間垂直置中；右欄佇列。
-/// 關掉佇列時左欄移到中間。
+/// 兩欄（桌面、窄視窗、平板橫向）：左欄佔 46%，封面、曲名作者、音源膠囊、進度、
+/// 控制在裡面置中；右欄佇列。關掉佇列時左欄移到中間。
 class _Columns extends ConsumerWidget {
   const _Columns({
     required this.track,
     required this.touch,
-    required this.wide,
     required this.topBar,
   });
 
   final Track track;
   final bool touch;
-
-  /// 寬級（桌面 1280）：左欄從 132、寬 380；否則是窄視窗（56、300）或平板（56、380）。
-  final bool wide;
   final PlayerTopButtons topBar;
+
+  static const _barHeight = 58.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final media = MediaQuery.of(context);
-    final size = media.size;
-    final density = PlayerDensity(touch: touch);
+    final width = media.size.width;
     final queueShown = ref.watch(playerQueueShownProvider);
-    final (lx, lw, gap) = touch
-        ? (56.0, 380.0, 84.0)
-        : wide
-        ? (132.0, 380.0, 108.0)
-        : (56.0, 300.0, 64.0);
-    final top0 = touch ? media.viewPadding.top : 0.0;
-    // 左欄：頂 70、底 30（平板頂 96）；右欄：頂 64、底 28（平板頂 90）。
-    // 桌面照稿從頂 80 排起（`.pl-dcover`），窄視窗與平板在中間（`.pl-mlc`）。
-    final topAligned = wide && !touch;
-    final leftTop =
-        top0 +
-        (topAligned
-            ? 80.0
-            : touch
-            ? 72.0
-            : 70.0);
-    final rightTop = top0 + (touch ? 66.0 : 64.0);
-    final bottom = math.max(30.0, media.viewPadding.bottom);
-    // 封面以外的高：曲名作者、音源膠囊、進度、控制與它們之間的距離。
-    final rest = touch ? 237.0 : 214.0;
-    final cover = math.max(
-      120.0,
-      math.min(lw, size.height - leftTop - bottom - rest),
-    );
-    final left = queueShown ? lx : (size.width - lw) / 2;
-    final barTop = touch ? top0 + 6 : 10.0;
-    final barHeight = touch ? 52.0 : 40.0;
-    final column = SizedBox(
-      width: lw,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: PlayerCover(track: track, size: cover),
-          ),
-          SizedBox(height: touch ? 18 : 16),
-          PlayerTitle(
-            track: track,
-            titleSize: touch ? 24 : 21,
-            titleHeight: touch ? 30 / 24 : 27 / 21,
-            artistSize: touch ? 17 : 15,
-            artistHeight: touch ? 22 / 17 : 20 / 15,
-          ),
-          // 觸控時音源膠囊的點擊區往上多 14，從這段間距扣掉。
-          SizedBox(
-            height:
-                (touch ? 14 : 18) - SignatureCapsule.touchOverhangOf(density),
-          ),
-          SignatureCapsule(density: density),
-          SizedBox(
-            height: (touch ? 12 : 19) - PlayerProgress.overhangOf(density),
-          ),
-          PlayerProgress(density: density),
-          SizedBox(height: touch ? 6 : 0),
-          PlayerControls(density: density),
-        ],
-      ),
-    );
+    final leftWidth = width * .46;
+    final barTop = touch ? media.viewPadding.top : 0.0;
+    final top = barTop + _barHeight;
+    final bottom = math.max(24.0, media.viewPadding.bottom);
     final page = Stack(
       children: [
         AnimatedPositioned(
@@ -473,47 +434,48 @@ class _Columns extends ConsumerWidget {
               ? Duration.zero
               : FmpMotion.morph,
           curve: FmpMotion.morphCurve,
-          left: left,
-          top: leftTop,
+          left: queueShown ? 0 : (width - leftWidth) / 2,
+          top: top,
           bottom: bottom,
-          width: lw,
-          child: Align(
-            alignment: topAligned ? Alignment.topCenter : Alignment.center,
-            child: column,
+          width: leftWidth,
+          child: Center(
+            child: _NowColumn(
+              track: track,
+              touch: touch,
+              maxCover: math.min(PlayerCover.largest, width * .38),
+            ),
           ),
         ),
         if (queueShown)
           Positioned(
-            left: lx + lw + gap,
-            right: 28,
-            top: rightTop + (touch ? 24 : 0),
-            bottom: 28,
-            child: PlayerQueue(
-              column: true,
-              touch: touch,
-              note: wide && !touch,
+            left: leftWidth,
+            right: 40,
+            top: top,
+            bottom: 0,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: PlayerQueue(column: true, touch: touch),
+              ),
             ),
           ),
         Positioned(
           left: 0,
           right: 0,
           top: barTop,
-          height: barHeight,
+          height: _barHeight,
           child: Padding(
             padding: EdgeInsets.only(
-              left: touch ? 24 : (WindowChrome.insetTrafficLights ? 86 : 20),
-              right: (touch ? 24 : 20) + WindowChrome.captionButtonsWidth,
+              left: WindowChrome.insetTrafficLights ? 82 : 16,
+              right: 16 + WindowChrome.captionButtonsWidth,
             ),
             child: Row(
               children: [
                 topBar.collapse(context),
-                // 頂列中間寫播放來源（`DESIGN.md`〈播放頁音源膠囊〉的其他規則）。
-                const Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
-                    child: PlayerContext(),
-                  ),
-                ),
+                const SizedBox(width: 14),
+                const Expanded(child: PlayerContext(inline: true)),
+                const SizedBox(width: 14),
                 topBar.info(context),
                 const SizedBox(width: 8),
                 topBar.more(context, ref),
@@ -527,4 +489,65 @@ class _Columns extends ConsumerWidget {
     );
     return touch ? page : WindowDragArea(height: 50, child: page);
   }
+}
+
+/// 兩欄的左欄。高度不夠時先縮封面，再縮間距，控制鈕一直看得到。
+class _NowColumn extends StatelessWidget {
+  const _NowColumn({
+    required this.track,
+    required this.touch,
+    required this.maxCover,
+  });
+
+  final Track track;
+  final bool touch;
+  final double maxCover;
+
+  /// 控制列左右各比上面的內容寬這麼多，圖示才和封面兩側對齊。
+  static const _outset = 8.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final density = PlayerDensity(touch: touch);
+      // 600 高（視窗約 680）以上照原本的間距，440 以下剩六成。
+      final room = ((box.maxHeight - 440) / 160).clamp(0.0, 1.0);
+      double gap(double full) => full * (.6 + .4 * room);
+      Widget inset(Widget child) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: _outset),
+        child: child,
+      );
+      return SizedBox(
+        width: math.min(
+          math.max(340, maxCover) + 2 * _outset,
+          box.maxWidth - 32,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(height: 14 * room),
+            Flexible(
+              child: inset(PlayerCover(track: track, maxSize: maxCover)),
+            ),
+            SizedBox(height: gap(24)),
+            inset(PlayerTitle(track: track, touch: touch)),
+            // 觸控時音源膠囊的點擊區往上多一截，從這段間距扣掉。
+            SizedBox(
+              height: math.max(
+                0,
+                gap(14) - SignatureCapsule.touchOverhangOf(density),
+              ),
+            ),
+            inset(SignatureCapsule(density: density)),
+            SizedBox(height: touch ? 4 : gap(11)),
+            inset(PlayerProgress(density: density)),
+            SizedBox(height: gap(10)),
+            PlayerControls(density: density),
+            SizedBox(height: 14 * room),
+          ],
+        ),
+      );
+    },
+  );
 }

@@ -149,43 +149,43 @@ class FmpColors extends ThemeExtension<FmpColors> {
   /// 使用者選的強調色（設定的「外觀」）。
   final Accent accentChoice;
 
-  /// 封面色場上（播放頁本體，`player.html` 的 `.pl-m`）的 token：深淺色都
-  /// 一樣，字白、填色是白的半透明，強調色用亮的一階；沒有強調色時「開」的
-  /// 底是白、字是墨色。浮出的選單、sheet、對話框不用這份，照主題走。
-  FmpColors get onMedia {
-    final dark = FmpColors.of(Brightness.dark, accentChoice);
-    const white = _white;
-    Color w(double a) => white.withValues(alpha: a);
-    final none = accentChoice == Accent.none;
+  /// 播放頁的封面色場上用的 token：深色主題白字、淺色主題深字，次要字與填色
+  /// 比頁面上濃，壓在有顏色的底上才讀得到。沒有強調色，大面積的顏色只有封面的。
+  static FmpColors onField(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    final base = FmpColors.of(brightness, Accent.none);
+    final label = dark ? _white : _ink;
+    Color on(double onDark, double onLight) =>
+        (dark ? _white : const Color(0xFF0E1212)).withValues(
+          alpha: dark ? onDark : onLight,
+        );
     return FmpColors(
-      bg: dark.bg,
-      bgGrouped: dark.bgGrouped,
-      cell: dark.cell,
-      cell2: dark.cell2,
-      cellHover: w(.08),
-      label: white,
-      label2: w(.74),
-      label3: w(.52),
-      label4: w(.3),
-      sep: w(.14),
-      sepStrong: dark.sepStrong,
-      fill: w(.14),
-      fill2: w(.24),
-      danger: dark.danger,
-      warn: dark.warn,
-      ok: dark.ok,
-      // 從播放頁浮出的 sheet 照主題（`DESIGN.md`〈封面色只用在播放頁背景〉）。
-      scrim: scrim,
-      coverRing: dark.coverRing,
-      glassSolid: dark.glassSolid,
-      glassInk: white,
-      glassInk2: dark.glassInk2,
-      glassPress: dark.glassPress,
-      accent: accentChoice.tone300,
-      accentFill: none ? white : dark.accentFill,
-      accentInk: none ? _ink : dark.accentInk,
-      accentSoft: w(.12),
-      accentChoice: accentChoice,
+      bg: base.bg,
+      bgGrouped: base.bgGrouped,
+      cell: base.cell,
+      cell2: base.cell2,
+      cellHover: on(.08, .05),
+      label: label,
+      label2: on(.80, .76),
+      label3: on(.62, .67),
+      label4: on(.30, .30),
+      sep: on(.15, .10),
+      sepStrong: base.sepStrong,
+      fill: on(.13, .08),
+      fill2: on(.24, .20),
+      danger: base.danger,
+      warn: base.warn,
+      ok: base.ok,
+      scrim: base.scrim,
+      coverRing: base.coverRing,
+      glassSolid: base.glassSolid,
+      glassInk: base.glassInk,
+      glassInk2: base.glassInk2,
+      glassPress: base.glassPress,
+      accent: label,
+      accentFill: label,
+      accentInk: dark ? _ink : _white,
+      accentSoft: base.accentSoft,
     );
   }
 

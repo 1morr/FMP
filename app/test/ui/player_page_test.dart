@@ -21,10 +21,12 @@ import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/common/format.dart';
+import 'package:fmp/ui/player/ambient_colors.dart';
 import 'package:fmp/ui/player/player_background.dart';
 import 'package:fmp/ui/player/player_controls.dart';
 import 'package:fmp/ui/player/player_page.dart';
 import 'package:fmp/ui/player/player_queue.dart';
+import 'package:fmp/ui/player/player_transition.dart';
 import 'package:fmp/ui/queue/queue_rows.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
@@ -136,6 +138,8 @@ void main() {
     TemporaryPlay? temporary,
     EdgeInsets padding = EdgeInsets.zero,
     bool semantics = false,
+    ThemeMode theme = ThemeMode.dark,
+    List<Oklch>? cover,
   }) {
     testWidgets(name, (tester) async {
       debugDefaultTargetPlatformOverride = platform;
@@ -174,6 +178,8 @@ void main() {
           buildRoot(
             overrides: [
               pluginHostProvider.overrideWith((_) => host),
+              if (cover != null)
+                coverColorsProvider.overrideWith((_, _) async => cover),
               playbackProvider.overrideWith(() => playback),
               queueProvider.overrideWith(() => queue),
               temporaryPlayProvider.overrideWith(
@@ -186,6 +192,9 @@ void main() {
             ],
           ),
         );
+        ProviderScope.containerOf(tester.element(find.byType(AppShell)))
+            .read(themeModeProvider.notifier)
+            .set(theme);
         await settle(tester);
         await body(tester);
       } finally {
@@ -209,6 +218,16 @@ void main() {
     await settle(tester);
   }
 
+  /// 打開途中播放頁露出來的那一塊；減少動態效果時沒有（null）。
+  RRect? revealClip(WidgetTester tester) {
+    final clip = find.byKey(const Key('player-reveal'));
+    if (clip.evaluate().isEmpty) return null;
+    return tester
+        .widget<ClipRRect>(clip)
+        .clipper!
+        .getClip(tester.getSize(clip));
+  }
+
   /// 條在畫面上的範圍（點擊區）。
   Rect barRect(WidgetTester tester) => tester.getRect(
     find.descendant(
@@ -217,8 +236,7 @@ void main() {
     ),
   );
 
-  /// 播放頁的背景一律深、字一律白，提示的玻璃卻跟著主題的深淺：字也要跟著
-  /// 主題，淺色主題才不會是白字疊在淺色玻璃上。
+  /// 提示的玻璃和字都跟著主題的深淺。
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
     playerTest(
       'a toast on the player has at least 4.5 contrast in the '
@@ -249,6 +267,44 @@ void main() {
   }
 
   group('opening and closing', () {
+    for (final (name, size, platform, capsule) in [
+      ('phone', phone, TargetPlatform.iOS, 'mini-player'),
+      ('desktop', desktop, TargetPlatform.macOS, 'transport-open'),
+    ]) {
+      playerTest(
+        '$name: the page grows out of the playback capsule in 460 ms and '
+        'shrinks back into it in 380 ms',
+        (tester) async {
+          final from = PlayerCapsule.rect!;
+          expect(
+            from.contains(tester.getCenter(find.byKey(Key(capsule)))),
+            isTrue,
+          );
+          await tester.tap(find.byKey(Key(capsule)));
+          await tester.pump();
+          await tester.pump();
+          expect(revealClip(tester)!.outerRect, from);
+          await tester.pump(const Duration(milliseconds: 100));
+          final midway = revealClip(tester)!.outerRect;
+          expect(midway.width, inExclusiveRange(from.width, size.width));
+          expect(midway.height, inExclusiveRange(from.height, size.height));
+          await tester.pump(const Duration(milliseconds: 370));
+          expect(revealClip(tester)!.outerRect, Offset.zero & size);
+
+          await tester.tap(find.byKey(const Key('player-collapse')));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 60));
+          final closing = revealClip(tester)!.outerRect;
+          expect(closing.width, inExclusiveRange(from.width, size.width));
+          await tester.pump(const Duration(milliseconds: 330));
+          await tester.pump();
+          expect(find.byType(PlayerPage), findsNothing);
+        },
+        size: size,
+        platform: platform,
+      );
+    }
+
     playerTest('phone: the mini player opens the player on the cover pane, '
         'the collapse button closes it', (tester) async {
       final semantics = tester.ensureSemantics();
@@ -481,6 +537,167 @@ void main() {
       size: desktop,
       platform: TargetPlatform.macOS,
     );
+  });
+
+  group('layout', () {
+    const long = '很長的標題要折成兩行才放得下，再長就要截斷，後面的字看不到也沒關係，完整標題在曲目資訊裡看得到';
+    Track longSong(int n) => Track(
+      ref: TrackRef(pluginId: 'demo', trackId: 's$n'),
+      title: long,
+      author: 'Artist $n',
+      duration: const Duration(minutes: 4),
+    );
+    final longQueue = Queue.empty
+        .add([for (var i = 1; i <= 12; i++) longSong(i)])
+        .jumpTo(0);
+
+    for (final size in const [
+      Size(1280, 690),
+      Size(1280, 560),
+      Size(720, 560),
+    ]) {
+      playerTest(
+        '${size.width.round()} x ${size.height.round()}: the left column fits '
+        'with a two-line title, the cover shrinks and stays square',
+        (tester) async {
+          await openPlayer(tester, desktop: true);
+          expect(tester.takeException(), isNull);
+          final cover = tester.getSize(find.byType(PlayerCover));
+          expect(cover.width, closeTo(cover.height, .01));
+          expect(cover.width, inInclusiveRange(120, 360));
+          expect(
+            tester.getTopLeft(find.byType(PlayerCover)).dy,
+            greaterThan(57),
+          );
+          expect(
+            tester.getBottomLeft(find.byType(PlayerControls)).dy,
+            lessThanOrEqualTo(size.height - 24),
+          );
+        },
+        size: size,
+        platform: TargetPlatform.macOS,
+        initialQueue: longQueue,
+      );
+    }
+
+    for (final (size, platform) in const [
+      (phone, TargetPlatform.iOS),
+      (Size(375, 667), TargetPlatform.iOS),
+      (Size(820, 1180), TargetPlatform.iOS),
+      (Size(1180, 820), TargetPlatform.iOS),
+      (Size(1280, 800), TargetPlatform.windows),
+    ]) {
+      playerTest(
+        '${platform.name} ${size.width.round()} x ${size.height.round()}: '
+        'nothing overflows with text at 1.5 times',
+        (tester) async {
+          tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          await settle(tester);
+          tester.takeException();
+          await openPlayer(tester, desktop: size.width >= 600);
+          expect(tester.takeException(), isNull);
+          final dot = find.byKey(const Key('player-dot-queue'));
+          if (dot.evaluate().isNotEmpty) {
+            await tester.tap(dot);
+            await settle(tester);
+            expect(tester.takeException(), isNull);
+          }
+        },
+        size: size,
+        platform: platform,
+        initialQueue: longQueue,
+      );
+    }
+
+    playerTest(
+      'desktop: the cover is at most 360 in a tall window',
+      (tester) async {
+        await openPlayer(tester, desktop: true);
+        expect(
+          tester.getSize(find.byType(PlayerCover)),
+          const Size.square(360),
+        );
+      },
+      size: const Size(1600, 1100),
+      platform: TargetPlatform.macOS,
+    );
+
+    playerTest(
+      'phone: the title takes two lines and queue rows are 72 high with '
+      'two-line titles',
+      (tester) async {
+        await openPlayer(tester);
+        final title = find.descendant(
+          of: find.byType(PlayerTitle),
+          matching: find.text(long),
+        );
+        expect(tester.getSize(title).height, 2 * 28);
+
+        await tester.tap(find.byKey(const Key('player-dot-queue')));
+        await settle(tester);
+        final rows = find.descendant(
+          of: find.byType(PlayerQueue),
+          matching: find.text(long),
+        );
+        expect(tester.getSize(rows.first).height, 2 * 20);
+        expect(
+          tester.getTopLeft(rows.at(1)).dy - tester.getTopLeft(rows.first).dy,
+          72,
+        );
+        expect(tester.takeException(), isNull);
+      },
+      initialQueue: longQueue,
+    );
+  });
+
+  /// 紫、藍底紅、純黑、純白、亮黃的封面，兩種主題：字和底都要有 4.5。
+  group('contrast', () {
+    final covers = {
+      'purple': [0x7C3AED, 0x5B21B6, 0xD8B4FE, 0x3B0764],
+      'red on blue': [0x14243C, 0xC83A30, 0xFFE0A0, 0x0A0F1A],
+      'black': [0x000000, 0x000000, 0x000000, 0x000000],
+      'white': [0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF],
+      'yellow': [0xFFDD00, 0xFFF59D, 0xFAB005, 0xFFDD00],
+    };
+    for (final theme in [ThemeMode.dark, ThemeMode.light]) {
+      for (final MapEntry(key: name, value: cover) in covers.entries) {
+        playerTest(
+          'a $name cover in the ${theme.name} theme',
+          (tester) async {
+            await openPlayer(tester, desktop: true);
+            for (final text in [
+              find.descendant(
+                of: find.byType(PlayerTitle),
+                matching: find.text('Song 6'),
+              ),
+              find.descendant(
+                of: find.byType(PlayerTitle),
+                matching: find.text('Artist 6'),
+              ),
+              find.text('1:36'),
+              find.text('佇列 · 第 6 / 64 首'),
+              find.text('下一首：Song 7'),
+              find.text('Demo Source'),
+              find.text('Artist 9'),
+            ]) {
+              expect(
+                await contrastIn(tester, text),
+                greaterThanOrEqualTo(4.5),
+                reason: '$text',
+              );
+            }
+          },
+          size: desktop,
+          platform: TargetPlatform.macOS,
+          theme: theme,
+          cover: [
+            for (final color in cover)
+              Oklch.fromColor(Color(0xFF000000 | color)),
+          ],
+        );
+      }
+    }
   });
 
   /// 頁面點點（`DESIGN.md`〈狀態變化對照〉的選取）：點一個點換頁時寬度用
@@ -765,16 +982,21 @@ void main() {
   });
 
   group('safe area', () {
-    playerTest('the status bar icons turn light over the cover field', (
-      tester,
-    ) async {
-      await openPlayer(tester);
+    for (final (theme, icons) in [
+      (ThemeMode.dark, Brightness.light),
+      (ThemeMode.light, Brightness.dark),
+    ]) {
+      playerTest(
+        'the status bar icons are ${icons.name} in the ${theme.name} theme',
+        (tester) async {
+          await openPlayer(tester);
 
-      expect(
-        SystemChrome.latestStyle?.statusBarIconBrightness,
-        Brightness.light,
+          expect(SystemChrome.latestStyle?.statusBarIconBrightness, icons);
+        },
+        padding: const EdgeInsets.only(top: 59, bottom: 34),
+        theme: theme,
       );
-    }, padding: const EdgeInsets.only(top: 59, bottom: 34));
+    }
 
     playerTest(
       'the background fills the screen while the controls stay inside the '
@@ -813,7 +1035,7 @@ void main() {
         expect(shell, isNotNull);
 
         await openPlayer(tester, desktop: true);
-        expect(lastSpot(), {'x': 14.0, 'y': 18.0, 'minX': 6.0, 'maxX': 86.0});
+        expect(lastSpot(), {'x': 14.0, 'y': 22.0, 'minX': 6.0, 'maxX': 86.0});
 
         await closeByButton(tester);
         expect(lastSpot(), isNotNull);
@@ -908,10 +1130,11 @@ void main() {
         expect(
           find.ancestor(
             of: find.byType(PlayerPage),
-            matching: find.byType(SlideTransition),
+            matching: find.byType(PlayerReveal),
           ),
-          findsNothing,
+          findsOneWidget,
         );
+        expect(revealClip(tester), isNull);
         await settle(tester);
 
         expect(find.byKey(const Key('player-pages')), findsNothing);
@@ -937,21 +1160,31 @@ void main() {
       reduceMotion: true,
     );
 
-    playerTest('with motion on, the route slides up and the panes are a '
-        'PageView', (tester) async {
-      await tester.tap(find.byKey(const Key('mini-player')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(
-        find.ancestor(
-          of: find.byType(PlayerPage),
-          matching: find.byType(SlideTransition),
-        ),
-        findsWidgets,
-      );
-      await settle(tester);
+    playerTest('with motion on, the panes are a PageView', (tester) async {
+      await openPlayer(tester);
       expect(find.byKey(const Key('player-pages')), findsOneWidget);
     });
+
+    playerTest(
+      'Tab goes round the whole page with exactly one focus ring at every '
+      'step',
+      (tester) async {
+        await openPlayer(tester, desktop: true);
+        final ring = find.byWidgetPredicate((w) => w is FocusRing && w.visible);
+        final stops = <Rect>[];
+        do {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          expect(ring, findsOneWidget, reason: 'step ${stops.length + 1}');
+          stops.add(tester.getRect(ring));
+        } while (stops.length < 40 &&
+            (stops.length == 1 || stops.last != stops.first));
+        // 收起、資訊、更多、佇列；膠囊；五個控制；隨機與循環；再回到第一個。
+        expect(stops, hasLength(13));
+      },
+      size: desktop,
+      platform: TargetPlatform.macOS,
+    );
   });
 }
 

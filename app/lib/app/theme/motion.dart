@@ -6,6 +6,12 @@ abstract final class FmpMotion {
   static const morph = Duration(milliseconds: 520);
   static const morphCurve = Cubic(.32, .72, 0, 1);
 
+  /// 播放頁從播放列長大、收回去（曲線 [morphCurve]）；減少動態效果時兩邊都是
+  /// 淡入淡出 [playerFade]。
+  static const playerOpen = Duration(milliseconds: 460);
+  static const playerClose = Duration(milliseconds: 380);
+  static const playerFade = Duration(milliseconds: 200);
+
   /// 選取膠囊滑動與拉長、開關、播放頁頁面點點。
   static const spring = Duration(milliseconds: 520);
   static const springCurve = Cubic(.32, 1.28, .52, 1);

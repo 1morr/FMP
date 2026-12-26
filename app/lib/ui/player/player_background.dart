@@ -1,15 +1,15 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
 import 'package:fmp/app/theme/theme.dart';
+import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/player/ambient_colors.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 播放頁的封面色場（`FMP.ambient`＋`.pl-scrim`，`docs/design/DESIGN.md`
-/// 〈封面色只用在播放頁背景〉）：第一色鋪底，另兩色是三顆 60 模糊的色團，
-/// 各以 24／31／37 秒緩慢漂移，再壓 28% 黑；最上面一層由上往下的暗層讓白字
-/// 在淺色封面上也達 AA。換曲時色漸變過去。系統開「減少動態效果」時色團
-/// 停在原位（`DESIGN.md`〈動態〉）。
+/// 播放頁的背景（根目錄 `DESIGN.md` 5.2）：底色上三個柔邊色團，以 28 與 36 秒
+/// 緩慢來回漂移。換曲、切深淺色時顏色漸變過去。系統開「減少動態效果」時色團
+/// 停在原位。
 class PlayerBackground extends StatefulWidget {
   const PlayerBackground({super.key, required this.colors});
 
@@ -50,104 +50,46 @@ class _PlayerBackgroundState extends State<PlayerBackground>
   }
 
   @override
-  Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: TweenAnimationBuilder<AmbientColors>(
-        tween: _AmbientTween(end: widget.colors),
-        duration: FmpMotion.mid,
-        curve: FmpMotion.outCurve,
-        builder: (context, colors, _) => CustomPaint(
-          painter: _AmbientPainter(colors, _time),
-          child: const DecoratedBox(
-            decoration: BoxDecoration(
-              // `.pl-scrim`
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: [0, .3, .55, 1],
-                colors: [
-                  Color.fromRGBO(0, 0, 0, .26),
-                  Color.fromRGBO(0, 0, 0, .1),
-                  Color.fromRGBO(0, 0, 0, .2),
-                  Color.fromRGBO(0, 0, 0, .5),
-                ],
-              ),
-            ),
-            child: SizedBox.expand(),
-          ),
-        ),
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: PreservedTweenBuilder<AmbientColors>(
+      value: widget.colors,
+      lerp: AmbientColors.lerp,
+      builder: (context, colors, _) => CustomPaint(
+        painter: _AmbientPainter(colors, _time),
+        child: const SizedBox.expand(),
       ),
-    );
-  }
+    ),
+  );
 }
 
-class _AmbientTween extends Tween<AmbientColors> {
-  _AmbientTween({required AmbientColors end}) : super(end: end);
+/// 一個色團：位置與大小是畫面的比例，period 是單程幾秒，reverse 的從另一頭
+/// 開始漂。
+typedef _Blob = ({Rect at, double opacity, double period, bool reverse});
 
-  @override
-  AmbientColors lerp(double t) => AmbientColors.lerp(begin ?? end!, end!, t);
-}
-
-/// 一顆色團（`.ambient i`）：位置與大小是畫面的比例，漂移照 `@keyframes drift`。
-class _Blob {
-  const _Blob({
-    required this.left,
-    required this.top,
-    required this.width,
-    required this.height,
-    required this.opacity,
-    required this.period,
-    required this.useThird,
-    this.reverse = false,
-  });
-
-  final double left, top, width, height, opacity;
-
-  /// 一輪（0% → 100%）幾秒；`alternate` 來回。
-  final double period;
-  final bool useThird;
-
-  /// `alternate-reverse`：從 100% 開始往回。
-  final bool reverse;
-}
-
-// `FMP.ambient`：right、bottom 換算成 left、top。
-const _blobs = [
-  _Blob(
-    left: -.10,
-    top: -.15,
-    width: .70,
-    height: .75,
-    opacity: .85,
-    period: 24,
-    useThird: false,
+const _blobs = <_Blob>[
+  (
+    at: Rect.fromLTWH(-.30, .38, .95, 1.20),
+    opacity: .8,
+    period: 28,
+    reverse: false,
   ),
-  _Blob(
-    left: .50,
-    top: .20,
-    width: .65,
-    height: .70,
-    opacity: .55,
-    period: 31,
-    useThird: true,
+  (
+    at: Rect.fromLTWH(.58, -.50, .80, 1.10),
+    opacity: .5,
+    period: 36,
     reverse: true,
   ),
-  _Blob(
-    left: .20,
-    top: .65,
-    width: .70,
-    height: .60,
-    opacity: .6,
-    period: 37,
-    useThird: false,
+  (
+    at: Rect.fromLTWH(.40, .60, .90, .90),
+    opacity: .55,
+    period: 28,
+    reverse: false,
   ),
 ];
 
-/// `@keyframes drift` 的三格：位移是色團自己寬高的比例。
-const _frames = [(0.0, 0.0, 1.0), (.08, -.06, 1.15), (-.06, .08, .95)];
-
-/// CSS 的 `ease-in-out`。
-const _ease = Cubic(.42, 0, .58, 1);
+/// 漂移的兩端：位移是色團自己寬高的比例。
+const _driftFrom = Offset(-.04, -.03);
+const _driftTo = Offset(.06, .05);
 
 class _AmbientPainter extends CustomPainter {
   _AmbientPainter(this.colors, this.time) : super(repaint: time);
@@ -162,38 +104,47 @@ class _AmbientPainter extends CustomPainter {
       ..save()
       ..clipRect(bounds)
       ..drawRect(bounds, Paint()..color = colors.base);
-    for (final blob in _blobs) {
-      final (dx, dy, scale) = _drift(blob, time.value);
-      final w = blob.width * size.width, h = blob.height * size.height;
-      final center = Offset(
-        blob.left * size.width + w / 2 + dx * w,
-        blob.top * size.height + h / 2 + dy * h,
-      );
-      final color = blob.useThird ? colors.third : colors.second;
-      canvas.drawOval(
-        Rect.fromCenter(center: center, width: w * scale, height: h * scale),
-        Paint()
-          ..color = color.withValues(alpha: blob.opacity)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 60),
-      );
+    for (final (i, blob) in _blobs.indexed) {
+      final color = colors.blobs[i];
+      final width = blob.at.width * size.width;
+      final height = blob.at.height * size.height;
+      final drift = _drift(blob, time.value);
+      canvas
+        ..save()
+        ..translate(
+          blob.at.center.dx * size.width + drift.dx * width,
+          blob.at.center.dy * size.height + drift.dy * height,
+        )
+        ..scale(width / 2, height / 2)
+        ..drawCircle(
+          Offset.zero,
+          1,
+          Paint()
+            ..shader = ui.Gradient.radial(
+              Offset.zero,
+              1,
+              [
+                for (final alpha in const [1.0, .55, 0.0])
+                  color.withValues(alpha: blob.opacity * alpha),
+              ],
+              const [0, .45, 1],
+            ),
+        )
+        ..restore();
     }
-    canvas
-      ..drawRect(bounds, Paint()..color = const Color.fromRGBO(0, 0, 0, .28))
-      ..restore();
+    canvas.restore();
   }
 
-  /// [seconds] 時 [blob] 的位移與縮放：每輪內分兩段，各段 ease-in-out；
-  /// 單數輪倒著走。
-  static (double, double, double) _drift(_Blob blob, double seconds) {
-    final cycles = seconds / blob.period;
-    var u = cycles - cycles.floorToDouble();
-    final backwards = cycles.floor().isOdd != blob.reverse;
-    if (backwards) u = 1 - u;
-    final segment = u < .5 ? 0 : 1;
-    final local = _ease.transform(math.min(1, (u - segment * .5) * 2));
-    final a = _frames[segment], b = _frames[segment + 1];
-    double mix(double x, double y) => x + (y - x) * local;
-    return (mix(a.$1, b.$1), mix(a.$2, b.$2), mix(a.$3, b.$3));
+  /// [seconds] 時 [blob] 的位移：來回漂，兩端慢、中間快。
+  static Offset _drift(_Blob blob, double seconds) {
+    final trips = seconds / blob.period;
+    var t = trips - trips.floorToDouble();
+    if (trips.floor().isOdd != blob.reverse) t = 1 - t;
+    return Offset.lerp(
+      _driftFrom,
+      _driftTo,
+      Curves.easeInOut.transform(math.min(1, t)),
+    )!;
   }
 
   @override

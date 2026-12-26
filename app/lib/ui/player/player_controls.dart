@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
@@ -10,6 +8,7 @@ import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/common/format.dart';
+import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/source_mark.dart';
 import 'package:fmp/ui/now_playing/now_playing.dart';
 import 'package:fmp/ui/now_playing/play_modes.dart';
@@ -17,41 +16,34 @@ import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:fmp/ui/track_info/track_info.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 播放頁裡跟密度走的尺寸：[touch] 是手機與平板（`.pl-prog`、`.pl-ctl`、
-/// 30 高的音源膠囊），否則是桌面與窄視窗（`.pl-dprog`、`.pl-dctl`、28 高）。
+/// 播放頁裡跟密度走的尺寸：[touch] 是手機與平板，否則是桌面與窄視窗。
 @immutable
 class PlayerDensity {
   const PlayerDensity({required this.touch});
 
   final bool touch;
 
-  double get barHeight => touch ? 6 : 5;
-  double get timeSize => touch ? 12 : 11;
-  double get timeGap => touch ? 7 : 6;
-  double get controlsHeight => touch ? 76 : 60;
-  double get button => touch ? 56 : 46;
-  double get bigButton => touch ? 76 : 60;
-  double get icon => touch ? 34 : 28;
-  double get bigIcon => touch ? 46 : 38;
-  double get modeIcon => touch ? 24 : 20;
-  double get modeDotBottom => touch ? 8 : 6;
-  double get signatureHeight => touch ? 30 : 28;
-  double get signatureFont => touch ? 12 : 11.5;
+  /// 進度條的點擊區；條畫在正中間。
+  double get seekHeight => touch ? 44 : 28;
+
+  /// 時間那一行離點擊區上緣多遠：疊在點擊區的下半截上。
+  double get timeTop => touch ? 33 : 24;
+  double get controlsHeight => touch ? 76 : 62;
+  double get button => touch ? 58 : 48;
+  double get bigButton => touch ? 76 : 62;
+  double get icon => touch ? 35 : 29;
+  double get bigIcon => touch ? 48 : 41;
+  double get modeIcon => touch ? 24 : 21;
+  double get signatureHeight => touch ? 32 : 30;
 }
 
-/// 進度條（`.pl-prog`／`.pl-dprog`）：可以點或拖到某個位置（seek），拖動時
-/// 時間跟著手指、放開才跳過去。下面左邊是位置、右邊是剩下的時間（「-2:33」）。
-/// 觸控的圓點一直在（12）；滑鼠移上去或拖動時才出現。長度不知道時不能拖。
+/// 進度條：可以點或拖到某個位置（seek），拖動時時間跟著手指、放開才跳過去；
+/// 滑鼠移上去或拖動時條變粗。下面左邊是位置、右邊是剩下的時間（「-2:33」）。
+/// 長度不知道時不能拖。
 class PlayerProgress extends ConsumerStatefulWidget {
   const PlayerProgress({super.key, required this.density});
 
   final PlayerDensity density;
-
-  /// 這個元件的上緣在畫出來的條上方多遠（點擊區多出來的那截）：照稿放條的
-  /// 位置時要往上移這麼多。
-  /// 觸控 12（稿上音源膠囊與條只隔 14），點擊區其餘的高都在條下面、蓋住
-  /// 時間那一行。
-  static double overhangOf(PlayerDensity density) => density.touch ? 12 : 9;
 
   @override
   ConsumerState<PlayerProgress> createState() => _PlayerProgressState();
@@ -61,11 +53,6 @@ class _PlayerProgressState extends ConsumerState<PlayerProgress> {
   /// 拖動中的位置（0–1）；沒在拖是 null。
   double? _dragging;
   bool _hovered = false;
-
-  /// 點擊區的高：觸控補到 44、滑鼠 28（`DESIGN.md`〈無障礙〉）。
-  static double hitHeightOf(PlayerDensity density) => density.touch ? 44 : 28;
-
-  double get _hitHeight => hitHeightOf(widget.density);
 
   double _fraction(Offset local, double width) => seekFraction(local.dx, width);
 
@@ -100,9 +87,9 @@ class _PlayerProgressState extends ConsumerState<PlayerProgress> {
     final fraction = canSeek
         ? (shown.inMicroseconds / duration.inMicroseconds).clamp(0.0, 1.0)
         : 0.0;
-    final knob = density.touch || _hovered || _dragging != null;
+    final thick = canSeek && (_hovered || _dragging != null);
     final timeStyle = TextStyle(
-      fontSize: density.timeSize,
+      fontSize: 12,
       height: 16 / 12,
       letterSpacing: 0,
       color: colors.label2,
@@ -139,15 +126,18 @@ class _PlayerProgressState extends ConsumerState<PlayerProgress> {
                 : null,
             onHorizontalDragCancel: () => setState(() => _dragging = null),
             child: SizedBox(
-              height: _hitHeight,
-              child: CustomPaint(
-                painter: _BarPainter(
-                  top: PlayerProgress.overhangOf(density),
-                  fraction: fraction,
-                  height: density.barHeight,
-                  track: colors.fill2,
-                  played: colors.label,
-                  knob: knob && canSeek,
+              height: density.seekHeight,
+              child: PreservedTweenBuilder<double>(
+                value: thick ? 9 : 5,
+                lerp: (a, b, t) => a + (b - a) * t,
+                duration: FmpMotion.fast,
+                builder: (context, height, _) => CustomPaint(
+                  painter: _BarPainter(
+                    fraction: fraction,
+                    height: height,
+                    track: colors.fill2,
+                    played: colors.label,
+                  ),
                 ),
               ),
             ),
@@ -176,30 +166,20 @@ class _PlayerProgressState extends ConsumerState<PlayerProgress> {
                 .read(playbackProvider.notifier)
                 .seek(clampPosition(position - seekStep, duration))
           : null,
-      // 點擊區比畫出來的條高：上面多出 [PlayerProgress.overhangOf]，其餘在
-      // 下面，時間疊在下面那截上。
       child: SizedBox(
-        height: math.max(
-          _hitHeight,
-          PlayerProgress.overhangOf(density) +
-              density.barHeight +
-              density.timeGap +
-              16,
-        ),
+        height: density.timeTop + 16,
         child: Stack(
+          clipBehavior: Clip.none,
           children: [
             Positioned(
               top: 0,
               left: 0,
               right: 0,
-              height: _hitHeight,
+              height: density.seekHeight,
               child: bar,
             ),
             Positioned(
-              top:
-                  PlayerProgress.overhangOf(density) +
-                  density.barHeight +
-                  density.timeGap,
+              top: density.timeTop,
               left: 0,
               right: 0,
               child: IgnorePointer(
@@ -227,61 +207,46 @@ class _PlayerProgressState extends ConsumerState<PlayerProgress> {
 
 class _BarPainter extends CustomPainter {
   _BarPainter({
-    required this.top,
     required this.fraction,
     required this.height,
     required this.track,
     required this.played,
-    required this.knob,
   });
 
-  /// 條的上緣離點擊區上緣多遠。
-  final double top;
   final double fraction;
   final double height;
   final Color track;
   final Color played;
-  final bool knob;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final radius = Radius.circular(height / 2);
-    final whole = Rect.fromLTWH(0, top, size.width, height);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(whole, radius),
-      Paint()..color = track,
+    final whole = Rect.fromLTWH(
+      0,
+      (size.height - height) / 2,
+      size.width,
+      height,
     );
-    final x = size.width * fraction;
     canvas
       ..save()
-      ..clipRRect(RRect.fromRectAndRadius(whole, radius))
-      ..drawRect(Rect.fromLTWH(0, top, x, height), Paint()..color = played)
-      ..restore();
-    if (!knob) return;
-    final center = Offset(x, top + height / 2);
-    canvas
-      ..drawCircle(
-        center.translate(0, 1),
-        6,
-        Paint()
-          ..color = const Color.fromRGBO(0, 0, 0, .3)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+      ..clipRRect(RRect.fromRectAndRadius(whole, Radius.circular(height / 2)))
+      ..drawRect(whole, Paint()..color = track)
+      ..drawRect(
+        Rect.fromLTWH(0, whole.top, size.width * fraction, height),
+        Paint()..color = played,
       )
-      ..drawCircle(center, 6, Paint()..color = played);
+      ..restore();
   }
 
   @override
   bool shouldRepaint(_BarPainter old) =>
-      old.top != top ||
       old.fraction != fraction ||
       old.height != height ||
       old.track != track ||
-      old.played != played ||
-      old.knob != knob;
+      old.played != played;
 }
 
 /// 控制列（`.pl-ctl`／`.pl-dctl`）：隨機、上一首、播放／暫停、下一首、循環，
-/// 兩端對齊。隨機、循環開著時強調色並在下方加一個點；沒有上一首、下一首時
+/// 兩端對齊。隨機、循環開著時較亮並在下方加一個點；沒有上一首、下一首時
 /// 停用（40% 透明）。
 class PlayerControls extends ConsumerWidget {
   const PlayerControls({super.key, required this.density});
@@ -312,9 +277,8 @@ class PlayerControls extends ConsumerWidget {
             label: t.playMode.shuffle,
             size: d.button,
             iconSize: d.modeIcon,
-            color: shuffled ? colors.accent : colors.label2,
+            color: shuffled ? colors.label : colors.label2,
             on: shuffled,
-            dotBottom: d.modeDotBottom,
             onTap: queue.toggleShuffle,
           ),
           _ControlButton(
@@ -350,9 +314,8 @@ class PlayerControls extends ConsumerWidget {
             label: repeatLabel(t, repeat),
             size: d.button,
             iconSize: d.modeIcon,
-            color: repeat != Repeat.off ? colors.accent : colors.label2,
+            color: repeat != Repeat.off ? colors.label : colors.label2,
             on: repeat != Repeat.off,
-            dotBottom: d.modeDotBottom,
             onTap: queue.cycleRepeat,
           ),
         ],
@@ -372,7 +335,6 @@ class _ControlButton extends StatelessWidget {
     required this.color,
     required this.onTap,
     this.on,
-    this.dotBottom = 8,
   });
 
   final FmpIcons icon;
@@ -384,7 +346,6 @@ class _ControlButton extends StatelessWidget {
 
   /// 開關鈕（隨機、循環）開著沒有；一般的鈕是 null。
   final bool? on;
-  final double dotBottom;
 
   @override
   Widget build(BuildContext context) {
@@ -412,7 +373,7 @@ class _ControlButton extends StatelessWidget {
               FmpIcon(icon, size: iconSize, color: color),
               if (on ?? false)
                 Positioned(
-                  bottom: dotBottom,
+                  bottom: 7,
                   child: Container(
                     width: 4,
                     height: 4,
@@ -435,7 +396,7 @@ class _ControlButton extends StatelessWidget {
 /// 音源膠囊（`.pl-sig`，`DESIGN.md`〈播放頁音源膠囊〉）：清玻璃，音源符號加
 /// 全名；點它（或鍵盤選到按 Enter）打開曲目資訊。存取等級與音質在 M2。
 ///
-/// 觸控時點擊區補到 44（`DESIGN.md`〈無障礙〉）：膠囊照稿 30 高、靠在點擊區
+/// 觸控時點擊區補到 44（`DESIGN.md`〈無障礙〉）：看得到的膠囊 32 高、靠在點擊區
 /// 底邊，多出來的 [touchOverhangOf] 在膠囊上方（下方緊接進度條的點擊區）。
 class SignatureCapsule extends ConsumerWidget {
   const SignatureCapsule({super.key, required this.density});
@@ -458,31 +419,27 @@ class SignatureCapsule extends ConsumerWidget {
       child: SizedBox(
         height: density.signatureHeight,
         child: Padding(
-          padding: const EdgeInsets.only(left: 9, right: 11),
+          padding: const EdgeInsets.only(left: 10, right: 8),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               SourceMarkIcon(pluginId: pluginId, size: 14),
-              const SizedBox(width: 6),
+              const SizedBox(width: 7),
               Flexible(
                 child: Text(
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: density.signatureFont,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0,
                     color: context.fmpColors.label,
                   ),
                 ),
               ),
-              const SizedBox(width: 4),
-              FmpIcon(
-                FmpIcons.chevR,
-                size: density.signatureFont + 2,
-                color: context.fmpColors.label2,
-              ),
+              const SizedBox(width: 7),
+              FmpIcon(FmpIcons.chevR, size: 13, color: context.fmpColors.label),
             ],
           ),
         ),
@@ -506,12 +463,12 @@ class SignatureCapsule extends ConsumerWidget {
   }
 }
 
-/// 頂列中間的播放來源（`.pl-ctx`，`DESIGN.md`〈待確認〉11）：「佇列 · 第 6 /
-/// 64 首」與下一首；臨時播放時強調色的「臨時播放」與回到佇列第幾首。
+/// 頂列的播放來源：「佇列 · 第 6 / 64 首」與下一首；臨時播放時是「臨時播放」
+/// 與回到佇列第幾首。手機兩行置中；[inline] 是兩欄的頂列，排成一行靠左。
 class PlayerContext extends ConsumerWidget {
-  const PlayerContext({super.key, this.align = TextAlign.center});
+  const PlayerContext({super.key, this.inline = false});
 
-  final TextAlign align;
+  final bool inline;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -540,37 +497,49 @@ class PlayerContext extends ConsumerWidget {
       title = t.player.queue;
       detail = null;
     }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: align,
-          style: TextStyle(
-            fontSize: 13,
-            height: 17 / 13,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0,
-            color: temporary != null ? colors.accent : colors.label,
-          ),
-        ),
-        if (detail != null)
-          Text(
+    final align = inline ? TextAlign.start : TextAlign.center;
+    final first = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: align,
+      style: TextStyle(
+        fontSize: 13,
+        height: 17 / 13,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0,
+        color: colors.label,
+      ).tabular,
+    );
+    final second = detail == null
+        ? null
+        : Text(
             detail,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: align,
             style: TextStyle(
-              fontSize: 12,
-              height: 15 / 12,
+              fontSize: inline ? 13 : 12,
+              height: inline ? 17 / 13 : 16 / 12,
               letterSpacing: 0,
               color: colors.label2,
             ),
-          ),
-      ],
+          );
+    if (inline) {
+      return Row(
+        children: [
+          first,
+          if (second != null) ...[
+            const SizedBox(width: 13),
+            Expanded(child: second),
+          ],
+        ],
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [first, ?second],
     );
   }
 }
