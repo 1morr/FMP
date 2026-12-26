@@ -144,7 +144,7 @@ function rankedTrack(item) {
     author: typeof owner?.name === "string" ? owner.name : "",
     durationMs: seconds === void 0 || seconds === 0 ? void 0 : seconds * 1e3,
     coverUrl: coverUrl(pic),
-    coverLargeUrl: coverUrl(pic, "@720w_720h_1c.webp"),
+    coverLargeUrl: coverUrl(pic, "@1080w_1080h_1c.webp"),
     playCount: count(stat?.view),
     partCount: parts === void 0 || parts === 0 ? void 0 : parts,
     url: `https://www.bilibili.com/video/${bvid}`
@@ -275,7 +275,7 @@ function toTrack(item) {
     author: typeof author === "string" ? author : "",
     durationMs: parseDuration(duration),
     coverUrl: coverUrl(pic),
-    coverLargeUrl: coverUrl(pic, "@720w_720h_1c.webp"),
+    coverLargeUrl: coverUrl(pic, "@1080w_1080h_1c.webp"),
     playCount: typeof play === "number" && Number.isFinite(play) && play >= 0 ? Math.round(play) : void 0,
     url: `https://www.bilibili.com/video/${bvid}`
   };
