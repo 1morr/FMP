@@ -183,7 +183,13 @@ class _PhoneDockState extends State<PhoneDock> {
                 : PhoneTabBar(
                     width: wideWidth,
                     current: widget.current,
-                    onTab: widget.onTab,
+                    // 減少動態效果時舊的導覽還在淡出，手指可能還拿著它；搜尋
+                    // 已經打開，放開不能再換頁。
+                    onTab: (tab) {
+                      if (widget.current != Destination.search) {
+                        widget.onTab(tab);
+                      }
+                    },
                   ),
           ),
         ),
