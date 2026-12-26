@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/glass/glass.dart';
@@ -328,6 +329,21 @@ void main() {
       await tester.pumpAndSettle();
     });
   }
+
+  testWidgets('the keyboard still walks one tab at a time and Enter opens it', (
+    tester,
+  ) async {
+    final asked = await pump(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(asked, [Destination.library]);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(asked, [Destination.library, Destination.settings]);
+  });
 
   testWidgets('screen readers still get one named button per tab, and no '
       'dragging', (tester) async {
