@@ -231,7 +231,7 @@ class _GlassState extends ConsumerState<Glass> {
     final base = context.fmpColors;
     final colors = onDark == null || onDark == 0
         ? base
-        : base.lerp(FmpColors.of(Brightness.dark, base.accentChoice), onDark);
+        : base.lerp(FmpColors.of(Brightness.dark), onDark);
     final ink = colors.glassInk;
     final cornerRadius = widget.radius ?? double.infinity;
 

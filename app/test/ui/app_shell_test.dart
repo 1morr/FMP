@@ -24,8 +24,6 @@ import '../support/a11y.dart';
 import '../support/motion.dart';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fmp/app/theme/appearance.dart';
 
 /// App 外殼的路由與導覽（`docs/design/DESIGN.md`〈外殼〉）：打開在首頁，四個
 /// 分頁與搜尋都到得了，返回行為照手機的分頁慣例。三種寬度各用一個視窗大小。
@@ -177,11 +175,6 @@ void main() {
       tester,
     ) async {
       await start(tester, phone);
-      // 沒有強調色時淺色的強調色就是墨色，看不出過渡。
-      await ProviderScope.containerOf(tester.element(find.byType(PhoneDock)))
-          .read(accentProvider.notifier)
-          .set(Accent.violet);
-      await tester.pumpAndSettle();
       final colors = tester.element(find.byType(PhoneDock)).fmpColors;
       await tester.tap(inDock('佇列'));
       await tester.pump();

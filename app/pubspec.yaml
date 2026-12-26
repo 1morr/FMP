@@ -42,6 +42,7 @@ dev_dependencies:
   plugin_platform_interface: ^2.1.8
   flutter_rust_bridge: 2.13.0
 
+  just_audio_platform_interface: any
 flutter:
   uses-material-design: true
   # 隨 App 打包的插件（ADR 0038）：每個插件列 manifest 與打包產物，

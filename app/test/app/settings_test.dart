@@ -8,7 +8,6 @@ import 'package:fmp/app/i18n/language.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/storage.dart';
 import 'package:fmp/app/theme/appearance.dart';
-import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/database.dart';
 import 'package:fmp/data/settings_store.dart';
@@ -63,7 +62,6 @@ void main() {
 
   test('a new database starts with every default', () {
     expect(container.read(themeModeProvider), ThemeMode.system);
-    expect(container.read(accentProvider), Accent.none);
     expect(container.read(languageProvider), isNull);
     expect(container.read(glassEffectProvider), GlassTier.refract);
     expect(
@@ -78,10 +76,18 @@ void main() {
     expect(container.read(themeModeProvider), ThemeMode.dark);
   });
 
-  test('the accent is kept across a restart', () async {
-    await container.read(accentProvider.notifier).set(Accent.teal);
+  test('an accent chosen in an older version is ignored', () async {
+    await SettingsStore(database).write('appearance.accent', 'violet');
+    await SettingsStore(database).write('appearance.theme', 'dark');
     await restart();
-    expect(container.read(accentProvider), Accent.teal);
+    expect(container.read(themeModeProvider), ThemeMode.dark);
+    await log.close();
+    final logged = File('${dir.path}/logs/${Log.fileName}').readAsStringSync();
+    expect(logged, isNot(contains('WARNING')));
+    log = await Log.open(
+      Directory('${dir.path}/logs'),
+      minimumLevel: LogLevel.debug,
+    );
   });
 
   test('the language is kept across a restart', () async {
@@ -132,13 +138,6 @@ void main() {
         (ThemeMode.system, 'system'),
       ])
         (() => stored(themeModeProvider, 'appearance.theme', mode), raw),
-      for (final (accent, raw) in [
-        (Accent.violet, 'violet'),
-        (Accent.indigo, 'indigo'),
-        (Accent.teal, 'teal'),
-        (Accent.none, 'none'),
-      ])
-        (() => stored(accentProvider, 'appearance.accent', accent), raw),
       for (final (locale, raw) in [
         (AppLocale.zhTw, 'zh-TW'),
         (AppLocale.zhCn, 'zh-CN'),
@@ -178,14 +177,12 @@ void main() {
       'default', () async {
     final store = SettingsStore(database);
     await store.write('appearance.theme', 'sepia');
-    await store.write('appearance.accent', 'gold');
     await store.write('appearance.language', 'ja');
     await store.write('appearance.glass', 'refract');
     await store.write('playback.temporaryPlayRewindSeconds', '7');
     await restart();
 
     expect(container.read(themeModeProvider), ThemeMode.system);
-    expect(container.read(accentProvider), Accent.none);
     expect(container.read(languageProvider), isNull);
     expect(container.read(glassEffectProvider), GlassTier.refract);
     expect(
@@ -196,7 +193,6 @@ void main() {
     final logged = File('${dir.path}/logs/${Log.fileName}').readAsStringSync();
     for (final key in [
       'appearance.theme',
-      'appearance.accent',
       'appearance.language',
       'appearance.glass',
       'playback.temporaryPlayRewindSeconds',
@@ -215,8 +211,8 @@ void main() {
   test('without a database a change still takes effect', () async {
     final memory = ProviderContainer();
     addTearDown(memory.dispose);
-    await memory.read(accentProvider.notifier).set(Accent.violet);
-    expect(memory.read(accentProvider), Accent.violet);
+    await memory.read(themeModeProvider.notifier).set(ThemeMode.dark);
+    expect(memory.read(themeModeProvider), ThemeMode.dark);
   });
 
   test('choosing a language switches the interface at once', () async {

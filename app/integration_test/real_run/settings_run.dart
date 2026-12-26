@@ -9,9 +9,9 @@ import 'package:integration_test/integration_test.dart';
 import '../../test/support/shell.dart';
 import 'driver.dart';
 
-/// 票 19 的實跑情境，前半：開 App，在設定頁把主題改深色、強調色改青綠、玻璃
-/// 效果改關閉、語言改 English（手機用列尾的選單，macOS 用窗格的預覽圖、色點、
-/// 單選列與彈出選單，設定頁由真的 ⌘, 打開），每改一項讀回畫面。後半是 `settings_restore_run.dart`，
+/// 票 19 的實跑情境，前半：開 App，在設定頁把主題改深色、玻璃
+/// 效果改關閉、語言改 English（手機用列尾的選單，macOS 用示意圖與彈出
+/// 選單，設定頁由真的 ⌘, 打開），每改一項讀回畫面。後半是 `settings_restore_run.dart`，
 /// 接著這裡留下的資料重開。不搜尋、不播放；開 App 時首頁照常抓一次排行榜。
 /// 兩段要連著跑、中間不碰裝置：
 ///
@@ -52,9 +52,6 @@ void main() {
       await tester.tap(find.bySemanticsLabel(t.settings.themeDark));
       await settle();
       await run.step('dark');
-      await tester.tap(find.bySemanticsLabel(t.settings.accentTeal));
-      await settle();
-      await run.step('teal');
       await tester.tap(find.text(t.settings.glassOff));
       await settle();
       await run.step('glass-off');
@@ -64,11 +61,9 @@ void main() {
       await settle();
       await run.step('english');
     } else {
-      await pick(t.settings.theme, t.settings.themeDark);
-      await run.step('dark');
-      await tester.tap(find.bySemanticsLabel(t.settings.accentTeal));
+      await tester.tap(find.bySemanticsLabel(t.settings.themeDark));
       await settle();
-      await run.step('teal');
+      await run.step('dark');
       await pick(t.settings.glass, t.settings.glassOff);
       await run.step('glass-off');
       await pick(t.settings.language, languageName(AppLocale.en));

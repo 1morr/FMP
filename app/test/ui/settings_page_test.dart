@@ -4,24 +4,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/app.dart';
 import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
-import 'package:fmp/app/theme/appearance.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/data/settings_store.dart';
+import 'package:fmp/data/queue_store.dart';
+import 'package:fmp/domain/queue.dart';
+import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/queue_controller.dart';
+import 'package:fmp/playback/queue_saver.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/settings/settings_controls.dart';
 import 'package:fmp/ui/settings/settings_page.dart';
-import 'package:fmp/ui/settings/settings_sections.dart';
 import 'package:fmp/ui/shell/destination.dart';
+import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/motion.dart' as motion;
 import '../support/shell.dart';
 
-/// 設定頁（`docs/design/settings.html`）：手機的群組列表與桌面、中寬度的
-/// 分類欄加窗格，M1 只有外觀與播放；改了立刻生效。保存與還原在
+/// 設定頁：每個寬度一頁到底，改了立刻生效。保存與還原在
 /// `test/app/settings_test.dart`。
 void main() {
   const phone = Size(390, 844);
@@ -44,6 +46,7 @@ void main() {
     Size size, {
     Map<String, String> saved = const {},
     bool reduceMotion = false,
+    bool playing = false,
   }) async {
     tester.view
       ..physicalSize = size
@@ -56,6 +59,20 @@ void main() {
       buildRoot(
         overrides: [
           savedSettingsProvider.overrideWithValue(saved),
+          if (playing)
+            savedQueueProvider.overrideWithValue(
+              SavedQueue(
+                Queue.empty.add([
+                  const Track(
+                    ref: TrackRef(pluginId: 'bilibili', trackId: 'x'),
+                    title: '夜に駆ける',
+                    author: 'YOASOBI',
+                    duration: Duration(minutes: 4),
+                  ),
+                ]),
+                const Duration(seconds: 65),
+              ),
+            ),
           // 測試不走 Impeller；三級都要看得到，當成能折射的裝置。
           glassCanRefractProvider.overrideWithValue(true),
         ],
@@ -79,9 +96,6 @@ void main() {
 
   Brightness brightness(WidgetTester tester) =>
       Theme.of(tester.element(find.byType(SettingsPage))).brightness;
-
-  FmpColors colors(WidgetTester tester) =>
-      tester.element(find.byType(SettingsPage)).fmpColors;
 
   /// 畫面上每一塊玻璃畫成哪一級。
   Set<GlassTier> glassTiers(WidgetTester tester) => {
@@ -110,38 +124,16 @@ void main() {
     testWidgets('lists only appearance and playback', (tester) async {
       await start(tester, phone);
 
-      for (final text in ['外觀', '主題', '強調色', '語言', '玻璃效果', '播放', '臨時播放結束後倒退']) {
+      for (final text in ['外觀', '語言', '玻璃效果', '播放', '臨時播放結束後倒退']) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
-      for (final text in ['帳號', '插件', '音質', '歌詞', '儲存空間', '關於']) {
+      for (final text in ['強調色', '帳號', '插件', '音質', '歌詞', '儲存空間', '關於']) {
         expect(find.text(text), findsNothing, reason: text);
       }
       // 列尾是目前的值。
-      expect(find.text('跟隨系統'), findsNWidgets(2));
+      expect(find.textContaining('跟隨系統（'), findsOneWidget);
       expect(find.text('完整'), findsOneWidget);
       expect(find.text('10 秒'), findsOneWidget);
-    });
-
-    testWidgets('the theme menu switches to dark at once', (tester) async {
-      await start(tester, phone);
-      expect(brightness(tester), Brightness.light);
-
-      await tap(tester, find.text('主題'));
-      expect(find.text('淺色'), findsOneWidget);
-      await tap(tester, menuItem('深色'));
-
-      expect(brightness(tester), Brightness.dark);
-      expect(find.text('深色'), findsOneWidget);
-      expect(containerOf(tester).read(themeModeProvider), ThemeMode.dark);
-    });
-
-    testWidgets('a swatch switches the accent at once', (tester) async {
-      await start(tester, phone);
-
-      await tap(tester, find.bySemanticsLabel('青綠'));
-
-      expect(colors(tester).accent, Accent.teal.tone500);
-      expect(find.text('青綠'), findsOneWidget);
     });
 
     testWidgets('the language menu switches every string at once', (
@@ -230,6 +222,7 @@ void main() {
         phone,
         saved: {
           'appearance.theme': 'dark',
+          // 舊版選過的強調色：不出錯，回到黑白。
           'appearance.accent': 'violet',
           'appearance.glass': 'lite',
           'playback.temporaryPlayRewindSeconds': '5',
@@ -237,22 +230,23 @@ void main() {
       );
 
       expect(brightness(tester), Brightness.dark);
-      expect(colors(tester).accent, Accent.violet.tone300);
+      expect(
+        tester.element(find.byType(SettingsPage)).fmpColors.accent,
+        const Color(0xFFFFFFFF),
+      );
       expect(glassTiers(tester), {GlassTier.standard});
       expect(find.text('5 秒'), findsOneWidget);
-      expect(find.text('堇紫'), findsOneWidget);
     });
   });
 
   group('desktop', () {
-    testMac('shows the two categories, appearance first', (tester) async {
+    testMac('shows every setting on one page', (tester) async {
       await start(tester, desktop);
 
-      expect(find.text('外觀'), findsWidgets);
-      expect(find.text('播放'), findsOneWidget);
-      expect(find.text('介面語言'), findsOneWidget);
-      expect(find.text('跟隨系統（繁體中文）'), findsNothing);
-      for (final text in ['帳號', '插件', '歌詞', '匯入歌單', '儲存空間', '資料', '關於']) {
+      for (final text in ['外觀', '語言', '玻璃效果', '播放', '臨時播放結束後倒退']) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+      for (final text in ['強調色', '帳號', '插件', '歌詞', '匯入歌單', '儲存空間', '關於']) {
         expect(find.text(text), findsNothing, reason: text);
       }
     });
@@ -265,7 +259,7 @@ void main() {
       expect(brightness(tester), Brightness.dark);
     });
 
-    testMac('the glass rows explain each choice and switch every glass '
+    testMac('the glass choices explain each choice and switch every glass '
         'together', (tester) async {
       await start(tester, desktop);
 
@@ -286,41 +280,7 @@ void main() {
       expect(find.text('System (English)'), findsOneWidget);
       await tap(tester, find.text('System (English)'));
       await tap(tester, menuItem('简体中文'));
-      expect(find.text('界面语言'), findsOneWidget);
-    });
-
-    testMac('the playback stepper walks through the choices and stops at '
-        'the ends', (tester) async {
-      await start(tester, desktop);
-      await tap(tester, find.text('播放'));
-
-      expect(find.text('10 秒'), findsOneWidget);
-      await tap(tester, find.bySemanticsLabel('增加'));
-      expect(find.text('15 秒'), findsOneWidget);
-      await tap(tester, find.bySemanticsLabel('增加'));
-      expect(find.text('30 秒'), findsOneWidget);
-      await tap(tester, find.bySemanticsLabel('增加'));
-      expect(find.text('30 秒'), findsOneWidget);
-      expect(
-        containerOf(tester).read(temporaryPlayRewindProvider),
-        const Duration(seconds: 30),
-      );
-
-      for (var i = 0; i < 6; i++) {
-        await tap(tester, find.bySemanticsLabel('減少'));
-      }
-      expect(find.text('不倒退'), findsOneWidget);
-    });
-
-    testMac('the chosen category is kept when coming back', (tester) async {
-      await start(tester, desktop);
-      await tap(tester, find.text('播放'));
-
-      await openDestination(tester, Destination.home);
-      await openDestination(tester, Destination.settings);
-      await settle(tester);
-
-      expect(find.text('臨時播放結束後倒退'), findsOneWidget);
+      expect(find.text('语言'), findsOneWidget);
     });
 
     testMac('⌘, opens the settings from any page', (tester) async {
@@ -349,133 +309,146 @@ void main() {
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   });
 
-  group('tablet', () {
-    testWidgets('uses the split layout with touch-sized controls', (
-      tester,
-    ) async {
-      await start(tester, tablet);
+  group('layout', () {
+    /// 每個選項與列（頁面上可點的每一塊）。
+    Finder controls() => find.descendant(
+      of: find.byType(SettingsPage),
+      matching: find.byWidgetPredicate(
+        (w) => w is SettingsChoice || w is SettingsRow,
+      ),
+    );
 
-      expect(find.text('介面語言'), findsOneWidget);
-      expect(
-        tester.getSize(find.byType(SettingsPopupButton)).height,
-        greaterThanOrEqualTo(44),
-      );
+    for (final size in const [
+      Size(1280, 800),
+      Size(1200, 800),
+      Size(800, 600),
+      Size(720, 560),
+      Size(600, 560),
+      Size(390, 844),
+      Size(320, 568),
+    ]) {
+      testMac('nothing sticks out at ${size.width}x${size.height}', (
+        tester,
+      ) async {
+        // 320 寬時迷你播放器自己的「臨時」那行放不下，不是這頁的事。
+        await start(tester, size, playing: size.width >= 390);
 
-      await tap(tester, find.text('播放'));
-      final plus = find.descendant(
-        of: find.bySemanticsLabel('增加'),
-        matching: find.byType(GestureDetector),
-      );
-      expect(tester.getSize(plus.first).height, greaterThanOrEqualTo(44));
+        expect(tester.takeException(), isNull);
+        for (final element in controls().evaluate()) {
+          final box = element.renderObject! as RenderBox;
+          final rect = box.localToGlobal(Offset.zero) & box.size;
+          expect(rect.left, greaterThanOrEqualTo(0));
+          expect(rect.right, lessThanOrEqualTo(size.width));
+        }
+      });
+    }
+
+    testWidgets('touch controls take at least 44', (tester) async {
+      for (final size in [phone, tablet]) {
+        await start(tester, size);
+        for (final element in controls().evaluate()) {
+          final box = element.renderObject! as RenderBox;
+          expect(box.size.shortestSide, greaterThanOrEqualTo(44));
+        }
+      }
+    });
+
+    testWidgets('only one title is left after scrolling and making the '
+        'window taller', (tester) async {
+      await start(tester, const Size(390, 480));
+      double smallTitle() => tester
+          .widget<FadeTransition>(
+            find.descendant(
+              of: find.byKey(const Key('settings-small-title')),
+              matching: find.byType(FadeTransition),
+            ),
+          )
+          .opacity
+          .value;
+
+      await tester.drag(find.byType(SettingsPage), const Offset(0, -200));
+      await settle(tester);
+      expect(smallTitle(), 1);
+
+      tester.view.physicalSize = const Size(390, 1000);
+      await settle(tester);
+      expect(smallTitle(), 0);
     });
   });
 
   group('accessibility', () {
-    testMac('the settings controls draw the focus ring when reached by '
-        'keyboard', (tester) async {
-      await start(tester, desktop);
+    void useKeyboard() {
       FocusManager.instance.highlightStrategy =
           FocusHighlightStrategy.alwaysTraditional;
       addTearDown(
         () => FocusManager.instance.highlightStrategy =
             FocusHighlightStrategy.automatic,
       );
-
-      final reached = <String>{};
-      for (var i = 0; i < 60 && reached.length < 5; i++) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.pump();
-        for (final label in ['播放', '深色', '青綠', '跟隨系統（', '實心背景']) {
-          final ring = find.ancestor(
-            of: find.textContaining(label),
-            matching: find.byType(FocusRing),
-          );
-          if (ring.evaluate().any((e) => (e.widget as FocusRing).visible)) {
-            reached.add(label);
-          }
-        }
-      }
-      expect(reached, {'播放', '深色', '青綠', '跟隨系統（', '實心背景'});
-    });
-
-    /// 按 Tab 直到 [label] 那一塊畫出焦點外框；[byText] 時以畫面上的字找，
-    /// 否則以螢幕閱讀器的名字找。
-    Future<bool> tabTo(
-      WidgetTester tester,
-      String label, {
-      bool byText = true,
-    }) async {
-      FocusManager.instance.highlightStrategy =
-          FocusHighlightStrategy.alwaysTraditional;
-      addTearDown(
-        () => FocusManager.instance.highlightStrategy =
-            FocusHighlightStrategy.automatic,
-      );
-      final target = byText ? find.text(label) : find.bySemanticsLabel(label);
-      for (var i = 0; i < 40; i++) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.pump();
-        final ring = find.ancestor(
-          of: target,
-          matching: find.byType(FocusRing),
-        );
-        final inside = find.descendant(
-          of: target,
-          matching: find.byType(FocusRing),
-        );
-        if ([
-          ...ring.evaluate(),
-          ...inside.evaluate(),
-        ].any((e) => (e.widget as FocusRing).visible)) {
-          return true;
-        }
-      }
-      return false;
     }
 
-    testMac('the stepper buttons draw the focus ring when reached by '
-        'keyboard', (tester) async {
+    for (final size in const [Size(800, 600), Size(720, 560)]) {
+      testMac('tabbing twice around keeps every option in sight at '
+          '${size.width}x${size.height}', (tester) async {
+        await start(tester, size, playing: true);
+        useKeyboard();
+
+        final page = tester.element(find.byType(SettingsPage));
+        final visits = <String, int>{};
+        for (var i = 0; i < 80; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          await tester.pump();
+          final ring = find.descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byWidgetPredicate(
+              (w) => w is FocusRing && w.visible,
+            ),
+          );
+          if (ring.evaluate().isEmpty) continue;
+          final name = tester
+              .widget<Text>(
+                find.descendant(of: ring, matching: find.byType(Text)).first,
+              )
+              .data!;
+          visits.update(name, (n) => n + 1, ifAbsent: () => 1);
+          final rect = tester.getRect(ring);
+          final bar = ShellInsets.topBarOf(page);
+          expect(rect.top, greaterThanOrEqualTo(bar.top), reason: name);
+          expect(
+            rect.bottom,
+            lessThanOrEqualTo(size.height - ShellInsets.of(page).bottom),
+            reason: name,
+          );
+        }
+        expect(visits.keys, {
+          '跟隨系統',
+          '淺色',
+          '深色',
+          '語言',
+          '完整',
+          '輕量',
+          '關閉',
+          '臨時播放結束後倒退',
+        });
+        expect(visits.values, everyElement(greaterThanOrEqualTo(2)));
+      });
+    }
+
+    testMac('Enter chooses the focused theme', (tester) async {
       await start(tester, desktop);
-      await tap(tester, find.text('播放'));
-
-      expect(await tabTo(tester, '增加', byText: false), isTrue);
-    });
-
-    testWidgets('a phone settings row draws the focus ring when reached by '
-        'keyboard', (tester) async {
-      await start(tester, phone);
-
-      expect(await tabTo(tester, '臨時播放結束後倒退'), isTrue);
-    });
-
-    testMac('on a desktop the stepper and the language popup take at least '
-        '28 tall clicks', (tester) async {
-      await start(tester, desktop);
-
-      expect(
-        tester.getSize(find.byType(SettingsPopupButton)).height,
-        greaterThanOrEqualTo(28),
+      useKeyboard();
+      final dark = find.ancestor(
+        of: find.text('深色'),
+        matching: find.byType(FocusRing),
       );
-      await tap(tester, find.text('播放'));
-      final plus = find.descendant(
-        of: find.bySemanticsLabel('增加'),
-        matching: find.byType(GestureDetector),
-      );
-      final size = tester.getSize(plus.first);
-      expect(size.width, greaterThanOrEqualTo(28));
-      expect(size.height, greaterThanOrEqualTo(28));
-    });
+      for (var i = 0; i < 40 && !tester.widget<FocusRing>(dark).visible; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
 
-    testWidgets('on a phone the swatches take 44 square taps', (tester) async {
-      await start(tester, phone);
-
-      final swatch = find.descendant(
-        of: find.bySemanticsLabel('靛藍'),
-        matching: find.byType(GestureDetector),
-      );
-      final size = tester.getSize(swatch.first);
-      expect(size.width, greaterThanOrEqualTo(44));
-      expect(size.height, greaterThanOrEqualTo(44));
+      expect(brightness(tester), Brightness.dark);
     });
 
     testWidgets('with reduced motion a settings menu only fades in', (
@@ -483,124 +456,36 @@ void main() {
     ) async {
       await start(tester, phone, reduceMotion: true);
 
-      await tester.tap(find.text('主題'));
+      await tester.tap(find.text('玻璃效果'));
       await tester.pump(const Duration(milliseconds: 40));
 
       final menu = find.ancestor(
-        of: find.text('淺色'),
+        of: find.text('輕量'),
         matching: find.byType(FadeTransition),
       );
       expect(menu, findsWidgets);
       for (final type in [SlideTransition, ScaleTransition]) {
         expect(
-          find.ancestor(of: find.text('淺色'), matching: find.byType(type)),
+          find.ancestor(of: find.text('輕量'), matching: find.byType(type)),
           findsNothing,
           reason: '$type',
         );
       }
     });
-
-    testMac('with reduced motion switching categories only fades', (
-      tester,
-    ) async {
-      await start(tester, desktop, reduceMotion: true);
-
-      await tester.tap(find.text('播放'));
-      await tester.pump(const Duration(milliseconds: 5));
-
-      // 窗格本身的過場（新的窗格外面包的那幾層）。
-      Finder around(Type type) => find.ancestor(
-        of: find.byType(PlaybackPane),
-        matching: find.descendant(
-          of: find.byKey(const Key('settings-pane')),
-          matching: find.byType(type),
-        ),
-      );
-      expect(around(FadeTransition), findsWidgets);
-      expect(around(SlideTransition), findsNothing);
-      expect(around(ScaleTransition), findsNothing);
-      // 照樣淡 280：預設的過場在減少動態效果時會縮成 5%，這裡要還在半途。
-      await tester.pump(const Duration(milliseconds: 135));
-      final opacity = tester
-          .widgetList<FadeTransition>(around(FadeTransition))
-          .fold(1.0, (v, f) => v * f.opacity.value);
-      expect(opacity, inExclusiveRange(0, 1));
-    });
   });
 
-  group('motion', () {
-    /// [swatch] 色點的選取環現在的縮放與透明度。
-    (double, double) ring(WidgetTester tester, String swatch) {
-      final ring = find.descendant(
-        of: find.bySemanticsLabel(swatch),
-        matching: find.byType(SelectionRing),
-      );
-      final scale = tester.widget<ScaleTransition>(
-        find.descendant(of: ring, matching: find.byType(ScaleTransition)),
-      );
-      final fade = tester.widget<FadeTransition>(
-        find.descendant(of: ring, matching: find.byType(FadeTransition)),
-      );
-      return (scale.scale.value, fade.opacity.value);
-    }
+  testMac('a new value cross-fades with the old one', (tester) async {
+    await start(tester, desktop);
+    await tap(tester, find.text('10 秒'));
+    await tester.tap(menuItem('15 秒'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('10 秒'), findsWidgets);
+    expect(find.text('15 秒'), findsWidgets);
 
-    testWidgets('a chosen swatch grows its ring with a spring', (tester) async {
-      await start(tester, phone);
-
-      await tester.tap(find.bySemanticsLabel('青綠'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      final (midScale, midOpacity) = ring(tester, '青綠');
-      expect(midScale, inExclusiveRange(.85, 1.2));
-      expect(midOpacity, inExclusiveRange(0, 1));
-
-      await settle(tester);
-      expect(ring(tester, '青綠'), (1.0, 1.0));
-    });
-
-    testWidgets('with reduced motion a chosen swatch only fades its ring in', (
-      tester,
-    ) async {
-      await start(tester, phone, reduceMotion: true);
-
-      await tester.tap(find.bySemanticsLabel('青綠'));
-      await tester.pump();
-      // 系統開減少動態效果時 Flutter 把動畫縮成 5% 的時長（280 → 14ms）。
-      await tester.pump(const Duration(milliseconds: 5));
-      final (scale, opacity) = ring(tester, '青綠');
-      expect(scale, 1.0);
-      expect(opacity, inExclusiveRange(0, 1));
-    });
-
-    testMac('the category pill slides to the chosen category', (tester) async {
-      await start(tester, desktop);
-      final pill = find.byKey(const Key('settings-category-pill'));
-      final from = tester.getTopLeft(pill).dy;
-
-      await tester.tap(find.text('播放'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      final mid = tester.getTopLeft(pill).dy;
-      await settle(tester);
-      final to = tester.getTopLeft(pill).dy;
-
-      expect(to, greaterThan(from));
-      expect(mid, inExclusiveRange(from, to + 8));
-    });
-
-    testMac('a new stepper value cross-fades with the old one', (tester) async {
-      await start(tester, desktop);
-      await tap(tester, find.text('播放'));
-
-      await tester.tap(find.bySemanticsLabel('增加'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('10 秒'), findsOneWidget);
-      expect(find.text('15 秒'), findsOneWidget);
-
-      await settle(tester);
-      expect(find.text('10 秒'), findsNothing);
-    });
+    await settle(tester);
+    expect(find.text('10 秒'), findsNothing);
+    expect(find.text('15 秒'), findsOneWidget);
   });
 }
 

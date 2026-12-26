@@ -1,11 +1,10 @@
-import 'package:fmp/app/theme/accent.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _ink = Color(0xFF141616);
 const _white = Color(0xFFFFFFFF);
 const _paper = Color(0xFFF4F5F5);
 
-/// 中性色、功能色與強調色的 token（`docs/design/DESIGN.md`〈顏色〉），深淺色
+/// 中性色與功能色的 token（`docs/design/DESIGN.md`〈顏色〉），深淺色
 /// 各一份。畫面讀 `context.fmpColors`，不寫死色值。
 ///
 /// 玻璃的邊光與高光（`--glass-rim-a/b`、`--glass-sheen`）屬於玻璃元件，不在這裡。
@@ -13,7 +12,7 @@ const _paper = Color(0xFFF4F5F5);
 class FmpColors extends ThemeExtension<FmpColors> {
   const FmpColors({
     required this.bg,
-    required this.bgGrouped,
+    required this.group,
     required this.cell,
     required this.cell2,
     required this.cellHover,
@@ -38,75 +37,70 @@ class FmpColors extends ThemeExtension<FmpColors> {
     required this.accentFill,
     required this.accentInk,
     required this.accentSoft,
-    this.accentChoice = Accent.none,
   });
 
-  factory FmpColors.of(Brightness brightness, Accent accent) =>
-      switch (brightness) {
-        Brightness.dark => FmpColors(
-          bg: const Color(0xFF0D0D0D),
-          bgGrouped: const Color(0xFF0D0D0D),
-          cell: const Color(0xFF191A1A),
-          cell2: const Color(0xFF212224),
-          cellHover: const Color(0xFF1F2021),
-          label: _paper,
-          label2: const Color.fromRGBO(236, 239, 239, .66),
-          label3: const Color.fromRGBO(236, 239, 239, .50),
-          label4: const Color.fromRGBO(236, 239, 239, .22),
-          sep: const Color.fromRGBO(255, 255, 255, .09),
-          sepStrong: const Color.fromRGBO(255, 255, 255, .16),
-          fill: const Color.fromRGBO(255, 255, 255, .085),
-          fill2: const Color.fromRGBO(255, 255, 255, .15),
-          danger: const Color(0xFFFF7167),
-          warn: const Color(0xFFFFC23D),
-          ok: const Color(0xFF42D88A),
-          scrim: const Color.fromRGBO(0, 0, 0, .46),
-          coverRing: const Color.fromRGBO(255, 255, 255, .08),
-          glassSolid: const Color(0xFF232425),
-          glassInk: _white,
-          glassInk2: const Color.fromRGBO(255, 255, 255, .93),
-          glassPress: const Color.fromRGBO(255, 255, 255, .15),
-          accent: accent.tone300,
-          // 無強調色時深色的按鈕底改淺色、字改墨色。
-          accentFill: accent == Accent.none ? _paper : accent.tone500,
-          accentInk: accent == Accent.none ? _ink : _white,
-          accentSoft: accent.softDark,
-          accentChoice: accent,
-        ),
-        Brightness.light => FmpColors(
-          bg: _white,
-          bgGrouped: const Color(0xFFF1F2F2),
-          cell: _white,
-          cell2: const Color(0xFFF1F2F2),
-          cellHover: const Color(0xFFF4F5F5),
-          label: _ink,
-          label2: const Color.fromRGBO(20, 23, 23, .66),
-          label3: const Color.fromRGBO(20, 23, 23, .60),
-          label4: const Color.fromRGBO(20, 23, 23, .18),
-          sep: const Color.fromRGBO(20, 23, 23, .10),
-          sepStrong: const Color.fromRGBO(20, 23, 23, .18),
-          fill: const Color.fromRGBO(20, 23, 23, .06),
-          fill2: const Color.fromRGBO(20, 23, 23, .11),
-          danger: const Color(0xFFC22A1E),
-          warn: const Color(0xFFB87800),
-          ok: const Color(0xFF148A4C),
-          scrim: const Color.fromRGBO(18, 22, 22, .26),
-          coverRing: const Color.fromRGBO(0, 0, 0, .07),
-          glassSolid: const Color(0xFFF6F7F7),
-          glassInk: const Color(0xFF131515),
-          glassInk2: const Color.fromRGBO(19, 21, 21, .80),
-          glassPress: const Color.fromRGBO(19, 21, 21, .09),
-          accent: accent.tone500,
-          accentFill: accent.tone500,
-          accentInk: _white,
-          accentSoft: accent.softLight,
-          accentChoice: accent,
-        ),
-      };
+  factory FmpColors.of(Brightness brightness) => switch (brightness) {
+    Brightness.dark => const FmpColors(
+      bg: Color(0xFF0D0D0D),
+      group: Color(0xFF191A1A),
+      cell: Color(0xFF191A1A),
+      cell2: Color(0xFF212224),
+      cellHover: Color(0xFF1F2021),
+      label: _paper,
+      label2: Color.fromRGBO(236, 239, 239, .66),
+      label3: Color.fromRGBO(236, 239, 239, .50),
+      label4: Color.fromRGBO(236, 239, 239, .22),
+      sep: Color.fromRGBO(255, 255, 255, .09),
+      sepStrong: Color.fromRGBO(255, 255, 255, .16),
+      fill: Color.fromRGBO(255, 255, 255, .085),
+      fill2: Color.fromRGBO(255, 255, 255, .15),
+      danger: Color(0xFFFF7167),
+      warn: Color(0xFFFFC23D),
+      ok: Color(0xFF42D88A),
+      scrim: Color.fromRGBO(0, 0, 0, .46),
+      coverRing: Color.fromRGBO(255, 255, 255, .08),
+      glassSolid: Color(0xFF232425),
+      glassInk: _white,
+      glassInk2: Color.fromRGBO(255, 255, 255, .93),
+      glassPress: Color.fromRGBO(255, 255, 255, .15),
+      accent: _white,
+      accentFill: _paper,
+      accentInk: _ink,
+      accentSoft: Color.fromRGBO(255, 255, 255, .16),
+    ),
+    Brightness.light => const FmpColors(
+      bg: _white,
+      group: Color(0xFFF1F2F2),
+      cell: _white,
+      cell2: Color(0xFFF1F2F2),
+      cellHover: Color(0xFFF4F5F5),
+      label: _ink,
+      label2: Color.fromRGBO(20, 23, 23, .66),
+      label3: Color.fromRGBO(20, 23, 23, .60),
+      label4: Color.fromRGBO(20, 23, 23, .18),
+      sep: Color.fromRGBO(20, 23, 23, .10),
+      sepStrong: Color.fromRGBO(20, 23, 23, .18),
+      fill: Color.fromRGBO(20, 23, 23, .06),
+      fill2: Color.fromRGBO(20, 23, 23, .11),
+      danger: Color(0xFFC22A1E),
+      warn: Color(0xFFB87800),
+      ok: Color(0xFF148A4C),
+      scrim: Color.fromRGBO(18, 22, 22, .26),
+      coverRing: Color.fromRGBO(0, 0, 0, .07),
+      glassSolid: Color(0xFFF6F7F7),
+      glassInk: Color(0xFF131515),
+      glassInk2: Color.fromRGBO(19, 21, 21, .80),
+      glassPress: Color.fromRGBO(19, 21, 21, .09),
+      accent: _ink,
+      accentFill: _ink,
+      accentInk: _white,
+      accentSoft: Color.fromRGBO(20, 23, 23, .08),
+    ),
+  };
 
-  /// 頁面底色；群組列表（設定這類）的襯底是 [bgGrouped]。
+  /// 頁面底色；[group] 是頁面上一組列的實心底（設定）。
   final Color bg;
-  final Color bgGrouped;
+  final Color group;
 
   /// 實心內容的底；[cell2] 是封面佔位、縮圖底。
   final Color cell;
@@ -140,20 +134,18 @@ class FmpColors extends ThemeExtension<FmpColors> {
   final Color glassInk2;
   final Color glassPress;
 
-  /// 強調色的文字與圖示、按鈕與開啟中的底、底上的字、tinted 底。
+  /// 主要動作、選取與正在播放：文字與圖示、實心底、底上的字、淡底。一律是文字
+  /// 的黑白，沒有強調色（決定 0129）。
   final Color accent;
   final Color accentFill;
   final Color accentInk;
   final Color accentSoft;
 
-  /// 使用者選的強調色（設定的「外觀」）。
-  final Accent accentChoice;
-
   /// 播放頁的封面色場上用的 token：深色主題白字、淺色主題深字，次要字與填色
-  /// 比頁面上濃，壓在有顏色的底上才讀得到。沒有強調色，大面積的顏色只有封面的。
+  /// 比頁面上濃，壓在有顏色的底上才讀得到。大面積的顏色只有封面的。
   static FmpColors onField(Brightness brightness) {
     final dark = brightness == Brightness.dark;
-    final base = FmpColors.of(brightness, Accent.none);
+    final base = FmpColors.of(brightness);
     final label = dark ? _white : _ink;
     Color on(double onDark, double onLight) =>
         (dark ? _white : const Color(0xFF0E1212)).withValues(
@@ -161,7 +153,7 @@ class FmpColors extends ThemeExtension<FmpColors> {
         );
     return FmpColors(
       bg: base.bg,
-      bgGrouped: base.bgGrouped,
+      group: base.group,
       cell: base.cell,
       cell2: base.cell2,
       cellHover: on(.08, .05),
@@ -200,7 +192,7 @@ class FmpColors extends ThemeExtension<FmpColors> {
     Color l(Color a, Color b) => Color.lerp(a, b, t)!;
     return FmpColors(
       bg: l(bg, other.bg),
-      bgGrouped: l(bgGrouped, other.bgGrouped),
+      group: l(group, other.group),
       cell: l(cell, other.cell),
       cell2: l(cell2, other.cell2),
       cellHover: l(cellHover, other.cellHover),
@@ -225,7 +217,6 @@ class FmpColors extends ThemeExtension<FmpColors> {
       accentFill: l(accentFill, other.accentFill),
       accentInk: l(accentInk, other.accentInk),
       accentSoft: l(accentSoft, other.accentSoft),
-      accentChoice: t < .5 ? accentChoice : other.accentChoice,
     );
   }
 }
