@@ -1,5 +1,5 @@
 ---
-status: todo
+status: review
 phase: 4
 feature: UI 重新設計
 ---
@@ -42,3 +42,5 @@ feature: UI 重新設計
 - 從票 051 併進來：左欄超出、多一站 Tab。
 
 ## Evidence
+
+截圖、數字、和樣稿不同的地方與重跑方法在 [`docs/evidence/052/`](../evidence/052/README.md)，改前是 `c2ccb63b`，改後是 `eaf19dfe`。
