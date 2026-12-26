@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 0147
 decided-by: together
 feature: 插件
 ---
