@@ -20,6 +20,7 @@ repo 是公開的，token、cookie、密碼一旦 commit 進去就等於外流�
 
 - [ ] `.githooks/pre-commit` 每次 commit 都跑 gitleaks；staged 一個假的 token 時 commit 被擋，拿掉後放行。
 - [ ] `dart run tool/check.dart` 完整版多一步密鑰掃描，現在的 repo 上是綠的。
+- [ ] 還沒 push 的提交（`origin/main..main`）逐個掃過一次，結果寫進證據；掃到真的密鑰就停下來說，不自己改歷史。
 - [ ] 找不到 gitleaks 時，hook 與閘門都失敗並印出安裝指令。
 - [ ] `docs/development.md`〈閘門〉的「密鑰掃描」換成指令或設定檔，「環境」記 gitleaks 版本。
 - [ ] 全部檢查綠燈（`dart run tool/check.dart` 完整版）。
