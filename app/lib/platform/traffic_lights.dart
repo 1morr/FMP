@@ -10,10 +10,22 @@ import 'package:fmp/platform/window_chrome.dart';
 /// 的頁蓋住）就送 null，原生端（`macos/Runner/MainFlutterWindow.swift`）把紅綠燈
 /// 放回系統原位，畫面不必各自記得送。同一幀裡側欄換成細欄不會先送 null。
 /// 版面是哪一級由 Dart 決定，原生端不重抄斷點。其他平台只放 [child]。
+///
+/// 反方向也走同一個頻道：進出全螢幕時原生端送 `setFullScreen`，留位的地方都讀
+/// [insetOf]。
 class TrafficLights extends StatefulWidget {
   const TrafficLights({super.key, required this.child});
 
   final Widget child;
+
+  /// 內容頂端現在要不要讓出紅綠燈的位置：macOS 的視窗要，全螢幕時不用（紅綠燈
+  /// 收在螢幕頂端，滑鼠移上去才出現）。
+  static bool insetOf(BuildContext context) =>
+      WindowChrome.insetTrafficLights &&
+      !(context
+              .dependOnInheritedWidgetOfExactType<_TrafficLightsScope>()
+              ?.fullScreen ??
+          false);
 
   @override
   State<TrafficLights> createState() => _TrafficLightsState();
@@ -25,6 +37,7 @@ class _TrafficLightsState extends State<TrafficLights> {
 
   final _areas = <_TrafficLightsAreaState>{};
   bool _scheduled = false;
+  bool _fullScreen = false;
 
   /// 上一次送出的燈位（null 是沒有燈位）；沒變就不再送。
   Object? _sent = _unsent;
@@ -32,6 +45,13 @@ class _TrafficLightsState extends State<TrafficLights> {
   @override
   void initState() {
     super.initState();
+    if (WindowChrome.insetTrafficLights) {
+      _channel.setMethodCallHandler((call) async {
+        if (call.method == 'setFullScreen' && mounted) {
+          setState(() => _fullScreen = call.arguments as bool);
+        }
+      });
+    }
     _changed();
   }
 
@@ -56,17 +76,26 @@ class _TrafficLightsState extends State<TrafficLights> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _TrafficLightsScope(state: this, child: widget.child);
+  Widget build(BuildContext context) => _TrafficLightsScope(
+    state: this,
+    fullScreen: _fullScreen,
+    child: widget.child,
+  );
 }
 
 class _TrafficLightsScope extends InheritedWidget {
-  const _TrafficLightsScope({required this.state, required super.child});
+  const _TrafficLightsScope({
+    required this.state,
+    required this.fullScreen,
+    required super.child,
+  });
 
   final _TrafficLightsState state;
+  final bool fullScreen;
 
   @override
-  bool updateShouldNotify(_TrafficLightsScope oldWidget) => false;
+  bool updateShouldNotify(_TrafficLightsScope old) =>
+      old.fullScreen != fullScreen;
 }
 
 /// 紅綠燈那一列在視窗裡的框與燈位。側欄、細欄與蓋住它們的播放頁都用這一組，
@@ -140,3 +169,29 @@ class _TrafficLightsAreaState extends State<TrafficLightsArea> {
     };
   }
 }
+
+/// 會隨進出全螢幕換高度的留白：和視窗一起過去，不在頭尾跳一下。
+class TrafficLightsGap extends StatelessWidget {
+  const TrafficLightsGap({
+    super.key,
+    required this.shown,
+    required this.hidden,
+  });
+
+  /// 讓出紅綠燈時、不用讓時的高度。
+  final double shown;
+  final double hidden;
+
+  @override
+  Widget build(BuildContext context) => AnimatedContainer(
+    duration: fullScreenMotion(context),
+    curve: Curves.easeInOut,
+    height: TrafficLights.insetOf(context) ? shown : hidden,
+  );
+}
+
+/// 版面跟著進出全螢幕移動的時間；減少動態效果時直接到位。
+Duration fullScreenMotion(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context)
+    ? Duration.zero
+    : const Duration(milliseconds: 280);

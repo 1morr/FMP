@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/app.dart';
+import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/theme/appearance.dart';
 import 'package:fmp/core/log/log.dart';
@@ -1080,6 +1081,46 @@ void main() {
       );
     }
   });
+
+  playerTest(
+    'in full screen the collapse button sits as far from its edge as the '
+    'buttons on the right, and goes back when full screen ends',
+    (tester) async {
+      Future<void> fullScreen(bool value) async {
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'fmp/window',
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall('setFullScreen', value),
+          ),
+          null,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+      }
+
+      double left() =>
+          tester.getRect(find.byKey(const Key('player-collapse'))).left;
+      double right() =>
+          desktop.width -
+          tester
+              .getRect(
+                find.ancestor(
+                  of: find.byKey(const Key('player-queue-toggle')),
+                  matching: find.byType(Glass),
+                ),
+              )
+              .right;
+
+      await openPlayer(tester, desktop: true);
+      expect(left(), 96);
+      await fullScreen(true);
+      expect(left(), right());
+      await fullScreen(false);
+      expect(left(), 96);
+    },
+    size: desktop,
+    platform: TargetPlatform.macOS,
+  );
 
   group('accessibility', () {
     playerTest(

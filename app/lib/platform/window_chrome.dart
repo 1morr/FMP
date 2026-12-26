@@ -28,7 +28,8 @@ abstract final class WindowChrome {
       captionButtons ? captionButtonSize.height : 0;
 
   /// 視窗縮到手機寬時，頂端讓給紅綠燈或視窗鈕的高度（`PhoneSizedWindow`）。
-  static double get phoneTopInset => insetTrafficLights
+  /// [trafficLights] 是紅綠燈現在在不在視窗裡（全螢幕分割畫面也會是手機寬）。
+  static double phoneTopInset({required bool trafficLights}) => trafficLights
       ? 32
       : captionButtons
       ? captionButtonSize.height

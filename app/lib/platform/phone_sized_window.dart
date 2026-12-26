@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:fmp/platform/form_factor.dart';
+import 'package:fmp/platform/traffic_lights.dart';
 import 'package:fmp/platform/window_chrome.dart';
 import 'package:fmp/platform/window_drag.dart';
 
@@ -16,7 +17,9 @@ class PhoneSizedWindow extends StatelessWidget {
     final top =
         WindowChrome.drawsTitleBar &&
             WidthClass.of(media.size.width) == WidthClass.narrow
-        ? WindowChrome.phoneTopInset
+        ? WindowChrome.phoneTopInset(
+            trafficLights: TrafficLights.insetOf(context),
+          )
         : 0.0;
     // 寬窄之間元件樹不變，拖過斷點時頁面的狀態才留得住。
     return WindowDragArea(

@@ -42,7 +42,7 @@ class MainFlutterWindow: NSWindow {
         if let event = NSApp.currentEvent { self?.performDrag(with: event) }
         result(nil)
       case "zoom":
-        self?.performZoom(nil)
+        self?.titleBarDoubleClicked()
         result(nil)
       case "setTrafficLights":
         let args = call.arguments as? [String: Double]
@@ -60,15 +60,147 @@ class MainFlutterWindow: NSWindow {
       }
     }
 
+    self.channel = channel
+    self.delegate = self
+    observeRestorableFrame()
+
     RegisterGeneratedPlugins(registry: flutterViewController)
 
     super.awakeFromNib()
     // Dart 畫完第一幀、給了燈位才露出來，別先在系統原位閃一下。
-    for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+    for type in Self.lightTypes {
       standardWindowButton(type)?.isHidden = true
     }
   }
 
+  private var channel: FlutterMethodChannel?
+
+  // MARK: - 頂端的點擊
+
+  /// 系統的標題列高度：離頂這麼多點以內的點擊，系統會自己處理雙擊（事實 M18）。
+  private static let systemTitleBarHeight: CGFloat = 32
+  /// 視窗邊緣留給系統拉大小的寬度。
+  private static let resizeEdge: CGFloat = 5
+  /// 正在轉給 Flutter 的那一下（按下到放開）。
+  private var forwardingClick = false
+
+  /// 標題列範圍的點擊一律直接給 Flutter，不經過系統的標題列：哪裡是按鈕、哪裡是空白只有
+  /// Flutter 知道，雙擊與拖動也由它認（`lib/platform/window_drag.dart`），整個頂端才只有
+  /// 一套處理。紅綠燈、視窗邊緣照舊給系統。
+  override func sendEvent(_ event: NSEvent) {
+    switch event.type {
+    case .leftMouseDown:
+      forwardingClick = isTitleBarClick(event)
+      guard forwardingClick else { break }
+      if !isKeyWindow { makeKeyAndOrderFront(nil) }
+      contentViewController?.mouseDown(with: event)
+      return
+    case .leftMouseDragged where forwardingClick:
+      contentViewController?.mouseDragged(with: event)
+      return
+    case .leftMouseUp where forwardingClick:
+      forwardingClick = false
+      contentViewController?.mouseUp(with: event)
+      return
+    default: break
+    }
+    super.sendEvent(event)
+  }
+
+  private func isTitleBarClick(_ event: NSEvent) -> Bool {
+    guard !styleMask.contains(.fullScreen), attachedSheet == nil else { return false }
+    let point = event.locationInWindow
+    let fromTop = frame.height - point.y
+    guard fromTop >= Self.resizeEdge, fromTop < Self.systemTitleBarHeight,
+      point.x >= Self.resizeEdge, point.x < frame.width - Self.resizeEdge
+    else { return false }
+    return !Self.lightTypes.contains { type in
+      guard let button = standardWindowButton(type), !button.isHidden else { return false }
+      return button.convert(button.bounds, to: nil).insetBy(dx: -4, dy: -4).contains(point)
+    }
+  }
+
+  // MARK: - 雙擊頂端
+
+  /// 系統設定「按兩下視窗標題列」（全域偏好）；測試換掉它，不動系統設定。
+  var titleBarDoubleClickAction: () -> String? = {
+    UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")
+  }
+  /// 最大以前的位置與大小；再雙擊時放回去。紅綠燈、系統選單放大的也算，所以平常就記著。
+  private(set) var restorableFrame: NSRect?
+
+  /// Flutter 認出頂端空白處的雙擊。填滿與縮放都是放到最大，再雙擊放回原本的框：系統
+  /// 「填滿」過的視窗，`performZoom` 放不回去（事實 M18），所以自己記。
+  func titleBarDoubleClicked() {
+    guard !styleMask.contains(.fullScreen) else { return }
+    switch titleBarDoubleClickAction() {
+    case "None": return
+    case "Minimize": performMiniaturize(nil)
+    default:
+      if !isMaximized {
+        rememberFrame()
+        performZoom(nil)
+      } else if let frame = restorableFrame, let visible = screen?.visibleFrame {
+        // 最大的時候可能被搬到別的螢幕，放回去時留在現在這一個。
+        let target =
+          visible.intersects(frame)
+          ? frame
+          : NSRect(
+            x: visible.midX - frame.width / 2, y: visible.midY - frame.height / 2,
+            width: frame.width, height: frame.height)
+        setFrame(target, display: true, animate: true)
+      } else {
+        performZoom(nil)
+      }
+    }
+  }
+
+  /// 佔滿螢幕可用的範圍；系統的「填滿」再縮放會少約 20（事實 M18），也算最大。
+  private var isMaximized: Bool {
+    guard let visible = screen?.visibleFrame else { return false }
+    return frame.contains(visible.insetBy(dx: 24, dy: 24))
+  }
+
+  /// 視窗停下來才記，放大動畫途中的大小不算。
+  private func observeRestorableFrame() {
+    for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(frameChanged), name: name, object: self)
+    }
+    rememberFrame()
+  }
+
+  @objc private func frameChanged() {
+    let remember = #selector(rememberFrame)
+    NSObject.cancelPreviousPerformRequests(withTarget: self, selector: remember, object: nil)
+    perform(remember, with: nil, afterDelay: 0.3)
+  }
+
+  @objc private func rememberFrame() {
+    guard !isFullScreenOrChanging, !isMaximized else { return }
+    restorableFrame = frame
+  }
+
+  // MARK: - 全螢幕
+
+  /// 從開始進全螢幕到開始離開為真；Dart 的版面照它收起、讓出紅綠燈的位置。
+  private var isFullScreen = false {
+    didSet { channel?.invokeMethod("setFullScreen", arguments: isFullScreen) }
+  }
+  private var isFullScreenOrChanging = false
+  /// 進全螢幕以前的框，離開時縮回這裡。
+  private var frameBeforeFullScreen: NSRect?
+
+  /// 進出全螢幕的途中要蓋過選單列與 Dock 的位置，別讓系統把框夾回可用範圍。
+  override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+    isFullScreenOrChanging ? frameRect : super.constrainFrameRect(frameRect, to: screen)
+  }
+
+  // MARK: - 紅綠燈
+
+  private static let lightTypes: [NSWindow.ButtonType] = [
+    .closeButton, .miniaturizeButton, .zoomButton,
+  ]
   private var observedTitlebarViews: [NSView] = []
   private var titlebarFrameObservers: [NSObjectProtocol] = []
   private var trafficLightsLayoutPending = false
@@ -115,7 +247,7 @@ class MainFlutterWindow: NSWindow {
   /// 設（容許系統對齊像素的誤差），自己發出的 frame 通知才不會一直排下去。
   private func layoutTrafficLights() {
     // 全螢幕時按鈕在系統的工具列視窗裡，不動；離開時系統重排標題列，frame 監看會排回來。
-    guard trafficLightsTold, !styleMask.contains(.fullScreen),
+    guard trafficLightsTold, !isFullScreenOrChanging, !styleMask.contains(.fullScreen),
       let close = standardWindowButton(.closeButton),
       let mini = standardWindowButton(.miniaturizeButton),
       let zoom = standardWindowButton(.zoomButton),
@@ -145,6 +277,74 @@ class MainFlutterWindow: NSWindow {
     for (button, origin) in zip(buttons, origins) {
       if !button.frame.origin.isClose(to: origin) { button.setFrameOrigin(origin) }
       if button.isHidden { button.isHidden = false }
+    }
+  }
+}
+
+/// 進出全螢幕：視窗自己長大、縮回去，每一格都是 Flutter 照當時大小畫的。系統預設的做法是
+/// 把舊畫面放大、和新大小的版面交叉淡化，看起來是兩份畫面疊在一起。
+extension MainFlutterWindow: NSWindowDelegate {
+  func customWindowsToEnterFullScreen(for window: NSWindow) -> [NSWindow]? { [self] }
+  func customWindowsToExitFullScreen(for window: NSWindow) -> [NSWindow]? { [self] }
+
+  func windowWillEnterFullScreen(_ notification: Notification) {
+    frameBeforeFullScreen = frame
+    isFullScreenOrChanging = true
+    isFullScreen = true
+    // 途中系統一直把燈放回原位、會壓到移過來的按鈕；進去以後它們在螢幕頂端的那條裡。
+    setLightsHidden(true)
+  }
+
+  func windowDidEnterFullScreen(_ notification: Notification) { setLightsHidden(false) }
+
+  func window(
+    _ window: NSWindow, startCustomAnimationToEnterFullScreenOn screen: NSScreen,
+    withDuration duration: TimeInterval
+  ) {
+    animate(to: screen.frame, duration: duration)
+  }
+
+  func windowDidFailToEnterFullScreen(_ window: NSWindow) { leftFullScreen() }
+
+  func windowWillExitFullScreen(_ notification: Notification) {
+    isFullScreen = false
+    setLightsHidden(true)
+  }
+
+  func window(
+    _ window: NSWindow, startCustomAnimationToExitFullScreenWithDuration duration: TimeInterval
+  ) {
+    // 先拿掉全螢幕的樣子，縮回去的途中就有圓角與陰影，不會最後一格才冒出來。
+    let from = frame
+    styleMask.remove(.fullScreen)
+    setFrame(from, display: true)
+    animate(to: frameBeforeFullScreen ?? from, duration: duration)
+  }
+
+  func windowDidFailToExitFullScreen(_ window: NSWindow) {
+    isFullScreen = true
+    setLightsHidden(false)
+  }
+
+  func windowDidExitFullScreen(_ notification: Notification) { leftFullScreen() }
+
+  private func leftFullScreen() {
+    if isFullScreen { isFullScreen = false }
+    isFullScreenOrChanging = false
+    setLightsHidden(false)
+    scheduleTrafficLightsLayout()
+  }
+
+  private func setLightsHidden(_ hidden: Bool) {
+    for type in Self.lightTypes { standardWindowButton(type)?.isHidden = hidden }
+  }
+
+  private func animate(to frame: NSRect, duration: TimeInterval) {
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration =
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : duration
+      context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+      animator().setFrame(frame, display: true)
     }
   }
 }

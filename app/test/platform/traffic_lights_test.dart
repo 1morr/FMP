@@ -92,4 +92,42 @@ void main() {
     await tester.pumpWidget(app(const SizedBox()));
     expect(sent, isEmpty);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  /// 原生端進出全螢幕時送來的。
+  Future<void> fullScreen(WidgetTester tester, bool value) =>
+      tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'fmp/window',
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('setFullScreen', value),
+        ),
+        null,
+      );
+
+  const gap = TrafficLightsGap(shown: 54, hidden: 8);
+  double height(WidgetTester tester) =>
+      tester.getSize(find.byType(TrafficLightsGap)).height;
+
+  testWidgets('full screen takes the room for the lights away gradually, and '
+      'gives it back when it ends', (tester) async {
+    await tester.pumpWidget(app(gap));
+    expect(height(tester), 54);
+
+    await fullScreen(tester, true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 140));
+    expect(height(tester), inExclusiveRange(8, 54));
+    await tester.pumpAndSettle();
+    expect(height(tester), 8);
+
+    await fullScreen(tester, false);
+    await tester.pumpAndSettle();
+    expect(height(tester), 54);
+  }, variant: macOS);
+
+  testWidgets('no room for the lights where the system draws none', (
+    tester,
+  ) async {
+    await tester.pumpWidget(app(gap));
+    expect(height(tester), 8);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

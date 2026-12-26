@@ -20,9 +20,14 @@ class Cover extends ConsumerWidget {
     required this.size,
     required this.radius,
     this.crossFade = false,
+    this.previewUrl,
   });
 
   final String? url;
+
+  /// 同一首歌較小的那張封面。[url] 還沒載入時，它要是已經在記憶體裡（播放列正
+  /// 畫著）就先墊著，不露出底色：視窗變寬、右側面板剛出現時大封面不會先灰一格。
+  final String? previewUrl;
   final double size;
   final double radius;
 
@@ -34,14 +39,9 @@ class Cover extends ConsumerWidget {
 
   /// 解碼成固定幾種大小：照實際大小解碼的話，拖動視窗或面板時每一格都是
   /// 一張新的圖，會重新載入、閃一下。
-  static int decodeSize(double pixels) => const [
-    96,
-    160,
-    320,
-    480,
-    720,
-    1080,
-  ].firstWhere((s) => s >= pixels, orElse: () => 1080);
+  static int decodeSize(double pixels) =>
+      _decodeSizes.firstWhere((s) => s >= pixels, orElse: () => 1080);
+  static const _decodeSizes = [96, 160, 320, 480, 720, 1080];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -84,6 +84,20 @@ class Cover extends ConsumerWidget {
     policy: ResizeImagePolicy.fit,
   );
 
+  /// [previewUrl] 已經解碼在記憶體裡的那張，挑最大的；沒有就是 null。
+  ImageProvider? _preview(
+    ImageProvider Function(String url) load,
+    BuildContext context,
+  ) {
+    final url = previewUrl;
+    if (url == null) return null;
+    for (final pixels in _decodeSizes.reversed) {
+      final provider = _provider(load, url, pixels);
+      if (_decoded(provider, context)) return provider;
+    }
+    return null;
+  }
+
   Widget? _image(
     ImageProvider Function(String url) load,
     int pixels, {
@@ -100,11 +114,28 @@ class Cover extends ConsumerWidget {
       excludeFromSemantics: true,
       frameBuilder: (context, child, frame, synchronous) => synchronous
           ? child
-          : _FadeInOnce(url: url, ready: frame != null, child: child),
+          : Stack(
+              fit: StackFit.expand,
+              children: [
+                if (url == this.url)
+                  if (_preview(load, context) case final preview?)
+                    Image(image: preview, fit: BoxFit.cover),
+                _FadeInOnce(url: url, ready: frame != null, child: child),
+              ],
+            ),
       // 有 errorBuilder 時失敗不報成 Flutter 錯誤；留著底色。
       errorBuilder: (_, _, _) => const SizedBox.expand(),
     ),
   };
+}
+
+/// [provider] 已經解碼在記憶體裡（key 是同步拿到的），畫它不用等。
+bool _decoded(ImageProvider provider, BuildContext context) {
+  var decoded = false;
+  provider.obtainKey(createLocalImageConfiguration(context)).then((key) {
+    decoded = PaintingBinding.instance.imageCache.statusForKey(key).keepAlive;
+  });
+  return decoded;
 }
 
 /// 同一張封面只在第一次出現時淡入；之後換解碼大小不再淡。
@@ -176,12 +207,8 @@ class _CrossFadeCoverState extends State<_CrossFadeCover> {
       return;
     }
     final provider = widget.provider(url);
-    // 已經解碼在記憶體裡：直接換，接下來的 build 就畫它（key 是同步拿到的）。
-    var cached = false;
-    provider.obtainKey(createLocalImageConfiguration(context)).then((key) {
-      cached = PaintingBinding.instance.imageCache.statusForKey(key).keepAlive;
-    });
-    if (cached) {
+    // 已經解碼在記憶體裡：直接換，接下來的 build 就畫它。
+    if (_decoded(provider, context)) {
       _shown = url;
       return;
     }

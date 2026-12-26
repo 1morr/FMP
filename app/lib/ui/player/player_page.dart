@@ -502,9 +502,11 @@ class _Columns extends ConsumerWidget {
           right: 0,
           top: barTop,
           height: _barHeight,
-          child: Padding(
+          child: AnimatedPadding(
+            duration: fullScreenMotion(context),
+            curve: Curves.easeInOut,
             padding: EdgeInsets.only(
-              left: WindowChrome.insetTrafficLights ? 96 : 16,
+              left: TrafficLights.insetOf(context) ? 96 : 16,
               right: 16 + WindowChrome.captionButtonsWidth,
             ),
             child: Row(

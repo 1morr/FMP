@@ -2,7 +2,6 @@ import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
-import 'package:fmp/platform/window_chrome.dart';
 import 'package:fmp/platform/traffic_lights.dart';
 import 'package:fmp/platform/window_drag.dart';
 import 'package:fmp/ui/shell/destination.dart';
@@ -40,7 +39,6 @@ class NavRail extends StatelessWidget {
         onTap: () => onSelect(d),
       ),
     );
-    final lights = !touch && WindowChrome.insetTrafficLights;
     return Glass(
       variant: GlassVariant.side,
       radius: touch ? 22 : 16,
@@ -60,8 +58,8 @@ class NavRail extends StatelessWidget {
               if (!touch)
                 TrafficLightsArea(
                   spot: navRailLights.spot,
-                  child: WindowDragArea(
-                    child: SizedBox(height: lights ? 52 : 6),
+                  child: const WindowDragArea(
+                    child: TrafficLightsGap(shown: 52, hidden: 6),
                   ),
                 ),
               item(Destination.search),

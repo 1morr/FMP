@@ -154,6 +154,173 @@ class TrafficLightsTests: XCTestCase {
   }
 }
 
+/// 雙擊頂端（票 071）：整個頂端只有一套處理，照系統設定做，每次只動一次。點擊是合成的
+/// `NSEvent`，走 App 真的事件佇列；真的滑鼠另外試（事實 M18）。
+class TitleBarDoubleClickTests: XCTestCase {
+  private static let size = NSSize(width: 900, height: 600)
+  private var window: MainFlutterWindow { AppWindow.window as! MainFlutterWindow }
+  private var systemAction: (() -> String?)!
+
+  override class func setUp() {
+    super.setUp()
+    AppWindow.waitUntilLaidOut()
+  }
+
+  override func setUp() {
+    super.setUp()
+    systemAction = window.titleBarDoubleClickAction
+    window.titleBarDoubleClickAction = { "Fill" }
+    let visible = window.screen!.visibleFrame
+    // 筆電的可用高度可能不到 600；560 是視窗的最小高度。
+    let height = max(560, min(Self.size.height, visible.height - 20))
+    window.setFrame(
+      NSRect(
+        x: visible.minX + 60, y: visible.maxY - height - 5, width: Self.size.width,
+        height: height), display: true)
+    pause(0.6)
+  }
+
+  override func tearDown() {
+    window.titleBarDoubleClickAction = systemAction
+    super.tearDown()
+  }
+
+  /// 等一段時間，期間照 App 的主迴圈派事件；只跑 run loop 不會派佇列裡的點擊。
+  private func pause(_ seconds: TimeInterval) {
+    let end = Date(timeIntervalSinceNow: seconds)
+    while let event = NSApp.nextEvent(matching: .any, until: end, inMode: .default, dequeue: true) {
+      NSApp.sendEvent(event)
+    }
+  }
+
+  private var isMaximized: Bool {
+    window.frame.contains(window.screen!.visibleFrame.insetBy(dx: 12, dy: 12))
+  }
+
+  private func click(_ count: Int, top: CGFloat) {
+    let point = NSPoint(x: window.frame.width * 0.6, y: window.frame.height - top)
+    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+      NSApp.postEvent(
+        NSEvent.mouseEvent(
+          with: type, location: point, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, eventNumber: 0, clickCount: count, pressure: 1)!, atStart: false)
+    }
+  }
+
+  /// 雙擊一次，回傳途中視窗寬度換過幾次方向（變大與變小各算一次）。
+  @discardableResult
+  private func doubleClick(top: CGFloat) -> Int {
+    var turns = 0
+    var growing: Bool?
+    var width = window.frame.width
+    let observer = NotificationCenter.default.addObserver(
+      forName: NSWindow.didResizeNotification, object: window, queue: nil
+    ) { [unowned self] _ in
+      let now = self.window.frame.width
+      guard now != width else { return }
+      if growing != (now > width) { turns += 1 }
+      growing = now > width
+      width = now
+    }
+    defer { NotificationCenter.default.removeObserver(observer) }
+    click(1, top: top)
+    pause(0.1)
+    click(2, top: top)
+    pause(1)
+    return turns
+  }
+
+  func testMaximizesOnceThenGoesBackAtEveryHeight() {
+    let original = window.frame
+    for top in [10, 30, 34, 45] as [CGFloat] {
+      XCTAssertEqual(doubleClick(top: top), 1, "moves once at \(top)")
+      XCTAssertTrue(isMaximized, "maximized at \(top): \(window.frame)")
+      XCTAssertEqual(doubleClick(top: top), 1, "moves back once at \(top)")
+      XCTAssertEqual(window.frame, original, "back at \(top)")
+    }
+  }
+
+  func testGoesBackAfterTheZoomButton() {
+    let original = window.frame
+    window.performZoom(nil)
+    pause(0.6)
+    XCTAssertTrue(isMaximized)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame, original)
+  }
+
+  /// 系統的「填滿」、紅綠燈選單都是直接改框，不經過 App。
+  func testGoesBackAfterTheSystemFilledTheWindow() {
+    let original = window.frame
+    window.setFrame(window.screen!.visibleFrame, display: true, animate: true)
+    pause(0.6)
+    doubleClick(top: 34)
+    XCTAssertEqual(window.frame, original)
+  }
+
+  func testDoesNothingWhenTheSystemSettingIsNone() {
+    window.titleBarDoubleClickAction = { "None" }
+    let original = window.frame
+    for top in [10, 45] as [CGFloat] {
+      doubleClick(top: top)
+      XCTAssertEqual(window.frame, original, "at \(top)")
+    }
+  }
+
+  func testZoomsWhenTheSystemSettingIsZoom() {
+    window.titleBarDoubleClickAction = { "Maximize" }
+    let original = window.frame
+    doubleClick(top: 10)
+    XCTAssertTrue(isMaximized)
+    doubleClick(top: 45)
+    XCTAssertEqual(window.frame, original)
+  }
+
+  func testMinimizesWhenTheSystemSettingIsMinimize() {
+    window.titleBarDoubleClickAction = { "Minimize" }
+    for top in [10, 45] as [CGFloat] {
+      doubleClick(top: top)
+      AppWindow.waitUntil { self.window.isMiniaturized }
+      XCTAssertTrue(window.isMiniaturized, "at \(top)")
+      window.deminiaturize(nil)
+      AppWindow.waitUntil { !self.window.isMiniaturized }
+      pause(0.6)
+    }
+  }
+}
+
+/// 進出全螢幕（票 071）：離開後視窗與紅綠燈都回到原本的位置。
+class FullScreenTests: XCTestCase {
+  func testWindowAndLightsComeBackExactly() {
+    AppWindow.waitUntilLaidOut()
+    AppWindow.resize(to: AppWindow.railSize)
+    RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.6))
+    let window = AppWindow.window
+    func lights() -> [NSRect] {
+      [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map {
+        let button = window.standardWindowButton($0)!
+        return button.convert(button.bounds, to: nil)
+      }
+    }
+    let (frame, before) = (window.frame, lights())
+    let entered = expectation(
+      forNotification: NSWindow.didEnterFullScreenNotification, object: window)
+    window.toggleFullScreen(nil)
+    wait(for: [entered], timeout: 10)
+    XCTAssertEqual(window.frame, window.screen!.frame)
+    XCTAssertFalse(window.standardWindowButton(.closeButton)!.isHidden, "can be revealed")
+    let exited = expectation(
+      forNotification: NSWindow.didExitFullScreenNotification, object: window)
+    window.toggleFullScreen(nil)
+    wait(for: [exited], timeout: 10)
+    AppWindow.waitUntil { lights() == before }
+    XCTAssertEqual(window.frame, frame)
+    XCTAssertEqual(lights(), before)
+    XCTAssertFalse(window.standardWindowButton(.closeButton)!.isHidden)
+  }
+}
+
 /// 視窗尺寸在很短的時間內 A→B→A 來回時，Flutter 的 `FlutterBackBufferCache` 會把 B 的畫布
 /// 交給要 A 的請求，Impeller 接著在 `Canvas::SetupRenderPass` 讀到空指標、App 閃退（事實
 /// M17）。App 啟動時裝的 `BackBufferCacheSizeCheck` 擋住它；Flutter 收錄上游修正後連同這組
