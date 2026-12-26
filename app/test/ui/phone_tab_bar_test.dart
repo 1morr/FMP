@@ -9,6 +9,7 @@ import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/ui/shell/destination.dart';
 import 'package:fmp/ui/shell/phone_tab_bar.dart';
+import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/motion.dart';
@@ -140,6 +141,26 @@ void main() {
     expect(pill.liftedSize.width, greaterThan(pill.restSize.width));
     expect(pill.liftedSize.height, greaterThan(pill.restSize.height));
     expect(pill.maxStretch, greaterThan(0));
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the glass reads the bar beneath it, not the copy the other '
+      'glass shares', (tester) async {
+    await pump(tester);
+    final gesture = await drag(tester, 0, 1);
+    final batch = tester.widget<LiquidGlassBatch>(
+      find
+          .ancestor(
+            of: find.descendant(
+              of: find.byType(GlassPill),
+              matching: find.byType(LiquidGlassLens),
+            ),
+            matching: find.byType(LiquidGlassBatch),
+          )
+          .first,
+    );
+    expect(batch.enabled, isFalse);
     await gesture.up();
     await tester.pumpAndSettle();
   });

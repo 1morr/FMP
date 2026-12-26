@@ -349,9 +349,10 @@ class _PhoneTabBarState extends ConsumerState<PhoneTabBar>
       ),
       duration: const Duration(milliseconds: 220),
       curve: FmpMotion.outCurve,
+      // 高度到 1.14 剛好不超出導覽，再大上下緣會被裁平。
       builder: (context, p, child) => Transform(
         alignment: Alignment.center,
-        transform: Matrix4.diagonal3Values(1 + .12 * p, 1 + .18 * p, 1),
+        transform: Matrix4.diagonal3Values(1 + .12 * p, 1 + .14 * p, 1),
         child: child,
       ),
       child: const _Indicator(key: Key('tab-indicator')),

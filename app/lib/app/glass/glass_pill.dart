@@ -37,37 +37,41 @@ class GlassPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return lg.LiquidGlassMotionPill(
-      center: center,
-      active: lifted,
-      restSize: restSize,
-      activeSize: liftedSize,
-      // 縮回去和外面淡出的時間差不多，不留兩圈大小不同的框。
-      contractStiffness: 330,
-      contractDamping: 31,
-      honorBackdropAlpha: false,
-      motion: lg.LiquidGlassLensMotionSpec(
-        maxDeformation: maxStretch,
-        sensitivity: stretchGain,
-      ),
-      style: lg.LiquidGlassStyle(
-        // 兩端亮、上下緣中間淡，和 [Glass] 自己畫的邊光搭得起來。
-        specular: lg.LiquidGlassLight.specular(
-          thickness: 4,
-          sharpness: .9,
-          spread: .5,
-          angle: 62,
-          intensity: 1.5 * presence,
+    // [GlassStage] 裡的玻璃共用同一次讀到的畫面，那一次還沒有導覽與字；膠囊要
+    // 自己讀，否則拿起時底下的字會消失（iPhone 模擬器看不出來，macOS 會）。
+    return lg.LiquidGlassBatch.exclude(
+      child: lg.LiquidGlassMotionPill(
+        center: center,
+        active: lifted,
+        restSize: restSize,
+        activeSize: liftedSize,
+        // 縮回去和外面淡出的時間差不多，不留兩圈大小不同的框。
+        contractStiffness: 330,
+        contractDamping: 31,
+        honorBackdropAlpha: false,
+        motion: lg.LiquidGlassLensMotionSpec(
+          maxDeformation: maxStretch,
+          sensitivity: stretchGain,
         ),
-        color: Color.fromRGBO(255, 255, 255, .08 * presence),
-        // 有一點點模糊，正中間的字就糊了。
-        blur: 0,
-        // 最外緣移約 10：再多，底邊會倒映出一排字。
-        refractionIndex: 1 + .01 * presence,
-        refractionWidth: 22,
-        // 再多，白字的邊會出現彩虹紋。
-        dispersion: .3 * presence,
-        shadow: lg.LiquidGlassShadow(blur: 9, opacity: .26 * presence),
+        style: lg.LiquidGlassStyle(
+          // 兩端亮、上下緣中間淡，和 [Glass] 自己畫的邊光搭得起來。
+          specular: lg.LiquidGlassLight.specular(
+            thickness: 4,
+            sharpness: .9,
+            spread: .5,
+            angle: 62,
+            intensity: 1.5 * presence,
+          ),
+          color: Color.fromRGBO(255, 255, 255, .08 * presence),
+          // 有一點點模糊，正中間的字就糊了。
+          blur: 0,
+          // 最外緣移約 10：再多，底邊會倒映出一排字。
+          refractionIndex: 1 + .01 * presence,
+          refractionWidth: 22,
+          // 再多，白字的邊會出現彩虹紋。
+          dispersion: .3 * presence,
+          shadow: lg.LiquidGlassShadow(blur: 9, opacity: .26 * presence),
+        ),
       ),
     );
   }
