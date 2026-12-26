@@ -1,5 +1,5 @@
 ---
-status: todo
+status: review
 phase: 5
 feature: UI 重新設計
 needs: 068
@@ -47,3 +47,5 @@ needs: 068
 - 做完時在回報裡逐條寫：票 061 到 066 的 `## Done when` 哪些已經做到、哪些還沒，讓大腦把那幾張票縮小。
 
 ## Evidence
+
+索引在 [`docs/evidence/069/README.md`](../evidence/069/README.md)，程式是 `0418d744`；工人的回報與 061 到 066 的對照表在 [`report.md`](../evidence/069/report.md)。
