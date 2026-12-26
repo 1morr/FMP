@@ -1,5 +1,5 @@
 ---
-status: todo
+status: review
 phase: 5
 feature: 外殼
 needs: 069
@@ -42,3 +42,5 @@ needs: 069
 - 錄影時紅綠燈會變成一顆紫色的標記，是系統的錄影提示，不是 App 的問題。
 
 ## Evidence
+
+索引在 [`docs/evidence/071/README.md`](../evidence/071/README.md)，程式是 `8b825c47`。
