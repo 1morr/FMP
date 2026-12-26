@@ -198,6 +198,7 @@ Future<String> command(Uri uri) async {
           key: UniqueKey(),
           spec: q['c']!,
           dark: q['m'] != 'light',
+          reduced: q['r'] == '1',
           tier: GlassTier.values.byName(q['t'] ?? 'refract'),
         ),
       );
@@ -297,10 +298,12 @@ class Bench extends StatefulWidget {
     super.key,
     required this.spec,
     required this.dark,
+    this.reduced = false,
     required this.tier,
   });
   final String spec;
   final bool dark;
+  final bool reduced;
   final GlassTier tier;
   @override
   State<Bench> createState() => _BenchState();
@@ -321,6 +324,11 @@ class _BenchState extends State<Bench> {
         theme: buildTheme(
           brightness: widget.dark ? Brightness.dark : Brightness.light,
           density: Density.touch,
+        ),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(disableAnimations: widget.reduced),
+          child: child!,
         ),
         home: Scaffold(
           body: GlassStage(
