@@ -1,5 +1,5 @@
 ---
-status: todo
+status: review
 phase: 5
 feature: 手機
 needs: 069
@@ -46,3 +46,5 @@ needs: 069
 - 2026-12-27 已經先修了選取膠囊偏下、底邊被裁掉（d94d88ed），`app_shell_test.dart` 有測試守著，這張不能弄壞。
 
 ## Evidence
+
+索引在 [`docs/evidence/070/README.md`](../evidence/070/README.md)，程式是 `d2b7b148`；手感參數的說明在 [`report.md`](../evidence/070/report.md)。
