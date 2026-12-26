@@ -7,6 +7,54 @@
 [extend]
 useDefault = true
 
+# 三個音源的登入憑證：預設規則抓不到。三種寫法（Cookie 標頭、JSON、程式裡的
+# 常數）都是「名稱、分隔、值」。和測試裡的假值（SESSDATA=token、
+# MUSIC_U=music-u）分開靠的是真值的長度與字元樣式，不靠排除清單：SESSDATA 是
+# 「id、過期時間戳、token」三段；bili_jct、__csrf、upsig 是 32 位 hex；
+# MUSIC_U 是很長的一串。
+
+[[rules]]
+id = "bilibili-sessdata"
+description = "Bilibili login cookie SESSDATA"
+regex = '''(?i)(?:sessdata)(?:\\?["'`])?\]?\s*(?:[:=]|,\s*\\?["']value\\?["']\s*:)\s*(?:r?\\?["'`])?([0-9a-z]{6,}(?:%2C|,)[0-9]{9,11}(?:%2C|,)[0-9a-z_%*-]{5,})'''
+secretGroup = 1
+keywords = ["sessdata"]
+
+[[rules]]
+id = "bilibili-bili-jct"
+description = "Bilibili CSRF cookie bili_jct"
+regex = '''(?i)(?:bili_?jct)(?:\\?["'`])?\]?\s*(?:[:=]|,\s*\\?["']value\\?["']\s*:)\s*(?:r?\\?["'`])?([0-9a-f]{32,})'''
+secretGroup = 1
+keywords = ["bili_jct", "bilijct"]
+
+[[rules]]
+id = "netease-music-u"
+description = "NetEase login cookie MUSIC_U"
+regex = '''(?i)(?:music_?u)(?:\\?["'`])?\]?\s*(?:[:=]|,\s*\\?["']value\\?["']\s*:)\s*(?:r?\\?["'`])?([0-9a-z%+/=_-]{64,})'''
+secretGroup = 1
+keywords = ["music_u", "musicu"]
+
+[[rules]]
+id = "netease-csrf"
+description = "NetEase CSRF cookie __csrf"
+regex = '''(?i)(?:csrf)(?:\\?["'`])?\]?\s*(?:[:=]|,\s*\\?["']value\\?["']\s*:)\s*(?:r?\\?["'`])?([0-9a-f]{32,})'''
+secretGroup = 1
+keywords = ["csrf"]
+
+[[rules]]
+id = "bilibili-upsig"
+description = "signature of a Bilibili stream URL (upsig)"
+regex = '''(?i)(?:upsig)(?:\\?["'`])?\]?\s*(?:[:=]|,\s*\\?["']value\\?["']\s*:)\s*(?:r?\\?["'`])?([0-9a-f]{32,})'''
+secretGroup = 1
+keywords = ["upsig"]
+
+[[rules]]
+id = "google-access-token"
+description = "Google OAuth access token"
+regex = '''(ya29\.[0-9A-Za-z_-]{30,})'''
+secretGroup = 1
+keywords = ["ya29."]
+
 # YouTube 網頁端寫在前端裡、人人相同的公開 InnerTube key，不是我們的密鑰。
 # 兩條規則：排除 gcp-api-key 之後，generic-api-key 會命中同一個值。
 [[allowlists]]
