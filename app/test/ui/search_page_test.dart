@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/app.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
+import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/queue.dart';
@@ -19,6 +20,7 @@ import 'package:fmp/search/search.dart';
 import 'package:fmp/search/parts.dart';
 import 'package:fmp/search/search_history.dart';
 import 'package:fmp/ui/common/format.dart';
+import 'package:fmp/ui/search/search_field.dart';
 import 'package:fmp/ui/search/search_page.dart';
 import 'package:fmp/ui/search/search_rows.dart';
 import 'package:fmp/platform/form_factor.dart';
@@ -400,6 +402,42 @@ void main() {
       expect(queue.calls, ['add 1']);
       done();
     });
+  });
+
+  /// 欄位的點擊區比字高：提示字與輸入的字要和放大鏡同一條中線，不貼著上緣。
+  group('the search field text lines up with its icon', () {
+    for (final (name, size, mouse) in [
+      ('phone', phone, false),
+      ('tablet', tablet, false),
+      ('desktop', desktop, true),
+      ('desktop shrunk to a phone', const Size(412, 892), true),
+    ]) {
+      for (final scale in [1.0, 1.3]) {
+        testWidgets('$name at text scale $scale', (tester) async {
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          await start(tester, size, mouse: mouse);
+          final field = find.byType(SearchField);
+          double middle(Type type) => tester
+              .getRect(
+                find.descendant(of: field, matching: find.byType(type)).first,
+              )
+              .center
+              .dy;
+          expect(middle(Text), moreOrLessEquals(middle(FmpIcon), epsilon: 1));
+          await tester.enterText(
+            find.descendant(of: field, matching: find.byType(TextField)),
+            '晴天',
+          );
+          await tester.pumpAndSettle();
+          expect(
+            middle(EditableText),
+            moreOrLessEquals(middle(FmpIcon), epsilon: 1),
+          );
+          debugDefaultTargetPlatformOverride = null;
+        });
+      }
+    }
   });
 
   group('search history', () {
