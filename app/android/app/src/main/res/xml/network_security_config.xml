@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 播放器只連 App 自己在 127.0.0.1 的轉送伺服器（lib/playback/backends/relay/），
+     明文 HTTP 只放行它；其他主機照預設，只准 HTTPS。 -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+</network-security-config>

@@ -24,7 +24,7 @@ void main() {
   late FakeAudioBackend backend;
   late ProviderContainer container;
 
-  /// 假的時鐘：過期前重新解析看它（[playbackClockProvider]）。
+  /// 假的時鐘：解析過的串流還能不能用看它（[playbackClockProvider]）。
   final start = DateTime.utc(2027, 1, 15, 8);
   late DateTime now;
 
@@ -52,6 +52,7 @@ void main() {
               '''
             export async function search() { return { tracks: [] }; }
             export async function resolveStream({ trackId }) {
+              if (trackId === 'slow') await new Promise((r) => setTimeout(r, 2000));
               if (trackId === 'gone') throw new PluginError('not_found');
               const stream = {
                 url: 'https://cdn.example.com/' + trackId + '.m4a',
@@ -199,7 +200,7 @@ void main() {
       );
 
       await playback().playPause();
-      expect(backend.calls, ['load', 'play', 'load', 'play']);
+      expect(backend.calls, ['load', 'play', 'pause', 'load', 'play']);
       expect(current()!.status, PlaybackStatus.playing);
     });
 
@@ -403,33 +404,35 @@ void main() {
       'InvalidResponseCodeException: Response code: 403',
     );
 
-    test('a stream the CDN refuses (403) is resolved again once and plays '
-        'the new stream', () async {
-      final statuses = <PlaybackStatus>[];
-      container.listen(
-        playbackProvider,
-        (_, next) => statuses.add(next!.status),
-      );
-      backend.failNextLoad = cdn403;
+    test(
+      'a stream the backend cannot open is opened again once and plays',
+      () async {
+        final statuses = <PlaybackStatus>[];
+        container.listen(
+          playbackProvider,
+          (_, next) => statuses.add(next!.status),
+        );
+        backend.failNextLoad = cdn403;
 
-      await playback().play(playable);
+        await playback().play(playable);
 
-      expect(backend.calls, ['load', 'load', 'play']);
-      expect(current()!.status, PlaybackStatus.playing);
-      // 重新解析時不報失敗：提示與跳下一首只看最後的結果。
-      expect(statuses, isNot(contains(PlaybackStatus.failed)));
-      final log = await closeAndReadLog();
-      expect(
-        log,
-        contains(
-          'Playback failed: NetworkError (InvalidResponseCodeException: '
-          'Response code: 403) for songs/ok from cdn.example.com',
-        ),
-      );
-      expect(log, contains('INFO Resolving the stream again: songs/ok'));
-    });
+        expect(backend.calls, ['load', 'load', 'play']);
+        expect(current()!.status, PlaybackStatus.playing);
+        // 重開時不報失敗：提示與跳下一首只看最後的結果。
+        expect(statuses, isNot(contains(PlaybackStatus.failed)));
+        final log = await closeAndReadLog();
+        expect(
+          log,
+          contains(
+            'Playback failed: NetworkError (InvalidResponseCodeException: '
+            'Response code: 403) for songs/ok from cdn.example.com',
+          ),
+        );
+        expect(log, contains('INFO Opening the stream again: songs/ok'));
+      },
+    );
 
-    test('a stream that fails again after resolving it again fails with the '
+    test('a stream that fails again after opening it again fails with the '
         'backend\'s category', () async {
       backend.failLoadOf = (_) =>
           const AudioBackendError(NetworkError(), 'code 0: Source error');
@@ -442,10 +445,26 @@ void main() {
       final log = await closeAndReadLog();
       // 每次後端發出 failed 又丟錯，各記一次。
       expect('Playback failed'.allMatches(log), hasLength(2));
-      expect('Resolving the stream again'.allMatches(log), hasLength(1));
+      expect('Opening the stream again'.allMatches(log), hasLength(1));
     });
 
-    test('a failure while playing resolves the stream again and goes on '
+    test(
+      'a stream the backend already renewed in vain fails right away',
+      () async {
+        backend.failLoadOf = (_) => const AudioBackendError(
+          NetworkError(),
+          'status 403',
+          worthReopening: false,
+        );
+
+        await playback().play(playable);
+
+        expect(current()!.status, PlaybackStatus.failed);
+        expect(backend.calls, ['load']);
+      },
+    );
+
+    test('a failure while playing opens the stream again and goes on '
         'from where it stopped', () async {
       await playback().play(playable);
       backend.emit(
@@ -460,7 +479,9 @@ void main() {
       );
       await _until(() => current()!.status == PlaybackStatus.playing);
 
-      expect(backend.calls, ['load', 'play', 'load', 'seek 120000', 'play']);
+      expect(backend.calls, [
+        'load', 'play', 'pause', 'load', 'seek 120000', 'play', //
+      ]);
       expect(
         await closeAndReadLog(),
         contains('Playback failed: NetworkError (InvalidResponseCodeException'),
@@ -505,8 +526,8 @@ void main() {
       expect(backend.loaded, hasLength(4));
     });
 
-    test('a failure while paused resolves the stream again but stays '
-        'paused', () async {
+    test('a failure while paused stays paused and says nothing; resuming '
+        'opens the stream again from the same position', () async {
       await playback().play(playable);
       backend.emit(
         backend.state.copyWith(position: const Duration(minutes: 2)),
@@ -520,13 +541,20 @@ void main() {
           error: () => cdn403,
         ),
       );
-      await _until(() => current()!.status == PlaybackStatus.paused);
+      await pumpEventQueue();
 
-      expect(backend.calls, ['load', 'seek 120000']);
+      expect(backend.calls, isEmpty);
+      expect(current()!.status, PlaybackStatus.paused);
       expect(current()!.position, const Duration(minutes: 2));
+
+      await playback().resume();
+      expect(backend.calls.where((c) => c != 'pause'), [
+        'load', 'seek 120000', 'play', //
+      ]);
+      expect(current()!.status, PlaybackStatus.playing);
     });
 
-    test('after playing well for 30 seconds, a later failure is resolved '
+    test('after playing well for 30 seconds, a later failure is opened '
         'again too', () async {
       Future<void> fail() async => backend.emit(
         backend.state.copyWith(
@@ -548,7 +576,7 @@ void main() {
       expect(current()!.status, PlaybackStatus.playing);
     });
 
-    test('a plugin error is not resolved again', () async {
+    test('a plugin error is not tried again', () async {
       final statuses = <PlaybackStatus>[];
       container.listen(
         playbackProvider,
@@ -564,98 +592,51 @@ void main() {
       );
 
       expect(statuses, [PlaybackStatus.resolving, PlaybackStatus.failed]);
-      expect(await closeAndReadLog(), isNot(contains('Resolving the stream')));
+      expect(await closeAndReadLog(), isNot(contains('Opening the stream')));
     });
   });
 
-  group('expiry', () {
+  test('the backend can ask the plugin for a new stream of the same track, '
+      'and playing it again uses the new one', () async {
     const expiring = Track(
       ref: TrackRef(pluginId: 'songs', trackId: 'expiring'),
       title: 'Expiring',
       author: 'E',
     );
+    await playback().play(expiring);
 
-    Future<void> playThenPauseAt(Track track, Duration position) async {
-      await playback().play(track);
-      backend.emit(backend.state.copyWith(position: position));
-      await playback().pause();
-      backend.calls.clear();
-    }
+    final renewed = await backend.renews.single!();
+    expect(renewed.url.path, '/expiring.m4a');
+    expect(identical(renewed, current()!.stream), isFalse);
 
-    test('resuming less than 2 minutes before the stream expires resolves '
-        'it again first and goes on from the same position', () async {
-      await playThenPauseAt(expiring, const Duration(minutes: 3));
-      now = start.add(const Duration(minutes: 8, seconds: 1));
+    // 過期由後端處理：快過期時繼續、拖動都照常交給它。
+    await playback().pause();
+    now = start.add(const Duration(minutes: 9));
+    backend.calls.clear();
+    await playback().resume();
+    await playback().seek(const Duration(minutes: 1));
+    expect(backend.calls, ['play', 'seek 60000']);
+    expect(current()!.position, const Duration(minutes: 1));
+  });
 
-      await playback().resume();
+  test(
+    'a backend that refuses to play is asked to open the stream again',
+    () async {
+      backend.failNextPlay = const AudioBackendError(
+        Unsupported(),
+        'code 1: renderer',
+      );
 
-      expect(backend.calls, ['load', 'seek 180000', 'play']);
-      expect(backend.loaded, hasLength(2));
+      await playback().play(playable);
+
+      expect(backend.calls, ['load', 'play', 'load', 'play']);
       expect(current()!.status, PlaybackStatus.playing);
       expect(
         await closeAndReadLog(),
-        contains('INFO Resolving the stream again before it expires'),
+        contains('Playback failed: Unsupported (code 1: renderer)'),
       );
-    });
-
-    test('resuming earlier than that uses the stream as it is', () async {
-      await playThenPauseAt(expiring, const Duration(minutes: 3));
-      now = start.add(const Duration(minutes: 7, seconds: 59));
-
-      await playback().resume();
-
-      expect(backend.calls, ['play']);
-    });
-
-    test('seeking less than 2 minutes before expiry resolves it again and '
-        'stays paused at the new position', () async {
-      await playThenPauseAt(expiring, const Duration(minutes: 3));
-      now = start.add(const Duration(minutes: 9));
-
-      await playback().seek(const Duration(minutes: 1));
-
-      expect(backend.calls, ['load', 'seek 60000']);
-      expect(current()!.status, PlaybackStatus.paused);
-      expect(current()!.position, const Duration(minutes: 1));
-    });
-
-    test('seeking while playing near expiry goes on playing', () async {
-      await playback().play(expiring);
-      backend.calls.clear();
-      now = start.add(const Duration(minutes: 9));
-
-      await playback().seek(const Duration(minutes: 1));
-
-      expect(backend.calls, ['load', 'seek 60000', 'play']);
-      expect(current()!.status, PlaybackStatus.playing);
-    });
-
-    test('a stream without an expiry is never resolved ahead', () async {
-      await playThenPauseAt(playable, const Duration(minutes: 3));
-      now = start.add(const Duration(days: 1));
-
-      await playback().resume();
-      await playback().seek(const Duration(minutes: 1));
-
-      expect(backend.calls, ['play', 'seek 60000']);
-    });
-  });
-
-  test('a backend that refuses to play resolves the stream again', () async {
-    backend.failNextPlay = const AudioBackendError(
-      Unsupported(),
-      'code 1: renderer',
-    );
-
-    await playback().play(playable);
-
-    expect(backend.calls, ['load', 'play', 'load', 'play']);
-    expect(current()!.status, PlaybackStatus.playing);
-    expect(
-      await closeAndReadLog(),
-      contains('Playback failed: Unsupported (code 1: renderer)'),
-    );
-  });
+    },
+  );
 
   test(
     'a stream that failed to load is not later reported as stalled',
@@ -691,7 +672,7 @@ void main() {
 
   group('watchdog (fact W4)', () {
     test('buffering while playing for longer than the threshold fails like '
-        'a broken stream: resolved again, from the same position', () async {
+        'a broken stream: opened again, from the same position', () async {
       await playback().play(playable);
       backend.emit(
         backend.state.copyWith(
@@ -703,7 +684,9 @@ void main() {
       await _until(() => backend.loaded.length == 2);
       await _until(() => current()!.status == PlaybackStatus.playing);
 
-      expect(backend.calls, ['load', 'play', 'load', 'seek 42000', 'play']);
+      expect(backend.calls, [
+        'load', 'play', 'pause', 'load', 'seek 42000', 'play', //
+      ]);
       expect(
         await closeAndReadLog(),
         contains(
@@ -809,6 +792,113 @@ void main() {
     },
   );
 
+  group('what the user wants wins over what is loading', () {
+    const slow = Track(
+      ref: TrackRef(pluginId: 'songs', trackId: 'slow'),
+      title: 'Slow',
+      author: 'S',
+    );
+
+    test('switching tracks silences the old one at once, without completing '
+        'it, and says it is waiting until the new one sounds', () async {
+      await playback().play(playable);
+      backend.emit(
+        backend.state.copyWith(position: const Duration(seconds: 42)),
+      );
+      final seen = <PlaybackState>[];
+      container.listen(playbackProvider, (_, s) => seen.add(s!));
+
+      final watch = Stopwatch()..start();
+      // 解析要 2 秒。
+      final playing = playback().play(slow);
+      await _until(() => !backend.state.playing);
+      expect(watch.elapsedMilliseconds, lessThan(100));
+
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(current()!.track, slow);
+      expect(current()!.status, PlaybackStatus.resolving);
+      expect(current()!.waitingForSound, isTrue);
+      expect(current()!.playing, isTrue);
+
+      await playing;
+      expect(watch.elapsedMilliseconds, greaterThan(1900));
+      expect(current()!.status, PlaybackStatus.playing);
+      expect(current()!.waitingForSound, isFalse);
+      // 停舊歌的事沒有漏出來：沒有它播完、暫停或歸零的狀態。
+      expect(seen.where((s) => s.track == playable), isEmpty);
+      expect(
+        seen.map((s) => s.status),
+        isNot(contains(PlaybackStatus.completed)),
+      );
+    });
+
+    test('pausing while the next track resolves means paused, and it does '
+        'not start by itself; resuming starts it', () async {
+      final playing = playback().play(slow);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+
+      await playback().playPause();
+      expect(current()!.status, PlaybackStatus.paused);
+      expect(current()!.playing, isFalse);
+      expect(current()!.waitingForSound, isFalse);
+
+      await playing;
+      expect(current()!.status, PlaybackStatus.paused);
+      expect(backend.calls, isNot(contains('play')));
+
+      await playback().playPause();
+      expect(current()!.status, PlaybackStatus.playing);
+    });
+
+    test('pausing and resuming while it loads still plays it', () async {
+      backend.holdLoad = Completer();
+      final playing = playback().play(playable);
+      await _until(() => backend.calls.contains('load'));
+      await playback().pause();
+      await playback().resume();
+      expect(current()!.status, PlaybackStatus.loading);
+
+      backend.holdLoad!.complete();
+      await playing;
+      expect(current()!.status, PlaybackStatus.playing);
+    });
+
+    test('a track that cannot be resolved while paused stays paused', () async {
+      final playing = playback().play(
+        const Track(
+          ref: TrackRef(pluginId: 'songs', trackId: 'gone'),
+          title: 'Gone',
+          author: 'G',
+        ),
+      );
+      await playback().pause();
+      await playing;
+      expect(current()!.status, PlaybackStatus.paused);
+    });
+
+    test('dragging while it loads starts from there', () async {
+      backend.holdLoad = Completer();
+      final playing = playback().play(playable);
+      await _until(() => backend.calls.contains('load'));
+      await playback().seek(const Duration(seconds: 90));
+      expect(current()!.position, const Duration(seconds: 90));
+
+      backend.holdLoad!.complete();
+      await playing;
+      expect(backend.calls, ['load', 'seek 90000', 'play']);
+      expect(current()!.position, const Duration(seconds: 90));
+    });
+
+    test('a pause by the system (a call) shows as paused, and its resume '
+        'as playing', () async {
+      await playback().play(playable);
+      backend.emit(backend.state.copyWith(playing: false));
+      expect(current()!.status, PlaybackStatus.paused);
+      backend.emit(backend.state.copyWith(playing: true));
+      expect(current()!.status, PlaybackStatus.playing);
+    });
+  });
+
   group('preload (brief〈播放〉)', () {
     const next = Track(
       ref: TrackRef(pluginId: 'songs', trackId: 'next'),
@@ -894,39 +984,6 @@ void main() {
       expect(current()!.status, PlaybackStatus.playing);
       expect(current()!.duration, const Duration(minutes: 3));
     });
-
-    test('a preloaded stream less than 2 minutes before it expires is '
-        'resolved again when played (architecture〈快取〉)', () async {
-      await playback().play(playable);
-      playback().preloadNext(expiring);
-      await _until(() => backend.preloads.isNotEmpty);
-      now = start.add(const Duration(minutes: 8, seconds: 1));
-      backend.calls.clear();
-
-      await playback().play(expiring);
-
-      expect(backend.calls, ['load', 'play']);
-      expect(identical(current()!.stream, backend.preloads.single), isFalse);
-    });
-
-    test(
-      'a waiting preload is resolved again 2 minutes before it expires',
-      () async {
-        // 預載時離「過期前 2 分鐘」只剩 100 毫秒。
-        now = start.add(
-          const Duration(minutes: 8) - const Duration(milliseconds: 100),
-        );
-        await playback().play(playable);
-        playback().preloadNext(expiring);
-        await _until(() => backend.preloads.isNotEmpty);
-        now = start.add(const Duration(minutes: 8));
-
-        await _until(() => backend.preloads.length == 2);
-
-        expect(identical(backend.preloads[0], backend.preloads[1]), isFalse);
-        expect(identical(backend.preloaded, backend.preloads[1]), isTrue);
-      },
-    );
 
     test('a new next track replaces the preload, and no next track clears '
         'it', () async {

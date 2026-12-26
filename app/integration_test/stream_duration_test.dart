@@ -1,13 +1,11 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/audio_stream.dart';
 import 'package:fmp/platform/audio_backend.dart';
 import 'package:fmp/playback/audio_backend.dart';
-import 'package:fmp/playback/backends/hls/hls_packager.dart' show FetchRange;
 import 'package:integration_test/integration_test.dart';
 
 import '../test/support/fragmented_mp4.dart';
@@ -18,17 +16,17 @@ import '../test/support/no_network.dart';
 /// [LocalAudioServer] 提供。
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  installNoNetworkGuard();
+  installNoNetworkGuard(allowLoopback: true);
 
   late Directory logDir;
   late Log log;
   late AudioBackend backend;
   final servers = <LocalAudioServer>[];
 
-  Future<void> setUpBackend({FetchRange? fetchRange}) async {
+  Future<void> setUpBackend() async {
     logDir = Directory.systemTemp.createTempSync('fmp_it_duration_');
     log = await Log.open(logDir, minimumLevel: LogLevel.debug);
-    backend = createAudioBackend(log, fetchRange: fetchRange);
+    backend = createAudioBackend(log);
   }
 
   tearDown(() async {
@@ -97,9 +95,7 @@ void main() {
         length: const Duration(seconds: 30),
       );
       servers.add(cdn);
-      await setUpBackend(
-        fetchRange: (_, _, _) async => throw const SocketException('reset'),
-      );
+      await setUpBackend();
 
       await backend.load(
         AudioStream(
@@ -140,12 +136,7 @@ void main() {
         cutAfterBytes: 256 * 1024,
       );
       servers.add(cdn);
-      // 索引的那一小段由測試直接給（Dart 的連線在測試裡被擋）；片段照樣由
-      // 原生播放器向假 CDN 要。
-      await setUpBackend(
-        fetchRange: (url, headers, range) async =>
-            Uint8List.sublistView(file.bytes, range.first, range.last + 1),
-      );
+      await setUpBackend();
 
       await backend.load(
         AudioStream(

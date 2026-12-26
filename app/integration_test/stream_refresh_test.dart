@@ -17,14 +17,13 @@ import '../test/support/no_network.dart';
 import '../test/support/shell.dart';
 
 /// 失敗處理（票 11）在這個平台真的音訊後端上：CDN 對第一次解析到的串流網址
-/// 回 403（像過期或被拒的網址），App 重新解析一次、播第二次拿到的網址，
-/// 不跳提示。原生播放器怎麼報 403 各平台不同（Android `code 0`、Apple
-/// `-1102`、mpv 的 log），這裡證明它們都走到重新解析。
+/// 回 403（像過期或被拒的網址），本機轉送重新解析一次、改要第二次拿到的
+/// 網址，不跳提示。
 ///
 /// 零聯網：插件的請求重播假的回應，串流指向本機的 [LocalAudioServer]。
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  installNoNetworkGuard();
+  installNoNetworkGuard(allowLoopback: true);
 
   Map<String, Object?> ok(Object? data) => {
     'code': 0,
@@ -161,10 +160,9 @@ void main() {
 
     // log 每筆馬上寫進檔案（`Log.open`），不必先關。
     final text = File('${logDir.path}/${Log.fileName}').readAsStringSync();
-    // 錯誤分類各平台不同（Apple 把本機的 403 報成 -11849），重新解析不看
-    // 分類。
-    expect('Playback failed: '.allMatches(text), hasLength(1));
-    expect(text, contains('from 127.0.0.1'));
-    expect(text, contains('Resolving the stream again: bilibili/'));
+    expect(text, contains('Renewing the stream: status 403'));
+    // 換網址在本機轉送做完，播放器與播放都沒發現。
+    expect(text, isNot(contains('Playback failed')));
+    expect(text, isNot(contains('REFUSED')));
   });
 }

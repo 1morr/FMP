@@ -36,6 +36,12 @@ class BackendStates {
   /// 不收，直到報出比它小的（新那條從頭播）。
   Duration? _staleFrom;
 
+  /// 跳到 [position] 了：從這裡報起，不必等原生下一次報。
+  void seekedTo(Duration position) {
+    _staleFrom = null;
+    this.position(position);
+  }
+
   /// 原生報的播放位置。
   void position(Duration position) {
     if (_staleFrom case final stale?) {

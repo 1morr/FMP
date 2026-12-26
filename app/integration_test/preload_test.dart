@@ -23,14 +23,14 @@ import '../test/support/no_network.dart';
 
 /// 預載下一首（票 12）在這個平台真的音訊後端上：第一首出聲後預載第二首，
 /// 第一首播完時原生播放器自己接過去、不再解析；預載的網址被 CDN 拒絕（403）
-/// 時，換過去才報錯（AVPlayer 預載時不報，事實 I4），重新解析一次照樣播。
+/// 時，本機轉送換一個新的，照樣接著播。
 ///
 /// 零聯網：插件的請求重播假的回應，串流指向本機的 [LocalAudioServer]，兩首
 /// 都是 6 秒的無聲 WAV。另有一支直接對後端：兩條帶索引的 fragmented MP4，
 /// Apple 平台走 HLS 包裝（ADR 0040），像真的 B 站串流。
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  installNoNetworkGuard();
+  installNoNetworkGuard(allowLoopback: true);
 
   const first = Track(
     ref: TrackRef(pluginId: 'bilibili', trackId: 'BV1it411c7mD'),
@@ -207,15 +207,10 @@ void main() {
         if (r.query.contains('upsig=REFUSED')) r.status,
     ];
     expect(refused, everyElement(HttpStatus.forbidden));
-    expect(
-      result.log,
-      contains('Resolving the stream again: bilibili/BV1xx411c7XY'),
-    );
-    // 這個平台怎麼報壞掉的預載（後端的錯誤或看門狗），重驗事實 I4 用。
-    // ignore: avoid_print -- 記在閘門的輸出裡。
-    print(
-      '[preload 403] ${RegExp(r'(Playback failed: .*|Playback stalled: .*)').allMatches(result.log).map((m) => m[0]).join(' | ')}',
-    );
+    expect(result.log, contains('Renewing the stream: status 403'));
+    // 換網址在轉送那層做完，播放器與播放都沒發現。
+    expect(result.log, isNot(contains('Playback failed')));
+    expect(result.log, isNot(contains('Playback stalled')));
   });
 
   testWidgets('streams played through HLS on Apple: the preloaded one takes '
@@ -233,15 +228,7 @@ void main() {
             name: 'audio$i.m4s',
           ),
       ];
-      // 索引那一小段由測試直接給（Dart 的連線在測試裡被擋）；片段照樣由
-      // 原生播放器向假 CDN 要。
-      final backend = createAudioBackend(
-        log,
-        fetchRange: (url, headers, range) async {
-          final file = files[servers.indexWhere((s) => s.url() == url)];
-          return Uint8List.sublistView(file.bytes, range.first, range.last + 1);
-        },
-      );
+      final backend = createAudioBackend(log);
       addTearDown(() async {
         await tester.runAsync(() async {
           await backend.dispose();

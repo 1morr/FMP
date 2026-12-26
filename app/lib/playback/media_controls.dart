@@ -132,7 +132,7 @@ class MediaControlsBinding {
   late final StreamSubscription<MediaCommand> _commands;
 
   /// 和 App 裡的鈕做一樣的事：播放、暫停照播放鈕（播完或失敗的那首從頭
-  /// 再播，解析與載入中不動），上一首、下一首照佇列（臨時播放時回到佇列）。
+  /// 再播），上一首、下一首照佇列（臨時播放時回到佇列）。
   void _onCommand(MediaCommand command) {
     final playback = _ref.read(playbackProvider.notifier);
     final queue = _ref.read(queueProvider.notifier);
@@ -141,10 +141,7 @@ class MediaControlsBinding {
       case PlayCommand():
         if (state != null && !state.playing) unawaited(playback.playPause());
       case PauseCommand():
-        if (state?.status
-            case PlaybackStatus.playing || PlaybackStatus.buffering) {
-          unawaited(playback.pause());
-        }
+        unawaited(playback.pause());
       case NextCommand():
         unawaited(queue.next());
       case PreviousCommand():

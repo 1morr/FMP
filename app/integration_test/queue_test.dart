@@ -29,7 +29,7 @@ import '../test/support/shell.dart';
 /// [LocalAudioServer]，長度只有幾秒，等得到播完。
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  installNoNetworkGuard();
+  installNoNetworkGuard(allowLoopback: true);
 
   Map<String, Object?> ok(Object? data) => {
     'code': 0,

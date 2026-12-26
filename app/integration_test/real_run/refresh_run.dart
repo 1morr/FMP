@@ -92,25 +92,46 @@ class _FirstLoadRefused implements AudioBackend {
   final Uri refused;
   var _loads = 0;
 
-  @override
-  AudioBackendState get state => _backend.state;
+  /// 換掉的那條與它本來的；呼叫端以物件身分認串流，報狀態時要換回去。
+  AudioStream? _swapped;
+  AudioStream? _original;
+
+  AudioBackendState _restore(AudioBackendState s) =>
+      s.stream == null || !identical(s.stream, _swapped)
+      ? s
+      : AudioBackendState(
+          stream: _original,
+          status: s.status,
+          playing: s.playing,
+          position: s.position,
+          duration: s.duration,
+          error: s.error,
+        );
 
   @override
-  Stream<AudioBackendState> get states => _backend.states;
+  AudioBackendState get state => _restore(_backend.state);
 
   @override
-  Future<void> load(AudioStream stream) => _backend.load(
-    _loads++ == 0
-        ? AudioStream(
-            url: refused,
-            headers: stream.headers,
-            expiresAt: stream.expiresAt,
-          )
-        : stream,
-  );
+  Stream<AudioBackendState> get states => _backend.states.map(_restore);
 
   @override
-  Future<void> preload(AudioStream? stream) => _backend.preload(stream);
+  Future<void> load(AudioStream stream, {RenewStream? renew}) {
+    if (_loads++ > 0) return _backend.load(stream, renew: renew);
+    _original = stream;
+    return _backend.load(
+      _swapped = AudioStream(
+        url: refused,
+        headers: stream.headers,
+        expiresAt: stream.expiresAt,
+        segmentBase: stream.segmentBase,
+      ),
+      renew: renew,
+    );
+  }
+
+  @override
+  Future<void> preload(AudioStream? stream, {RenewStream? renew}) =>
+      _backend.preload(stream, renew: renew);
 
   @override
   Future<void> play() => _backend.play();

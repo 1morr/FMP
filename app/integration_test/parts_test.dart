@@ -32,7 +32,7 @@ import '../test/support/shell.dart';
 /// [LocalAudioServer]，分 P 的指向 3 秒的，等得到播完。
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  installNoNetworkGuard();
+  installNoNetworkGuard(allowLoopback: true);
 
   Map<String, Object?> ok(Object? data) => {
     'code': 0,

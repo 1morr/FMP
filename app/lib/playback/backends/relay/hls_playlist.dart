@@ -86,12 +86,11 @@ List<MediaSegment> readSegmentIndex(
   ];
 }
 
-/// 把單檔 fragmented MP4 寫成 VOD 的 HLS 清單（RFC 8216）：每段一個
-/// `EXT-X-BYTERANGE`，init 用 `EXT-X-MAP`，全部指同一個 [url]（ADR 0040）。
+/// 把單檔 fragmented MP4 的各段寫成 VOD 的 HLS 清單（RFC 8216；ADR 0040）。
+/// [initialization] 是 `EXT-X-MAP` 的網址，網址都相對於清單。
 String hlsPlaylist({
-  required Uri url,
-  required ByteRange initialization,
-  required List<MediaSegment> segments,
+  required String initialization,
+  required List<({String uri, Duration duration})> segments,
 }) {
   final longest = segments
       .map((s) => s.duration.inMicroseconds)
@@ -103,17 +102,13 @@ String hlsPlaylist({
     ..writeln('#EXT-X-TARGETDURATION:${(longest / 1000000).round()}')
     ..writeln('#EXT-X-PLAYLIST-TYPE:VOD')
     ..writeln('#EXT-X-INDEPENDENT-SEGMENTS')
-    ..writeln(
-      '#EXT-X-MAP:URI="$url",'
-      'BYTERANGE="${initialization.length}@${initialization.first}"',
-    );
+    ..writeln('#EXT-X-MAP:URI="$initialization"');
   for (final s in segments) {
     out
       ..writeln(
         '#EXTINF:${(s.duration.inMicroseconds / 1000000).toStringAsFixed(6)},',
       )
-      ..writeln('#EXT-X-BYTERANGE:${s.range.length}@${s.range.first}')
-      ..writeln('$url');
+      ..writeln(s.uri);
   }
   out.writeln('#EXT-X-ENDLIST');
   return out.toString();

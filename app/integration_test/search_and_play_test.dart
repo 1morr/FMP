@@ -29,7 +29,7 @@ import '../test/support/shell.dart';
 /// 播放器的請求上。真的打 B 站是手動實跑（票的驗收）。
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  installNoNetworkGuard();
+  installNoNetworkGuard(allowLoopback: true);
 
   Map<String, Object?> ok(Object? data) => {
     'code': 0,

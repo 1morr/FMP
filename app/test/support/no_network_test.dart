@@ -28,4 +28,21 @@ void main() {
     expect(client, isNotNull);
     expect(() => HttpClient(), throwsA(isA<NetworkAccessInTest>()));
   });
+
+  test('with allowLoopback only 127.0.0.1 can be reached', () async {
+    installNoNetworkGuard(allowLoopback: true);
+    addTearDown(installNoNetworkGuard);
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) => request.response.close());
+    final client = HttpClient();
+    addTearDown(client.close);
+
+    final request = await client.get('127.0.0.1', server.port, '/');
+    expect((await request.close()).statusCode, HttpStatus.ok);
+    await expectLater(
+      () => client.getUrl(Uri.parse('http://example.com')),
+      throwsA(isA<NetworkAccessInTest>()),
+    );
+  });
 }
