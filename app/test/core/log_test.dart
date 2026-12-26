@@ -177,6 +177,13 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 10));
         }
       }
+      // 舊檔換出去之後，套件還要刪最舊的、再開新的 fmp.log；換到一半就關，
+      // 新檔不會出現。
+      final reopened = DateTime.now().add(const Duration(seconds: 5));
+      while (!current().existsSync()) {
+        if (DateTime.now().isAfter(reopened)) fail('fmp.log not reopened');
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
       await log.close();
 
       final text = logFiles().map((f) => f.readAsStringSync()).join();
