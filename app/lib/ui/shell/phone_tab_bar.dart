@@ -189,17 +189,23 @@ class _PhoneTabBarState extends ConsumerState<PhoneTabBar>
     });
     _lift.forward();
     _moveTo(x);
+    if (!_reduced) {
+      _position.animateWith(
+        _FollowSimulation(
+          TabPillFeel.follow,
+          _position.value,
+          _position.velocity,
+          () => _target,
+        ),
+      );
+    }
   }
 
   void _moveTo(double x) {
     if (!_held) return;
     final before = _highlighted;
     _target = _inBar(_tabAt(x) + _grab);
-    if (_reduced) {
-      _position.value = _target;
-    } else {
-      _springTo(TabPillFeel.follow);
-    }
+    if (_reduced) _position.value = _target;
     if (_highlighted != before) setState(() {});
   }
 
@@ -214,21 +220,19 @@ class _PhoneTabBarState extends ConsumerState<PhoneTabBar>
       _lift.value = 0;
       setState(() => _lifted = false);
     } else {
-      _springTo(TabPillFeel.land);
+      _position.animateWith(
+        SpringSimulation(
+          TabPillFeel.land,
+          _position.value,
+          _target,
+          _position.velocity,
+          snapToEnd: true,
+        ),
+      );
       _dropWhenNear();
     }
     if (next != _selected) widget.onTab(Destination.tabs[next]);
   }
-
-  void _springTo(SpringDescription spring) => _position.animateWith(
-    SpringSimulation(
-      spring,
-      _position.value,
-      _target,
-      _position.velocity,
-      snapToEnd: true,
-    ),
-  );
 
   void _dropWhenNear() {
     if (_held || !_lifted) return;
@@ -391,6 +395,38 @@ class _PhoneTabBarState extends ConsumerState<PhoneTabBar>
           _Tab(icon: tab.icon, label: tab.label(context.t), color: color),
     ),
   );
+}
+
+/// 追著會動的目標 [target] 走的彈簧，拿著時一直跑。手指每一格都在動，每動一次
+/// 就換一個新的 [SpringSimulation] 的話，它永遠停在第 0 秒，膠囊不走。
+class _FollowSimulation extends Simulation {
+  _FollowSimulation(this.spring, this._x, this._v, this.target);
+
+  final SpringDescription spring;
+  final ValueGetter<double> target;
+  double _x;
+  double _v;
+  double _time = 0;
+
+  /// 時間只往前走：從上一格的位置與速度算到 [time]。
+  @override
+  double x(double time) {
+    final dt = time - _time;
+    if (dt > 0) {
+      final step = SpringSimulation(spring, _x, target(), _v);
+      _x = step.x(dt);
+      _v = step.dx(dt);
+      _time = time;
+    }
+    return _x;
+  }
+
+  @override
+  double dx(double time) => _v;
+
+  /// 放開時由落定的彈簧接手。
+  @override
+  bool isDone(double time) => false;
 }
 
 /// 「拿起」的手勢：按住 [TabPillFeel.hold]，或先往左右移過門檻，才算；先往

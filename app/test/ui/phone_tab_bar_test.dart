@@ -132,6 +132,22 @@ void main() {
     });
   }
 
+  testWidgets('the glass keeps up while the finger keeps moving', (
+    tester,
+  ) async {
+    await pump(tester);
+    final gesture = await tester.startGesture(at(0));
+    await frames(tester, 30);
+    // 每一格都移動，兩秒走兩項：膠囊不能等手指停下才追上。
+    for (var i = 1; i <= 120; i++) {
+      await gesture.moveTo(at(2 * i / 120));
+      await frames(tester, 1);
+      expect(glassAt(tester), closeTo(2 * i / 120, .1));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('the glass is bigger than the flat pill while it is held', (
     tester,
   ) async {
