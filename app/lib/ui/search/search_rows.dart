@@ -357,7 +357,7 @@ class SearchTableHeader extends StatelessWidget {
   }
 }
 
-/// 表格的一列（`.srh-tr`）：高 50、圓角 8。按下就選取（⌘ 加減、⇧ 選一段，
+/// 表格的一列（`.srh-tr`）：高 [height]、圓角 8。按下就選取（⌘ 加減、⇧ 選一段，
 /// 由 [onPointerDown] 判斷），雙擊或按序號位置的播放鈕臨時播放，右鍵或 ⋮
 /// 開選單。滑過時序號變播放鈕，⋮ 只在滑過或選取時出現。
 class SearchTableRow extends ConsumerStatefulWidget {
@@ -370,7 +370,7 @@ class SearchTableRow extends ConsumerStatefulWidget {
     required this.playing,
     required this.selected,
     this.focused = false,
-    this.menuAnchor,
+    this.selectedRow,
     required this.joinAbove,
     required this.joinBelow,
     required this.onPointerDown,
@@ -381,6 +381,9 @@ class SearchTableRow extends ConsumerStatefulWidget {
     this.loadingParts = false,
     this.onToggleParts,
   });
+
+  /// 定值：清單靠它直接算出遠處的列在哪裡。
+  static const height = 50.0;
 
   final Track track;
 
@@ -402,7 +405,7 @@ class SearchTableRow extends ConsumerStatefulWidget {
   final bool focused;
 
   /// 鍵盤開選單時從這列的左下角長出來。
-  final GlobalKey? menuAnchor;
+  final SelectedRow? selectedRow;
 
   /// 上下也是選取的列：相接的那邊不圓角。
   final bool joinAbove;
@@ -466,10 +469,10 @@ class _SearchTableRowState extends ConsumerState<SearchTableRow> {
           child: FocusableTableRow(
             focused: widget.focused,
             radius: 8,
-            anchorKey: widget.menuAnchor,
+            selectedRow: widget.selectedRow,
             onActivate: widget.onPlay,
             child: Container(
-              height: 50,
+              height: SearchTableRow.height,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
                 color: widget.selected

@@ -28,6 +28,7 @@ import 'package:fmp/ui/shell/nav_rail.dart';
 import 'package:fmp/ui/shell/side_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/focus.dart';
 import '../support/motion.dart' as motion;
 
 /// 首頁（`docs/design/home.html`）：近期熱門的各種狀態、繼續聽、四種版面與
@@ -778,20 +779,23 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    /// 首頁裡沒被側欄或細欄、頂列、播放列、右側面板蓋住的那一塊。
+    Rect sightOf(WidgetTester tester, Size size) => Rect.fromLTRB(
+      tester
+          .getRect(
+            size.width < 1200 ? find.byType(NavRail) : find.byType(SideBar),
+          )
+          .right,
+      58,
+      tester.getRect(find.byType(HomePage)).right,
+      tester.getRect(find.byType(TransportBar)).top,
+    );
+
     void expectInSight(WidgetTester tester, String title, Size size) {
       final card = tester
           .getRect(ring)
           .inflate(FocusRing.offset + FocusRing.width);
-      final side = size.width < 1200
-          ? find.byType(NavRail)
-          : find.byType(SideBar);
-      final bar = tester.getRect(find.byType(TransportBar));
-      final shown = Rect.fromLTRB(
-        tester.getRect(side).right,
-        58,
-        tester.getRect(find.byType(HomePage)).right,
-        bar.top,
-      );
+      final shown = sightOf(tester, size);
       expect(
         shown.expandToInclude(card),
         shown,
@@ -803,45 +807,55 @@ void main() {
       expect(card.bottom, lessThanOrEqualTo(clip.bottom));
     }
 
-    for (final (size, panel) in [
+    const sizes = [
       // 視窗能縮到的最小。
-      (const Size(720, 560), false),
-      (const Size(800, 600), false),
+      (Size(720, 560), false),
+      (Size(800, 600), false),
       (window, false),
-      (const Size(1200, 800), true),
-      (const Size(1200, 800), false),
+      (Size(1200, 800), true),
+      (Size(1200, 800), false),
       (desktop, true),
       (desktop, false),
-      (const Size(1440, 900), true),
-      (const Size(1440, 900), false),
-    ]) {
-      final name =
-          '${size.width.toInt()} x ${size.height.toInt()}'
-          '${size.width < 1200
-              ? ''
-              : panel
-              ? ' with the panel'
-              : ' without the panel'}';
-      testMac('$name: Tab walks all ten and leaves the page, Shift+Tab walks '
-          'them back', (tester) async {
-        final upNext = Queue.empty
+      (Size(1440, 900), true),
+      (Size(1440, 900), false),
+    ];
+    String sizeName(Size size, bool panel) =>
+        '${size.width.toInt()} x ${size.height.toInt()}'
+        '${size.width < 1200
+            ? ''
+            : panel
+            ? ' with the panel'
+            : ' without the panel'}';
+
+    /// 有榜、有佇列、播放列開著；寬級時右側面板照 [panel]。
+    Future<void> startPlaying(
+      WidgetTester tester,
+      Size size, {
+      bool panel = true,
+    }) async {
+      await start(
+        tester,
+        size,
+        initialQueue: Queue.empty
             .add([track('q1'), track('q2'), track('q3')])
-            .jumpTo(0);
-        await start(
-          tester,
-          size,
-          initialQueue: upNext,
-          playback: PlaybackState(
-            track: track('q1'),
-            status: PlaybackStatus.paused,
-            position: Duration.zero,
-            duration: const Duration(minutes: 4),
-          ),
-        );
-        if (size.width >= 1200 && !panel) {
-          await tester.tap(find.byTooltip('收起面板'));
-          await _settle(tester);
-        }
+            .jumpTo(0),
+        playback: PlaybackState(
+          track: track('q1'),
+          status: PlaybackStatus.paused,
+          position: Duration.zero,
+          duration: const Duration(minutes: 4),
+        ),
+      );
+      if (size.width >= 1200 && !panel) {
+        await tester.tap(find.byTooltip('收起面板'));
+        await _settle(tester);
+      }
+    }
+
+    for (final (size, panel) in sizes) {
+      testMac('${sizeName(size, panel)}: Tab walks all ten and leaves the '
+          'page, Shift+Tab walks them back', (tester) async {
+        await startPlaying(tester, size, panel: panel);
 
         for (var i = 0; i < 40 && focusedCover(tester) == null; i++) {
           await tab(tester);
@@ -869,6 +883,223 @@ void main() {
           expect(focusedCover(tester), isNull);
         }
         expect(inHome(), isFalse);
+      });
+    }
+
+    /// 首頁直捲與封面區橫捲的位置。
+    (double, double) scrolled(WidgetTester tester) => (
+      Scrollable.of(tester.element(shelf)).position.pixels,
+      tester
+          .state<ScrollableState>(
+            find.descendant(of: shelf, matching: find.byType(Scrollable)),
+          )
+          .position
+          .pixels,
+    );
+
+    Future<void> wheel(WidgetTester tester, Offset delta) => wheelAt(
+      tester,
+      tester
+          .getRect(shelf)
+          .intersect(Offset.zero & tester.view.physicalSize)
+          .center,
+      delta,
+    );
+
+    Future<void> closeMenu(WidgetTester tester) => openAndCloseMenu(
+      tester,
+      find.descendant(of: shelf, matching: find.byType(Cover)).at(2),
+    );
+
+    for (final (name, leave) in [
+      ('switching apps', switchApps),
+      ('closing a menu', closeMenu),
+    ]) {
+      testMac('$name gives the focus back to a cover without scrolling '
+          'to it', (tester) async {
+        await startPlaying(tester, desktop);
+        while (focusedCover(tester) == null) {
+          await tab(tester);
+        }
+        expect(focusedCover(tester), 'Song demo1');
+
+        await wheel(tester, const Offset(200, 0));
+        final across = scrolled(tester);
+        expect(across.$2, 200);
+        await leave(tester);
+        expect(focusedCover(tester), 'Song demo1');
+        expect(scrolled(tester), across);
+
+        await wheel(tester, const Offset(0, -900));
+        final top = scrolled(tester);
+        expect(top.$1, 0);
+        await leave(tester);
+        expect(scrolled(tester), top);
+
+        // 焦點還在那張上，再按 Tab 照樣從它往下走、捲到看得到。
+        await tab(tester);
+        expect(focusedCover(tester), 'Song demo2');
+        expectInSight(tester, 'Song demo2', desktop);
+      });
+    }
+
+    for (final MapEntry(key: name, value: body) in menuKeyCases.entries) {
+      testMac('row keys: $name', (tester) async {
+        await startPlaying(tester, const Size(800, 600));
+        await tab(tester);
+        await body(
+          tester,
+          TablePage(
+            row: (number) => find.byKey(
+              ValueKey((
+                'chart',
+                number - 1,
+                TrackRef(pluginId: 'demo', trackId: 'demo$number'),
+              )),
+            ),
+            menuItem: '加入佇列',
+            shrink: () => charts.show(
+              ChartsState(
+                sources: [
+                  ready('demo', tracks: [track('demo9')]),
+                ],
+              ),
+            ),
+          ),
+        );
+      });
+    }
+
+    testMac('the arrow keys move between the covers and keep them in sight', (
+      tester,
+    ) async {
+      const size = Size(800, 600);
+      await startPlaying(tester, size);
+      while (focusedCover(tester) == null) {
+        await tab(tester);
+      }
+      for (final (key, title) in [
+        (LogicalKeyboardKey.arrowDown, 'Song demo6'),
+        (LogicalKeyboardKey.arrowUp, 'Song demo1'),
+      ]) {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+        expect(focusedCover(tester), title);
+        expectInSight(tester, title, size);
+      }
+    });
+
+    /// 畫面上唯一的焦點外框圍著什麼；沒有外框或被蓋住時測試失敗。搜尋欄不畫
+    /// 外框，用游標表示。
+    String stop(WidgetTester tester, Size size) {
+      final shown = find.byWidgetPredicate((w) => w is FocusRing && w.visible);
+      final focused = FocusManager.instance.primaryFocus!.context!;
+      if (focused.findAncestorWidgetOfExactType<EditableText>() != null) {
+        expect(shown, findsNothing);
+        return 'search field';
+      }
+      expect(shown, findsOneWidget);
+      if (inHome()) {
+        final sight = sightOf(tester, size);
+        final ring = tester
+            .getRect(shown)
+            .inflate(FocusRing.offset + FocusRing.width);
+        expect(
+          sight.expandToInclude(ring),
+          sight,
+          reason: 'the ring at $ring is not inside $sight',
+        );
+      }
+      final texts = find.descendant(of: shown, matching: find.byType(Text));
+      if (texts.evaluate().isNotEmpty) {
+        return tester.widgetList<Text>(texts).map((t) => t.data).join(' ');
+      }
+      final tooltip = find.ancestor(of: shown, matching: find.byType(Tooltip));
+      return tester.widget<Tooltip>(tooltip.first).message!;
+    }
+
+    for (final (name, leave) in [
+      ('switching apps', switchApps),
+      ('closing a menu', closeMenu),
+    ]) {
+      testMac('$name gives the focus back to the chart without scrolling to '
+          'the selected row', (tester) async {
+        await startPlaying(tester, desktop);
+        await tab(tester);
+        expect(stop(tester, desktop), startsWith('1 Song demo1 '));
+
+        await wheel(tester, const Offset(0, 900));
+        final bottom = scrolled(tester);
+        expect(bottom.$1, greaterThan(200));
+        await leave(tester);
+        expect(scrolled(tester), bottom);
+
+        // 焦點還在榜上：下一次按方向鍵才把選取的列捲出來。
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        expect(stop(tester, desktop), startsWith('2 Song demo2 '));
+
+        // 再捲開，Tab 走到下一站、Shift+Tab 走回榜，也都捲出來。
+        await wheel(tester, const Offset(0, 900));
+        await leave(tester);
+        await tab(tester);
+        stop(tester, desktop);
+        await wheel(tester, const Offset(0, 900));
+        await tab(tester, back: true);
+        expect(stop(tester, desktop), startsWith('2 Song demo2 '));
+      });
+    }
+
+    for (final (size, panel) in sizes) {
+      testMac('${sizeName(size, panel)}: Tab goes round twice in the same '
+          'order with the focus in sight at every stop', (tester) async {
+        await startPlaying(tester, size, panel: panel);
+
+        Future<List<String>> lap() async {
+          final names = <String>[];
+          for (var i = 0; i < 40; i++) {
+            await tab(tester);
+            names.add(stop(tester, size));
+            if (names.last.startsWith('循環')) break;
+          }
+          return names;
+        }
+
+        final first = await lap();
+        expect(first.first, startsWith('1 Song demo1 '));
+        final covers = first.indexWhere((n) => n.startsWith('Song demo1 '));
+        expect(first.sublist(1, covers), [
+          if (size.width < 1200) 'Demo',
+          '更多',
+          if (size.width < 1200 || !panel) '佇列',
+        ]);
+        expect([
+          for (final n in first.skip(covers).take(10))
+            n.split(' ').take(2).join(' '),
+        ], all);
+        expect(await lap(), first);
+      });
+    }
+
+    for (final size in const [Size(800, 600), desktop]) {
+      testMac('${sizeName(size, true)}: ↓ and ↑ walk the chart and keep the '
+          'selected row in sight', (tester) async {
+        await startPlaying(tester, size);
+        await tab(tester);
+        final down = [stop(tester, size)];
+        for (var i = 0; i < 9; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          await tester.pumpAndSettle();
+          down.add(stop(tester, size));
+        }
+        expect(down.toSet(), hasLength(10));
+        final up = <String>[];
+        for (var i = 0; i < 10; i++) {
+          up.add(stop(tester, size));
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+          await tester.pumpAndSettle();
+        }
+        expect(up, down.reversed);
       });
     }
 
@@ -905,6 +1136,37 @@ void main() {
       expect(tester.getTopLeft(first).dx, left);
     });
   });
+
+  testMac(
+    'growing the window until the page scrolls back leaves only the large '
+    'title',
+    (tester) async {
+      await start(tester, const Size(1280, 560));
+      final page = tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(HomePage),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      page.jumpTo(page.maxScrollExtent);
+      await _settle(tester);
+      final small = find.descendant(
+        of: find.byType(HomePage),
+        matching: find.text('首頁'),
+      );
+      expect(opacityAbove(tester, small.last), 1);
+
+      tester.view.physicalSize = Size(1280, 560 + page.maxScrollExtent - 20);
+      await _settle(tester);
+      expect(page.pixels, 20);
+      expect(small, findsNWidgets(2));
+      expect(opacityAbove(tester, small.last), 0);
+    },
+  );
 
   testMac('a narrow window has the covers too: they start at the page edge and '
       'scroll under the rail', (tester) async {
@@ -1036,6 +1298,38 @@ void main() {
         }
       }
       fail('Tab never reached the Other chip');
+    });
+
+    // 語意樹在版面換掉的那一幀更新；框架的斷言會讓測試失敗。
+    testMac('resizing across the width classes with a row selected keeps the '
+        'semantics intact and the menu key working', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await start(tester, desktop);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await _settle(tester);
+
+      for (final widths in [
+        [for (var w = 1240.0; w >= 1160; w -= 8) w],
+        [for (var w = 1160.0; w <= 1240; w += 8) w],
+      ]) {
+        for (final width in widths) {
+          tester.view.physicalSize = Size(width, 800);
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await _settle(tester);
+        expect(
+          tester.getSemantics(
+            find.bySemanticsLabel(RegExp('Song demo1')).first,
+          ),
+          isSemantics(isFocusable: true, isFocused: true),
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+        await _settle(tester);
+        expect(find.text('加入佇列'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _settle(tester);
+      }
+      semantics.dispose();
     });
 
     testWidgets('on a phone the chips and the retry button take 44 tall '

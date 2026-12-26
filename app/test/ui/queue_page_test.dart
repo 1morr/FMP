@@ -28,6 +28,7 @@ import 'package:fmp/ui/shell/side_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/a11y.dart';
+import '../support/focus.dart';
 import '../support/motion.dart';
 import '../support/shell.dart';
 
@@ -1240,6 +1241,121 @@ void main() {
       await tester.pumpAndSettle();
       expect(current(), 'Song 20');
     });
+
+    for (final (size, count, temporary) in [
+      (desktop, 35, false),
+      (desktop, 500, false),
+      (const Size(800, 600), 35, false),
+      (const Size(800, 600), 500, true),
+    ]) {
+      final name =
+          '${size.width.toInt()} wide, $count tracks'
+          '${temporary ? ' with a temporary one' : ''}';
+      desktopTest('$name: the keyboard brings back a selected row that is '
+          'scrolled far away', (tester) async {
+        await start(
+          tester,
+          size,
+          count: count,
+          current: 1,
+          temporary: temporary ? song(900) : null,
+          platform: TargetPlatform.macOS,
+        );
+        await tabIntoTable(tester);
+        await expectFarRowsComeBack(
+          tester,
+          table: 'queue table',
+          row: (number) => rowOf('Song $number'),
+          isRow: (widget) => widget is QueueTableRow,
+          menuItem: '從佇列移除',
+        );
+      });
+    }
+
+    for (final (playing, top) in [(250, false), (500, true), (1, false)]) {
+      desktopTest('desktop: the first Tab into the table goes to playing row '
+          '$playing of 500 even when it is scrolled far away', (tester) async {
+        await start(
+          tester,
+          desktop,
+          count: 500,
+          current: playing,
+          platform: TargetPlatform.macOS,
+        );
+        await wheelToEnd(tester, top: top);
+        expect(rowOf('Song $playing'), findsNothing);
+        await tabIntoTable(tester);
+        expect(ringed(tester, 'Song $playing'), isTrue);
+        final row = tester.getRect(rowOf('Song $playing'));
+        expect(row.top, greaterThanOrEqualTo(58));
+        expect(row.bottom, lessThanOrEqualTo(desktop.height - 80));
+      });
+    }
+
+    for (final MapEntry(key: name, value: body) in menuKeyCases.entries) {
+      desktopTest('desktop: row keys: $name', (tester) async {
+        await start(
+          tester,
+          const Size(800, 600),
+          count: 35,
+          current: 1,
+          platform: TargetPlatform.macOS,
+        );
+        await tabIntoTable(tester);
+        await body(
+          tester,
+          TablePage(
+            row: (number) => rowOf('Song $number'),
+            menuItem: '從佇列移除',
+            lastRow: 34,
+            shrink: () {
+              final queue = container.read(queueProvider.notifier);
+              for (var i = 34; i > 0; i--) {
+                queue.remove(i);
+              }
+            },
+          ),
+        );
+      });
+    }
+
+    desktopTest('desktop: switching apps leaves the page where the mouse '
+        'scrolled it', (tester) async {
+      await start(tester, desktop, platform: TargetPlatform.macOS);
+      await tabIntoTable(tester);
+      await expectTableStaysWhenFocusReturns(
+        tester,
+        row: rowOf('Song 21'),
+        next: rowOf('Song 22'),
+        under: true,
+      );
+    });
+
+    desktopTest(
+      'desktop: Down and Up keep the selected row clear of the bars',
+      (tester) async {
+        await start(tester, desktop, platform: TargetPlatform.macOS);
+        await tabIntoTable(tester);
+
+        Future<void> press(LogicalKeyboardKey key) async {
+          await tester.sendKeyEvent(key);
+          await tester.pumpAndSettle();
+          final row = tester.getRect(
+            find.byWidgetPredicate((w) => w is FocusRing && w.visible),
+          );
+          expect(row.top, greaterThanOrEqualTo(58));
+          // 播放列離底 16、高 64。
+          expect(row.bottom, lessThanOrEqualTo(desktop.height - 80));
+        }
+
+        for (var i = 0; i < 16; i++) {
+          await press(LogicalKeyboardKey.arrowDown);
+        }
+        for (var i = 0; i < 24; i++) {
+          await press(LogicalKeyboardKey.arrowUp);
+        }
+      },
+    );
 
     desktopTest('desktop: Shift+F10 or the menu key opens the menu of the '
         'selected row', (tester) async {

@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderSliver;
 import 'package:flutter/services.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
+import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 桌面表格（佇列、搜尋結果）的鍵盤焦點：整張表是一個 Tab 停點，選取的那列
@@ -52,8 +56,46 @@ class KeyboardFocus extends ValueNotifier<bool> {
   }
 }
 
-/// 表格的一列在 [focused] 時畫焦點外框，剛變成焦點時捲進看得到的地方；
-/// [anchorKey] 標在列的左下角，鍵盤開選單時從那裡長出來。
+/// 表格的鍵盤焦點停在 [node]：[onKeyEvent] 接表格的按鍵，Tab 走進來時把
+/// 選取的列捲出來。對螢幕閱讀器，可聚焦的是一列一列（[FocusableTableRow]），
+/// 不是整張表。
+class TableFocus extends StatelessWidget {
+  const TableFocus({
+    super.key,
+    required this.node,
+    required this.selectedRow,
+    required this.isEmpty,
+    required this.onKeyEvent,
+    required this.child,
+  });
+
+  final FocusNode node;
+  final SelectedRow selectedRow;
+
+  /// 沒有列可畫外框，不是 Tab 停點。
+  final bool isEmpty;
+  final FocusOnKeyEventCallback onKeyEvent;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<FocusMovedNotification>(
+        onNotification: (moved) {
+          if (moved.target != node.context) return false;
+          unawaited(selectedRow.reveal());
+          return true;
+        },
+        child: Focus(
+          focusNode: node,
+          onKeyEvent: onKeyEvent,
+          includeSemantics: false,
+          skipTraversal: isEmpty,
+          child: child,
+        ),
+      );
+}
+
+/// 表格的一列，在 [focused] 時畫焦點外框。選取的那列帶著 [selectedRow]。
 class FocusableTableRow extends StatefulWidget {
   const FocusableTableRow({
     super.key,
@@ -61,7 +103,7 @@ class FocusableTableRow extends StatefulWidget {
     required this.radius,
     required this.child,
     required this.onActivate,
-    this.anchorKey,
+    this.selectedRow,
   });
 
   final bool focused;
@@ -70,7 +112,7 @@ class FocusableTableRow extends StatefulWidget {
   /// Tab 停點，但對螢幕閱讀器是表格裡可聚焦的一項，[focused] 時是焦點。
   final VoidCallback onActivate;
   final double radius;
-  final GlobalKey? anchorKey;
+  final SelectedRow? selectedRow;
   final Widget child;
 
   @override
@@ -81,41 +123,146 @@ class _FocusableTableRowState extends State<FocusableTableRow> {
   @override
   void didUpdateWidget(FocusableTableRow old) {
     super.didUpdateWidget(old);
-    if (widget.focused && !old.focused) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        for (final policy in [
-          ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-          ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-        ]) {
-          Scrollable.ensureVisible(context, alignmentPolicy: policy);
-        }
-      });
-    }
+    if (old.selectedRow?._row == context) old.selectedRow!._row = null;
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-    children: [
-      Semantics(
-        focusable: true,
-        focused: widget.focused,
-        onTap: widget.onActivate,
-        child: FocusRing(
-          visible: widget.focused,
-          radius: widget.radius,
-          child: widget.child,
-        ),
+  Widget build(BuildContext context) {
+    widget.selectedRow?._row = context;
+    return Semantics(
+      focusable: true,
+      focused: widget.focused,
+      onTap: widget.onActivate,
+      child: FocusRing(
+        visible: widget.focused,
+        radius: widget.radius,
+        child: widget.child,
       ),
-      if (widget.anchorKey case final key?)
-        Positioned(left: 0, bottom: 0, child: SizedBox.shrink(key: key)),
-    ],
-  );
+    );
+  }
 }
 
-/// [key] 標的那一點的螢幕座標（[FocusableTableRow.anchorKey]）。
-Offset? menuAnchorOf(GlobalKey key) {
-  final box = key.currentContext?.findRenderObject();
-  if (box is! RenderBox || !box.attached) return null;
-  return box.localToGlobal(Offset.zero);
+/// 表格裡的一段列（[sliver]）。長的清單會卸掉捲遠的列，選取的列不在時，
+/// 靠這裡登記的位置捲回去：[topIn] 是 [sliver] 這麼寬時，那一列離它的開頭
+/// 多遠，[height] 是那一列的高。
+class SelectedRowSliver extends StatefulWidget {
+  const SelectedRowSliver({
+    super.key,
+    required this.selectedRow,
+    required this.topIn,
+    required this.height,
+    required this.sliver,
+  });
+
+  /// null 時選取的列不在這一段。
+  final SelectedRow? selectedRow;
+  final double Function(double width) topIn;
+  final double height;
+  final Widget sliver;
+
+  @override
+  State<SelectedRowSliver> createState() => _SelectedRowSliverState();
+}
+
+class _SelectedRowSliverState extends State<SelectedRowSliver> {
+  @override
+  void didUpdateWidget(SelectedRowSliver old) {
+    super.didUpdateWidget(old);
+    if (old.selectedRow?._place == this) old.selectedRow!._place = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    widget.selectedRow?._place = this;
+    return widget.sliver;
+  }
+
+  void _reveal() {
+    final list = context.findRenderObject()! as RenderSliver;
+    final width = list.constraints.crossAxisExtent;
+    revealInPage(
+      context,
+      rect: Rect.fromLTWH(0, widget.topIn(width), width, widget.height),
+    );
+  }
+}
+
+/// 表格選取的那一列現在在哪裡；列畫出來時自己登記
+/// （[FocusableTableRow.selectedRow]），長的清單另外登記它該在的位置
+/// （[SelectedRowSliver]）。不用 GlobalKey：視窗跨過寬度分級時，它會在排版
+/// 途中從舊的列搬到新的列，輔助功能開著時框架的斷言就一直跳。
+///
+/// 列不在畫面上時要等幾幀才捲得到。等的期間使用者可能又移動了選取、換了
+/// 頁：新的一次一來，舊的就作廢；表格的焦點（[table]）不在了也作廢。
+class SelectedRow {
+  SelectedRow(this.table);
+
+  final FocusNode table;
+
+  BuildContext? _row;
+  _SelectedRowSliverState? _place;
+
+  /// 第幾次捲動，用來認出作廢的那些。
+  int _turn = 0;
+  bool _revealing = false;
+
+  /// 選單剛打開，焦點還沒移過去。
+  bool _opening = false;
+
+  /// 等選取或焦點的變化畫出來，再把那一列捲到看得到的地方。只在使用者用
+  /// 鍵盤移動或開選單時呼叫；切回 App、關掉選單時框架把焦點還回來，不捲。
+  /// 回傳捲到了沒有：作廢或沒有那一列時是 false。
+  Future<bool> reveal() async {
+    final turn = ++_turn;
+    _revealing = true;
+    var done = false;
+    // 列不在時先捲到它該在的位置，下一幀建出來再對準。清單的總長在捲到之前
+    // 是估的，往底部跳可能先被截短，所以多試幾次。
+    for (var i = 0; i < 6 && !done; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (turn != _turn) return false;
+      if (!table.hasPrimaryFocus) break;
+      if (_row case final row? when row.mounted) {
+        revealInPage(row);
+        done = true;
+      } else if (_place case final place? when place.mounted) {
+        place._reveal();
+      }
+    }
+    _revealing = false;
+    return done;
+  }
+
+  /// 按下選單鍵（[isMenuKey]）：[open] 在選取那一列的左下角（螢幕座標）打開
+  /// 選單。那一列看得到時馬上開，不然先捲出來；等的期間又按了方向鍵、表格
+  /// 失去焦點或 [selection] 變了，就不開。按住不放與選單正要打開時不理。
+  Future<void> openMenu(
+    KeyEvent event, {
+    required Object? Function() selection,
+    required void Function(Offset at) open,
+  }) async {
+    if (event is! KeyDownEvent || _opening) return;
+    final selected = selection();
+    final now = _row;
+    if (_revealing || now == null || !now.mounted || !isInSight(now)) {
+      final revealed = reveal();
+      final turn = _turn;
+      if (!await revealed) return;
+      // 捲到的位置下一幀才畫好。
+      await WidgetsBinding.instance.endOfFrame;
+      if (turn != _turn || !table.hasPrimaryFocus || selection() != selected) {
+        return;
+      }
+    }
+    final row = _row;
+    if (row == null || !row.mounted) return;
+    final box = row.findRenderObject()! as RenderBox;
+    open(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+    // 焦點要到下一幀才進選單，在那之前再按一次會疊開第二層。
+    _opening = true;
+    for (var i = 0; i < 3 && table.hasPrimaryFocus; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    _opening = false;
+  }
 }

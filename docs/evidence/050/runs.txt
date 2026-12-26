@@ -1,0 +1,456 @@
+# 改前 93aff067，debug 版，repro.py
+1 提示 Rect.fromLTRB(494.9, 632.5, 727.3, 649.5)
+2 面板 ERROR RangeError (index): Inde | 曲名框 Rect.fromLTRB(170.0, 534.0, 170.0, 552.0) | 播放列 Rect.fromLTRB(104.0, 520.0, 448.0, 584.0) | 錯誤 07:16.41 A RenderFlex overflowed by 4.1 pixels on the right. transport_bar.dart:127:25
+----
+07:16.51 A RenderFlex overflowed by 0.133 pixels on the right. transport_bar.dart:109:38
+3 標題 捲到 88/88 / 橫 0/280
+  視窗 window Size(1280.0, 630.0) virtual null
+  拉高後 18/18 / 橫 0/280
+4 佇列鈕 Focus ring=[705,554 63x28 "佇列"] | 播放列 Rect.fromLTRB(104.0, 520.0, 776.0, 584.0)
+5 app 前 202/436 / 橫 200/280 後 202/436 / 橫 0/280
+  選單開了 True
+5 menu 前 202/436 / 橫 200/280 後 202/436 / 橫 0/280
+5 top 前 0/436 / 橫 0/280 後 202/436 / 橫 0/280
+6 1 home charts ring=[100,214 330x62 "示範歌曲 1"]
+6 2 ShellButton ring=[104,158 77x26 "Bilibili"]
+6 3 ShellButton ring=[400,231 28x28 "更多"]
+6 4 Focus ring=[705,554 63x28 "佇列"]
+6 5 ShellButton ring=[104,270 168x210 "示範歌曲 1"]
+6 6 ShellButton ring=[288,270 168x210 "示範歌曲 2：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+6 7 ShellButton ring=[472,270 168x210 "示範歌曲 3"]
+6 8 ShellButton ring=[600,270 168x210 "示範歌曲 4"]
+6 9 ShellButton ring=[600,270 168x210 "示範歌曲 5：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+6 10 ShellButton ring=[104,270 168x210 "示範歌曲 6"]
+6 11 ShellButton ring=[288,270 168x210 "示範歌曲 7"]
+6 12 ShellButton ring=[472,270 168x210 "示範歌曲 8：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+6 13 ShellButton ring=[600,270 168x210 "示範歌曲 9"]
+6 14 ShellButton ring=[600,270 168x210 "示範歌曲 10"]
+6 15 ShellButton ring=[742,16 34x34 "顯示詳情面板"]
+6 16 ShellButton ring=[14,60 60x50 "搜尋"]
+6 17 ShellButton ring=[14,112 60x50 "首頁"]
+6 18 ShellButton ring=[14,164 60x50 "音樂庫"]
+6 19 ShellButton ring=[14,216 60x50 "佇列"]
+6 20 ShellButton ring=[14,534 60x50 "設定"]
+6 21 ShellButton ring=[114,530 123x44 "示範歌曲 1"]
+6 22 ShellButton ring=[341,536 32x32 "隨機"]
+6 23 ShellButton ring=[417,533 38x38 "暫停"]
+6 24 ShellButton ring=[461,536 32x32 "下一首"]
+6 25 ShellButton ring=[499,536 32x32 "循環"]
+6 26 home charts ring=[]
+6 27 Focus ring=[]
+6 28 ShellButton ring=[104,82 168x210 "示範歌曲 1"]
+6 29 ShellButton ring=[288,82 168x210 "示範歌曲 2：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+6 30 ShellButton ring=[472,82 168x210 "示範歌曲 3"]
+6 31 ShellButton ring=[600,82 168x210 "示範歌曲 4"]
+6 32 ShellButton ring=[600,82 168x210 "示範歌曲 5：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+6 33 ShellButton ring=[104,270 168x210 "示範歌曲 6"]
+6 34 ShellButton ring=[288,270 168x210 "示範歌曲 7"]
+6 35 ShellButton ring=[472,270 168x210 "示範歌曲 8：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+6 36 ShellButton ring=[600,270 168x210 "示範歌曲 9"]
+6 37 ShellButton ring=[600,270 168x210 "示範歌曲 10"]
+6 38 ShellButton ring=[742,16 34x34 "顯示詳情面板"]
+6 39 ShellButton ring=[14,60 60x50 "搜尋"]
+6 40 ShellButton ring=[14,112 60x50 "首頁"]
+6 41 ShellButton ring=[14,164 60x50 "音樂庫"]
+6 42 ShellButton ring=[14,216 60x50 "佇列"]
+6 43 ShellButton ring=[14,534 60x50 "設定"]
+6 44 ShellButton ring=[114,530 123x44 "示範歌曲 1"]
+6 45 ShellButton ring=[341,536 32x32 "隨機"]
+6 46 ShellButton ring=[417,533 38x38 "暫停"]
+6 47 ShellButton ring=[461,536 32x32 "下一首"]
+6 48 ShellButton ring=[499,536 32x32 "循環"]
+6 49 home charts ring=[]
+6 50 Focus ring=[]
+
+## 輔助功能開著、焦點在排行榜，1280 縮到 800
+7 焦點 home charts ring=[276,192 322x62 "示範歌曲 1"]
+7 例外 30 
+41:11.99 'package:flutter/src/rendering/object.dart': Failed assertion: line 6018 pos 14: '!childSemantics.renderObject._needsLayout': is not true. object.dart:6018:14 object.dart:5844:50
+----
+41:12.00 Cannot get renderObject of inactive element. framework.dart:4912:9 framework.dart:4925:6
+----
+41:12.00 'package:flutter/src/rendering/object.dart': Failed assertion: line 2679 pos 14: '_debugRelayoutBoundaryAlreadyMarkedNeedsLayout()': is not true. object.dart:2679:14 box.dart:2860:11
+----
+41:12.02 'package:flutter/src/rendering/object.dart': Failed assertion: line 6018 pos 14: '!childSemantics.renderObject._needsLayout': is not true. object.dart:6018:14 object.dart:5844:50
+----
+41:12.02 Cannot get renderObject of inactive element. framework.dart:4912:9 framework.dart:4925:6
+----
+41:12.02 'package:flutter/src/rendering/object.dart': Failed assertion: line 2679 pos 14: '_debugRelayoutBoundaryAlreadyMarkedNeedsLayout()': is not true. object.dart:2679:14 box.dart:2860:11
+----
+
+# 改後 8c4c83f9，debug 版，repro.py
+1 提示 Rect.fromLTRB(494.9, 632.5, 727.3, 649.5)
+2 面板 ERROR RangeError (index): Inde | 曲名框 Rect.fromLTRB(170.0, 534.0, 231.5, 552.0) | 播放列 Rect.fromLTRB(104.0, 520.0, 448.0, 584.0) | 錯誤 none
+4 佇列鈕 Focus ring=[705,452 63x28 "佇列"] | 播放列 Rect.fromLTRB(104.0, 520.0, 776.0, 584.0)
+5 app 前 202/436 / 橫 200/280 後 202/436 / 橫 200/280
+  選單開了 True
+5 menu 前 202/436 / 橫 200/280 後 202/436 / 橫 200/280
+5 top 前 0/436 / 橫 0/280 後 0/436 / 橫 0/280
+3 標題 捲到 88/88 / 橫 0/280
+  視窗 window Size(1280.0, 630.0) virtual null
+  拉高後 18/18 / 橫 0/280
+6 1 home charts ring=[100,214 330x62 "示範歌曲 1"]
+6 2 ShellButton ring=[104,158 77x26 "Bilibili"]
+6 3 ShellButton ring=[400,231 28x28 "更多"]
+6 4 Focus ring=[705,452 63x28 "佇列"]
+6 5 ShellButton ring=[104,270 168x210 "示範歌曲 1"]
+6 6 ShellButton ring=[288,270 168x210 "示範歌曲 2：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+6 7 ShellButton ring=[472,270 168x210 "示範歌曲 3"]
+6 8 ShellButton ring=[600,270 168x210 "示範歌曲 4"]
+6 9 ShellButton ring=[600,270 168x210 "示範歌曲 5：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+6 10 ShellButton ring=[104,270 168x210 "示範歌曲 6"]
+6 11 ShellButton ring=[288,270 168x210 "示範歌曲 7"]
+6 12 ShellButton ring=[472,270 168x210 "示範歌曲 8：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+6 13 ShellButton ring=[600,270 168x210 "示範歌曲 9"]
+6 14 ShellButton ring=[600,270 168x210 "示範歌曲 10"]
+6 15 ShellButton ring=[742,16 34x34 "顯示詳情面板"]
+6 16 ShellButton ring=[14,60 60x50 "搜尋"]
+6 17 ShellButton ring=[14,112 60x50 "首頁"]
+6 18 ShellButton ring=[14,164 60x50 "音樂庫"]
+6 19 ShellButton ring=[14,216 60x50 "佇列"]
+6 20 ShellButton ring=[14,534 60x50 "設定"]
+6 21 ShellButton ring=[114,530 123x44 "示範歌曲 1"]
+6 22 ShellButton ring=[341,536 32x32 "隨機"]
+6 23 ShellButton ring=[417,533 38x38 "暫停"]
+6 24 ShellButton ring=[461,536 32x32 "下一首"]
+6 25 ShellButton ring=[499,536 32x32 "循環"]
+6 26 home charts ring=[100,82 330x62 "示範歌曲 1"]
+6 27 ShellButton ring=[104,82 77x26 "Bilibili"]
+6 28 ShellButton ring=[400,155 28x28 "更多"]
+6 29 Focus ring=[705,452 63x28 "佇列"]
+6 30 ShellButton ring=[104,270 168x210 "示範歌曲 1"]
+6 31 ShellButton ring=[288,270 168x210 "示範歌曲 2：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+6 32 ShellButton ring=[472,270 168x210 "示範歌曲 3"]
+6 33 ShellButton ring=[600,270 168x210 "示範歌曲 4"]
+6 34 ShellButton ring=[600,270 168x210 "示範歌曲 5：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+6 35 ShellButton ring=[104,270 168x210 "示範歌曲 6"]
+6 36 ShellButton ring=[288,270 168x210 "示範歌曲 7"]
+6 37 ShellButton ring=[472,270 168x210 "示範歌曲 8：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+6 38 ShellButton ring=[600,270 168x210 "示範歌曲 9"]
+6 39 ShellButton ring=[600,270 168x210 "示範歌曲 10"]
+6 40 ShellButton ring=[742,16 34x34 "顯示詳情面板"]
+6 41 ShellButton ring=[14,60 60x50 "搜尋"]
+6 42 ShellButton ring=[14,112 60x50 "首頁"]
+6 43 ShellButton ring=[14,164 60x50 "音樂庫"]
+6 44 ShellButton ring=[14,216 60x50 "佇列"]
+6 45 ShellButton ring=[14,534 60x50 "設定"]
+6 46 ShellButton ring=[114,530 123x44 "示範歌曲 1"]
+6 47 ShellButton ring=[341,536 32x32 "隨機"]
+6 48 ShellButton ring=[417,533 38x38 "暫停"]
+6 49 ShellButton ring=[461,536 32x32 "下一首"]
+6 50 ShellButton ring=[499,536 32x32 "循環"]
+7 焦點 home charts ring=[276,192 322x62 "示範歌曲 1"]
+7 例外 0 
+none
+
+
+# 第二輪改後 85bcb743，debug 版
+== toast
+  注意：要 1280×800，視窗實際是 1280.0, 690.0
+提示的字： Rect.fromLTRB(494.9, 632.5, 727.3, 649.5)
+== panel
+曲名： Rect.fromLTRB(170.0, 534.0, 231.5, 552.0)
+播放列： Rect.fromLTRB(104.0, 520.0, 448.0, 584.0)
+例外： none
+== title
+560 高捲到底： 直 88 橫 0
+拉到 630 高： 直 18 橫 0
+== queue
+佇列鈕： Focus ring=[705,452 63x28 "佇列"]
+播放列： Rect.fromLTRB(104.0, 520.0, 776.0, 584.0)
+== laps
+1 home charts ring=[100,214 330x62 "示範歌曲 1"]
+2 ShellButton ring=[104,158 77x26 "Bilibili"]
+3 ShellButton ring=[400,231 28x28 "更多"]
+4 Focus ring=[705,452 63x28 "佇列"]
+5 ShellButton ring=[104,270 168x210 "示範歌曲 1"]
+6 ShellButton ring=[288,270 168x210 "示範歌曲 2：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+7 ShellButton ring=[472,270 168x210 "示範歌曲 3"]
+8 ShellButton ring=[600,270 168x210 "示範歌曲 4"]
+9 ShellButton ring=[600,270 168x210 "示範歌曲 5：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+10 ShellButton ring=[104,270 168x210 "示範歌曲 6"]
+11 ShellButton ring=[288,270 168x210 "示範歌曲 7"]
+12 ShellButton ring=[472,270 168x210 "示範歌曲 8：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+13 ShellButton ring=[600,270 168x210 "示範歌曲 9"]
+14 ShellButton ring=[600,270 168x210 "示範歌曲 10"]
+15 ShellButton ring=[742,16 34x34 "顯示詳情面板"]
+16 ShellButton ring=[14,60 60x50 "搜尋"]
+17 ShellButton ring=[14,112 60x50 "首頁"]
+18 ShellButton ring=[14,164 60x50 "音樂庫"]
+19 ShellButton ring=[14,216 60x50 "佇列"]
+20 ShellButton ring=[14,534 60x50 "設定"]
+21 ShellButton ring=[114,530 123x44 "示範歌曲 1"]
+22 ShellButton ring=[341,536 32x32 "隨機"]
+23 ShellButton ring=[417,533 38x38 "暫停"]
+24 ShellButton ring=[461,536 32x32 "下一首"]
+25 ShellButton ring=[499,536 32x32 "循環"]
+26 home charts ring=[100,82 330x62 "示範歌曲 1"]
+27 ShellButton ring=[104,82 77x26 "Bilibili"]
+28 ShellButton ring=[400,155 28x28 "更多"]
+29 Focus ring=[705,452 63x28 "佇列"]
+30 ShellButton ring=[104,270 168x210 "示範歌曲 1"]
+31 ShellButton ring=[288,270 168x210 "示範歌曲 2：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+32 ShellButton ring=[472,270 168x210 "示範歌曲 3"]
+33 ShellButton ring=[600,270 168x210 "示範歌曲 4"]
+34 ShellButton ring=[600,270 168x210 "示範歌曲 5：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+35 ShellButton ring=[104,270 168x210 "示範歌曲 6"]
+36 ShellButton ring=[288,270 168x210 "示範歌曲 7"]
+37 ShellButton ring=[472,270 168x210 "示範歌曲 8：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+38 ShellButton ring=[600,270 168x210 "示範歌曲 9"]
+39 ShellButton ring=[600,270 168x210 "示範歌曲 10"]
+40 ShellButton ring=[742,16 34x34 "顯示詳情面板"]
+41 ShellButton ring=[14,60 60x50 "搜尋"]
+42 ShellButton ring=[14,112 60x50 "首頁"]
+43 ShellButton ring=[14,164 60x50 "音樂庫"]
+44 ShellButton ring=[14,216 60x50 "佇列"]
+45 ShellButton ring=[14,534 60x50 "設定"]
+46 ShellButton ring=[114,530 123x44 "示範歌曲 1"]
+47 ShellButton ring=[341,536 32x32 "隨機"]
+48 ShellButton ring=[417,533 38x38 "暫停"]
+49 ShellButton ring=[461,536 32x32 "下一首"]
+50 ShellButton ring=[499,536 32x32 "循環"]
+兩圈順序相同： True ；沒有外框的步數： 0
+== a11y
+  注意：要 1280×800，視窗實際是 1280.0, 690.0
+焦點： home charts ring=[276,192 322x62 "示範歌曲 1"]
+1280 縮到 800 的例外： 0
+== restore
+  注意：要 1280×800，視窗實際是 1280.0, 690.0
+焦點在封面，app：直 202 橫 200 → 直 202 橫 200
+  注意：要 1280×800，視窗實際是 1280.0, 690.0
+焦點在封面，menu：直 202 橫 200 → 直 202 橫 200
+  注意：要 1280×800，視窗實際是 1280.0, 690.0
+焦點在封面，top：直 0 橫 0 → 直 0 橫 0
+== table
+  注意：要 1280×800，視窗實際是 1280.0, 690.0
+焦點在 /home 的列，switch_apps：直 436 橫 0 → 直 436 橫 0；按 ↓ 後 直 172 橫 0 home charts ring=[276,82 322x62 "2"]
+  注意：要 1280×800，視窗實際是 1280.0, 690.0
+焦點在 /home 的列，close_menu：直 436 橫 0 → 直 436 橫 0；按 ↓ 後 直 172 橫 0 home charts ring=[276,82 322x62 "2"]
+焦點在 /queue 的列，switch_apps：直 255 橫 - → 直 255 橫 -；按 ↓ 後 直 187 橫 - queue table ring=[94,82 684x48 "2"]
+焦點在 /search 的列，switch_apps：直 354 橫 - → 直 354 橫 -；按 ↓ 後 直 188 橫 - search results ring=[94,82 684x50 "2"]
+
+# 第二輪改前 06076596，debug 版
+== table
+  注意：要 1280×800，視窗實際是 1280.0, 690.0
+焦點在 /home 的列，switch_apps：直 436 橫 0 → 直 110 橫 0；按 ↓ 後 直 110 橫 0 home charts ring=[276,144 322x62 "2"]
+  注意：要 1280×800，視窗實際是 1280.0, 690.0
+焦點在 /home 的列，close_menu：直 436 橫 0 → 直 110 橫 0；按 ↓ 後 直 110 橫 0 home charts ring=[276,144 322x62 "2"]
+焦點在 /queue 的列，switch_apps：直 255 橫 - → 直 97 橫 -；按 ↓ 後 直 97 橫 - queue table ring=[94,172 684x48 "2"]
+焦點在 /search 的列，switch_apps：直 354 橫 - → 直 138 橫 -；按 ↓ 後 直 138 橫 - search results ring=[94,132 684x50 "2"]
+
+# 第三輪改後 51da9bcf，debug 版
+== long
+/queue 35 首，down：直 1455 橫 - → 直 187 橫 - queue table ring=[94,82 684x48 "2"]
+/queue 35 首，f10：直 1455 橫 - → 直 187 橫 - queue table ring=[94,82 684x48 "2"]，選單開了：True
+/queue 35 首，tab：直 1455 橫 - → 直 187 橫 - queue table ring=[94,82 684x48 "2"]
+/search 35 首，down：直 1604 橫 - → 直 188 橫 - search results ring=[94,82 684x50 "2"]
+/search 35 首，f10：直 1604 橫 - → 直 188 橫 - search results ring=[94,82 684x50 "2"]，選單開了：True
+/search 35 首，tab：直 1604 橫 - → 直 188 橫 - search results ring=[94,82 684x50 "2"]
+/queue 500 首，down：直 23775 橫 - → 直 187 橫 - queue table ring=[94,82 684x48 "2"]
+/queue 500 首，f10：直 23775 橫 - → 直 187 橫 - queue table ring=[94,82 684x48 "2"]，選單開了：True
+/queue 500 首，tab：直 23775 橫 - → 直 187 橫 - queue table ring=[94,82 684x48 "2"]
+/search 500 首，down：直 24854 橫 - → 直 188 橫 - search results ring=[94,82 684x50 "2"]
+/search 500 首，f10：直 24854 橫 - → 直 188 橫 - search results ring=[94,82 684x50 "2"]，選單開了：True
+/search 500 首，tab：直 24854 橫 - → 直 188 橫 - search results ring=[94,82 684x50 "2"]
+== restore
+  注意：要 1280×800，視窗實際是 1280.0, 690.0
+焦點在封面，app：直 202 橫 200 → 直 202 橫 200
+  注意：要 1280×800，視窗實際是 1280.0, 690.0
+焦點在封面，menu：直 202 橫 200 → 直 202 橫 200
+  注意：要 1280×800，視窗實際是 1280.0, 690.0
+焦點在封面，top：直 0 橫 0 → 直 0 橫 0
+== table
+  注意：要 1280×800，視窗實際是 1280.0, 690.0
+焦點在 /home 的列，switch_apps：直 436 橫 0 → 直 436 橫 0；按 ↓ 後 直 172 橫 0 home charts ring=[276,82 322x62 "2"]
+  注意：要 1280×800，視窗實際是 1280.0, 690.0
+焦點在 /home 的列，close_menu：直 436 橫 0 → 直 436 橫 0；按 ↓ 後 直 172 橫 0 home charts ring=[276,82 322x62 "2"]
+焦點在 /queue 的列，switch_apps：直 255 橫 - → 直 255 橫 -；按 ↓ 後 直 187 橫 - queue table ring=[94,82 684x48 "2"]
+焦點在 /search 的列，switch_apps：直 354 橫 - → 直 354 橫 -；按 ↓ 後 直 188 橫 - search results ring=[94,82 684x50 "2"]
+== laps
+1 home charts ring=[100,214 330x62 "示範歌曲 1"]
+2 ShellButton ring=[104,158 77x26 "Bilibili"]
+3 ShellButton ring=[400,231 28x28 "更多"]
+4 Focus ring=[705,452 63x28 "佇列"]
+5 ShellButton ring=[104,270 168x210 "示範歌曲 1"]
+6 ShellButton ring=[288,270 168x210 "示範歌曲 2：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+7 ShellButton ring=[472,270 168x210 "示範歌曲 3"]
+8 ShellButton ring=[600,270 168x210 "示範歌曲 4"]
+9 ShellButton ring=[600,270 168x210 "示範歌曲 5：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+10 ShellButton ring=[104,270 168x210 "示範歌曲 6"]
+11 ShellButton ring=[288,270 168x210 "示範歌曲 7"]
+12 ShellButton ring=[472,270 168x210 "示範歌曲 8：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+13 ShellButton ring=[600,270 168x210 "示範歌曲 9"]
+14 ShellButton ring=[600,270 168x210 "示範歌曲 10"]
+15 ShellButton ring=[742,16 34x34 "顯示詳情面板"]
+16 ShellButton ring=[14,60 60x50 "搜尋"]
+17 ShellButton ring=[14,112 60x50 "首頁"]
+18 ShellButton ring=[14,164 60x50 "音樂庫"]
+19 ShellButton ring=[14,216 60x50 "佇列"]
+20 ShellButton ring=[14,534 60x50 "設定"]
+21 ShellButton ring=[114,530 123x44 "示範歌曲 1"]
+22 ShellButton ring=[341,536 32x32 "隨機"]
+23 ShellButton ring=[417,533 38x38 "暫停"]
+24 ShellButton ring=[461,536 32x32 "下一首"]
+25 ShellButton ring=[499,536 32x32 "循環"]
+26 home charts ring=[100,82 330x62 "示範歌曲 1"]
+27 ShellButton ring=[104,82 77x26 "Bilibili"]
+28 ShellButton ring=[400,155 28x28 "更多"]
+29 Focus ring=[705,452 63x28 "佇列"]
+30 ShellButton ring=[104,270 168x210 "示範歌曲 1"]
+31 ShellButton ring=[288,270 168x210 "示範歌曲 2：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+32 ShellButton ring=[472,270 168x210 "示範歌曲 3"]
+33 ShellButton ring=[600,270 168x210 "示範歌曲 4"]
+34 ShellButton ring=[600,270 168x210 "示範歌曲 5：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+35 ShellButton ring=[104,270 168x210 "示範歌曲 6"]
+36 ShellButton ring=[288,270 168x210 "示範歌曲 7"]
+37 ShellButton ring=[472,270 168x210 "示範歌曲 8：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+38 ShellButton ring=[600,270 168x210 "示範歌曲 9"]
+39 ShellButton ring=[600,270 168x210 "示範歌曲 10"]
+40 ShellButton ring=[742,16 34x34 "顯示詳情面板"]
+41 ShellButton ring=[14,60 60x50 "搜尋"]
+42 ShellButton ring=[14,112 60x50 "首頁"]
+43 ShellButton ring=[14,164 60x50 "音樂庫"]
+44 ShellButton ring=[14,216 60x50 "佇列"]
+45 ShellButton ring=[14,534 60x50 "設定"]
+46 ShellButton ring=[114,530 123x44 "示範歌曲 1"]
+47 ShellButton ring=[341,536 32x32 "隨機"]
+48 ShellButton ring=[417,533 38x38 "暫停"]
+49 ShellButton ring=[461,536 32x32 "下一首"]
+50 ShellButton ring=[499,536 32x32 "循環"]
+兩圈順序相同： True ；沒有外框的步數： 0
+== a11y
+  注意：要 1280×800，視窗實際是 1280.0, 690.0
+焦點： home charts ring=[276,192 322x62 "示範歌曲 1"]
+1280 縮到 800 的例外： 0
+
+# 第四輪改前 2a7a0ce9，debug 版（關不掉的選單會留到下一個情況，所以佇列與搜尋的層數有些含前一次剩的）
+== menu
+/home 看得到 menu：選單 1 層，Esc 一次後 0 層；例外 none
+/home 看得到 menu,menu：選單 2 層，Esc 一次後 1 層；例外 none
+/home 看得到 repeat：選單 1 層，Esc 一次後 0 層；例外 none
+/home 捲遠 menu：選單 1 層，Esc 一次後 0 層；例外 none
+/home 捲遠 menu,menu：選單 2 層，Esc 一次後 1 層；例外 none
+/home 捲遠 repeat：選單 1 層，Esc 一次後 0 層；例外 none
+/home 捲遠 menu,down：選單 1 層，Esc 一次後 0 層；例外 none
+/home 捲遠 menu,push:/search：選單 1 層，Esc 一次後 0 層；例外 none
+/home 捲遠 menu,push:/player：選單 1 層，Esc 一次後 0 層；例外 15:16.27 A RenderFlex overflowed by 2.0 pixels on the bottom. player_page.dart:4
+/queue 看得到 menu：選單 1 層，Esc 一次後 0 層；例外 none
+/queue 看得到 menu,menu：選單 2 層，Esc 一次後 1 層；例外 none
+/queue 看得到 repeat：選單 4 層，Esc 一次後 3 層；例外 none
+/queue 捲遠 menu：選單 3 層，Esc 一次後 2 層；例外 none
+/queue 捲遠 menu,menu：選單 3 層，Esc 一次後 2 層；例外 none
+/queue 捲遠 repeat：選單 5 層，Esc 一次後 4 層；例外 none
+/queue 捲遠 menu,down：選單 4 層，Esc 一次後 3 層；例外 none
+/queue 捲遠 menu,push:/search：選單 3 層，Esc 一次後 2 層；例外 none
+/queue 捲遠 menu,push:/player：選單 1 層，Esc 一次後 0 層；例外 15:48.94 A RenderFlex overflowed by 2.0 pixels on the bottom. player_page.dart:4
+/search 看得到 menu：選單 2 層，Esc 一次後 1 層；例外 none
+/search 看得到 menu,menu：選單 2 層，Esc 一次後 1 層；例外 none
+/search 看得到 repeat：選單 4 層，Esc 一次後 3 層；例外 none
+/search 捲遠 menu：選單 3 層，Esc 一次後 2 層；例外 none
+/search 捲遠 menu,menu：選單 3 層，Esc 一次後 2 層；例外 none
+/search 捲遠 repeat：選單 5 層，Esc 一次後 4 層；例外 none
+/search 捲遠 menu,down：選單 4 層，Esc 一次後 3 層；例外 none
+/search 捲遠 menu,push:/queue：選單 3 層，Esc 一次後 2 層；例外 none
+/search 捲遠 menu,push:/player：選單 1 層，Esc 一次後 0 層；例外 16:21.23 A RenderFlex overflowed by 2.0 pixels on the bottom. player_page.dart:4
+
+# 第四輪改後 8c8b637c，debug 版
+== menu
+/home 看得到 menu：選單 1 層，Esc 一次後 0 層；例外 none
+/home 看得到 menu,menu：選單 1 層，Esc 一次後 0 層；例外 none
+/home 看得到 repeat：選單 1 層，Esc 一次後 0 層；例外 none
+/home 捲遠 menu：選單 1 層，Esc 一次後 0 層；例外 none
+/home 捲遠 menu,menu：選單 1 層，Esc 一次後 0 層；例外 none
+/home 捲遠 repeat：選單 1 層，Esc 一次後 0 層；例外 none
+/home 捲遠 menu,down：選單 0 層，Esc 一次後 0 層；例外 none
+/home 捲遠 menu,push:/search：選單 0 層，Esc 一次後 0 層；例外 none
+/home 捲遠 menu,push:/player：選單 0 層，Esc 一次後 0 層；例外 13:34.89 A RenderFlex overflowed by 2.0 pixels on the bottom. player_page.dart:4
+/queue 看得到 menu：選單 1 層，Esc 一次後 0 層；例外 none
+/queue 看得到 menu,menu：選單 1 層，Esc 一次後 0 層；例外 none
+/queue 看得到 repeat：選單 1 層，Esc 一次後 0 層；例外 none
+/queue 捲遠 menu：選單 1 層，Esc 一次後 0 層；例外 none
+/queue 捲遠 menu,menu：選單 1 層，Esc 一次後 0 層；例外 none
+/queue 捲遠 repeat：選單 1 層，Esc 一次後 0 層；例外 none
+/queue 捲遠 menu,down：選單 0 層，Esc 一次後 0 層；例外 none
+/queue 捲遠 menu,push:/search：選單 0 層，Esc 一次後 0 層；例外 none
+/queue 捲遠 menu,push:/player：選單 0 層，Esc 一次後 0 層；例外 14:07.20 A RenderFlex overflowed by 2.0 pixels on the bottom. player_page.dart:4
+/search 看得到 menu：選單 1 層，Esc 一次後 0 層；例外 none
+/search 看得到 menu,menu：選單 1 層，Esc 一次後 0 層；例外 none
+/search 看得到 repeat：選單 1 層，Esc 一次後 0 層；例外 none
+/search 捲遠 menu：選單 1 層，Esc 一次後 0 層；例外 none
+/search 捲遠 menu,menu：選單 1 層，Esc 一次後 0 層；例外 none
+/search 捲遠 repeat：選單 1 層，Esc 一次後 0 層；例外 none
+/search 捲遠 menu,down：選單 0 層，Esc 一次後 0 層；例外 none
+/search 捲遠 menu,push:/queue：選單 0 層，Esc 一次後 0 層；例外 none
+/search 捲遠 menu,push:/player：選單 0 層，Esc 一次後 0 層；例外 14:39.82 A RenderFlex overflowed by 2.0 pixels on the bottom. player_page.dart:4
+== table
+  注意：要 1280×800，視窗實際是 1274.0, 690.0
+焦點在 /home 的列，switch_apps：直 436 橫 0 → 直 436 橫 0；按 ↓ 後 直 172 橫 0 home charts ring=[276,82 319x62 "2"]
+  注意：要 1280×800，視窗實際是 1274.0, 690.0
+焦點在 /home 的列，close_menu：直 436 橫 0 → 直 436 橫 0；按 ↓ 後 直 172 橫 0 home charts ring=[276,82 319x62 "2"]
+焦點在 /queue 的列，switch_apps：直 255 橫 - → 直 255 橫 -；按 ↓ 後 直 187 橫 - queue table ring=[94,82 684x48 "2"]
+焦點在 /search 的列，switch_apps：直 354 橫 - → 直 354 橫 -；按 ↓ 後 直 188 橫 - search results ring=[94,82 684x50 "2"]
+== long
+/queue 35 首，down：直 1455 橫 - → 直 187 橫 - queue table ring=[94,82 684x48 "2"]
+/queue 35 首，f10：直 1455 橫 - → 直 187 橫 - queue table ring=[94,82 684x48 "2"]，選單開了：True
+/queue 35 首，tab：直 1455 橫 - → 直 187 橫 - queue table ring=[94,82 684x48 "2"]
+/search 35 首，down：直 1604 橫 - → 直 188 橫 - search results ring=[94,82 684x50 "2"]
+/search 35 首，f10：直 1604 橫 - → 直 188 橫 - search results ring=[94,82 684x50 "2"]，選單開了：True
+/search 35 首，tab：直 1604 橫 - → 直 188 橫 - search results ring=[94,82 684x50 "2"]
+/queue 500 首，down：直 23775 橫 - → 直 187 橫 - queue table ring=[94,82 684x48 "2"]
+/queue 500 首，f10：直 23775 橫 - → 直 187 橫 - queue table ring=[94,82 684x48 "2"]，選單開了：True
+/queue 500 首，tab：直 23775 橫 - → 直 187 橫 - queue table ring=[94,82 684x48 "2"]
+/search 500 首，down：直 24854 橫 - → 直 188 橫 - search results ring=[94,82 684x50 "2"]
+/search 500 首，f10：直 24854 橫 - → 直 188 橫 - search results ring=[94,82 684x50 "2"]，選單開了：True
+/search 500 首，tab：直 24854 橫 - → 直 188 橫 - search results ring=[94,82 684x50 "2"]
+== laps
+1 home charts ring=[100,214 330x62 "示範歌曲 1"]
+2 ShellButton ring=[104,158 77x26 "Bilibili"]
+3 ShellButton ring=[400,231 28x28 "更多"]
+4 Focus ring=[705,452 63x28 "佇列"]
+5 ShellButton ring=[104,270 168x210 "示範歌曲 1"]
+6 ShellButton ring=[288,270 168x210 "示範歌曲 2：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+7 ShellButton ring=[472,270 168x210 "示範歌曲 3"]
+8 ShellButton ring=[600,270 168x210 "示範歌曲 4"]
+9 ShellButton ring=[600,270 168x210 "示範歌曲 5：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+10 ShellButton ring=[104,270 168x210 "示範歌曲 6"]
+11 ShellButton ring=[288,270 168x210 "示範歌曲 7"]
+12 ShellButton ring=[472,270 168x210 "示範歌曲 8：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+13 ShellButton ring=[600,270 168x210 "示範歌曲 9"]
+14 ShellButton ring=[600,270 168x210 "示範歌曲 10"]
+15 ShellButton ring=[742,16 34x34 "顯示詳情面板"]
+16 ShellButton ring=[14,60 60x50 "搜尋"]
+17 ShellButton ring=[14,112 60x50 "首頁"]
+18 ShellButton ring=[14,164 60x50 "音樂庫"]
+19 ShellButton ring=[14,216 60x50 "佇列"]
+20 ShellButton ring=[14,534 60x50 "設定"]
+21 ShellButton ring=[114,530 123x44 "示範歌曲 1"]
+22 ShellButton ring=[341,536 32x32 "隨機"]
+23 ShellButton ring=[417,533 38x38 "暫停"]
+24 ShellButton ring=[461,536 32x32 "下一首"]
+25 ShellButton ring=[499,536 32x32 "循環"]
+26 home charts ring=[100,82 330x62 "示範歌曲 1"]
+27 ShellButton ring=[104,82 77x26 "Bilibili"]
+28 ShellButton ring=[400,155 28x28 "更多"]
+29 Focus ring=[705,452 63x28 "佇列"]
+30 ShellButton ring=[104,270 168x210 "示範歌曲 1"]
+31 ShellButton ring=[288,270 168x210 "示範歌曲 2：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+32 ShellButton ring=[472,270 168x210 "示範歌曲 3"]
+33 ShellButton ring=[600,270 168x210 "示範歌曲 4"]
+34 ShellButton ring=[600,270 168x210 "示範歌曲 5：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+35 ShellButton ring=[104,270 168x210 "示範歌曲 6"]
+36 ShellButton ring=[288,270 168x210 "示範歌曲 7"]
+37 ShellButton ring=[472,270 168x210 "示範歌曲 8：很長很長的標題要折成兩行才放得下，再長就要截斷"]
+38 ShellButton ring=[600,270 168x210 "示範歌曲 9"]
+39 ShellButton ring=[600,270 168x210 "示範歌曲 10"]
+40 ShellButton ring=[742,16 34x34 "顯示詳情面板"]
+41 ShellButton ring=[14,60 60x50 "搜尋"]
+42 ShellButton ring=[14,112 60x50 "首頁"]
+43 ShellButton ring=[14,164 60x50 "音樂庫"]
+44 ShellButton ring=[14,216 60x50 "佇列"]
+45 ShellButton ring=[14,534 60x50 "設定"]
+46 ShellButton ring=[114,530 123x44 "示範歌曲 1"]
+47 ShellButton ring=[341,536 32x32 "隨機"]
+48 ShellButton ring=[417,533 38x38 "暫停"]
+49 ShellButton ring=[461,536 32x32 "下一首"]
+50 ShellButton ring=[499,536 32x32 "循環"]
+兩圈順序相同： True ；沒有外框的步數： 0

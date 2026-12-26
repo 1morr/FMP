@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -72,6 +74,70 @@ class ShellInsets extends InheritedWidget {
       old.padding != padding ||
       old.topBar != topBar ||
       old.detailPanelOpen != detailPanelOpen;
+}
+
+/// 把 [context] 那一塊捲到頁面上看得到的地方：讓出浮在頁面上的側欄、頂列與
+/// 播放列（[ShellInsets]），已經看得到就不動。框架自己的捲動
+/// （[Scrollable.ensureVisible]）不知道畫面邊緣蓋著這些東西。
+///
+/// [rect] 是 [context] 裡面的一塊；null 是整塊。[context] 是清單（sliver）時
+/// 可以指定還沒建出來的一列，座標從清單的開頭算。
+void revealInPage(BuildContext context, {Rect? rect}) {
+  for (final (position, to) in _scrollsToReveal(context, rect)) {
+    position.jumpTo(to);
+  }
+}
+
+/// [context] 那一塊不用捲就整塊看得到（[revealInPage] 不會動）。
+bool isInSight(BuildContext context) => _scrollsToReveal(context, null).isEmpty;
+
+/// 要看到 [context] 裡的 [rect]，哪些捲動區要捲到哪裡；不用動的不列。
+List<(ScrollPosition, double)> _scrollsToReveal(
+  BuildContext context,
+  Rect? rect,
+) {
+  final page = ShellInsets.of(context);
+  final bar = ShellInsets.topBarOf(context);
+  final target = context.findRenderObject()!;
+  final scrolls = <(ScrollPosition, double)>[];
+  var viewport = RenderAbstractViewport.maybeOf(target);
+  var scroll = Scrollable.maybeOf(context);
+  while (viewport != null && scroll != null) {
+    final (before, after) = switch (axisDirectionToAxis(scroll.axisDirection)) {
+      // 頂列底下還有 24 高的淡出（`home_page.dart` 的 `.edge-top`）。
+      Axis.vertical => (bar.top + bar.height + 24, page.bottom),
+      Axis.horizontal => (page.left, page.right),
+    };
+    final position = scroll.position;
+    final last =
+        viewport.getOffsetToReveal(target, 0, rect: rect).offset - before;
+    final first =
+        viewport.getOffsetToReveal(target, 1, rect: rect).offset + after;
+    // 放不下時先顧開頭。
+    final to = math
+        .min(last, math.max(first, position.pixels))
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    if (to != position.pixels) scrolls.add((position, to));
+    viewport = RenderAbstractViewport.maybeOf(viewport.parent);
+    scroll = Scrollable.maybeOf(scroll.context);
+  }
+  return scrolls;
+}
+
+/// 使用者用鍵盤（Tab、方向鍵）把焦點移到了 [target]，外殼發的（`AppShell`）。
+/// 頁面可以接來把它捲到看得到的地方（[revealInPage]）。切回 App、關掉選單時
+/// 框架把焦點還給原來的東西，不會發，畫面才留在使用者捲到的地方。
+class FocusMovedNotification extends Notification {
+  const FocusMovedNotification(this.target);
+
+  final BuildContext target;
+
+  /// 焦點換過去之後，從它現在在的地方發。
+  static void dispatchFromFocus() {
+    if (FocusManager.instance.primaryFocus?.context case final context?) {
+      FocusMovedNotification(context).dispatch(context);
+    }
+  }
 }
 
 /// 外殼裡的一頁：大標題，下面接著 [children]，整頁一起捲動；沒有內容時

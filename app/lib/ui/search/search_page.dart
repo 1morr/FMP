@@ -66,7 +66,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
   final _scroll = ScrollController();
   final _focus = FocusNode(debugLabel: 'search results');
   late final KeyboardFocus _keyboard;
-  final _menuAnchor = GlobalKey(debugLabel: 'search menu anchor');
+  late final _selectedRow = SelectedRow(_focus);
 
   late final DockHidden _dock;
 
@@ -249,10 +249,14 @@ class _SearchPageState extends ConsumerState<SearchPage>
     if (!node.hasPrimaryFocus) return KeyEventResult.ignored;
     final at = tracks.indexWhere((t) => t.ref == _anchor);
     if (isMenuKey(event) && at >= 0) {
-      final point = menuAnchorOf(_menuAnchor);
-      if (point != null) {
-        showTrackActions(context, ref, tracks[at], at: point);
-      }
+      unawaited(
+        _selectedRow.openMenu(
+          event,
+          selection: () => _anchor,
+          open: (point) =>
+              showTrackActions(context, ref, tracks[at], at: point),
+        ),
+      );
       return KeyEventResult.handled;
     }
     final keys = HardwareKeyboard.instance;
@@ -265,6 +269,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
           ? math.max(0, at - 1)
           : math.min(tracks.length - 1, at + 1);
       setState(() => _selectOnly(tracks[next].ref));
+      unawaited(_selectedRow.reveal());
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.enter ||
@@ -388,19 +393,21 @@ class _SearchPageState extends ConsumerState<SearchPage>
           )
         : null;
     final body = history
-        ? _history(context, typed, table)
+        ? [
+            SliverList.list(
+              children: [...head, ..._history(context, typed, table)],
+            ),
+          ]
         : empty != null
-        ? const <Widget>[]
-        : _results(context, search, visible, tracks, table);
+        ? [SliverList.list(children: head)]
+        : _results(context, head, search, visible, tracks, table);
 
     final scroll = CustomScrollView(
       controller: _scroll,
       slivers: [
         SliverToBoxAdapter(child: SizedBox(height: insets.top)),
-        SliverPadding(
-          padding: horizontal,
-          sliver: SliverList.list(children: [...head, ...body]),
-        ),
+        for (final sliver in body)
+          SliverPadding(key: sliver.key, padding: horizontal, sliver: sliver),
         ?empty,
         SliverToBoxAdapter(child: SizedBox(height: insets.bottom + 80)),
       ],
@@ -454,13 +461,10 @@ class _SearchPageState extends ConsumerState<SearchPage>
       ],
     );
     if (table) {
-      // 整頁只為了接表格的按鍵；對螢幕閱讀器，可聚焦的是一列一列
-      // （`FocusableTableRow`）。
-      page = Focus(
-        focusNode: _focus,
-        includeSemantics: false,
-        // 沒有結果（搜尋紀錄、找不到）時不是 Tab 停點：沒有列可畫外框。
-        skipTraversal: tracks.isEmpty,
+      page = TableFocus(
+        node: _focus,
+        selectedRow: _selectedRow,
+        isEmpty: tracks.isEmpty,
         onKeyEvent: (node, event) => _onKey(node, event, tracks),
         child: page,
       );
@@ -568,8 +572,10 @@ class _SearchPageState extends ConsumerState<SearchPage>
   /// 還沒有結果時的骨架列數。
   static const _startSkeletons = 5;
 
+  /// [head] 接著結果，一段一段的 sliver。
   List<Widget> _results(
     BuildContext context,
+    List<Widget> head,
     SearchState search,
     List<SourceResults> visible,
     List<Track> tracks,
@@ -597,9 +603,14 @@ class _SearchPageState extends ConsumerState<SearchPage>
     // 只看一個出錯、還沒有結果的音源：整頁換成那張說明。
     if (visible.length == 1 && failed.length == 1 && tracks.isEmpty) {
       return [
-        Padding(
-          padding: const EdgeInsets.only(top: 60),
-          child: error(failed.single),
+        SliverList.list(
+          children: [
+            ...head,
+            Padding(
+              padding: const EdgeInsets.only(top: 60),
+              child: error(failed.single),
+            ),
+          ],
         ),
       ];
     }
@@ -610,7 +621,19 @@ class _SearchPageState extends ConsumerState<SearchPage>
     final narrowTable = FormFactor.of(context).widthClass == WidthClass.medium;
     final allLoaded =
         !loading && tracks.isNotEmpty && visible.every((s) => s.isEnd);
-    return [
+    Widget row(int i) => SkeletonCrossFade(
+      key: ValueKey(('arrival', tracks[i].ref)),
+      fade: _arrivalFade,
+      // 剛回來的前幾列底下是原本的骨架，一起交叉淡出。
+      skeleton: i < _startSkeletons
+          ? SearchSkeletonRow(index: i, table: table)
+          : null,
+      child: _row(context, tracks, i, table, narrowTable, current, playing),
+    );
+    List<Widget> partsOf(Track track) =>
+        _partRows(context, track, table, narrowTable, current, playing);
+    final before = [
+      ...head,
       SearchSectionHeader(
         title: t.search.online,
         count: loading && tracks.isEmpty ? null : tracks.length,
@@ -618,23 +641,75 @@ class _SearchPageState extends ConsumerState<SearchPage>
       ),
       if (table) SearchTableHeader(narrow: narrowTable),
       for (final s in failed) error(s),
-      for (final (i, track) in tracks.indexed) ...[
-        SkeletonCrossFade(
-          key: ValueKey(('arrival', track.ref)),
-          fade: _arrivalFade,
-          // 剛回來的前幾列底下是原本的骨架，一起交叉淡出。
-          skeleton: i < _startSkeletons
-              ? SearchSkeletonRow(index: i, table: table)
-              : null,
-          child: _row(context, tracks, i, table, narrowTable, current, playing),
-        ),
-        ..._partRows(context, track, table, narrowTable, current, playing),
-      ],
+    ];
+    final after = [
       if (loading)
         for (var i = 0; i < (tracks.isEmpty ? _startSkeletons : 2); i++)
           SearchSkeletonRow(index: i, table: table),
       if (allLoaded) SearchFoot(t.search.allLoaded, table: table),
     ];
+    if (!table) {
+      return [
+        SliverList.list(
+          children: [
+            ...before,
+            for (final (i, track) in tracks.indexed) ...[
+              row(i),
+              ...partsOf(track),
+            ],
+            ...after,
+          ],
+        ),
+      ];
+    }
+    return [
+      SliverList.list(children: before),
+      ..._tableRows(tracks, row, partsOf),
+      SliverList.list(children: after),
+    ];
+  }
+
+  /// 表格的列：一段段定高的清單，中間隔著分 P（高度會變）。定高的清單能直接
+  /// 跳到遠處，不必把中間的列一一建出來，鍵盤才捲得回選取的那列。
+  List<Widget> _tableRows(
+    List<Track> tracks,
+    Widget Function(int i) row,
+    List<Widget> Function(Track track) partsOf,
+  ) {
+    final selected = tracks.indexWhere((t) => t.ref == _anchor);
+    final slivers = <Widget>[];
+    var from = 0;
+    for (final (i, track) in tracks.indexed) {
+      final parts = partsOf(track);
+      if (parts.isEmpty && i < tracks.length - 1) continue;
+      final first = from;
+      final at = selected - first;
+      from = i + 1;
+      slivers.add(
+        SelectedRowSliver(
+          key: ValueKey(('rows', tracks[first].ref)),
+          selectedRow: at >= 0 && at < from - first ? _selectedRow : null,
+          topIn: (_) => at * SearchTableRow.height,
+          height: SearchTableRow.height,
+          sliver: SliverFixedExtentList.list(
+            itemExtent: SearchTableRow.height,
+            children: [for (var j = first; j < from; j++) row(j)],
+          ),
+        ),
+      );
+      if (parts.isNotEmpty) {
+        slivers.add(
+          SliverToBoxAdapter(
+            key: ValueKey(('parts of', track.ref)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: parts,
+            ),
+          ),
+        );
+      }
+    }
+    return slivers;
   }
 
   /// [track] 已經列出來的分 P；還沒列過（或列失敗）是 null。不替沒展開過的
@@ -680,7 +755,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
         playing: playing,
         selected: _selected.contains(track.ref),
         focused: track.ref == _anchor && _keyboard.value,
-        menuAnchor: track.ref == _anchor ? _menuAnchor : null,
+        selectedRow: track.ref == _anchor ? _selectedRow : null,
         // 中間隔著展開的分 P 列時不相接。
         joinAbove:
             i > 0 &&

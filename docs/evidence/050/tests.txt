@@ -1,0 +1,98 @@
+# 新測試在改前的 lib/ui（93aff067）
++0 -1: now_playing_test.dart: the capsule beside the floating panel at 720 wide it keeps the title [E]
++0 -2: now_playing_test.dart: the capsule beside the floating panel at 800 wide it keeps the title [E]
++0 -3: home_page_test.dart: keyboard through the covers switching apps gives the focus back to a cover without scrolling to it [E]
++0 -4: now_playing_test.dart: the capsule beside the floating panel at 900 wide it keeps the title [E]
++0 -5: player_page_test.dart: a toast on the player has at least 4.5 contrast in the light theme [E]
++0 -6: home_page_test.dart: keyboard through the covers closing a menu gives the focus back to a cover without scrolling to it [E]
++0 -7: queue_page_test.dart: accessibility desktop: Down and Up keep the selected row clear of the bars [E]
++0 -8: home_page_test.dart: keyboard through the covers 720 x 560: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -9: home_page_test.dart: keyboard through the covers 800 x 600: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -10: home_page_test.dart: keyboard through the covers 1000 x 760: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -11: home_page_test.dart: keyboard through the covers 1200 x 800 with the panel: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -12: home_page_test.dart: keyboard through the covers 1200 x 800 without the panel: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -13: home_page_test.dart: keyboard through the covers 1280 x 800 with the panel: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -14: home_page_test.dart: keyboard through the covers 1280 x 800 without the panel: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -15: home_page_test.dart: keyboard through the covers 1440 x 900 with the panel: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -16: home_page_test.dart: keyboard through the covers 1440 x 900 without the panel: Tab goes round twice in the same order with the focus in sight at every stop [E]
++1 -17: home_page_test.dart: keyboard through the covers 800 x 600: ↓ and ↑ walk the chart and keep the selected row in sight [E]
++2 -18: home_page_test.dart: growing the window until the page scrolls back leaves only the large title [E]
++2 -19: home_page_test.dart: accessibility resizing across the width classes with a row selected keeps the semantics intact and the menu key working [E]
++2 -19: Some tests failed.
+
+# 同樣的測試，改後
++21: All tests passed!
+
+# 第二輪：新測試在改前（06076596）
++1 -1: queue_page_test.dart: accessibility desktop: switching apps leaves the page where the mouse scrolled it [E]
++1 -2: search_page_test.dart: accessibility desktop: switching apps leaves the results where the mouse scrolled them [E]
++2 -3: home_page_test.dart: keyboard through the covers switching apps gives the focus back to the chart without scrolling to the selected row [E]
++2 -4: home_page_test.dart: keyboard through the covers closing a menu gives the focus back to the chart without scrolling to the selected row [E]
++3 -4: Some tests failed.
+
+# 第二輪：改後（85bcb743）
++7: All tests passed!
+
+# 第三輪：新測試在 main（93aff067）
++0 -1: search_page_test.dart: accessibility 1280 wide, 35 results: the keyboard brings back a selected row that is scrolled far away [E]
++0 -2: queue_page_test.dart: accessibility 1280 wide, 35 tracks: the keyboard brings back a selected row that is scrolled far away [E]
++0 -3: queue_page_test.dart: accessibility 1280 wide, 500 tracks: the keyboard brings back a selected row that is scrolled far away [E]
++0 -4: queue_page_test.dart: accessibility 800 wide, 35 tracks: the keyboard brings back a selected row that is scrolled far away [E]
++0 -5: queue_page_test.dart: accessibility 800 wide, 500 tracks with a temporary one: the keyboard brings back a selected row that is scrolled far away [E]
++0 -6: search_page_test.dart: accessibility 1280 wide, 500 results: the keyboard brings back a selected row that is scrolled far away [E]
++0 -7: queue_page_test.dart: accessibility desktop: the first Tab into the table goes to playing row 250 of 500 even when it is scrolled far away [E]
++0 -8: queue_page_test.dart: accessibility desktop: the first Tab into the table goes to playing row 500 of 500 even when it is scrolled far away [E]
++0 -9: search_page_test.dart: accessibility 800 wide, 35 results with parts open: the keyboard brings back a selected row that is scrolled far away [E]
++0 -10: queue_page_test.dart: accessibility desktop: the first Tab into the table goes to playing row 1 of 500 even when it is scrolled far away [E]
++0 -11: search_page_test.dart: accessibility 800 wide, 500 results with parts open: the keyboard brings back a selected row that is scrolled far away [E]
++0 -11: Some tests failed.
+
+# 第三輪：改前（7359f755）
++0 -1: queue_page_test.dart: accessibility 1280 wide, 35 tracks: the keyboard brings back a selected row that is scrolled far away [E]
++0 -2: search_page_test.dart: accessibility 1280 wide, 35 results: the keyboard brings back a selected row that is scrolled far away [E]
++0 -3: queue_page_test.dart: accessibility 1280 wide, 500 tracks: the keyboard brings back a selected row that is scrolled far away [E]
++0 -4: queue_page_test.dart: accessibility 800 wide, 35 tracks: the keyboard brings back a selected row that is scrolled far away [E]
++0 -5: queue_page_test.dart: accessibility 800 wide, 500 tracks with a temporary one: the keyboard brings back a selected row that is scrolled far away [E]
++0 -6: search_page_test.dart: accessibility 1280 wide, 500 results: the keyboard brings back a selected row that is scrolled far away [E]
++0 -7: queue_page_test.dart: accessibility desktop: the first Tab into the table goes to playing row 250 of 500 even when it is scrolled far away [E]
++0 -8: search_page_test.dart: accessibility 800 wide, 35 results with parts open: the keyboard brings back a selected row that is scrolled far away [E]
++0 -9: queue_page_test.dart: accessibility desktop: the first Tab into the table goes to playing row 500 of 500 even when it is scrolled far away [E]
++0 -10: queue_page_test.dart: accessibility desktop: the first Tab into the table goes to playing row 1 of 500 even when it is scrolled far away [E]
++0 -11: search_page_test.dart: accessibility 800 wide, 500 results with parts open: the keyboard brings back a selected row that is scrolled far away [E]
++0 -11: Some tests failed.
+
+# 第三輪：改後（51da9bcf）
++11: All tests passed!
+
+# 第四輪：新測試在改前（2a7a0ce9）
++0 -1: home_page_test.dart: keyboard through the covers row keys: opens without waiting when the row is in sight [E]
++0 -2: search_page_test.dart: accessibility desktop: row keys: opens without waiting when the row is in sight [E]
++0 -3: queue_page_test.dart: accessibility desktop: row keys: opens without waiting when the row is in sight [E]
++0 -4: home_page_test.dart: keyboard through the covers row keys: pressed twice opens one menu [E]
++0 -5: queue_page_test.dart: accessibility desktop: row keys: pressed twice opens one menu [E]
++0 -6: search_page_test.dart: accessibility desktop: row keys: pressed twice opens one menu [E]
++0 -7: home_page_test.dart: keyboard through the covers row keys: pressed twice opens one menu for a row far away [E]
++1 -8: queue_page_test.dart: accessibility desktop: row keys: pressed twice opens one menu for a row far away [E]
++2 -9: search_page_test.dart: accessibility desktop: row keys: pressed twice opens one menu for a row far away [E]
++3 -10: queue_page_test.dart: accessibility desktop: row keys: held down opens one menu [E]
++3 -11: home_page_test.dart: keyboard through the covers row keys: does not open over another page pushed meanwhile [E]
++3 -12: search_page_test.dart: accessibility desktop: row keys: held down opens one menu [E]
++3 -13: queue_page_test.dart: accessibility desktop: row keys: held down opens one menu for a row far away [E]
++3 -14: home_page_test.dart: keyboard through the covers row keys: does not open over the player pushed meanwhile [E]
++4 -15: search_page_test.dart: accessibility desktop: row keys: held down opens one menu for a row far away [E]
++4 -16: home_page_test.dart: keyboard through the covers row keys: does not open once the selection moved on [E]
++6 -17: home_page_test.dart: keyboard through the covers row keys: does not open once the table lost the focus [E]
++6 -18: queue_page_test.dart: accessibility desktop: row keys: does not open over another page pushed meanwhile [E]
++8 -19: search_page_test.dart: accessibility desktop: row keys: does not open over another page pushed meanwhile [E]
++10 -20: queue_page_test.dart: accessibility desktop: row keys: does not open over the player pushed meanwhile [E]
++10 -21: search_page_test.dart: accessibility desktop: row keys: does not open over the player pushed meanwhile [E]
++10 -22: queue_page_test.dart: accessibility desktop: row keys: does not open once the selection moved on [E]
++10 -23: queue_page_test.dart: accessibility desktop: row keys: does not open once another row was clicked [E]
++10 -24: search_page_test.dart: accessibility desktop: row keys: does not open once the selection moved on [E]
++10 -25: queue_page_test.dart: accessibility desktop: row keys: does not open once the table lost the focus [E]
++10 -26: search_page_test.dart: accessibility desktop: row keys: does not open once another row was clicked [E]
++12 -27: search_page_test.dart: accessibility desktop: row keys: does not open once the table lost the focus [E]
++18 -27: Some tests failed.
+
+# 第四輪：改後（8c8b637c）
++45: All tests passed!

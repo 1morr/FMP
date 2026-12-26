@@ -200,6 +200,7 @@ class _AppShellState extends ConsumerState<AppShell>
             PreviousFocusIntent: _SkipEmptyPage<PreviousFocusIntent>(
               forward: false,
             ),
+            DirectionalFocusIntent: _MoveInDirection(),
           },
           child: Scaffold(
             backgroundColor: context.fmpColors.bg,
@@ -685,7 +686,21 @@ class _SkipEmptyPage<T extends Intent> extends Action<T> {
     // 焦點在 microtask 裡才換過去；換完落在空的頁面上就再走一格。
     scheduleMicrotask(() {
       if (_emptyPage case final page?) _step(page.enclosingScope!);
+      scheduleMicrotask(FocusMovedNotification.dispatchFromFocus);
     });
     return moved;
+  }
+}
+
+/// 方向鍵照框架預設移動焦點，另外告訴頁面。
+///
+/// 這裡和 [_SkipEmptyPage] 發 [FocusMovedNotification]，不靠
+/// `FocusTraversalPolicy.requestFocusCallback`：Tab 走完一圈繞回來時，框架用
+/// 的是 App 外面（`View`）的 policy，換不掉。
+class _MoveInDirection extends DirectionalFocusAction {
+  @override
+  void invoke(DirectionalFocusIntent intent) {
+    super.invoke(intent);
+    scheduleMicrotask(FocusMovedNotification.dispatchFromFocus);
   }
 }
