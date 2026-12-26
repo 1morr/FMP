@@ -1,5 +1,5 @@
 ---
-status: todo
+status: dropped
 phase: 4
 feature: UI 重新設計
 needs: 050
@@ -10,6 +10,10 @@ needs: 050
 做完：每個情況都正常顯示。
 
 ## Request
+
+> 好，都照建議
+
+（同意併進換新樣子的票，2026-12-26：播放頁的兩項在[票 052](052-player-page.md)，iPad mini 在[票 054](054-phone-home-dock.md)，佇列與搜尋在[票 055](055-queue-search.md)，設定頁在[票 056](056-settings-page.md)。）
 
 （做票 050 時發現的，不是擁有者提的。）
 
