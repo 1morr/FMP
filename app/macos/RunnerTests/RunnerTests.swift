@@ -251,6 +251,17 @@ class TitleBarDoubleClickTests: XCTestCase {
     }
   }
 
+  /// Retina 上視窗可以停在半點。
+  func testGoesBackToAHalfPointFrame() {
+    window.setFrameOrigin(NSPoint(x: window.frame.minX + 0.5, y: window.frame.minY - 0.5))
+    pause(0.6)
+    let original = window.frame
+    doubleClick(top: 10)
+    XCTAssertTrue(isMaximized)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame, original)
+  }
+
   func testGoesBackAfterTheZoomButton() {
     let original = window.frame
     window.performZoom(nil)

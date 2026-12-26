@@ -163,7 +163,10 @@ class MainFlutterWindow: NSWindow {
       noteFrame()
       if isMaximized, let frame = restorableFrame, let screen {
         // 最大的時候可能被搬到別的螢幕，放回去時留在現在這一個。
-        setFrame(reachable(frame, on: [screen]), display: true, animate: true)
+        let target = reachable(frame, on: [screen])
+        setFrame(target, display: true, animate: true)
+        // 動畫的終點會取整，Retina 上的半點要再對準。
+        if self.frame != target { setFrame(target, display: true) }
       } else {
         performZoom(nil)
       }
