@@ -2,7 +2,7 @@
 
 ## 概述
 
-FMP 使用 GitHub Actions 分離一般 CI 和正式 Release。`ci.yml` 會在 PR、`main` push 或手動觸發時執行分析、測試與建置煙霧測試；`release.yml` 只負責既有 `v*` tag 的 Android APK、Windows ZIP/Installer 打包與 GitHub Release 發布。應用程式內建檢查更新功能，使用者可在設定頁手動檢查並下載新版本。
+FMP 使用 GitHub Actions 分離一般 CI 和正式 Release。`ci.yml` 只在手動觸發時執行分析、測試與建置煙霧測試；`release.yml` 只負責既有 `v*` tag 的 Android APK、Windows ZIP/Installer 打包與 GitHub Release 發布。應用程式內建檢查更新功能，使用者可在設定頁手動檢查並下載新版本。
 
 本文件描述 CI 和發布流程。本機建置步驟見〈[建置指南](building.md)〉。
 

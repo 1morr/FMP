@@ -24,6 +24,8 @@ analyzer:
     - app/**
     # 新版的實驗程式是各自獨立的 Flutter 專案，有自己的依賴與 analysis_options（M0 票 03）。
     - scripts/**
+    # 票的證據裡附的新版程式片段，import 的是 app/ 的檔，在這裡解析不到。
+    - docs/**
 
 linter:
   # The lint rules applied to this project can be customized in the

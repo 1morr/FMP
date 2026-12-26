@@ -59,7 +59,7 @@ repo 是公開的。commit、文件、票、fixture、log 摘錄與截圖：
 ## 舊版
 
 - 凍結：只收緊急修正，不加功能。改舊版前讀 `lib/AGENTS.md`（Claude Code 只在讀到 `lib/` 底下的檔案時才自動載入它，只改 `test/` 等路徑時要自己打開）。
-- 舊版的 CI 是 `ci.yml`，每次都要綠；發版是 `release.yml`（`v*` tag）。實機驗證用 `verify-legacy-on-device`。
+- 平常不跑舊版的檢查。只有改舊版時才手動跑它的 CI（`gh workflow run ci.yml`），那一次要綠；發版是 `release.yml`（`v*` tag）。實機驗證用 `verify-legacy-on-device`。
 
 ## Issues
 

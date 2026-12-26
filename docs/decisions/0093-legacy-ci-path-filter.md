@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 0146
 decided-by: together
 feature: 開發閘門
 ---

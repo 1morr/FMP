@@ -2,57 +2,17 @@ name: CI
 
 # 根目錄舊專案（凍結，只收緊急修正）的分析、測試與建置煙霧測試；最後的
 # `CI Result` 彙總所有 job 的結果。
-# 只在改到舊版的檔案時觸發（2026-11-19 擁有者定，docs/decisions/0093）；新版
-# `app/` 的檢查在本機閘門。main 沒有要求這個 check，不觸發不會卡住推送。
+# 只由人手動啟動（docs/decisions/0146）：改舊版時在 GitHub 的 Actions 頁按 Run
+# workflow，或 `gh workflow run ci.yml`。新版 `app/` 的檢查在本機閘門。
 on:
-  pull_request:
-    branches:
-      - main
-    paths:
-      - "lib/**"
-      - "test/**"
-      - "tool/**"
-      - "android/**"
-      - "windows/**"
-      - "assets/**"
-      - "licenses/**"
-      - "pubspec.yaml"
-      - "pubspec.lock"
-      - "analysis_options.yaml"
-      - "dart_test.yaml"
-      - "slang.yaml"
-      - ".metadata"
-      - "THIRD_PARTY_LICENSES.md"
-      - ".github/workflows/ci.yml"
-  push:
-    branches:
-      - main
-    paths:
-      - "lib/**"
-      - "test/**"
-      - "tool/**"
-      - "android/**"
-      - "windows/**"
-      - "assets/**"
-      - "licenses/**"
-      - "pubspec.yaml"
-      - "pubspec.lock"
-      - "analysis_options.yaml"
-      - "dart_test.yaml"
-      - "slang.yaml"
-      - ".metadata"
-      - "THIRD_PARTY_LICENSES.md"
-      - ".github/workflows/ci.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# PR 的新 push 取代同一個 PR 還在跑的 run；main 與手動觸發則一個 commit 一組，
-# 互不取消。以 ref 分組時，連續合併兩個 PR 會取消前一個 commit 的 run，那個
-# commit 就永遠沒有 CI 結果（2026-09 查到 main 上有 20 個 commit 是這樣）。
+# 一個 commit 一組，同一個 commit 再按一次時取代還在跑的那次。
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ github.workflow }}-${{ github.sha }}
   cancel-in-progress: true
 
 env:
