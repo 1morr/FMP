@@ -29,6 +29,7 @@ needs: 055
 ## References
 - [`DESIGN.md`](../../DESIGN.md)：定案的樣子；`docs/evidence/049/draft-*.jpg` 是樣稿的截圖（圖上的長方形封面改用正方形）。
 - [決定 0129](../decisions/0129-drop-accent-colour.md)。
+- [決定 0133](../decisions/0133-settings-page-y-and-ui-rules.md)：擁有者選了 Y 版當這一頁的底，`DESIGN.md` 第 0 節是它用的規則。
 - `docs/design-brief.md` §11 的〈色彩〉一條：合併時跟著改。
 
 ## Notes
