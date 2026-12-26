@@ -1,5 +1,5 @@
 ---
-status: review
+status: todo
 phase: 5
 feature: 開發閘門
 ---
@@ -31,3 +31,4 @@ repo 是公開的，token、cookie、密碼一旦 commit 進去就等於外流�
 - 舊編號：gates 票 01
 - 舊票要先讀的：spec〈共同規則〉；docs/development.md〈閘門〉〈開發環境與閘門〉
 - 2026-12-26 審查量到：gitleaks 的預設規則抓不到 B 站與網易的登入 cookie，而它們正是這個項目最可能外流的東西，所以 Done when 補一項，用 `.gitleaks.toml` 的自訂規則做。
+- 2026-12-26 第二輪審查打回：`--verbose` 印出命中那一行的前後文，同一行的其他憑證會跟著露出片段。改成只印規則、檔案、行號，不印內容。
