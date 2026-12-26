@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 0135
 decided-by: together
 feature: 專案
 ---
