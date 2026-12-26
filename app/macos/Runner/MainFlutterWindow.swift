@@ -30,8 +30,8 @@ class MainFlutterWindow: NSWindow {
     self.titlebarAppearsTransparent = true
     self.titleVisibility = .hidden
     self.styleMask.insert(.fullSizeContentView)
-    // 桌面視窗最小 720×560（brief〈介面〉）。
-    self.contentMinSize = NSSize(width: 720, height: 560)
+    // 可以縮到手機的大小（brief〈介面〉）；窄於 600 時整套換成手機的畫面。
+    self.contentMinSize = NSSize(width: 360, height: 560)
 
     let channel = FlutterMethodChannel(
       name: "fmp/window",

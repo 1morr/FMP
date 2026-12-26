@@ -32,6 +32,13 @@ void main() {
       expect(Density.of(TargetPlatform.windows), Density.pointer);
       expect(Density.of(TargetPlatform.linux), Density.pointer);
     });
+
+    testWidgets('follows the phone when a desktop window is as narrow as one', (
+      tester,
+    ) async {
+      expect(Density.ofWindow(390), Density.touch);
+      expect(Density.ofWindow(600), Density.pointer);
+    }, variant: TargetPlatformVariant.desktop());
   });
 
   group('a screen reads', () {
