@@ -112,6 +112,15 @@ void main() {
         )
         .where((image) => image.image != null);
     expect(shown, hasLength(1));
+    expect(
+      find.descendant(
+        of: find.byType(Cover).last,
+        matching: find.byWidgetPredicate(
+          (w) => w is Image && !w.excludeFromSemantics,
+        ),
+      ),
+      findsNothing,
+    );
   });
 }
 

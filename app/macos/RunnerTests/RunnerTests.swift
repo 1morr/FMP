@@ -182,6 +182,7 @@ class TitleBarDoubleClickTests: XCTestCase {
 
   override func tearDown() {
     window.titleBarDoubleClickAction = systemAction
+    window.visibleFrame = { $0.visibleFrame }
     super.tearDown()
   }
 
@@ -197,20 +198,29 @@ class TitleBarDoubleClickTests: XCTestCase {
     window.frame.contains(window.screen!.visibleFrame.insetBy(dx: 12, dy: 12))
   }
 
-  private func click(_ count: Int, top: CGFloat) {
-    let point = NSPoint(x: window.frame.width * 0.6, y: window.frame.height - top)
-    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-      NSApp.postEvent(
-        NSEvent.mouseEvent(
-          with: type, location: point, modifierFlags: [],
-          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-          context: nil, eventNumber: 0, clickCount: count, pressure: 1)!, atStart: false)
-    }
+  private func post(_ type: NSEvent.EventType, _ point: NSPoint, count: Int = 1) {
+    NSApp.postEvent(
+      NSEvent.mouseEvent(
+        with: type, location: point, modifierFlags: [],
+        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+        context: nil, eventNumber: 0, clickCount: count, pressure: 1)!, atStart: false)
+  }
+
+  private func blank(top: CGFloat) -> NSPoint {
+    NSPoint(x: window.frame.width * 0.6, y: window.frame.height - top)
+  }
+
+  private func click(_ count: Int, at point: NSPoint) {
+    post(.leftMouseDown, point, count: count)
+    post(.leftMouseUp, point, count: count)
   }
 
   /// 雙擊一次，回傳途中視窗寬度換過幾次方向（變大與變小各算一次）。
   @discardableResult
-  private func doubleClick(top: CGFloat) -> Int {
+  private func doubleClick(top: CGFloat) -> Int { doubleClick(at: blank(top: top)) }
+
+  @discardableResult
+  private func doubleClick(at point: NSPoint) -> Int {
     var turns = 0
     var growing: Bool?
     var width = window.frame.width
@@ -224,9 +234,9 @@ class TitleBarDoubleClickTests: XCTestCase {
       width = now
     }
     defer { NotificationCenter.default.removeObserver(observer) }
-    click(1, top: top)
+    click(1, at: point)
     pause(0.1)
-    click(2, top: top)
+    click(2, at: point)
     pause(1)
     return turns
   }
@@ -257,6 +267,93 @@ class TitleBarDoubleClickTests: XCTestCase {
     pause(0.6)
     doubleClick(top: 34)
     XCTAssertEqual(window.frame, original)
+  }
+
+  /// 最大的視窗被拖到別處，大小沒變就還是最大；放大前的框不會被滿版的框蓋掉。
+  func testGoesBackAfterTheMaximizedWindowWasMoved() {
+    let original = window.frame
+    doubleClick(top: 10)
+    XCTAssertTrue(isMaximized)
+    window.setFrameOrigin(NSPoint(x: window.frame.minX + 100, y: window.frame.minY - 40))
+    pause(0.6)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame.size, original.size)
+  }
+
+  /// Dock 出現或隱藏：螢幕可用範圍變了，視窗沒動。
+  func testGoesBackAfterTheDockShowedOrHid() {
+    let original = window.frame
+    for dock in [90, -90] as [CGFloat] {
+      doubleClick(top: 10)
+      XCTAssertTrue(isMaximized)
+      window.visibleFrame = { screen in
+        var visible = screen.visibleFrame
+        visible.origin.y += dock
+        visible.size.height -= dock
+        return visible
+      }
+      window.setFrameOrigin(NSPoint(x: window.frame.minX + 3, y: window.frame.minY))
+      pause(0.6)
+      XCTAssertEqual(window.restorableFrame, original)
+      doubleClick(top: 10)
+      XCTAssertEqual(window.frame, original, "visible height changed by \(-dock)")
+      window.visibleFrame = { $0.visibleFrame }
+    }
+  }
+
+  /// 手動拉到四邊各差 20 的不算最大。
+  func testFillsAWindowThatIsNotQuiteFull() {
+    let visible = window.screen!.visibleFrame
+    // 高度不能小於視窗的最小高度，筆電的螢幕上只有寬度差得出來。
+    let inset = visible.insetBy(dx: 20, dy: min(20, (visible.height - 560) / 2))
+    window.setFrame(inset, display: true)
+    pause(0.6)
+    XCTAssertEqual(doubleClick(top: 10), 1)
+    XCTAssertEqual(window.frame, visible)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame, inset)
+  }
+
+  /// 三顆燈連同中間的縫是一整塊，給系統，不當成 App 的空白處。系統自己把縫當標題列，雙擊
+  /// 照系統設定做，所以這裡只看 App 的處理有沒有被叫到。
+  func testTheGapsBetweenTheLightsBelongToTheSystem() {
+    let original = window.frame
+    var handled = 0
+    window.titleBarDoubleClickAction = {
+      handled += 1
+      return "None"
+    }
+    for i in 0..<2 {
+      window.setFrame(original, display: true)
+      pause(0.6)
+      let lights = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map {
+        let button = window.standardWindowButton($0)!
+        return button.convert(button.bounds, to: nil)
+      }
+      doubleClick(at: NSPoint(x: (lights[i].maxX + lights[i + 1].minX) / 2, y: lights[i].midY))
+      XCTAssertEqual(handled, 0, "gap \(i)")
+    }
+    doubleClick(top: 20)
+    XCTAssertEqual(handled, 1, "blank space still belongs to the app")
+  }
+
+  /// 按著的時候視窗失去焦點，或開始拖視窗（系統收走放開）：下一次雙擊照樣算數。
+  func testAnInterruptedPressDoesNotSwallowTheNextDoubleClick() {
+    post(.leftMouseDown, blank(top: 20))
+    pause(0.2)
+    NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+    pause(0.6)
+    XCTAssertEqual(doubleClick(top: 20), 1, "after losing focus")
+    XCTAssertTrue(isMaximized)
+    doubleClick(top: 20)
+
+    let from = blank(top: 20)
+    post(.leftMouseDown, from)
+    for step in 1...4 {
+      post(.leftMouseDragged, NSPoint(x: from.x + CGFloat(step) * 4, y: from.y))
+    }
+    pause(0.6)
+    XCTAssertEqual(doubleClick(top: 20), 1, "after dragging the window")
   }
 
   func testDoesNothingWhenTheSystemSettingIsNone() {
@@ -318,6 +415,36 @@ class FullScreenTests: XCTestCase {
     XCTAssertEqual(window.frame, frame)
     XCTAssertEqual(lights(), before)
     XCTAssertFalse(window.standardWindowButton(.closeButton)!.isHidden)
+  }
+}
+
+extension FullScreenTests {
+  /// 一離開就再進，連續幾次也不漂移。
+  func testGoingStraightBackInDoesNotDrift() {
+    AppWindow.waitUntilLaidOut()
+    AppWindow.resize(to: AppWindow.railSize)
+    RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.6))
+    let window = AppWindow.window
+    let frame = window.frame
+    var left = 6
+    let done = expectation(description: "left full screen for the last time")
+    let observers = [
+      NotificationCenter.default.addObserver(
+        forName: NSWindow.didEnterFullScreenNotification, object: window, queue: nil
+      ) { _ in DispatchQueue.main.async { window.toggleFullScreen(nil) } },
+      NotificationCenter.default.addObserver(
+        forName: NSWindow.didExitFullScreenNotification, object: window, queue: nil
+      ) { _ in
+        XCTAssertEqual(window.frame, frame)
+        left -= 1
+        if left == 0 { done.fulfill() } else { window.toggleFullScreen(nil) }
+      },
+    ]
+    defer { observers.forEach(NotificationCenter.default.removeObserver) }
+    window.toggleFullScreen(nil)
+    wait(for: [done], timeout: 40)
+    RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
+    XCTAssertEqual(window.frame, frame)
   }
 }
 

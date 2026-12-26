@@ -11,8 +11,8 @@ import 'package:fmp/platform/window_chrome.dart';
 /// 放回系統原位，畫面不必各自記得送。同一幀裡側欄換成細欄不會先送 null。
 /// 版面是哪一級由 Dart 決定，原生端不重抄斷點。其他平台只放 [child]。
 ///
-/// 反方向也走同一個頻道：進出全螢幕時原生端送 `setFullScreen`，留位的地方都讀
-/// [insetOf]。
+/// 反方向也走同一個頻道：進出全螢幕時原生端送 `setFullScreen`，送燈位時也回現在是不是
+/// 全螢幕；留位的地方都讀 [insetOf]。
 class TrafficLights extends StatefulWidget {
   const TrafficLights({super.key, required this.child});
 
@@ -47,8 +47,8 @@ class _TrafficLightsState extends State<TrafficLights> {
     super.initState();
     if (WindowChrome.insetTrafficLights) {
       _channel.setMethodCallHandler((call) async {
-        if (call.method == 'setFullScreen' && mounted) {
-          setState(() => _fullScreen = call.arguments as bool);
+        if (call.method == 'setFullScreen') {
+          _setFullScreen(call.arguments as bool);
         }
       });
     }
@@ -72,7 +72,14 @@ class _TrafficLightsState extends State<TrafficLights> {
       return;
     }
     _sent = spot;
-    _channel.invokeMethod<void>('setTrafficLights', spot);
+    // 回的是現在是不是全螢幕：開 App 時就在全螢幕、熱重啟，都靠它知道。
+    _channel.invokeMethod<bool>('setTrafficLights', spot).then((value) {
+      if (value != null) _setFullScreen(value);
+    });
+  }
+
+  void _setFullScreen(bool value) {
+    if (mounted && value != _fullScreen) setState(() => _fullScreen = value);
   }
 
   @override

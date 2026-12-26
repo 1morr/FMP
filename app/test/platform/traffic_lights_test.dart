@@ -10,12 +10,16 @@ void main() {
   final macOS = TargetPlatformVariant.only(TargetPlatform.macOS);
   late List<Object?> sent;
 
+  /// 原生端收到燈位時回的：現在是不是全螢幕。
+  bool? startsFullScreen;
+
   setUp(() {
     sent = [];
+    startsFullScreen = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           if (call.method == 'setTrafficLights') sent.add(call.arguments);
-          return null;
+          return startsFullScreen;
         });
   });
   tearDown(() {
@@ -122,6 +126,14 @@ void main() {
     await fullScreen(tester, false);
     await tester.pumpAndSettle();
     expect(height(tester), 54);
+  }, variant: macOS);
+
+  testWidgets('an app that starts in full screen learns it with the first '
+      'lights spot', (tester) async {
+    startsFullScreen = true;
+    await tester.pumpWidget(app(gap));
+    await tester.pumpAndSettle();
+    expect(height(tester), 8);
   }, variant: macOS);
 
   testWidgets('no room for the lights where the system draws none', (

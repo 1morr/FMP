@@ -119,7 +119,11 @@ class Cover extends ConsumerWidget {
               children: [
                 if (url == this.url)
                   if (_preview(load, context) case final preview?)
-                    Image(image: preview, fit: BoxFit.cover),
+                    Image(
+                      image: preview,
+                      fit: BoxFit.cover,
+                      excludeFromSemantics: true,
+                    ),
                 _FadeInOnce(url: url, ready: frame != null, child: child),
               ],
             ),
