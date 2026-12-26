@@ -1,5 +1,5 @@
 ---
-status: todo
+status: dropped
 phase: 4
 feature: UI 重新設計
 needs: 054
@@ -34,6 +34,7 @@ needs: 054
 - [票 050](050-old-ui-defects.md) 的 Approach：鍵盤焦點與長清單怎麼做的。
 
 ## Notes
+- 2026-12-26 併進票 062 與 065（擁有者同意階段 1 的票單）。
 - `SelectedRowSliver` 與搜尋表格靠定值的列高算位置；標題變兩行後列高不只一種，先決定怎麼算再動手，不能為了量高度把 500 列都建出來。
 - 從票 051 併進來：雙標題、佇列與搜尋的 Tab。
 

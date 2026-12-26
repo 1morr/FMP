@@ -1,5 +1,5 @@
 ---
-status: todo
+status: dropped
 phase: 4
 feature: UI 重新設計
 needs: 052
@@ -34,6 +34,7 @@ needs: 052
 - `DESIGN.md` 6.2：regular 的填色隨底下的亮度連續變濃。
 
 ## Notes
+- 2026-12-26 併進票 062（擁有者同意階段 1 的票單）。
 - 範圍：`app/lib/app/glass/glass.dart` 與它的測試。不改填色的數值，不改套件的原始碼。
 - 修好後，亮封面上的播放列會固定在較深的那個底色，那是 `DESIGN.md` 6.2 原本定的。
 

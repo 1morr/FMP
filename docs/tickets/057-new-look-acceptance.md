@@ -1,5 +1,5 @@
 ---
-status: todo
+status: dropped
 phase: 4
 feature: UI 重新設計
 needs: 059
@@ -29,6 +29,7 @@ needs: 059
 - [`DESIGN.md`](../../DESIGN.md)：定案的樣子；`docs/evidence/049/draft-*.jpg` 是樣稿的截圖（圖上的長方形封面改用正方形）。
 
 ## Notes
+- 2026-12-26 併進票 067（擁有者同意階段 1 的票單）。
 - 這張票只驗收；找到的問題小的直接修，大的另外開票。
 - 清掉 `ui-now-opus` 這個樣稿的 worktree 要等擁有者說 UI 定案。
 

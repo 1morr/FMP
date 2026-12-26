@@ -1,0 +1,2107 @@
+diff --git a/app/lib/core/log/log.dart b/app/lib/core/log/log.dart
+index 4b131a0d..433b6cb1 100644
+--- a/app/lib/core/log/log.dart
++++ b/app/lib/core/log/log.dart
+@@ -67,6 +67,16 @@ class Log {
+     return Log._(logger);
+   }
+ 
++  /// 只印到 console、不寫檔的 log：不經 `main` 組起來時用。
++  factory Log.console({required LogLevel minimumLevel}) => Log._(
++    lg.Logger(
++      filter: lg.ProductionFilter(),
++      printer: _RedactingPrinter(),
++      output: lg.ConsoleOutput(),
++      level: _levels[minimumLevel],
++    ),
++  );
++
+   void debug(String message, {Object? error, StackTrace? stackTrace}) =>
+       _logger.d(message, error: error, stackTrace: stackTrace);
+ 
+diff --git a/app/lib/domain/audio_stream.dart b/app/lib/domain/audio_stream.dart
+index d109de78..069d1c3e 100644
+--- a/app/lib/domain/audio_stream.dart
++++ b/app/lib/domain/audio_stream.dart
+@@ -31,6 +31,17 @@ class AudioStream {
+   /// 不知道時是 null。
+   final SegmentBase? segmentBase;
+ 
++  /// 內容一樣的另一個物件：音訊後端以物件身分認串流，同一個網址再開一次要
++  /// 用新的。
++  AudioStream copy() => AudioStream(
++    url: url,
++    headers: headers,
++    expiresAt: expiresAt,
++    codec: codec,
++    bitrate: bitrate,
++    segmentBase: segmentBase,
++  );
++
+   @override
+   bool operator ==(Object other) =>
+       other is AudioStream &&
+diff --git a/app/lib/platform/audio_backend.dart b/app/lib/platform/audio_backend.dart
+index 947c3ee0..8c17f864 100644
+--- a/app/lib/platform/audio_backend.dart
++++ b/app/lib/platform/audio_backend.dart
+@@ -10,9 +10,8 @@ import 'package:fmp/playback/backends/media_kit_backend.dart';
+ /// 用 just_audio。依賴規則只准 `platform/` 判斷平台（architecture〈依賴規則〉）。
+ ///
+ /// Apple 平台的 just_audio（AVPlayer）把單檔 fragmented MP4 包成 HLS 播
+-/// （ADR 0040）；包不了時寫一筆 warning，照舊直接播。[fetchRange] 換掉抓索引
+-/// 的方式，給測試用。
+-AudioBackend createAudioBackend(Log log, {FetchRange? fetchRange}) {
++/// （ADR 0040）；包不了時寫一筆 warning，照舊直接播。
++AudioBackend createAudioBackend(Log log) {
+   if (Platform.isWindows) {
+     return MediaKitBackend(
+       onMpvOptions: (error) => error == null
+@@ -22,7 +21,7 @@ AudioBackend createAudioBackend(Log log, {FetchRange? fetchRange}) {
+   }
+   if (!Platform.isIOS && !Platform.isMacOS) return JustAudioBackend();
+   return JustAudioBackend(
+-    hls: HlsPackager(fetchRange: fetchRange),
++    hls: HlsPackager(),
+     onHlsUnavailable: (failure) =>
+         log.warning('Playing the stream without HLS: ${failure.reason}'),
+   );
+diff --git a/app/lib/playback/audio_backend.dart b/app/lib/playback/audio_backend.dart
+index e70caa8e..116fb879 100644
+--- a/app/lib/playback/audio_backend.dart
++++ b/app/lib/playback/audio_backend.dart
+@@ -76,6 +76,7 @@ class AudioBackendState {
+     this.playing = false,
+     this.position = Duration.zero,
+     this.duration,
++    this.durationIsReliable = false,
+     this.error,
+   });
+ 
+@@ -95,6 +96,10 @@ class AudioBackendState {
+   /// 串流的長度；還不知道時是 null。後端回報 0 時照實給 0（事實 I4、W4）。
+   final Duration? duration;
+ 
++  /// [duration] 一定是這條串流的長度。AVPlayer 直接播單檔時不可靠：遇到斷線
++  /// 會截短（事實 M14）；其他的是從索引讀出來的。
++  final bool durationIsReliable;
++
+   /// [status] 是 [AudioBackendStatus.failed] 時的原因。
+   final AudioBackendError? error;
+ 
+@@ -103,6 +108,7 @@ class AudioBackendState {
+     bool? playing,
+     Duration? position,
+     Duration? Function()? duration,
++    bool? durationIsReliable,
+     AudioBackendError? Function()? error,
+   }) => AudioBackendState(
+     stream: stream,
+@@ -110,6 +116,7 @@ class AudioBackendState {
+     playing: playing ?? this.playing,
+     position: position ?? this.position,
+     duration: duration == null ? this.duration : duration(),
++    durationIsReliable: durationIsReliable ?? this.durationIsReliable,
+     error: error == null ? this.error : error(),
+   );
+ 
+@@ -121,6 +128,7 @@ class AudioBackendState {
+       other.playing == playing &&
+       other.position == position &&
+       other.duration == duration &&
++      other.durationIsReliable == durationIsReliable &&
+       other.error == error;
+ 
+   @override
+@@ -130,6 +138,7 @@ class AudioBackendState {
+     playing,
+     position,
+     duration,
++    durationIsReliable,
+     error,
+   );
+ 
+diff --git a/app/lib/playback/backends/backend_items.dart b/app/lib/playback/backends/backend_items.dart
+index 8eb97ecb..ceb76121 100644
+--- a/app/lib/playback/backends/backend_items.dart
++++ b/app/lib/playback/backends/backend_items.dart
+@@ -63,10 +63,14 @@ class BackendItems {
+     return const Reopen();
+   }
+ 
++  /// 原生的位置變成 [index] 是不是換了一條（還沒記）。
++  bool movesTo(int index) =>
++      index != _index && index >= 0 && index < _items.length;
++
+   /// 原生的位置變成 [index]，記下來：換了一條就回傳它（它成為目前這條），
+   /// 沒換或不在清單裡（原生清單正被改）是 null。
+   AudioStream? moveTo(int index) {
+-    if (index == _index || index < 0 || index >= _items.length) return null;
++    if (!movesTo(index)) return null;
+     _index = index;
+     return _items[index];
+   }
+diff --git a/app/lib/playback/backends/backend_states.dart b/app/lib/playback/backends/backend_states.dart
+index 45859cd0..7616136c 100644
+--- a/app/lib/playback/backends/backend_states.dart
++++ b/app/lib/playback/backends/backend_states.dart
+@@ -36,6 +36,12 @@ class BackendStates {
+   /// 不收，直到報出比它小的（新那條從頭播）。
+   Duration? _staleFrom;
+ 
++  /// 跳到 [position]：從這裡報起，不必等原生。
++  void seekTo(Duration position) {
++    _staleFrom = null;
++    this.position(position);
++  }
++
+   /// 原生報的播放位置。
+   void position(Duration position) {
+     if (_staleFrom case final stale?) {
+diff --git a/app/lib/playback/backends/hls/hls_packager.dart b/app/lib/playback/backends/hls/hls_packager.dart
+index 09aba727..a2e7daeb 100644
+--- a/app/lib/playback/backends/hls/hls_packager.dart
++++ b/app/lib/playback/backends/hls/hls_packager.dart
+@@ -6,105 +6,202 @@ import 'dart:typed_data';
+ 
+ import 'package:fmp/domain/audio_stream.dart';
+ import 'package:fmp/playback/backends/hls/hls_playlist.dart';
++import 'package:fmp/playback/backends/hls/range_fetch.dart';
+ 
+-/// 對 [url] 帶 [headers] 要 [range] 那段位元組。
+-typedef FetchRange = Future<Uint8List> Function(
+-  Uri url,
+-  Map<String, String> headers,
+-  ByteRange range,
+-);
+-
+-/// 把單檔 fragmented MP4 的串流包成 byte-range HLS（ADR 0040）：讀它的
+-/// sidx，產生清單，由只聽 127.0.0.1 的伺服器提供。AVPlayer 照清單一段一段
+-/// 直接向 CDN 要，連線被 CDN 中途關掉也只影響那一段（事實 M14、M15、F24）。
+-/// 媒體不經過這裡。
++/// 把單檔 fragmented MP4 的串流包成 HLS（ADR 0040）：讀它的 sidx，產生清單，
++/// 由只聽 127.0.0.1 的伺服器提供；每一段也經這個伺服器向 CDN 要
++/// （[fetchRange]）。
+ ///
+-/// 伺服器第一次用到才開，只留最近 [kept] 份清單；路徑是隨機字串，清單裡的
+-/// 簽名網址不讓同機的其他程式猜到。
++/// 段落不讓 AVPlayer 自己向 CDN 要，是因為它播到一半時不說哪裡壞了：網址
++/// 失效（403）只會一直停在緩衝（事實 M18）。經過這裡，連線中途斷掉就接著
++/// 要，救不回來的馬上由 [onBroken] 說。
++///
++/// 伺服器第一次用到才開，只留最近用到的 [kept] 條串流；路徑是隨機字串，不讓
++/// 同機的其他程式猜到。
+ class HlsPackager {
+-  HlsPackager({FetchRange? fetchRange})
+-    : _fetchRange = fetchRange ?? fetchRangeOverHttp;
++  HlsPackager({this._fetchTimings = const FetchTimings()});
++
++  /// 抓索引時還沒有聲音可聽，連不上就早點說；一直不給資料的由播放的看門狗
++  /// 決定多久算太慢。
++  static const _indexTimings = FetchTimings(
++    giveUp: Duration(seconds: 2),
++    retryEvery: Duration(milliseconds: 300),
++  );
+ 
+-  /// 留幾份清單：正在播的、預載的下一首，再多留一點給還在讀清單的播放器。
++  /// 留幾條串流：正在播的、預載的下一首，再多留一點給換曲時還在讀的播放器。
+   static const kept = 4;
+ 
+-  final FetchRange _fetchRange;
++  final FetchTimings _fetchTimings;
++
++  /// 某條串流的段落要不到了；原因不含網址。同一條只說一次。
++  void Function(AudioStream stream, String reason)? onBroken;
++
+   final _random = Random.secure();
+-  final _playlists = <String, List<int>>{};
++
++  /// 依最近用到的順序，最後一個最新。
++  final _served = <String, _Served>{};
++  HttpClient? _client;
+   Future<HttpServer>? _server;
+ 
+-  /// 產生 [stream] 的清單，回傳它在本機的網址。[stream] 要有
+-  /// [AudioStream.segmentBase]。抓不到或讀不懂索引時丟 [HlsUnavailable]。
+-  Future<Uri> playlistFor(AudioStream stream) async {
++  HttpClient get _http => _client ??= HttpClient()..autoUncompress = false;
++
++  /// 產生 [stream] 的清單，回傳它在本機的網址與索引寫的長度。[stream] 要有
++  /// [AudioStream.segmentBase]。抓不到索引時丟 [RangeFetchFailed]，讀不懂時
++  /// 丟 [HlsUnavailable]。
++  Future<({Uri url, Duration duration})> playlistFor(AudioStream stream) async {
+     final base = stream.segmentBase;
+     if (base == null) throw const HlsUnavailable('the stream has no index');
+-    final Uint8List index;
+-    try {
+-      index = await _fetchRange(stream.url, stream.headers, base.index);
+-    } on Object catch (e) {
+-      // 例外訊息常帶整個網址（HttpException.uri），只留型別。
+-      throw HlsUnavailable('fetching the index failed: ${e.runtimeType}');
+-    }
++    final index = BytesBuilder(copy: false);
++    await fetchRange(
++      _http,
++      stream,
++      base.index,
++      timings: _indexTimings,
++    ).forEach(index.add);
+     final List<MediaSegment> segments;
+     try {
+-      segments = readSegmentIndex(index, indexOffset: base.index.first);
++      segments = readSegmentIndex(
++        index.takeBytes(),
++        indexOffset: base.index.first,
++      );
+     } on FormatException catch (e) {
+       throw HlsUnavailable('reading the index failed: ${e.message}');
+     }
+-    final playlist = hlsPlaylist(
+-      url: stream.url,
+-      initialization: base.initialization,
+-      segments: segments,
+-    );
+     final server = await (_server ??= _start());
+     final token = [for (var i = 0; i < 16; i++) _random.nextInt(256)]
+         .map((b) => b.toRadixString(16).padLeft(2, '0'))
+         .join();
+-    _playlists[token] = utf8.encode(playlist);
+-    while (_playlists.length > kept) {
+-      _playlists.remove(_playlists.keys.first);
++    _served[token] = _Served(stream, base.initialization, segments);
++    while (_served.length > kept) {
++      _served.remove(_served.keys.first);
+     }
+-    return Uri(
+-      scheme: 'http',
+-      host: InternetAddress.loopbackIPv4.address,
+-      port: server.port,
+-      path: '/$token.m3u8',
++    return (
++      url: Uri(
++        scheme: 'http',
++        host: InternetAddress.loopbackIPv4.address,
++        port: server.port,
++        path: '/$token/$_playlistName',
++      ),
++      duration: segments.fold(Duration.zero, (sum, s) => sum + s.duration),
+     );
+   }
+ 
++  static const _playlistName = 'index.m3u8';
++
+   Future<HttpServer> _start() async {
+     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+-    server.listen((request) {
+-      final segments = request.uri.pathSegments;
+-      final token = segments.length == 1 && segments.single.endsWith('.m3u8')
+-          ? segments.single.substring(0, segments.single.length - 5)
+-          : null;
+-      final body = _playlists[token];
+-      final response = request.response;
+-      if (body == null) {
+-        response.statusCode = HttpStatus.notFound;
+-      } else {
++    server.listen((request) => unawaited(_handle(request)));
++    return server;
++  }
++
++  Future<void> _handle(HttpRequest request) async {
++    final response = request.response;
++    final path = request.uri.pathSegments;
++    final served = path.length == 2 ? _served.remove(path.first) : null;
++    if (served != null) _served[path.first] = served;
++    final file = served == null ? null : path.last;
++    final range = file == null ? null : served!.rangeOf(file);
++    try {
++      if (file == _playlistName) {
++        final body = utf8.encode(
++          hlsPlaylist(
++            initialization: initializationName,
++            segments: [
++              for (final (i, s) in served!.segments.indexed)
++                (uri: segmentName(i), duration: s.duration),
++            ],
++          ),
++        );
+         response.headers
+           ..contentType = ContentType('application', 'vnd.apple.mpegurl')
+           ..contentLength = body.length;
+         if (request.method != 'HEAD') response.add(body);
++      } else if (range != null) {
++        // 已經壞了的不再向 CDN 要，照下面一樣不回。
++        if (served!.broken) return;
++        await _relay(served, range, response);
++      } else {
++        response.statusCode = HttpStatus.notFound;
+       }
++      await response.close();
++    } on RangeFetchFailed catch (failure) {
++      if (!served!.broken) {
++        served.broken = true;
++        onBroken?.call(served.stream, failure.reason);
++      }
++      // 不回也不斷線：回錯誤的話 AVPlayer 會把前面那段當成整首、當作播完
++      // （事實 M18），還會接到預載的下一首。它在等的時候音訊後端會換掉這條，
++      // 連線就由它關。
++    } on Object {
+       // 播放器讀到一半斷線不是錯誤。
+-      response.close().catchError((Object _) {});
+-    });
+-    return server;
++    }
++  }
++
++  /// 把 [range] 從 CDN 轉給播放器。播放器走了（換曲、拖動）就不再要。
++  Future<void> _relay(
++    _Served served,
++    ByteRange range,
++    HttpResponse response,
++  ) async {
++    response.headers.contentType = ContentType('audio', 'mp4');
++    var gone = false;
++    unawaited(
++      response.done.then(
++        (_) => gone = true,
++        onError: (Object _) => gone = true,
++      ),
++    );
++    final chunks = fetchRange(
++      _http,
++      served.stream,
++      range,
++      timings: _fetchTimings,
++      cancelled: () => gone,
++    );
++    await for (final chunk in chunks) {
++      if (gone) return;
++      if (response.contentLength < 0) response.contentLength = range.length;
++      response.add(chunk);
++    }
+   }
+ 
+-  /// 關掉伺服器；之後不能再用。
++  /// 關掉伺服器與連線；之後不能再用。
+   Future<void> close() async {
+-    _playlists.clear();
++    _served.clear();
++    onBroken = null;
++    _client?.close(force: true);
+     final server = _server;
+     _server = null;
+     if (server != null) await (await server).close(force: true);
+   }
++
++  static const initializationName = 'init.mp4';
++  static String segmentName(int index) => '$index.m4s';
+ }
+ 
+-/// 播不了 HLS 包裝，呼叫端照舊直接播網址。訊息不含網址。
++/// 本機伺服器上的一條串流。
++class _Served {
++  _Served(this.stream, this._initialization, this.segments);
++
++  final AudioStream stream;
++  final ByteRange _initialization;
++  final List<MediaSegment> segments;
++
++  /// 已經說過壞了：不再替它向 CDN 要。
++  bool broken = false;
++
++  /// [file] 是檔案裡的哪一段；不是媒體是 null。
++  ByteRange? rangeOf(String file) {
++    if (file == HlsPackager.initializationName) return _initialization;
++    final index = file.endsWith('.m4s')
++        ? int.tryParse(file.substring(0, file.length - 4))
++        : null;
++    if (index == null || index < 0 || index >= segments.length) return null;
++    return segments[index].range;
++  }
++}
++
++/// 索引讀不懂，播不了 HLS 包裝，呼叫端照舊直接播網址。訊息不含網址。
+ class HlsUnavailable implements Exception {
+   const HlsUnavailable(this.reason);
+ 
+@@ -113,34 +210,3 @@ class HlsUnavailable implements Exception {
+   @override
+   String toString() => 'HlsUnavailable: $reason';
+ }
+-
+-/// [FetchRange] 的預設做法：dart:io 的 [HttpClient]，要求 206 且長度剛好。
+-Future<Uint8List> fetchRangeOverHttp(
+-  Uri url,
+-  Map<String, String> headers,
+-  ByteRange range,
+-) async {
+-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+-  try {
+-    final request = await client.getUrl(url);
+-    headers.forEach(request.headers.set);
+-    request.headers.set(
+-      HttpHeaders.rangeHeader,
+-      'bytes=${range.first}-${range.last}',
+-    );
+-    final response = await request.close().timeout(const Duration(seconds: 10));
+-    if (response.statusCode != HttpStatus.partialContent) {
+-      await response.drain<void>();
+-      throw HttpException('status ${response.statusCode}');
+-    }
+-    final bytes = BytesBuilder(copy: false);
+-    await response.timeout(const Duration(seconds: 10)).forEach(bytes.add);
+-    final body = bytes.takeBytes();
+-    if (body.length != range.length) {
+-      throw HttpException('got ${body.length} of ${range.length} bytes');
+-    }
+-    return body;
+-  } finally {
+-    client.close(force: true);
+-  }
+-}
+diff --git a/app/lib/playback/backends/hls/hls_playlist.dart b/app/lib/playback/backends/hls/hls_playlist.dart
+index 5663bcf9..4e31d531 100644
+--- a/app/lib/playback/backends/hls/hls_playlist.dart
++++ b/app/lib/playback/backends/hls/hls_playlist.dart
+@@ -86,12 +86,11 @@ List<MediaSegment> readSegmentIndex(
+   ];
+ }
+ 
+-/// 把單檔 fragmented MP4 寫成 VOD 的 HLS 清單（RFC 8216）：每段一個
+-/// `EXT-X-BYTERANGE`，init 用 `EXT-X-MAP`，全部指同一個 [url]（ADR 0040）。
++/// VOD 的 HLS 清單（RFC 8216）：fMP4 的 [initialization] 與每一段媒體的網址
++/// 與長度，網址相對於清單。
+ String hlsPlaylist({
+-  required Uri url,
+-  required ByteRange initialization,
+-  required List<MediaSegment> segments,
++  required String initialization,
++  required List<({String uri, Duration duration})> segments,
+ }) {
+   final longest = segments
+       .map((s) => s.duration.inMicroseconds)
+@@ -103,17 +102,13 @@ String hlsPlaylist({
+     ..writeln('#EXT-X-TARGETDURATION:${(longest / 1000000).round()}')
+     ..writeln('#EXT-X-PLAYLIST-TYPE:VOD')
+     ..writeln('#EXT-X-INDEPENDENT-SEGMENTS')
+-    ..writeln(
+-      '#EXT-X-MAP:URI="$url",'
+-      'BYTERANGE="${initialization.length}@${initialization.first}"',
+-    );
++    ..writeln('#EXT-X-MAP:URI="$initialization"');
+   for (final s in segments) {
+     out
+       ..writeln(
+         '#EXTINF:${(s.duration.inMicroseconds / 1000000).toStringAsFixed(6)},',
+       )
+-      ..writeln('#EXT-X-BYTERANGE:${s.range.length}@${s.range.first}')
+-      ..writeln('$url');
++      ..writeln(s.uri);
+   }
+   out.writeln('#EXT-X-ENDLIST');
+   return out.toString();
+diff --git a/app/lib/playback/backends/hls/range_fetch.dart b/app/lib/playback/backends/hls/range_fetch.dart
+new file mode 100644
+index 00000000..56eda811
+--- /dev/null
++++ b/app/lib/playback/backends/hls/range_fetch.dart
+@@ -0,0 +1,96 @@
++import 'dart:async';
++import 'dart:io';
++
++import 'package:fmp/domain/audio_stream.dart';
++
++/// [fetchRange] 等多久；測試縮短它。
++class FetchTimings {
++  const FetchTimings({
++    this.answer = const Duration(seconds: 20),
++    this.silence = const Duration(seconds: 5),
++    this.giveUp = const Duration(seconds: 30),
++    this.retryEvery = const Duration(seconds: 2),
++  });
++
++  /// 連上並等到回應最久多久，過了就換一條連線：慢的伺服器要給它時間。
++  final Duration answer;
++
++  /// 已經在給的資料停了這麼久，就換一條連線。
++  final Duration silence;
++
++  /// 這麼久一個位元組都沒拿到，就算這條串流壞了。
++  final Duration giveUp;
++
++  /// 換連線的間隔；剛斷的第一次不等。
++  final Duration retryEvery;
++}
++
++/// 用 [client] 帶著 [stream] 的 header 要它的 [range] 那段位元組。
++///
++/// 連線中途斷掉、或接了卻不給資料時，從拿到的地方接著要（B 站 CDN 會這樣，
++/// 事實 F24）；[FetchTimings.giveUp] 這麼久都沒有進展才放棄。伺服器明白拒絕
++/// 的（403 是網址失效）不重試，換網址才有用。放棄時丟 [RangeFetchFailed]；
++/// [cancelled] 說不要了就不再連，直接結束。
++Stream<List<int>> fetchRange(
++  HttpClient client,
++  AudioStream stream,
++  ByteRange range, {
++  FetchTimings timings = const FetchTimings(),
++  bool Function()? cancelled,
++}) async* {
++  var received = 0;
++  final idle = Stopwatch()..start();
++  for (var attempt = 0; received < range.length; attempt++) {
++    if (attempt > 0) await Future<void>.delayed(timings.retryEvery);
++    if (cancelled?.call() ?? false) return;
++    HttpClientRequest? request;
++    try {
++      final opened = client.getUrl(stream.url);
++      request = await opened.timeout(
++        timings.answer,
++        onTimeout: () {
++          opened.then((late) => late.abort(), onError: (Object _) {}).ignore();
++          throw TimeoutException('connecting');
++        },
++      );
++      stream.headers.forEach(request.headers.set);
++      request.headers.set(
++        HttpHeaders.rangeHeader,
++        'bytes=${range.first + received}-${range.last}',
++      );
++      final response = await request.close().timeout(timings.answer);
++      if (response.statusCode != HttpStatus.partialContent) {
++        throw RangeFetchFailed('status ${response.statusCode}');
++      }
++      await for (final chunk in response.timeout(timings.silence)) {
++        received += chunk.length;
++        if (received > range.length) {
++          throw const RangeFetchFailed('got more bytes than asked for');
++        }
++        idle.reset();
++        attempt = -1;
++        yield chunk;
++      }
++    } on RangeFetchFailed {
++      request?.abort();
++      rethrow;
++    } on Exception catch (e) {
++      // 斷線、逾時：接著要剩下的。
++      request?.abort();
++      if (idle.elapsed + timings.retryEvery > timings.giveUp) {
++        // 例外訊息常帶整個網址（HttpException.uri），只留型別。
++        throw RangeFetchFailed('no data: ${e.runtimeType}');
++      }
++    }
++  }
++}
++
++/// CDN 不給：拒絕、連不上，或一直不給資料。訊息不含網址。
++class RangeFetchFailed implements Exception {
++  const RangeFetchFailed(this.reason);
++
++  final String reason;
++
++  @override
++  String toString() => 'RangeFetchFailed: $reason';
++}
+diff --git a/app/lib/playback/backends/just_audio_backend.dart b/app/lib/playback/backends/just_audio_backend.dart
+index 5f314a0b..132bd4be 100644
+--- a/app/lib/playback/backends/just_audio_backend.dart
++++ b/app/lib/playback/backends/just_audio_backend.dart
+@@ -6,6 +6,7 @@ import 'package:fmp/playback/audio_backend.dart';
+ import 'package:fmp/playback/backends/backend_items.dart';
+ import 'package:fmp/playback/backends/backend_states.dart';
+ import 'package:fmp/playback/backends/hls/hls_packager.dart';
++import 'package:fmp/playback/backends/hls/range_fetch.dart';
+ import 'package:just_audio/just_audio.dart' as ja;
+ 
+ /// Android、iOS、macOS 的音訊後端（brief〈播放〉、事實 K1）。
+@@ -18,31 +19,54 @@ import 'package:just_audio/just_audio.dart' as ja;
+ /// 給了 [hls] 時（Apple 平台，`platform/audio_backend.dart` 決定），有
+ /// [AudioStream.segmentBase] 的串流改播 [HlsPackager] 產生的清單：AVPlayer
+ /// 直接播單檔 fragmented MP4 時，CDN 中途斷線會讓它把長度截短、提早播完
+-/// （ADR 0040）。包不了就照舊直接播網址，並呼叫 [onHlsUnavailable]。
++/// （ADR 0040）。索引讀不懂就照舊直接播網址，並呼叫 [onHlsUnavailable]；
++/// 抓不到索引是串流壞了，當成開不了。段落也經 [hls] 向 CDN 要：網址播到
++/// 一半失效時 AVPlayer 不報錯、只一直緩衝（事實 M18），[hls] 會說，緩衝的
++/// 播完時就當成播放中出錯。
+ ///
+ /// 預載的那條是 just_audio 清單的第二項：原生播放器自己決定什麼時候緩衝它
+ /// （事實 K31），目前這條播完就自己接過去；[load] 它時用 `seek(index:)`
+ /// 跳過去、不重開（事實 I4）。換過去之後把播過的那項移掉，清單最多兩項。
+ class JustAudioBackend implements AudioBackend {
+   JustAudioBackend({this.hls, this.onHlsUnavailable}) {
++    hls?.onBroken = _onBroken;
+     _subscriptions = [
++      _player.playbackEventStream.listen((event) {
++        final own = _unconfirmed;
++        if (own == null || identical(event, own)) return;
++        // 原生的時間只到毫秒。
++        if (event.processingState == ja.ProcessingState.ready &&
++            event.updateTime.millisecondsSinceEpoch >=
++                own.updateTime.millisecondsSinceEpoch) {
++          _unconfirmed = null;
++          _states.update(_withPlayerState);
++        }
++      }),
+       _player.playerStateStream.listen((s) {
+         _playerState = s;
++        if (s.processingState == ja.ProcessingState.completed &&
++            _failIfCutShort()) {
++          return;
++        }
+         _states.update(_withPlayerState);
++        _failWhenDry();
+       }),
+       _player.positionStream.listen((p) {
+         // 載入中、跳到預載那項時報的可能還是上一條的位置。
+-        if (_pendingLoads == 0 && !_switching) _states.position(p);
++        // 還沒真的在播時，just_audio 自己往前推的也不算。
++        if (_loading == null && !_switching && _unconfirmed == null) {
++          _states.position(p);
++        }
+       }),
+       _player.durationStream.listen(
+         (d) => _states.update(
+-          (state) => _withPlayerState(state.copyWith(duration: () => d)),
++          (state) => _withPlayerState(_withDuration(state, d)),
+         ),
+       ),
+       _player.currentIndexStream.listen(_onIndex),
+       _player.errorStream.listen((e) {
+         // 載入中的錯誤由 setAudioSource 丟出，交給 load 處理。
+-        if (_pendingLoads == 0) _states.fail(_error(e));
++        if (_loading == null) _states.fail(_error(e));
+       }),
+     ];
+   }
+@@ -61,9 +85,6 @@ class JustAudioBackend implements AudioBackend {
+   /// 每次 [load] 加一；載入完時不是自己的就表示被取代了。
+   int _generation = 0;
+ 
+-  /// 還沒回來的 [load] 數。
+-  int _pendingLoads = 0;
+-
+   final _items = BackendItems();
+ 
+   /// 改清單（預載、換到預載的那項）一次一個，照呼叫的順序。
+@@ -83,6 +104,21 @@ class JustAudioBackend implements AudioBackend {
+   /// 一直算緩衝中；B 站的串流都有長度。
+   bool _fromPreload = false;
+ 
++  /// 叫 AVPlayer 播之後 just_audio 自己先報的那個事件；AVPlayer 還沒說它真的
++  /// 在播（可能還在等資料），原生之後報 ready 才清掉。只有 Apple 平台（[hls]）
++  /// 用：just_audio 在原生回應之前就把 `playing` 報成真、位置往前推。
++  ja.PlaybackEvent? _unconfirmed;
++
++  /// 每條串流的索引寫的長度（HLS 包裝時）。
++  final _indexed = Expando<Duration>();
++
++  /// [hls] 說要不到段落的串流與原因。
++  final _broken = Expando<String>();
++
++  /// 正在載入（重開）的那條，與它壞掉的通知：第一段就要不到時 AVPlayer 不
++  /// 一定會說。被取代的那次可能還卡在抓索引，不算在內。
++  ({AudioStream stream, Completer<Never> broken})? _loading;
++
+   @override
+   AudioBackendState get state => _states.current;
+ 
+@@ -105,14 +141,23 @@ class JustAudioBackend implements AudioBackend {
+     _items.clear();
+     _fromPreload = false;
+     _states.reset(stream);
+-    _pendingLoads++;
++    final broken = Completer<Never>()..future.ignore();
++    _loading = (stream: stream, broken: broken);
+     try {
++      // 介面的約定是開好後停在開頭；just_audio 的 playing 會跨來源保留。
++      if (_player.playing) await _player.pause();
+       final url = await _playableUrl(stream);
+       if (generation != _generation) return;
+-      final duration = await _player.setAudioSource(_source(url, stream));
++      final opened = _player.setAudioSource(_source(url, stream))..ignore();
++      final duration = await Future.any([opened, broken.future]);
+       if (generation != _generation) return;
+       _items.opened(stream);
+-      _states.update((s) => s.copyWith(duration: () => duration));
++      _states.update((s) => _withDuration(s, duration));
++    } on RangeFetchFailed catch (e) {
++      if (generation != _generation) return;
++      final error = AudioBackendError(const NetworkError(), e.reason);
++      _states.fail(error);
++      throw error;
+     } on ja.PlayerException catch (e) {
+       if (generation != _generation) return;
+       final error = _error(e);
+@@ -122,13 +167,13 @@ class JustAudioBackend implements AudioBackend {
+       // 被下一次載入取代（介面的約定：直接回來）。
+       return;
+     } finally {
+-      _pendingLoads--;
++      if (identical(_loading?.stream, stream)) _loading = null;
+     }
+   }
+ 
+   /// 換到預載的那項（清單的第 [index] 項）：跳過去、移掉播過的，停在開頭。
+   Future<void> _switchTo(AudioStream stream, int index, int generation) async {
+-    // 不算進 [_pendingLoads]：換過去那一項開不了的錯誤從 errorStream 來
++    // 不算進 [_loading]：換過去那一項開不了的錯誤從 errorStream 來
+     // （AVPlayer 輪到它才報，事實 I4），要照常變成失敗。
+     _states.reset(stream);
+     try {
+@@ -153,10 +198,7 @@ class JustAudioBackend implements AudioBackend {
+     if (generation != _generation) return;
+     _states.update(
+       (s) => _withPlayerState(
+-        s.copyWith(
+-          duration: () => _player.duration,
+-          position: _player.position,
+-        ),
++        _withDuration(s, _player.duration).copyWith(position: _player.position),
+       ),
+     );
+   }
+@@ -167,7 +209,12 @@ class JustAudioBackend implements AudioBackend {
+     if (onTopOf == null) return;
+     // 包 HLS 要抓一次索引（幾百毫秒）：先做好再動清單，這段時間原生自己
+     // 接到舊的預載時帳才對得上。
+-    final url = stream == null ? null : await _playableUrl(stream);
++    final Uri? url;
++    try {
++      url = stream == null ? null : await _playableUrl(stream);
++    } on RangeFetchFailed {
++      return; // 預載壞了不報（介面的約定）；輪到它時會重開，那時才報。
++    }
+     if (!identical(_items.current, onTopOf)) return;
+     final edit = _items.preload(stream);
+     if (edit == null) return;
+@@ -190,15 +237,15 @@ class JustAudioBackend implements AudioBackend {
+     // 跳過去的期間原生還會報舊的位置（AVPlayer 2026-11-18 實測），那是
+     // [_switchTo] 自己在換，不是自己接過去。
+     if (index == null || _switching) return;
++    if (_items.movesTo(index) && _failIfCutShort()) return;
+     final next = _items.moveTo(index);
+     if (next == null) return;
+     _fromPreload = true;
+     _states
+       ..advancedTo(next)
+       // 這一項的長度和上一項一樣時 durationStream 不會再發，直接讀。
+-      ..update(
+-        (s) => _withPlayerState(s.copyWith(duration: () => _player.duration)),
+-      );
++      ..update((s) => _withPlayerState(_withDuration(s, _player.duration)));
++    _failWhenDry();
+     final dropping = _edits.run(_dropPlayed);
+     _droppingAfterAdvance = dropping.catchError((Object _) {});
+     unawaited(dropping);
+@@ -210,19 +257,72 @@ class JustAudioBackend implements AudioBackend {
+     }
+   }
+ 
+-  /// 項目的 `tag` 是它的串流，認得出原生清單裡哪項是誰。
++  /// 項目的 `tag` 是它的串流，認得出原生清單裡哪項是誰。header 只給 CDN：
++  /// HLS 包裝時由 [hls] 帶。
+   ja.AudioSource _source(Uri url, AudioStream stream) => ja.AudioSource.uri(
+     url,
+-    headers: stream.headers.isEmpty ? null : stream.headers,
++    headers: stream.headers.isEmpty || url != stream.url
++        ? null
++        : stream.headers,
+     tag: stream,
+   );
+ 
++  /// [hls] 要不到 [stream] 的段落了。
++  void _onBroken(AudioStream stream, String reason) {
++    _broken[stream] = reason;
++    if (_loading case final loading? when identical(loading.stream, stream)) {
++      loading.broken.completeError(RangeFetchFailed(reason));
++      return;
++    }
++    _failWhenDry();
++  }
++
++  /// 原生說目前這條播完了，但離索引寫的長度還很遠：它把沒拿到的當成沒有
++  /// （事實 M14、M18），當成播放中出錯。
++  bool _failIfCutShort() {
++    final state = _states.current;
++    final stream = state.stream;
++    final length = stream == null ? null : _indexed[stream];
++    if (length == null ||
++        _loading != null ||
++        length - state.position < const Duration(seconds: 3)) {
++      return false;
++    }
++    _states.fail(
++      AudioBackendError(
++        const NetworkError(),
++        _broken[stream!] ?? 'ended at ${state.position} of $length',
++      ),
++    );
++    // 原生可能已經接到預載的下一首了。
++    unawaited(_player.pause());
++    return true;
++  }
++
++  /// 目前這條要不到後面的段落、緩衝的也播完了：不會再出聲，當成播放中出錯。
++  /// 還有緩衝時照常播，暫停中的等繼續播時再說。
++  void _failWhenDry() {
++    final state = _states.current;
++    final stream = state.stream;
++    final reason = stream == null ? null : _broken[stream];
++    if (reason == null || _loading != null || !state.playing) return;
++    if (state.status == AudioBackendStatus.buffering ||
++        state.status == AudioBackendStatus.loading) {
++      _states.fail(AudioBackendError(const NetworkError(), reason));
++    }
++  }
++
+   /// 套上原生最近一次的播放狀態。從預載換過來的那條長度還不知道或是 0
+   /// 時，ready 算緩衝中（事實 I4）。
+   AudioBackendState _withPlayerState(AudioBackendState state) {
+     final player = _playerState;
+     if (player == null) return state;
+     var status = _status(player.processingState);
++    if (_unconfirmed != null &&
++        player.playing &&
++        status == AudioBackendStatus.ready) {
++      status = AudioBackendStatus.buffering;
++    }
+     if (_fromPreload &&
+         status == AudioBackendStatus.ready &&
+         (state.duration ?? Duration.zero) <= Duration.zero) {
+@@ -231,12 +331,26 @@ class JustAudioBackend implements AudioBackend {
+     return state.copyWith(status: status, playing: player.playing);
+   }
+ 
+-  /// 有 [hls] 與索引位置時是本機的 HLS 清單，否則是串流的網址。
++  /// 原生報的長度，HLS 包裝時改用索引寫的。沒包的只有 AVPlayer 不可靠
++  /// （事實 M14）。
++  AudioBackendState _withDuration(AudioBackendState state, Duration? reported) {
++    final stream = state.stream;
++    final indexed = stream == null ? null : _indexed[stream];
++    return state.copyWith(
++      duration: () => indexed ?? reported,
++      durationIsReliable: indexed != null || hls == null,
++    );
++  }
++
++  /// 有 [hls] 與索引位置時是本機的 HLS 清單，否則是串流的網址。抓不到索引時
++  /// 丟 [RangeFetchFailed]。
+   Future<Uri> _playableUrl(AudioStream stream) async {
+     final packager = hls;
+     if (packager == null || stream.segmentBase == null) return stream.url;
+     try {
+-      return await packager.playlistFor(stream);
++      final playlist = await packager.playlistFor(stream);
++      _indexed[stream] = playlist.duration;
++      return playlist.url;
+     } on HlsUnavailable catch (failure) {
+       onHlsUnavailable?.call(failure);
+       return stream.url;
+@@ -249,6 +363,13 @@ class JustAudioBackend implements AudioBackend {
+   @override
+   Future<void> seek(Duration position) async {
+     await _droppingAfterAdvance;
++    // AVPlayer 跳到剛好結尾會一直等資料、不算播完（事實 M18）；跳到差一點的
++    // 地方，馬上就自己播完。
++    if (_states.current.duration case final length? when hls != null) {
++      final last = length - const Duration(milliseconds: 250);
++      if (position > last && last > Duration.zero) position = last;
++    }
++    _states.seekTo(position);
+     await _player.seek(position);
+   }
+ 
+@@ -256,11 +377,16 @@ class JustAudioBackend implements AudioBackend {
+   Future<void> play() async {
+     // just_audio 的 play() 要到暫停或播完才完成，這裡不等（事實 K25）。
+     // 播放中的錯誤另從 errorStream 來，這裡只接住免得成為沒人處理的錯誤。
++    final starting = !_player.playing;
+     unawaited(_player.play().catchError((Object _) {}));
++    if (starting && hls != null) _unconfirmed = _player.playbackEvent;
+   }
+ 
+   @override
+-  Future<void> pause() => _player.pause();
++  Future<void> pause() {
++    _unconfirmed = null;
++    return _player.pause();
++  }
+ 
+   @override
+   Future<void> dispose() async {
+diff --git a/app/lib/playback/backends/media_kit_backend.dart b/app/lib/playback/backends/media_kit_backend.dart
+index 3bc627be..e8776d2f 100644
+--- a/app/lib/playback/backends/media_kit_backend.dart
++++ b/app/lib/playback/backends/media_kit_backend.dart
+@@ -46,7 +46,9 @@ class MediaKitBackend implements AudioBackend {
+           if (!loaded.isCompleted) loaded.complete(true);
+         }
+         if (_loaded == null) {
+-          _states.update((s) => s.copyWith(duration: () => d));
++          _states.update(
++            (s) => s.copyWith(duration: () => d, durationIsReliable: true),
++          );
+         }
+       }),
+       stream.playlist.listen((playlist) => _onIndex(playlist.index)),
+@@ -170,7 +172,11 @@ class MediaKitBackend implements AudioBackend {
+     final duration = _player.state.duration;
+     _states.update((s) {
+       final next = _withStatus(
+-        s.copyWith(duration: () => duration, position: _player.state.position),
++        s.copyWith(
++          duration: () => duration,
++          durationIsReliable: true,
++          position: _player.state.position,
++        ),
+       );
+       // 逾時時長度還是 0：當成一直在緩衝（事實 W4），交給呼叫端記錄。
+       return duration == Duration.zero
+@@ -224,7 +230,10 @@ class MediaKitBackend implements AudioBackend {
+   Future<void> pause() => _player.pause();
+ 
+   @override
+-  Future<void> seek(Duration position) => _player.seek(position);
++  Future<void> seek(Duration position) {
++    _states.seekTo(position);
++    return _player.seek(position);
++  }
+ 
+   @override
+   Future<void> dispose() async {
+diff --git a/app/lib/playback/playback.dart b/app/lib/playback/playback.dart
+index 8fc7d398..6bb6a71d 100644
+--- a/app/lib/playback/playback.dart
++++ b/app/lib/playback/playback.dart
+@@ -42,6 +42,9 @@ final playbackClockProvider = Provider<DateTime Function()>(
+ 
+ /// 要用串流網址前（暫停後繼續、seek）離過期不到這麼久，就先重新解析
+ /// （architecture〈快取〉）。
++///
++/// 效期很短的網址（不到四倍的時間）只留效期的四分之一，免得剛解析到就算
++/// 快過期、一直重新解析。
+ const refreshBeforeExpiry = Duration(minutes: 2);
+ 
+ /// 正在播的曲目與它的播放狀態；還沒播過是 null。
+@@ -87,6 +90,7 @@ class PlaybackState {
+     this.stream,
+     this.position = Duration.zero,
+     this.duration,
++    this.durationIsReliable = false,
+     this.error,
+   });
+ 
+@@ -102,19 +106,23 @@ class PlaybackState {
+   /// 畫面用 [effectiveDuration]。
+   final Duration? duration;
+ 
++  /// [duration] 一定是這條串流的長度（[AudioBackendState.durationIsReliable]）。
++  final bool durationIsReliable;
++
+   /// [status] 是 [PlaybackStatus.failed] 時的錯誤分類；錯誤分類以外的例外
+   /// （程式錯誤）是 null，細節在 log。
+   final AppError? error;
+ 
+-  /// 畫面顯示的長度：後端回報的長度可信就用它（比插件給的整數秒準），否則用
+-  /// 曲目自己的時長。可信是大於 0、而且和曲目的時長差在 3 秒或 1%（取大的）
+-  /// 內；曲目沒有時長時，大於 0 就用。AVPlayer 遇到 CDN 中途斷線會把長度截短
+-  /// （事實 M14），還不知道時報 0（事實 I4）。
++  /// 畫面顯示的長度：後端回報的長度可信就用它（比插件給的整數秒準，影片有
++  /// 好幾個分 P 時插件給的是整支影片的），否則用曲目自己的時長。後端說可靠
++  /// （[durationIsReliable]）就可信；不然要大於 0、而且和曲目的時長差在 3 秒
++  /// 或 1%（取大的）內；曲目沒有時長時，大於 0 就用。AVPlayer 直接播單檔遇到
++  /// CDN 中途斷線會把長度截短（事實 M14），還不知道時報 0（事實 I4）。
+   Duration? get effectiveDuration {
+     final reported = duration;
+     final own = track.duration;
+     if (reported == null || reported <= Duration.zero) return own;
+-    if (own == null) return reported;
++    if (own == null || durationIsReliable) return reported;
+     return (reported - own).abs() <= _durationTolerance(own) ? reported : own;
+   }
+ 
+@@ -128,6 +136,23 @@ class PlaybackState {
+   /// 要播或正在播：播放鈕顯示暫停。
+   bool get playing => status.wantsToPlay;
+ 
++  /// 同一首，換掉給了的。錯誤不沿用。
++  PlaybackState _with({
++    PlaybackStatus? status,
++    AudioStream? stream,
++    Duration? position,
++    ({Duration? value, bool reliable})? duration,
++    AppError? error,
++  }) => PlaybackState(
++    track: track,
++    status: status ?? this.status,
++    stream: stream ?? this.stream,
++    position: position ?? this.position,
++    duration: duration == null ? this.duration : duration.value,
++    durationIsReliable: duration?.reliable ?? durationIsReliable,
++    error: error,
++  );
++
+   @override
+   String toString() =>
+       'PlaybackState(${track.ref.logId}, ${status.name}, '
+@@ -138,10 +163,14 @@ class PlaybackState {
+ /// 狀態轉成 [PlaybackState]。錯誤轉成錯誤分類並寫 log。佇列、臨時播放與
+ /// 失敗後跳下一首在 `queue_controller.dart`。
+ ///
++/// 使用者要不要聲音只看最後一次操作（[_wantsToPlay]）：解析、載入是非同步
++/// 的，途中按的暫停、繼續、拖動都先記下來，開好時照當下的意思做。
++///
+ /// 串流壞掉（後端開不了、播放中出錯、看門狗）時先重新解析一次、從原本的
+ /// 位置接著播，這一首再壞才報 [PlaybackStatus.failed]；插件解析本身失敗
+-/// 已經過網路層的重試，直接報。串流離過期不到 [refreshBeforeExpiry] 時，
+-/// 暫停後繼續與 seek 先重新解析（architecture〈快取〉）。
++/// 直接報。串流離過期不到 [refreshBeforeExpiry] 時，暫停後繼續與播放中的
++/// seek 先重新解析（architecture〈快取〉）。暫停中不解析：串流壞了或過期了
++/// 只記住位置（[_park]），繼續播時才去拿新的。
+ ///
+ /// 預載下一首（brief〈播放〉）：佇列用 [preloadNext] 說下一首是哪首，這一首
+ /// 開始出聲後先解析它、交給後端排在後面（[AudioBackend.preload]）。播它時
+@@ -152,13 +181,28 @@ class Playback extends Notifier<PlaybackState?> {
+   StreamSubscription<AudioBackendState>? _subscription;
+   int _generation = 0;
+ 
++  /// 使用者要它播：最後一次操作是播放、繼續（或換了一首），不是暫停、停止。
++  bool _wantsToPlay = false;
++
++  /// 後端已經照 [_wantsToPlay] 開始播過（這次開始或繼續之後）；之後後端自己
++  /// 停下來是系統暫停的（來電、拔耳機，事實 K30），之前只是還沒輪到。
++  bool _backendPlayed = false;
++
++  /// 系統暫停的（[_backendPlayed]）；系統叫它繼續時要跟著變回播放。
++  bool _pausedBySystem = false;
++
++  /// 後端正在跳到這裡：跳完之前它報的位置是舊的。
++  Duration? _seekingTo;
++
+   /// 後端已經載入完成的那一次 [play]；之前後端報的長度可能是上一首的。
+   int _loadedGeneration = -1;
+ 
+-  /// 正在開始播的那一次 [play]：叫後端播之前（載入、跳到開始位置）一律算
+-  /// 載入中，不報成停在開頭的暫停。
++  /// 正在開始播的那一次 [play]：叫後端播之前（解析、載入、跳到開始位置）
++  /// 一律算載入中，不報成停在開頭的暫停。
+   int? _startingGeneration;
+ 
++  bool get _starting => _startingGeneration == _generation;
++
+   /// 重啟後還原的那首要從哪裡開始。播它（播放鈕、Toast 的重試、佇列接回
+   /// 它）都從這裡開始，直到真的開始播了（任何一首）才丟掉：第一次播失敗時
+   /// 再按播放仍從這裡開始。
+@@ -172,9 +216,8 @@ class Playback extends Notifier<PlaybackState?> {
+   /// 過期或斷線時還救得回來，播一下就壞的串流也不會一直重來。
+   static const _healthyAfter = Duration(seconds: 30);
+ 
+-  /// 這一次開始播（[_start]）從哪裡開始、要不要接著播。
++  /// 這一次開始播（[_start]）從哪裡開始；開好之前拖動就改它。
+   Duration _startedFrom = Duration.zero;
+-  bool _startAutoplay = true;
+ 
+   /// 這一次開始播（[_start]）已經出過聲；看門狗用哪個門檻看它。
+   bool _sounded = false;
+@@ -243,31 +286,34 @@ class Playback extends Notifier<PlaybackState?> {
+       from = _resumeFrom!.position;
+     }
+     _resolvedAgain = false;
+-    return _start(
+-      track,
+-      from: from,
+-      autoplay: true,
+-      preloaded: _takePreload(track),
+-    );
++    _wantsToPlay = true;
++    return _start(track, from: from, preloaded: _takePreload(track));
+   }
+ 
+   /// 解析 [track] 的串流（給了 [preloaded] 就用它、不解析）、交給後端開、
+-  /// 跳到 [from]；[autoplay] 時接著播，否則停在那裡暫停。每次呼叫是新的
++  /// 跳到 [from]，再照 [_wantsToPlay] 接著播或停在那裡。每次呼叫是新的
+   /// 一代，舊的一代做到一半就放手。
+   Future<void> _start(
+     Track track, {
+     required Duration from,
+-    required bool autoplay,
+     AudioStream? preloaded,
+   }) async {
+     final generation = ++_generation;
+     _startingGeneration = generation;
+     _startedFrom = from;
+-    _startAutoplay = autoplay;
++    _seekingTo = null;
+     _sounded = false;
++    _backendPlayed = false;
++    _pausedBySystem = false;
+     _cancelWatchdog();
+     _zeroDurationLogged = false;
+ 
++    // 同一首換一條串流（過期、壞掉）：長度還是它的，不要退回曲目自己的。
++    final previous = state;
++    final duration = previous != null && previous.track == track
++        ? (value: previous.duration, reliable: previous.durationIsReliable)
++        : null;
++
+     final AudioStream stream;
+     if (preloaded != null) {
+       stream = preloaded;
+@@ -275,57 +321,53 @@ class Playback extends Notifier<PlaybackState?> {
+     } else {
+       state = PlaybackState(
+         track: track,
+-        status: PlaybackStatus.resolving,
++        status: _wantsToPlay ? PlaybackStatus.resolving : PlaybackStatus.paused,
+         position: from,
+-      );
++      )._with(duration: duration);
++      // 解析要一點時間，這段時間不該還聽到上一首。
++      _silence();
+       try {
+         stream = await _resolve(track);
+       } catch (error, stackTrace) {
+         if (!_isCurrent(generation)) return;
++        // 暫停著的不報失敗：佇列會跳下一首、自己響起來。繼續播時再試。
++        if (!_wantsToPlay) return _park(state!.position);
+         _fail(track, null, error, stackTrace, 'Resolving a stream failed');
+         return;
+       }
+       if (!_isCurrent(generation)) return;
+     }
++    // 從中間開始的先停住，不要先聽到開頭。
++    if (_startedFrom > Duration.zero) _silence();
+     state = PlaybackState(
+       track: track,
+       stream: stream,
+-      status: PlaybackStatus.loading,
+-      position: from,
+-    );
++      status: _wantsToPlay ? PlaybackStatus.loading : PlaybackStatus.paused,
++      position: _startedFrom,
++    )._with(duration: duration);
++    _watchdog();
+ 
+-    /// 這一步失敗了：串流壞掉就重新解析一次（等它做完），否則報失敗。
+-    Future<void> retryOrFail(
+-      Object error,
+-      StackTrace stackTrace,
+-      String message,
+-    ) => _retryOrFail(
+-      generation,
+-      track,
+-      stream,
+-      error,
+-      stackTrace,
+-      message,
+-      at: from,
+-      autoplay: autoplay,
+-    );
++    Future<void> broken(Object error, StackTrace stackTrace, String message) =>
++        _onBroken(generation, error, stackTrace, message);
+ 
+     try {
+       await _backend.load(stream);
+     } catch (error, stackTrace) {
+-      return retryOrFail(error, stackTrace, 'Loading a stream failed');
++      return broken(error, stackTrace, 'Loading a stream failed');
+     }
+     if (!_isCurrent(generation)) return;
+     _loadedGeneration = generation;
+     _onBackendState(_backend.state);
+-    // 載入回來之前就出聲的（just_audio 的 playing 跨來源保留），那時還不能
+-    // 預載，現在補。
++    // 載入回來之前就出聲的（預載換過去時一直在播），那時還不能預載，現在補。
+     if (_sounded) _syncPreload();
+-    if (from > Duration.zero) {
++    // 跳的時候又拖到別處就再跳一次，最後停在最後拖到的地方。
++    var at = Duration.zero;
++    while (at != _startedFrom) {
++      at = _startedFrom;
+       try {
+-        await _backend.seek(from);
++        await _backend.seek(at);
+       } catch (error, stackTrace) {
+-        return retryOrFail(error, stackTrace, 'Seeking failed');
++        return broken(error, stackTrace, 'Seeking failed');
+       }
+       if (!_isCurrent(generation)) return;
+     }
+@@ -335,27 +377,98 @@ class Playback extends Notifier<PlaybackState?> {
+       status: AudioBackendStatus.failed,
+       :final error?,
+     )) {
+-      return retryOrFail(error, StackTrace.current, 'Loading a stream failed');
++      return broken(error, StackTrace.current, 'Loading a stream failed');
+     }
+     _startingGeneration = null;
+-    if (!autoplay) {
+-      _onBackendState(_backend.state);
+-      return;
++    if (_wantsToPlay) {
++      try {
++        await _backend.play();
++      } catch (error, stackTrace) {
++        return broken(error, stackTrace, 'Starting playback failed');
++      }
++      if (!_isCurrent(generation)) return;
++      _resumeFrom = null;
++    } else {
++      // media_kit 換到預載的那條時會自己開始播（事實 K33）。
++      _silence();
++    }
++    _onBackendState(_backend.state);
++  }
++
++  /// 叫後端別出聲；沒在播就不動。
++  void _silence() {
++    if (_backendOrNull case final backend? when backend.state.playing) {
++      unawaited(backend.pause());
+     }
++  }
++
++  /// [track] 的串流：解析過、還沒快過期、也沒壞過的直接用，正在解析的等它，
++  /// 不重複向音源要（請求太頻繁會被風控）。每次回傳新的物件：後端以物件
++  /// 身分認串流，同一首再播一次要從頭開。
++  Future<AudioStream> _resolve(Track track) async {
++    final id = track.ref;
++    final known = _resolved[id];
++    if (known != null && !_expiresSoon(known)) return _copy(known);
++    final pending = _resolvingNow[id] ??= _askPlugin(track);
+     try {
+-      await _backend.play();
+-    } catch (error, stackTrace) {
+-      return retryOrFail(error, stackTrace, 'Starting playback failed');
++      return _copy(await pending);
++    } finally {
++      if (identical(_resolvingNow[id], pending)) {
++        unawaited(_resolvingNow.remove(id));
++      }
+     }
+-    if (_isCurrent(generation)) _resumeFrom = null;
++  }
++
++  final _resolvingNow = <TrackRef, Future<AudioStream>>{};
++
++  /// 解析過的，最近的在最後；只留知道有效期的，壞了就拿掉（[_onBroken]）。
++  final _resolved = <TrackRef, AudioStream>{};
++  static const _keptResolved = 32;
++
++  AudioStream _copy(AudioStream stream) {
++    final copy = stream.copy();
++    _resolvedAt[copy] = _resolvedAt[stream];
++    return copy;
+   }
+ 
+   /// 用提供 [track] 的插件解析它的串流。
+-  Future<AudioStream> _resolve(Track track) async {
++  Future<AudioStream> _askPlugin(Track track) async {
+     final host = await ref.read(pluginHostProvider.future);
+     final plugin = host.pluginFor(track.ref);
+     if (plugin == null) throw const Unsupported();
+-    return plugin.resolveStream(track.ref);
++    final stream = await plugin.resolveStream(track.ref);
++    _resolvedAt[stream] = ref.read(playbackClockProvider)();
++    _resolved.remove(track.ref);
++    if (_refreshAt(stream) != null) {
++      _resolved[track.ref] = stream;
++      if (_resolved.length > _keptResolved) {
++        _resolved.remove(_resolved.keys.first);
++      }
++    }
++    return stream;
++  }
++
++  /// 每條串流是幾點解析到的；算它的效期多長用。
++  final _resolvedAt = Expando<DateTime>();
++
++  /// [stream] 最晚用到幾點，之後要先重新解析。插件沒給有效期、或給的在解析
++  /// 當下就已經過了（這台機器的時鐘不準）是 null：不預先解析，壞了才重來。
++  DateTime? _refreshAt(AudioStream stream) {
++    final expiresAt = stream.expiresAt;
++    final resolvedAt = _resolvedAt[stream];
++    if (expiresAt == null || resolvedAt == null) return null;
++    final lifetime = expiresAt.difference(resolvedAt);
++    if (lifetime <= Duration.zero) return null;
++    final margin = lifetime ~/ 4;
++    return expiresAt.subtract(
++      margin < refreshBeforeExpiry ? margin : refreshBeforeExpiry,
++    );
++  }
++
++  bool _expiresSoon(AudioStream stream) {
++    final refreshAt = _refreshAt(stream);
++    return refreshAt != null &&
++        !ref.read(playbackClockProvider)().isBefore(refreshAt);
+   }
+ 
+   /// 佇列的下一首換成 [track]（null 是沒有下一首）。這一首出聲後才解析
+@@ -424,21 +537,19 @@ class Playback extends Notifier<PlaybackState?> {
+     _syncPreload();
+   }
+ 
+-  /// 預載的 [stream] 在過期前 [refreshBeforeExpiry] 重新解析（architecture
+-  /// 〈快取〉）；插件沒給有效期、或已經在那之內時不排。
++  /// 預載的 [stream] 快過期時（[_refreshAt]）重新解析（architecture〈快取〉）。
++  /// 那時不在播就算了：再出聲時 [_syncPreload] 會發現它快過期，放著暫停的
++  /// 不會一直去解析。
+   void _scheduleRefresh(Track track, AudioStream stream) {
+     _preloadRefresh?.cancel();
+     _preloadRefresh = null;
+-    final expiresAt = stream.expiresAt;
+-    if (expiresAt == null) return;
+-    final delay = expiresAt
+-        .subtract(refreshBeforeExpiry)
+-        .difference(ref.read(playbackClockProvider)());
+-    if (delay <= Duration.zero) return;
++    final refreshAt = _refreshAt(stream);
++    if (refreshAt == null) return;
++    final delay = refreshAt.difference(ref.read(playbackClockProvider)());
+     _preloadRefresh = Timer(delay, () {
+       _preloadRefresh = null;
+       if (!ref.mounted || !identical(_preload?.stream, stream)) return;
+-      if (_wantedNext != track) return;
++      if (_wantedNext != track || !_wantsToPlay) return;
+       _log.info(
+         'Resolving the preloaded stream again before it expires: '
+         '${track.ref.logId}',
+@@ -449,6 +560,7 @@ class Playback extends Notifier<PlaybackState?> {
+ 
+   void _handToBackend(AudioStream? stream) => unawaited(
+     _backend.preload(stream).catchError((Object error, StackTrace stackTrace) {
++      if (!ref.mounted) return; // App 關掉時改到一半。
+       _log.warning(
+         'Handing the preload to the audio backend failed',
+         error: error,
+@@ -475,59 +587,62 @@ class Playback extends Notifier<PlaybackState?> {
+     return preload.stream;
+   }
+ 
+-  bool _expiresSoon(AudioStream stream) {
+-    final expiresAt = stream.expiresAt;
+-    if (expiresAt == null) return false;
+-    final now = ref.read(playbackClockProvider)();
+-    return expiresAt.difference(now) < refreshBeforeExpiry;
+-  }
+-
+-  /// 跳到 [position]；播放中就從那裡接著播。這一首還沒載入完（或還沒播過）
+-  /// 時什麼都不做。
++  /// 跳到 [position]；播放中就從那裡接著播，暫停中仍是暫停。還在解析、載入
++  /// 時改成從那裡開始。還沒播過、或失敗的那首什麼都不做。
+   Future<void> seek(Duration position) async {
+     final current = state;
+-    if (current == null) return;
+-    if (!_loaded) {
+-      // 重啟後還原、還沒載入的那首：只改開始播的位置。
+-      if (current.status == PlaybackStatus.paused) {
+-        if (_resumeFrom?.track == current.track) {
+-          _resumeFrom = (track: current.track, position: position);
+-        }
+-        state = PlaybackState(
+-          track: current.track,
+-          status: current.status,
+-          position: position,
+-        );
+-      }
++    if (current == null || current.status == PlaybackStatus.failed) return;
++    if (position.isNegative) position = Duration.zero;
++    if (current.effectiveDuration case final end? when position > end) {
++      position = end;
++    }
++    if (_starting) {
++      _startedFrom = position;
++      state = current._with(position: position);
+       return;
+     }
+-    if (_refreshBeforeExpiry(current)) {
+-      return _start(current.track, from: position, autoplay: current.playing);
++    if (!_loaded || (!_wantsToPlay && _expired(current))) {
++      return _park(position);
+     }
++    if (_expired(current)) return _start(current.track, from: position);
++    if (_sounded) _resolvedAgain = false;
+     final generation = _generation;
++    _seekingTo = position;
++    // 播完的又要接著播；其餘照舊。
++    state = current._with(
++      position: position,
++      status: _wantsToPlay ? PlaybackStatus.buffering : PlaybackStatus.paused,
++    );
++    _watchdog();
+     try {
+       await _backend.seek(position);
+     } catch (error, stackTrace) {
+-      await _retryOrFail(
+-        generation,
+-        current.track,
+-        current.stream,
+-        error,
+-        stackTrace,
+-        'Seeking failed',
+-        at: position,
+-        autoplay: current.playing,
+-      );
++      return _onBroken(generation, error, stackTrace, 'Seeking failed');
++    }
++    // 這期間又拖到別處：等那一次。
++    if (!_isCurrent(generation) || _seekingTo != position) return;
++    _seekingTo = null;
++    _onBackendState(_backend.state);
++  }
++
++  /// 暫停中：後端手上的串流不能用了（過期、壞掉）或還沒載入，只記住停在
++  /// [position]。繼續播時才解析（[resume]），暫停中不發請求。
++  void _park(Duration position) {
++    final current = state!;
++    ++_generation;
++    _startingGeneration = null;
++    _seekingTo = null;
++    _cancelWatchdog();
++    if (_resumeFrom?.track == current.track) {
++      _resumeFrom = (track: current.track, position: position);
+     }
++    state = current._with(status: PlaybackStatus.paused, position: position);
+   }
+ 
+-  /// [current] 的串流離過期不到 [refreshBeforeExpiry]：寫一筆 log，呼叫端
+-  /// 要先重新解析。插件沒給有效期的不預先解析，壞了才重新解析。
+-  bool _refreshBeforeExpiry(PlaybackState current) {
+-    final expiresAt = current.stream?.expiresAt;
+-    if (expiresAt == null) return false;
+-    final now = ref.read(playbackClockProvider)();
+-    if (expiresAt.difference(now) >= refreshBeforeExpiry) return false;
++  /// [current] 的串流快過期了（[_refreshAt]）：寫一筆 log，不能再用它。
++  bool _expired(PlaybackState current) {
++    final stream = current.stream;
++    if (stream == null || !_expiresSoon(stream)) return false;
+     _log.info(
+       'Resolving the stream again before it expires: '
+       '${current.track.ref.logId}',
+@@ -539,72 +654,106 @@ class Playback extends Notifier<PlaybackState?> {
+   /// 的那首不會再開始播。
+   Future<void> stop() async {
+     ++_generation;
++    _wantsToPlay = false;
+     _sounded = false;
++    _seekingTo = null;
+     _cancelWatchdog();
+     state = null;
+     await _backendOrNull?.pause();
+   }
+ 
+-  /// 沒播過時什麼都不做。
+-  Future<void> pause() async => _backendOrNull?.pause();
++  /// 暫停；還在解析、載入時開好也不播。沒播過、播完、失敗時什麼都不做。
++  Future<void> pause() async {
++    final current = state;
++    if (current == null || !current.playing) return;
++    _wantsToPlay = false;
++    _pausedBySystem = false;
++    _cancelWatchdog();
++    state = current._with(status: PlaybackStatus.paused);
++    await _backendOrNull?.pause();
++  }
+ 
+-  /// 沒播過時什麼都不做；重啟後還原的那首從還原的位置開始播。
++  /// 暫停的從停住的地方繼續；重啟後還原的那首從還原的位置開始播，播完或
++  /// 失敗的那首重播（失敗的從壞掉的地方）。其他時候什麼都不做。
+   Future<void> resume() async {
+     final current = state;
+-    if (current != null &&
+-        current.status == PlaybackStatus.paused &&
+-        !_loaded) {
+-      return play(current.track);
++    if (current == null || current.playing) return;
++    switch (current.status) {
++      case PlaybackStatus.completed:
++        return play(current.track);
++      case PlaybackStatus.failed:
++        return play(current.track, from: current.position);
++      default:
+     }
+-    if (current != null &&
+-        current.status == PlaybackStatus.paused &&
+-        _refreshBeforeExpiry(current)) {
+-      return _start(current.track, from: current.position, autoplay: true);
++    if (_starting) {
++      // 暫停時還在解析或載入：改回要播，開好就播。
++      _wantsToPlay = true;
++      state = current._with(
++        status: current.stream == null
++            ? PlaybackStatus.resolving
++            : PlaybackStatus.loading,
++      );
++      _onBackendState(_backend.state);
++      return;
++    }
++    if (!_loaded) return play(current.track, from: current.position);
++    _wantsToPlay = true;
++    if (_expired(current)) {
++      return _start(current.track, from: current.position);
++    }
++    if (_sounded) _resolvedAgain = false;
++    _backendPlayed = false;
++    _pausedBySystem = false;
++    state = current._with(status: PlaybackStatus.buffering);
++    _watchdog();
++    final generation = _generation;
++    try {
++      await _backend.play();
++    } catch (error, stackTrace) {
++      return _onBroken(generation, error, stackTrace, 'Resuming failed');
+     }
+-    await _backendOrNull?.play();
++    if (_isCurrent(generation)) _onBackendState(_backend.state);
+   }
+ 
+-  /// 迷你播放器與播放膠囊的播放鈕：正在播就暫停、暫停中就繼續，播完或
+-  /// 失敗的那首從頭再播一次；解析與載入中、還沒播過時什麼都不做。
++  /// 迷你播放器與播放膠囊的播放鈕：正在播就暫停，暫停、播完或失敗的那首
++  /// 照 [resume]；解析與載入中、還沒播過時什麼都不做。
+   Future<void> playPause() async {
+-    final current = state;
+-    if (current == null) return;
+-    switch (current.status) {
++    switch (state?.status) {
+       case PlaybackStatus.playing || PlaybackStatus.buffering:
+         await pause();
+-      case PlaybackStatus.paused:
++      case PlaybackStatus.paused ||
++          PlaybackStatus.completed ||
++          PlaybackStatus.failed:
+         await resume();
+-      case PlaybackStatus.completed || PlaybackStatus.failed:
+-        await play(current.track);
+-      case PlaybackStatus.resolving || PlaybackStatus.loading:
++      case PlaybackStatus.resolving || PlaybackStatus.loading || null:
+         break;
+     }
+   }
+ 
+   bool _isCurrent(int generation) => ref.mounted && generation == _generation;
+ 
+-  /// 第 [generation] 代的一步失敗了。串流壞掉（後端的錯誤、看門狗）而這次
+-  /// [play] 還沒重新解析過，就重新解析、從 [at] 接著（[autoplay] 時接著
+-  /// 播）；否則報失敗。
+-  Future<void> _retryOrFail(
++  /// 第 [generation] 代的一步失敗了。串流壞掉（後端的錯誤、看門狗）時：
++  /// 暫停中就停在原地，繼續播時才重新解析（[_park]）；要播的、而且這次
++  /// [play] 還沒重新解析過，就重新解析、從原本的位置接著播。其餘報失敗。
++  Future<void> _onBroken(
+     int generation,
+-    Track track,
+-    AudioStream? stream,
+     Object error,
+     StackTrace stackTrace,
+-    String programErrorMessage, {
+-    required Duration at,
+-    required bool autoplay,
+-  }) {
+-    if (!_isCurrent(generation)) return Future.value();
+-    if (error is AudioBackendError && !_resolvedAgain) {
+-      _logBackendError(error, track, stream);
++    String programErrorMessage,
++  ) async {
++    if (!_isCurrent(generation)) return;
++    final current = state;
++    if (current == null) return;
++    final track = current.track;
++    if (error is AudioBackendError) _resolved.remove(track.ref);
++    if (error is AudioBackendError && (!_wantsToPlay || !_resolvedAgain)) {
++      _logBackendError(error, track, current.stream);
++      if (!_wantsToPlay) return _park(current.position);
+       _resolvedAgain = true;
+       _log.info('Resolving the stream again: ${track.ref.logId}');
+-      return _start(track, from: at, autoplay: autoplay);
++      return _start(track, from: current.position);
+     }
+-    _fail(track, stream, error, stackTrace, programErrorMessage);
+-    return Future.value();
++    _fail(track, current.stream, error, stackTrace, programErrorMessage);
+   }
+ 
+   /// 這一首播不了：寫 log、報 [PlaybackStatus.failed]。
+@@ -615,7 +764,12 @@ class Playback extends Notifier<PlaybackState?> {
+     StackTrace stackTrace,
+     String programErrorMessage,
+   ) {
++    ++_generation;
++    _startingGeneration = null;
++    _seekingTo = null;
+     _cancelWatchdog();
++    // 壞掉的串流之後可能自己出聲；失敗了就別讓它播。
++    _silence();
+     final AppError? category;
+     switch (error) {
+       case AudioBackendError():
+@@ -628,12 +782,7 @@ class Playback extends Notifier<PlaybackState?> {
+         _log.error(programErrorMessage, error: error, stackTrace: stackTrace);
+         category = null;
+     }
+-    state = PlaybackState(
+-      track: track,
+-      stream: stream,
+-      status: PlaybackStatus.failed,
+-      error: category,
+-    );
++    state = state!._with(status: PlaybackStatus.failed, error: category);
+   }
+ 
+   /// 只記 CDN 的主機，不記簽名網址。
+@@ -649,67 +798,71 @@ class Playback extends Notifier<PlaybackState?> {
+   void _onBackendState(AudioBackendState backend) {
+     final current = state;
+     if (current == null ||
+-        current.status == PlaybackStatus.resolving ||
++        current.stream == null ||
+         current.status == PlaybackStatus.failed) {
+       // 解析中收到的是上一首的狀態；失敗後要等下一次 play。
+       return;
+     }
+     if (backend.stream case final other?
+-        when current.stream != null && !identical(other, current.stream)) {
++        when !identical(other, current.stream)) {
+       // 別條串流的狀態：上一首遲到的，或後端已經自己接到預載的那條、
+       // 還沒輪到播它。
+       return;
+     }
+-    if (current.status == PlaybackStatus.loading &&
+-        backend.status == AudioBackendStatus.completed) {
++    if (_starting && backend.status == AudioBackendStatus.completed) {
+       // 剛開始載入的串流不會已經播完，是上一首遲到的狀態；收下的話佇列
+       // 會再接一次下一首。
+       return;
+     }
+-    final status = switch (backend.status) {
+-      AudioBackendStatus.idle ||
+-      AudioBackendStatus.loading => PlaybackStatus.loading,
+-      AudioBackendStatus.buffering =>
+-        backend.playing ? PlaybackStatus.buffering : PlaybackStatus.loading,
+-      AudioBackendStatus.ready =>
+-        backend.playing
+-            ? PlaybackStatus.playing
+-            : _startingGeneration == _generation
+-            ? PlaybackStatus.loading
+-            : PlaybackStatus.paused,
+-      AudioBackendStatus.completed => PlaybackStatus.completed,
+-      AudioBackendStatus.failed => PlaybackStatus.failed,
+-    };
+     if (backend.status == AudioBackendStatus.failed) {
+-      // 開始播之前的失敗由 [_start] 接（後端多半同時丟錯）。
+-      if (_startingGeneration == _generation) return;
++      // 開始播之前的失敗由 [_start] 接（後端多半同時丟錯）；停住的
++      // （[_park]）本來就不用它了。
++      if (_starting || !_loaded) return;
+       unawaited(
+-        _retryOrFail(
++        _onBroken(
+           _generation,
+-          current.track,
+-          current.stream,
+           backend.error ?? const AudioBackendError(ParseFailure(), 'failed'),
+           StackTrace.current,
+           'Playback failed',
+-          at: current.position,
+-          // 暫停中出錯就停在那裡，不自己開始播。
+-          autoplay: current.playing,
+         ),
+       );
+       return;
+     }
+-    if (backend.status == AudioBackendStatus.ready &&
++    if (!_starting && !_loaded) return;
++    if (backend.playing) {
++      _backendPlayed = true;
++      if (_pausedBySystem) {
++        _pausedBySystem = false;
++        _wantsToPlay = true;
++      }
++    } else if (_backendPlayed &&
++        _wantsToPlay &&
++        !_starting &&
++        backend.status != AudioBackendStatus.completed) {
++      _wantsToPlay = false;
++      _pausedBySystem = true;
++    }
++    final sounding =
++        _wantsToPlay &&
++        _seekingTo == null &&
+         backend.playing &&
+-        !_sounded) {
+-      _sounded = true;
+-      _syncPreload();
++        backend.status == AudioBackendStatus.ready;
++    final PlaybackStatus status;
++    if (backend.status == AudioBackendStatus.completed && _seekingTo == null) {
++      status = PlaybackStatus.completed;
++    } else if (!_wantsToPlay) {
++      status = PlaybackStatus.paused;
++    } else if (sounding) {
++      status = PlaybackStatus.playing;
++    } else {
++      status = _sounded ? PlaybackStatus.buffering : PlaybackStatus.loading;
+     }
+-    if (backend.status == AudioBackendStatus.ready && backend.playing) {
++    if (sounding) {
++      _sounded = true;
+       if (_resolvedAgain && backend.position - _startedFrom >= _healthyAfter) {
+         _resolvedAgain = false;
+       }
+     }
+-    _watchdog(backend);
+     if (backend.status == AudioBackendStatus.ready &&
+         backend.duration == Duration.zero &&
+         !_zeroDurationLogged) {
+@@ -719,31 +872,32 @@ class Playback extends Notifier<PlaybackState?> {
+         'Stream reported a zero duration: ${current.track.ref.logId}',
+       );
+     }
+-    state = PlaybackState(
+-      track: current.track,
+-      stream: current.stream,
++    state = current._with(
+       status: status,
+-      position: backend.position,
+-      // 這一首載入完成之前，後端報的可能還是上一首的長度。
+-      duration: _loadedGeneration == _generation ? backend.duration : null,
+-      error: backend.error?.category,
++      position: _seekingTo ?? (_starting ? _startedFrom : backend.position),
++      // 這一首載入完成之前，後端報的可能還是上一首的長度；重開同一首、還
++      // 不知道新的長度（或沒原本的可靠）時沿用原本的。
++      duration:
++          _loaded &&
++              (backend.durationIsReliable || !current.durationIsReliable) &&
++              (backend.duration ?? Duration.zero) > Duration.zero
++          ? (value: backend.duration, reliable: backend.durationIsReliable)
++          : null,
+     );
++    _watchdog();
++    if (sounding && current.status != PlaybackStatus.playing) _syncPreload();
+   }
+ 
+-  /// 看門狗（事實 W4：一直 buffering 的串流不會報錯）：要出聲（正在開始播，
+-  /// 或按了播放）卻一直沒有聲音，超過 [StallTimeouts] 的門檻就當成串流壞掉。
+-  /// 還沒出過聲用 [StallTimeouts.starting]，出過聲用 [StallTimeouts.playing]。
+-  void _watchdog(AudioBackendState backend) {
+-    final wantsSound = _startingGeneration == _generation || backend.playing;
+-    final silent = switch (backend.status) {
+-      AudioBackendStatus.idle ||
+-      AudioBackendStatus.loading ||
+-      AudioBackendStatus.buffering => true,
+-      AudioBackendStatus.ready ||
+-      AudioBackendStatus.completed ||
+-      AudioBackendStatus.failed => false,
++  /// 看門狗（事實 W4：一直 buffering 的串流不會報錯）：要出聲卻一直沒有
++  /// 聲音，超過 [StallTimeouts] 的門檻就當成串流壞掉。還沒出過聲用
++  /// [StallTimeouts.starting]，出過聲用 [StallTimeouts.playing]。解析中的不
++  /// 算：宿主網路有自己的逾時。
++  void _watchdog() {
++    final silent = switch (state?.status) {
++      PlaybackStatus.loading || PlaybackStatus.buffering => true,
++      _ => false,
+     };
+-    if (!wantsSound || !silent) {
++    if (!silent) {
+       _cancelWatchdog();
+       return;
+     }
+@@ -757,25 +911,16 @@ class Playback extends Notifier<PlaybackState?> {
+       _stallTimer = null;
+       final current = state;
+       if (current == null || !_isCurrent(generation)) return;
+-      final logId = current.track.ref.logId;
+       _log.warning(
+-        'Playback stalled: $phase for over ${after.inMilliseconds} ms: $logId',
++        'Playback stalled: $phase for over ${after.inMilliseconds} ms: '
++        '${current.track.ref.logId}',
+       );
+-      if (_resolvedAgain) {
+-        // 卡住的串流之後可能自己出聲；失敗了就別讓它播。
+-        unawaited(_backendOrNull?.pause());
+-      }
+       unawaited(
+-        _retryOrFail(
++        _onBroken(
+           generation,
+-          current.track,
+-          current.stream,
+           AudioBackendError(const NetworkError(), 'stalled while $phase'),
+           StackTrace.current,
+           'Playback stalled',
+-          at: current.position,
+-          // 正在開始播的照原本要不要播；播放中卡住的接著播。
+-          autoplay: _startingGeneration == generation ? _startAutoplay : true,
+         ),
+       );
+     });
+diff --git a/app/lib/playback/queue_controller.dart b/app/lib/playback/queue_controller.dart
+index 1407f11a..8d6d7370 100644
+--- a/app/lib/playback/queue_controller.dart
++++ b/app/lib/playback/queue_controller.dart
+@@ -315,6 +315,15 @@ class QueueController extends Notifier<Queue> {
+     state = hadCurrent ? inserted.jumpTo(inserted.currentIndex! + 1) : inserted;
+   }
+ 
++  /// 用 [tracks] 換掉整個佇列，從第 [index] 首開始播；臨時播放就結束。
++  /// [tracks] 不能是空的。
++  Future<void> playAll(List<Track> tracks, {int index = 0}) {
++    _failures = 0;
++    _temporary = null;
++    state = state.clear().add(tracks).jumpTo(index);
++    return _playCurrent();
++  }
++
+   /// 從 [index] 那首開始播；臨時播放就結束。
+   Future<void> playAt(int index) {
+     _failures = 0;
+diff --git a/app/lib/plugins/plugins.dart b/app/lib/plugins/plugins.dart
+index 905b5e14..7297ff98 100644
+--- a/app/lib/plugins/plugins.dart
++++ b/app/lib/plugins/plugins.dart
+@@ -9,3 +9,4 @@ export 'src/plugin_host.dart'
+     show Plugin, PluginBundle, PluginHost, SearchResults;
+ export 'src/providers.dart'
+     show pluginHostProvider, pluginManifestProvider, trackInfoProvider;
++export 'src/send_adapter.dart' show SendAdapter;
+diff --git a/app/lib/plugins/src/plugin_host.dart b/app/lib/plugins/src/plugin_host.dart
+index 0914fefe..9a7e703b 100644
+--- a/app/lib/plugins/src/plugin_host.dart
++++ b/app/lib/plugins/src/plugin_host.dart
+@@ -94,11 +94,13 @@ class Plugin {
+ 
+   /// 插件能力 `search`：用 [query] 搜尋曲目，取第 [page] 頁（從 1 起）。
+   /// [sort] 不在 [PluginManifest.searchSorts] 裡就不傳給插件，插件用自己的
+-  /// 預設。[page] 小於 1 是程式錯誤，丟 [ArgumentError]。
++  /// 預設。用不到 [Track.partCount] 就把 [partCounts] 設成 false，插件少發
++  /// 請求。[page] 小於 1 是程式錯誤，丟 [ArgumentError]。
+   Future<SearchResults> search(
+     String query, {
+     SearchSort? sort,
+     int page = 1,
++    bool partCounts = true,
+   }) async {
+     if (page < 1) throw ArgumentError.value(page, 'page', 'must be at least 1');
+     final result = await _invoke(PluginCapability.search, {
+@@ -106,6 +108,7 @@ class Plugin {
+       if (sort != null && manifest.searchSorts.contains(sort))
+         'sort': sort.name,
+       'page': page,
++      if (!partCounts) 'partCounts': false,
+     });
+     return _parse(PluginCapability.search, () {
+       final json = result as Map;
+diff --git a/app/lib/plugins/src/send_adapter.dart b/app/lib/plugins/src/send_adapter.dart
+new file mode 100644
+index 00000000..1fd44e2c
+--- /dev/null
++++ b/app/lib/plugins/src/send_adapter.dart
+@@ -0,0 +1,57 @@
++import 'dart:async';
++import 'dart:typed_data';
++
++import 'package:dio/dio.dart';
++
++/// 發一次 GET：任何狀態碼都照實交回，連不上時丟例外。
++typedef SendGet =
++    Future<({int status, String body, Map<String, String> headers})> Function(
++      Uri url,
++      Map<String, String> headers,
++    );
++
++/// 把宿主網路層真正連網的那一步換成 [SendGet]，讓呼叫端決定怎麼連；網域
++/// 檢查、轉址與 log 照舊由宿主網路層做。
++class SendAdapter implements HttpClientAdapter {
++  SendAdapter(this._send, {this.timeout = const Duration(seconds: 15)});
++
++  final SendGet _send;
++
++  /// 一直不回的請求多久算連不上：dio 自己的逾時由它的 adapter 實作，換掉
++  /// adapter 就要自己算。
++  final Duration timeout;
++
++  @override
++  Future<ResponseBody> fetch(
++    RequestOptions options,
++    Stream<Uint8List>? requestStream,
++    Future<void>? cancelFuture,
++  ) async {
++    final ({int status, String body, Map<String, String> headers}) reply;
++    try {
++      reply = await _send(options.uri, {
++        for (final MapEntry(:key, :value) in options.headers.entries)
++          if (value != null) key: '$value',
++      }).timeout(timeout);
++    } catch (error) {
++      throw DioException.connectionError(
++        requestOptions: options,
++        reason: '${error.runtimeType}',
++        error: error,
++      );
++    }
++    return ResponseBody.fromString(
++      reply.body,
++      reply.status,
++      headers: {
++        for (final MapEntry(:key, :value) in reply.headers.entries)
++          key.toLowerCase(): [value],
++        // 內文已經是解好的字串，照 UTF-8 交給 dio。
++        'content-type': ['text/plain; charset=utf-8'],
++      },
++    );
++  }
++
++  @override
++  void close({bool force = false}) {}
++}
+diff --git a/app/plugins/bilibili/src/index.ts b/app/plugins/bilibili/src/index.ts
+index f6109c44..8998a360 100644
+--- a/app/plugins/bilibili/src/index.ts
++++ b/app/plugins/bilibili/src/index.ts
+@@ -31,7 +31,7 @@ const API_ORIGIN = 'https://www.bilibili.com';
+ /** playurl 的 DASH 格式；音訊軌是 m4a/AAC（brief 事實 F6）。 */
+ const FNVAL_DASH = '16';
+ 
+-const TRACK_ID = /^(BV[0-9A-Za-z]{10})(?:\?p=([2-9]|[1-9]\d+))?$/;
++const TRACK_ID = /^(BV[0-9A-Za-z_-]+)(?:\?p=([2-9]|[1-9]\d+))?$/;
+ 
+ // curl、okhttp 這類 UA 必被風控擋（brief 事實 F2），用瀏覽器的。
+ const USER_AGENT =
+@@ -77,6 +77,7 @@ export async function search({
+   query,
+   sort,
+   page = 1,
++  partCounts: wantsPartCounts = true,
+ }: SearchRequest): Promise<SearchResponse> {
+   const order = SEARCH_ORDER[sort ?? 'relevance'] ?? SEARCH_ORDER.relevance;
+   const url =
+@@ -97,7 +98,12 @@ export async function search({
+   const numPages = data?.numPages;
+   const isEnd =
+     results.length === 0 || typeof numPages !== 'number' || page >= numPages;
+-  const tracks = results.map(toTrack);
++  const tracks = results.flatMap(toTrack);
++  // 混進一兩筆不是影片的照常顯示其他的；一筆都認不得就是回應變了。
++  if (tracks.length === 0 && results.length > 0) {
++    throw new PluginError('parse_failure', 'no search item is a video');
++  }
++  if (!wantsPartCounts) return { tracks, isEnd };
+   const partCounts = await fetchPartCounts(results);
+   return {
+     tracks: tracks.map((t) => {
+@@ -389,7 +395,8 @@ function parseResponse(res: HostHttpResponse): unknown {
+     throw new PluginError('rate_limited', `HTTP ${res.status}`);
+   }
+   if (res.status !== 200) {
+-    throw new PluginError('network', `HTTP ${res.status}`);
++    // 連得上、但不是正常的回應：不是使用者的網路問題，`network` 只留給連不上。
++    throw new PluginError('parse_failure', `HTTP ${res.status}`);
+   }
+   let body: { code?: unknown; message?: unknown; data?: unknown };
+   try {
+@@ -411,23 +418,24 @@ function parseResponse(res: HostHttpResponse): unknown {
+ }
+ 
+ interface SearchItem {
+-  bvid: string;
+-  title: string;
+-  author: string;
+-  duration: string;
+-  pic: string;
++  type: unknown;
++  bvid: unknown;
++  title: unknown;
++  author: unknown;
++  duration: unknown;
++  pic: unknown;
+   play: unknown;
+ }
+ 
+-function toTrack(item: unknown): PluginTrack {
+-  const { bvid, title, author, duration, pic, play } = item as SearchItem;
+-  if (typeof bvid !== 'string' || typeof title !== 'string') {
+-    throw new PluginError('parse_failure', 'search item without bvid or title');
+-  }
+-  return {
++/** 一筆搜尋結果；不是影片（例如課程，沒有 bvid）就沒有。 */
++function toTrack(item: unknown): PluginTrack[] {
++  const { type, bvid, title, author, duration, pic, play } = (item ?? {}) as SearchItem;
++  if (typeof bvid !== 'string' || !TRACK_ID.test(bvid)) return [];
++  if (typeof title !== 'string' || (type !== undefined && type !== 'video')) return [];
++  return [{
+     id: bvid,
+     title: plainText(title),
+-    author: typeof author === 'string' ? author : '',
++    author: typeof author === 'string' ? plainText(author) : '',
+     durationMs: parseDuration(duration),
+     coverUrl: coverUrl(pic),
+     coverLargeUrl: coverUrl(pic, '@720w_720h_1c.webp'),
+@@ -436,7 +444,7 @@ function toTrack(item: unknown): PluginTrack {
+         ? Math.round(play)
+         : undefined,
+     url: `https://www.bilibili.com/video/${bvid}`,
+-  };
++  }];
+ }
+ 
+ /**
+@@ -454,20 +462,52 @@ function coverUrl(
+   return match ? `https://${match[1]}${size}` : undefined;
+ }
+ 
+-/** 標題裡標關鍵字的 `<em class="keyword">` 與 HTML 實體。 */
++/** HTML 實體的名稱對到字元；B 站的標題與作者看得到的那些。 */
++const ENTITIES: Record<string, string> = {
++  amp: '&',
++  lt: '<',
++  gt: '>',
++  quot: '"',
++  apos: "'",
++  nbsp: ' ',
++  ensp: ' ',
++  emsp: ' ',
++  middot: '·',
++  hellip: '…',
++  mdash: '—',
++  ndash: '–',
++  lsquo: '‘',
++  rsquo: '’',
++  ldquo: '“',
++  rdquo: '”',
++  copy: '©',
++  reg: '®',
++  trade: '™',
++  times: '×',
++  hearts: '♥',
++};
++
++/**
++ * 搜尋結果的 HTML（關鍵字標成 `<em class="keyword">`，其餘是實體）轉成網站上
++ * 看到的文字。只拿掉真的標籤（`<` 後面接字母或 `/`），標題裡的 `<3` 留著；
++ * 實體只解一層，不認得的照原樣。
++ */
+ function plainText(html: string): string {
+   return html
+-    .replace(/<[^>]*>/g, '')
+-    .replace(/&quot;/g, '"')
+-    .replace(/&#39;/g, "'")
+-    .replace(/&lt;/g, '<')
+-    .replace(/&gt;/g, '>')
+-    .replace(/&amp;/g, '&');
++    .replace(/<\/?[a-z][^<>]*>/gi, '')
++    .replace(/&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+));/gi, (entity, hex, dec, name) => {
++      if (name !== undefined) return ENTITIES[name] ?? entity;
++      const code = hex !== undefined ? parseInt(hex, 16) : Number(dec);
++      const valid = code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
++      return valid ? String.fromCodePoint(code) : entity;
++    })
++    .replace(/\s+/g, ' ')
++    .trim();
+ }
+ 
+-/** `m:ss` 或 `h:mm:ss`；認不得時不給時長。 */
++/** `分:秒` 或 `時:分:秒`，分可以超過 60；認不得時不給時長。 */
+ function parseDuration(text: unknown): number | undefined {
+-  if (typeof text !== 'string' || !/^\d+(:\d{1,2}){1,2}$/.test(text)) {
++  if (typeof text !== 'string' || !/^\d+(:\d+){1,2}$/.test(text)) {
+     return undefined;
+   }
+   const seconds = text

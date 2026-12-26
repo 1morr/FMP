@@ -1,5 +1,5 @@
 ---
-status: todo
+status: dropped
 phase: 4
 feature: UI 重新設計
 needs: 053
@@ -33,6 +33,7 @@ needs: 053
 - `DESIGN.md` 第 3、4、5、6、9 節。
 
 ## Notes
+- 2026-12-26 併進票 066（擁有者同意階段 1 的票單）。
 - 樣稿底部列有五項；電台還沒有，維持四項。
 - 這是第一次在手機看新玻璃：發現和桌面不同的地方，實際參數寫進 `DESIGN.md` 6.7 的建議放在回報。
 - 要建 Android：建完量完就刪掉 `app/build/app` 與 `app/build/fjs`（約 16 GB）。

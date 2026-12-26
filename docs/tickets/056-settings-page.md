@@ -1,5 +1,5 @@
 ---
-status: todo
+status: dropped
 phase: 4
 feature: UI 重新設計
 needs: 055
@@ -33,6 +33,7 @@ needs: 055
 - `docs/design-brief.md` §11 的〈色彩〉一條：合併時跟著改。
 
 ## Notes
+- 2026-12-26 併進票 065（擁有者同意階段 1 的票單）。
 - 三個語言的字串一起拿掉。
 - 範圍：`app/lib/ui/settings/`、`app/lib/app/theme/accent.dart` 與用到它的地方。
 - 從票 051 併進來：預覽卡超出、設定頁的 Tab 與雙標題。

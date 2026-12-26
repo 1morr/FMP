@@ -1,5 +1,5 @@
 ---
-status: todo
+status: dropped
 phase: 4
 feature: UI 重新設計
 needs: 058
@@ -35,6 +35,7 @@ needs: 058
 - `docs/evidence/049/README.md`：播放列與側欄在 Flutter 上的實際參數怎麼換算。
 
 ## Notes
+- 2026-12-26 併進票 062 與 066（擁有者同意階段 1 的票單）。
 - 範圍：`app/lib/app/glass/`、`app/lib/ui/common/glass_menu.dart`、`confirm_dialog.dart`、`app/lib/ui/toast/`、手機的 sheet。內容與項目不變。
 - 每個會變化的狀態都有過渡（`docs/WORKFLOW.md`〈畫面怎麼定〉）。
 

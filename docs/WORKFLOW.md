@@ -74,4 +74,4 @@ flowchart TD
 - 合併：`git merge --no-ff`，標題 `merge: ticket NNN <slug>`，結尾加一行 `Ticket: NNN`。push 要擁有者說可以。
 - 試最新版：大腦建好 macOS 版並打開；手機與 Windows 照 `docs/development.md`〈平台〉的「開 App」。能試什麼寫在 `docs/STATUS.md` 的 `## Try`。
 - 退回：`git revert -m 1 <那次合併>`。動過資料庫 schema 的票不能只退程式碼，先問擁有者。
-- 還沒發佈過新版；第一次發佈前（Phase 11）補上發佈與退回的做法。
+- 還沒發佈過新版；第一次發佈前（Phase 12）補上發佈與退回的做法。

@@ -1,5 +1,5 @@
 ---
-status: todo
+status: dropped
 phase: 4
 feature: UI 重新設計
 needs: 056
@@ -31,6 +31,7 @@ needs: 056
 - `app/lib/ui/player/player_background.dart` 的 `_ticker`：每格重繪，上面五顆玻璃按鈕跟著重算折射。
 
 ## Notes
+- 2026-12-26 併進票 061（擁有者同意階段 1 的票單）。
 - 範圍：`app/lib/ui/player/player_background.dart`。不改顏色與漂移的速度（28 秒與 36 秒）。
 
 ## Evidence
