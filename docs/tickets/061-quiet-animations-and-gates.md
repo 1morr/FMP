@@ -2,7 +2,7 @@
 status: todo
 phase: 5
 feature: 開發閘門
-needs: 068
+needs: 069
 ---
 # 放歌時不再一直吃 CPU，之後變慢會被擋下
 
