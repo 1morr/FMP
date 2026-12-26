@@ -1,6 +1,6 @@
 # 票 069 的證據
 
-2026-12-27。程式是 `0418d744`（之後只加了截圖情境與這個目錄）。畫面上的歌是假資料、封面是畫出來的色塊；只有 `upgrade.jpg` 的首頁是當天公開的 B 站排行榜。沒有個人資訊。
+2026-12-27。下表是在 `0418d744` 上驗的；審查打回後的修正是 `2122467f`，見〈審查打回後〉。畫面上的歌是假資料、封面是畫出來的色塊；只有 `upgrade.jpg` 的首頁是當天公開的 B 站排行榜。沒有個人資訊。
 
 | 驗收例子 | 怎麼驗 | 結果 |
 | --- | --- | --- |
@@ -22,6 +22,21 @@
 - `macos-2060x1149-*.jpg`：要的是 2560×1440，螢幕放不下，實際是這個大小。2560×1440 的排版只有測試量過（榜四欄、封面 560、面板 400）。
 - `iphone.jpg`、`android.jpg`：上排深色、下排淺色。
 - `player-midway.jpg`：放慢 30 倍，打開與收起播放頁的中途。
+- `player-menu.jpg`（`2122467f`）：播放頁的 ⋮，多了「從佇列移除」。視窗是 1120×580、720×560、390×579，那時的螢幕只放得下這麼大；其他頁沒有變，圖沒有換。
+
+## 審查打回後（`2122467f`）
+
+每一條都先看到紅的才修。
+
+| 問題 | 測試 |
+| --- | --- |
+| 同一首歌在佇列裡兩次 | `up_next_test`〈the same track twice in the queue〉五條：不標成正在播、滑鼠、觸控、↩、右鍵選單 |
+| 正在播的那首移得掉 | `up_next_test`〈removing the track that is playing〉：桌面面板、桌面播放頁、手機播放頁各兩條（移除後接著播下一首；臨時播放時沒有這一項），加同一首兩次時移對那一個 |
+| 移除正在播的、後面沒有歌 | `queue_test`〈remove〉三條、〈restore〉一條；`queue_controller_test`〈移除正在播的、後面沒有歌〉七條；`queue_persistence_test` 兩條；`up_next_test` 的「the last one: the panel, the bar and the played tracks stay…」 |
+| `look_run` 假設拿得到 1280 寬 | 在 1120 寬的螢幕上實跑過 |
+| 搜尋表格的按鈕名字 | `search_page_test` 的「hovering the row that is playing names its button 暫停…」 |
+
+實跑：快速閘門；macOS 的 `queue_test` 與 `look_run`；iPhone 18 Pro 模擬器的 `queue_test`。都過，沒有出聲。Android 沒有重跑。
 
 ## 重跑
 

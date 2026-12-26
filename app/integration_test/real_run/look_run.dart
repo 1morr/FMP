@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/app.dart';
+import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/charts/charts.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/chart.dart';
@@ -34,7 +35,7 @@ import 'driver.dart';
 /// 截 2560×1440、1280×800、720×560 與手機寬 390×844（螢幕放不下時系統給多大
 /// 就截多大），手機截自己的大小；深淺
 /// 色各一次。每個大小依序是首頁（正在播）、滑過一列、臨時播放、載入中、搜尋、
-/// 設定、音樂庫、播放頁，1280×800 另截打開與收起播放頁的中途：
+/// 設定、音樂庫、播放頁與它的 ⋮，1280×800 另截打開與收起播放頁的中途：
 ///
 ///     dart run tool/real_run.dart -d macos --out build/real_run-look integration_test/real_run/look_run.dart
 void main() {
@@ -171,6 +172,14 @@ void main() {
       await run.waitFor(find.byType(PlayerPage));
       await run.wait(const Duration(seconds: 1));
       await run.step('$size-player');
+      await tester.tap(find.byKey(const Key('player-more')));
+      await run.step('$size-player-menu');
+      expect(find.text(t.queue.remove), findsOneWidget);
+      Navigator.of(
+        tester.element(find.text(t.queue.remove)),
+        rootNavigator: true,
+      ).pop();
+      await run.wait(const Duration(seconds: 1));
       await tester.tap(find.byKey(const Key('player-collapse')));
       await run.wait(const Duration(seconds: 1));
     }

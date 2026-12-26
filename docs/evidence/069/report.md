@@ -6,12 +6,12 @@
 
 - **2560×1440 沒有真的截到。** 螢幕放不下，實際是 2060×1149，之後 5K 螢幕離線。2560×1440 的排版只有測試量過。樣稿並排只看了 1280×690 的首頁、設定、播放頁，搜尋沒有並排。
 - **`preload_test` 在 macOS 紅過一次。** 同一個 commit 重跑兩次都過，改版前的程式跑一次也過。懷疑是視窗被蓋住，沒有查到底。
-- **`playback_test` 的看門狗測試在整套一起跑時紅過一次**（log 已經關掉才寫）。單獨跑三次、之後五次閘門都過；這張票沒動那段程式。
+- **`playback_test` 的看門狗測試在整套一起跑時紅過一次**（log 已經關掉才寫）。測試在載入還卡著時就關 log，看門狗之後才醒來；`2122467f` 改成先放行、停下播放再關。
 - **玻璃、過場與拖視窗沒有錄影**，效能也沒量。不閃、不跳是用測試和放慢的截圖看的。
 
 ## 2. 分支
 
-`1morr/t069-draft-into-app`，main（到 `35a66550`）已併入。每個 commit 都過快速閘門。程式碼的最後一個 commit 是 `0418d744`，之後只有截圖情境與證據。
+`1morr/t069-draft-into-app`，main（到 `35a66550`）已併入。每個 commit 都過快速閘門。程式碼的最後一個 commit 是 `2122467f`（審查打回後的修正），之後只有截圖情境與證據。
 
 commit 沒有照「套用、拿掉假的、設定與語言、測試」分：套用後不拿掉假的、不改測試，閘門過不了。改成：插件的大封面、設定頁與強調色、樣稿搬入、併 main、證據。
 
@@ -40,11 +40,30 @@ commit 沒有照「套用、拿掉假的、設定與語言、測試」分：套�
 ## 5. 下一個人要知道的
 
 - 要大腦更新的文件：`DESIGN.md` 5.1 寫插件給的大圖是 720；`GLOSSARY.md`、`docs/ARCHITECTURE.md`、`docs/development.md` 可能還提到佇列頁、詳情面板與強調色，我沒有逐一查；`CHANGELOG.md` 沒寫。
-- 沒有播放中的歌時佇列看不到：移除正在播的最後一首之後，播過的那些沒有入口。
-- 佇列裡有兩個同一首，其中一個正在播時，點另一個是暫停，不是跳過去。
 - 目標目錄外有兩個 `flutter_tester` 從 2026-12-26 23:09 留到現在（工作目錄是主 checkout 的 `app/`，沒吃 CPU）。不是我開的，沒動。
 - 同時跑 `flutter test` 又看到某個檔卡住時，先看 `flutter_tester` 行程，不要信畫面上最後那個檔名。
 - `app/build/app`、`app/build/fjs` 與 `.scratch` 已刪。兩台模擬器本來就開著，沒有關，只關了 App。
+
+## 6. 審查打回後改的規則
+
+大腦定的：**佇列只要不是空的，就一定有目前那首。** 寫在 `app/lib/domain/queue.dart` 的說明裡。
+
+- 移除正在播的、後面沒有歌、前面有：停在前一首，暫停、位置 0。列表循環時照舊繞回第一首接著播。
+- 停在那裡時加新歌，只排到後面，不會自己響。
+- 臨時播放中移除了要回去的那首而退到前一首：播完或按上一首、下一首回去時也停著；點那一列或按播放才響。
+- 舊版存了「有歌但沒有目前這首」的佇列，打開停在最後一首、位置 0。
+
+因此改到的舊測試：
+
+| 舊測試 | 怎麼了 | 原因 |
+| --- | --- | --- |
+| `queue_test`：removing the current last track leaves no current track | 改寫 | 現在退到前一首 |
+| `queue_test`：without a current track 的三條（加入、下一首播放、移到下一首） | 刪 | 那個狀態不會再出現；空佇列的加入另有測試 |
+| `queue_controller_test`：removing the current last track stops playback | 改寫 | 停在前一首；只有一首時才停止 |
+| `queue_controller_test`：after the playing last track is removed, adding plays the added track | 改成「只排到後面」 | 上面第二條規則 |
+| `up_next_test`：while a track loads, its row and the play button show a ring | 佇列的列不再有圈，改在 `home_page_test` 驗列的圈 | 佇列的一列是位置，不是正在播的那首 |
+
+`docs/design-brief.md` 第 337 行只寫「移除正在播的那首時，直接接著播下一首」，沒有寫後面沒歌時怎樣，要大腦補。
 
 ## 票 061 到 066 還剩什麼
 
