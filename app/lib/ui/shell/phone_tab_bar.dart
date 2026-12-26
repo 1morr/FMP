@@ -24,18 +24,20 @@ abstract final class TabPillFeel {
   /// 拿起時比平常寬、高多少（邏輯像素）。
   static const grow = Size(16, 14);
 
-  /// 折射：膠囊最外緣把底下移多遠（bend），與往裡多寬才淡完（width），
-  /// 邏輯像素。要換樣子就把 [lens] 換成 [strongLens]。
+  /// 折射：膠囊最外緣把底下移多遠（bend），與往裡多寬才淡完（width），邏輯
+  /// 像素。要彎得明顯一點，把 [lens] 換成 [strongLens]。
   ///
-  /// 自己調時守兩條，字才不會碎：寬度至少 110（套件的位移在最外緣的斜率約是
-  /// 70 ÷ 寬度，超過 1 就會倒折，把白字拉成碎片；拉長時還會再陡一點）；位移別
-  /// 超過 5，再大膠囊中線兩側對不上，圖示的橫線會變成兩條。位移 3 也不行：
-  /// 導覽外框離膠囊邊緣正好那麼遠，會被拉成一道毛邊。
+  /// 自己調時守兩條：寬度至少 110。套件的位移在最外緣的斜率約是 70 ÷ 寬度，
+  /// 超過 1 取樣就倒折，把白字拉成碎片，拉長時還會再陡一點。位移別超過 4：
+  /// 再大，膠囊中線兩側對不上，圖示的橫線會變成兩條。3 也避開：導覽外框離
+  /// 膠囊邊緣正好那麼遠，會被拉成一道毛邊。
   static const TabPillLens lens = clearLens;
-  static const TabPillLens clearLens = (bend: 4, width: 110);
 
-  /// 彎得明顯一點；代價是圖示的橫線在正中間隱約有兩條。
-  static const TabPillLens strongLens = (bend: 5, width: 120);
+  /// 字最完整；導覽外框在膠囊裡看得到一圈細線。
+  static const TabPillLens clearLens = (bend: 2, width: 110);
+
+  /// 彎得明顯一點，外框那圈看不到；小字壓在邊上時有一點毛刺。
+  static const TabPillLens strongLens = (bend: 4, width: 110);
 
   /// 最多沿著方向拉長幾成（同時壓扁同樣的比例），與多容易拉長。
   static const maxStretch = .14;
