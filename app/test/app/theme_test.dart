@@ -6,11 +6,8 @@ import 'package:material_ui/material_ui.dart';
 /// 主題的 token：顏色對到根目錄 `DESIGN.md` 第 2、6 節，其餘對到
 /// `docs/design/DESIGN.md`〈字體、間距、圓角、動態〉。
 void main() {
-  ThemeData theme(
-    Brightness brightness, {
-    Density density = Density.touch,
-    Accent accent = Accent.none,
-  }) => buildTheme(brightness: brightness, density: density, accent: accent);
+  ThemeData theme(Brightness brightness, {Density density = Density.touch}) =>
+      buildTheme(brightness: brightness, density: density);
 
   group('dark colors', () {
     final colors = theme(Brightness.dark).extension<FmpColors>()!;
@@ -26,21 +23,11 @@ void main() {
       expect(colors.glassPress, const Color.fromRGBO(255, 255, 255, .15));
     });
 
-    test('use a light fill with dark ink when there is no accent', () {
+    test('use a light fill with dark ink for main actions', () {
       expect(colors.accent, const Color(0xFFFFFFFF));
       expect(colors.accentFill, const Color(0xFFF4F5F5));
       expect(colors.accentInk, const Color(0xFF141616));
       expect(colors.accentSoft, const Color.fromRGBO(255, 255, 255, .16));
-    });
-
-    test('use the 300 tone for text and the 500 tone for fills', () {
-      final violet = theme(
-        Brightness.dark,
-        accent: Accent.violet,
-      ).extension<FmpColors>()!;
-      expect(violet.accent, const Color(0xFFA396FF));
-      expect(violet.accentFill, const Color(0xFF5E4BFF));
-      expect(violet.accentInk, const Color(0xFFFFFFFF));
     });
   });
 
@@ -49,7 +36,7 @@ void main() {
 
     test('match the neutral and functional tokens', () {
       expect(colors.bg, const Color(0xFFFFFFFF));
-      expect(colors.bgGrouped, const Color(0xFFF1F2F2));
+      expect(colors.group, const Color(0xFFF1F2F2));
       expect(colors.label, const Color(0xFF141616));
       expect(colors.label3, const Color.fromRGBO(20, 23, 23, .60));
       expect(colors.fill2, const Color.fromRGBO(20, 23, 23, .11));
@@ -58,16 +45,9 @@ void main() {
       expect(colors.glassSolid, const Color(0xFFF6F7F7));
     });
 
-    test('use the 500 tone for text and fills', () {
+    test('use ink for main actions', () {
       expect(colors.accent, const Color(0xFF141616));
       expect(colors.accentInk, const Color(0xFFFFFFFF));
-      final teal = theme(
-        Brightness.light,
-        accent: Accent.teal,
-      ).extension<FmpColors>()!;
-      expect(teal.accent, const Color(0xFF00786F));
-      expect(teal.accentFill, const Color(0xFF00786F));
-      expect(teal.accentSoft, const Color.fromRGBO(0, 120, 111, .10));
     });
   });
 
@@ -76,9 +56,9 @@ void main() {
     expect(dark.brightness, Brightness.dark);
     expect(dark.scaffoldBackgroundColor, const Color(0xFF0D0D0D));
     expect(dark.colorScheme.onSurface, const Color(0xFFF4F5F5));
-    final light = theme(Brightness.light, accent: Accent.indigo);
+    final light = theme(Brightness.light);
     expect(light.brightness, Brightness.light);
-    expect(light.colorScheme.primary, const Color(0xFF3D5BD9));
+    expect(light.colorScheme.primary, const Color(0xFF141616));
     expect(light.colorScheme.error, const Color(0xFFC22A1E));
   });
 

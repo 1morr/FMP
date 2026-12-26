@@ -40,7 +40,7 @@ class SearchSectionHeader extends StatelessWidget {
       // 觸控的 [trailing]（「清空」）點擊區四周各多 6，從這裡的間距扣，
       // 標題與「清空」的位置不變。
       padding: table
-          ? const EdgeInsets.fromLTRB(10, 22, 10, 6)
+          ? const EdgeInsets.fromLTRB(10, 24, 10, 12)
           : trailing != null
           ? const EdgeInsets.fromLTRB(20, 12, 14, 0)
           : const EdgeInsets.fromLTRB(20, 18, 20, 6),
@@ -382,8 +382,7 @@ class SearchHistoryRow extends StatelessWidget {
 }
 
 /// 音源篩選與排序（`.srh-fil`、`.srh-dfil`）：篩選 chip 可以橫向捲，排序鈕
-/// 固定在同一排最右（設計稿〈待確認〉2）。桌面寬版的 chip 帶數量，[hints]
-/// 放在排序鈕前面。
+/// 固定在同一排最右（設計稿〈待確認〉2）。桌面寬版的 chip 帶數量。
 class SearchFilterBar extends ConsumerWidget {
   const SearchFilterBar({
     super.key,
@@ -391,14 +390,12 @@ class SearchFilterBar extends ConsumerWidget {
     required this.filter,
     required this.table,
     required this.onFilter,
-    this.hints,
   });
 
   final SearchState search;
   final String? filter;
   final bool table;
   final ValueChanged<String?> onFilter;
-  final Widget? hints;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -441,7 +438,7 @@ class SearchFilterBar extends ConsumerWidget {
       // chip 與排序鈕的點擊區補到 28，比看得到的 26 高 2（擁有者 2026-11-20
       // 同意）。
       return Padding(
-        padding: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
         child: Row(
           children: [
             for (final (i, chip) in chips.indexed) ...[
@@ -449,7 +446,6 @@ class SearchFilterBar extends ConsumerWidget {
               chip,
             ],
             const Spacer(),
-            ?hints,
             if (sort != null) ...[const SizedBox(width: 14), sort],
           ],
         ),
@@ -565,58 +561,6 @@ class _SortButton extends ConsumerWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// 桌面的快速鍵提示（`.hint`）：「雙擊 臨時播放」「⌘ 點選多選」「右鍵 更多」。
-class SearchKeyHints extends StatelessWidget {
-  const SearchKeyHints({super.key, required this.commandKey});
-
-  /// ⌘ 或 Ctrl。
-  final String commandKey;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.t.search.hints;
-    final colors = context.fmpColors;
-    Widget hint(String key, String text) => Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-          margin: const EdgeInsets.only(right: 4),
-          decoration: BoxDecoration(
-            color: colors.fill,
-            borderRadius: BorderRadius.circular(4),
-          ),
-          child: Text(
-            key,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              letterSpacing: 0,
-              color: colors.label2,
-            ).tabular,
-          ),
-        ),
-        Text(
-          text,
-          style: TextStyle(
-            fontSize: 11.5,
-            letterSpacing: 0,
-            color: colors.label3,
-          ),
-        ),
-      ],
-    );
-    return Wrap(
-      spacing: 12,
-      children: [
-        hint(t.doubleClick, t.play),
-        hint(commandKey, t.multiSelect),
-        hint(t.rightClick, t.more),
-      ],
     );
   }
 }

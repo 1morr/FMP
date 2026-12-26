@@ -176,41 +176,36 @@ void main() {
       expect(current(queue), 'c');
     });
 
-    test('removing the current last track leaves no current track, the '
-        'rest played', () {
-      final queue = queueOf(['a', 'b'], current: 1).remove(1);
-      expect(ids(queue), ['a']);
-      expect(queue.current, isNull);
-      expect(queue.isEmpty, isFalse);
+    test('removing the current last track steps back to the one before it', () {
+      final before = queueOf(['a', 'b', 'c'], current: 2);
+      expect(before.stepsBackOnRemove(2), isTrue);
+      final queue = before.remove(2);
+      expect(ids(queue), ['a', 'b']);
+      expect(current(queue), 'b');
       expect(queue.hasNext, isFalse);
-      expect(queue.hasPrevious, isFalse);
+      expect(queue.hasPrevious, isTrue);
     });
 
-    test('without a current track, adding appends and makes the first added '
-        'track current', () {
-      final queue = queueOf([
-        'a',
-        'b',
-      ], current: 1).remove(1).add([track('c'), track('d')]);
-      expect(ids(queue), ['a', 'c', 'd']);
-      expect(current(queue), 'c');
+    test('only that case steps back', () {
+      final middle = queueOf(['a', 'b', 'c'], current: 1);
+      expect(
+        [for (var i = 0; i < 3; i++) middle.stepsBackOnRemove(i)],
+        [false, false, false],
+      );
+      final last = queueOf(['a', 'b'], current: 1);
+      expect(last.stepsBackOnRemove(0), isFalse);
+      // 列表循環繞回第一首接著播；只有一首時佇列就空了。
+      expect(last.withRepeat(Repeat.all).stepsBackOnRemove(1), isFalse);
+      expect(queueOf(['a']).stepsBackOnRemove(0), isFalse);
     });
 
-    test(
-      'without a current track, play next goes last and becomes current',
-      () {
-        final queue = queueOf([
-          'a',
-          'b',
-        ], current: 1).remove(1).playNext([track('x')]);
-        expect(ids(queue), ['a', 'x']);
-        expect(current(queue), 'x');
-      },
-    );
-
-    test('without a current track, move to next does nothing', () {
-      final queue = queueOf(['a', 'b', 'c'], current: 2).remove(2);
-      expect(ids(queue.moveToNext(0)), ['a', 'b']);
+    test('a queue that is not empty always has a current track', () {
+      var queue = queueOf(['a', 'b', 'c', 'd'], current: 3).shuffle(Random(1));
+      while (!queue.isEmpty) {
+        expect(queue.current, isNotNull, reason: '$queue');
+        queue = queue.remove(queue.currentIndex!);
+      }
+      expect(queue.current, isNull);
     });
 
     test('removing the only track empties the queue', () {
@@ -252,6 +247,12 @@ void main() {
 
     test('rejects saved entries that share an id', () {
       expect(() => restore(ids: [0, 0]), throwsFormatException);
+    });
+
+    test('saved without a current track, as older versions did, stops at the '
+        'last one', () {
+      expect(restore(current: null).currentIndex, 1);
+      expect(restore(ids: const [], current: null).currentIndex, isNull);
     });
 
     test('rejects a current entry that is not in the queue', () {

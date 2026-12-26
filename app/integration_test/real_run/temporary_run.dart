@@ -6,8 +6,7 @@ import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/ui/common/format.dart';
 import 'package:fmp/ui/now_playing/mini_player.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
-import 'package:fmp/ui/queue/queue_page.dart';
-import 'package:fmp/ui/shell/destination.dart';
+import 'package:fmp/ui/queue/up_next.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -43,10 +42,6 @@ void main() {
     final controls = find.byWidgetPredicate(
       (w) => w is MiniPlayer || w is TransportBar,
     );
-    final tag = find.descendant(
-      of: controls,
-      matching: find.text(t.nowPlaying.temporaryTag),
-    );
 
     /// 條件成立才找得到東西的 finder，給 [RealRun.waitFor] 等狀態用。
     Finder until(bool Function() condition) =>
@@ -79,12 +74,11 @@ void main() {
     );
     await run.step('queue-playing');
 
-    // 臨時播放第 2 首：播放控制標著「臨時」。
+    // 臨時播放第 2 首：播放控制換成它。
     await playSearchResult(tester, searchResultAt(1));
     await run.waitFor(
       find.descendant(of: controls, matching: find.text(detour)),
     );
-    await run.waitFor(tag);
     await run.waitFor(
       until(() => playback()?.status == PlaybackStatus.playing),
       timeout: const Duration(seconds: 60),
@@ -93,18 +87,17 @@ void main() {
     expect(leftAt, greaterThanOrEqualTo(const Duration(seconds: 63)));
     await run.step('temporary');
 
-    // 佇列頁：臨時播放的卡片插在第 1 首上方，寫明回去的地方。
-    await openDestination(tester, Destination.queue);
-    await run.waitFor(find.byKey(const Key('queue-temporary')));
-    final page = find.byType(QueuePage);
-    final during = await run.step('queue-temporary', within: page);
+    // 佇列：被打斷的那首是接下來的第一首，寫著停在哪裡；多一顆「＋」。
+    await openQueue(tester);
+    final page = find.byType(UpNext);
     final resumeAt = leftAt - const Duration(seconds: 10);
-    expect(during, contains(t.queue.temporary.title));
-    // 回去那一列的副標是「作者 · 回來時從 1:26 繼續」，讀回時整行一起。
-    final note = t.queue.temporary.returnRow(
-      position: formatDuration(resumeAt),
+    final during = await run.step('queue-temporary', within: page);
+    expect(during, contains(queued));
+    expect(
+      during.where((line) => line.startsWith('${formatDuration(resumeAt)} / ')),
+      isNotEmpty,
     );
-    expect(during.where((line) => line.contains(note)), isNotEmpty);
+    expect(find.byKey(const Key('keep-track')), findsWidgets);
 
     // 讓臨時那首播完：跳到結尾前 3 秒。
     final length = playback()!.effectiveDuration!;
@@ -134,9 +127,7 @@ void main() {
       greaterThanOrEqualTo(resumeAt - const Duration(milliseconds: 100)),
     );
     expect(backAt, lessThan(resumeAt + const Duration(seconds: 8)));
-    expect(tag, findsNothing);
-    final after = await run.step('returned', within: page);
-    expect(after, isNot(contains(t.queue.temporary.title)));
-    expect(after, contains(queued));
+    expect(find.byKey(const Key('keep-track')), findsNothing);
+    await run.step('returned');
   });
 }

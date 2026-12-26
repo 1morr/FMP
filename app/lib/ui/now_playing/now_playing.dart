@@ -5,6 +5,7 @@ import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/ui/common/format.dart';
+import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -42,9 +43,13 @@ class PlayPauseButton extends ConsumerWidget {
     required this.playing,
     required this.size,
     required this.iconSize,
+    this.loading = false,
   });
 
   final bool playing;
+
+  /// 要播、還沒出聲：外面一圈轉動的線。
+  final bool loading;
   final double size;
   final double iconSize;
 
@@ -68,10 +73,16 @@ class PlayPauseButton extends ConsumerWidget {
           shape: BoxShape.circle,
         ),
         alignment: Alignment.center,
-        child: FmpIcon(
-          playing ? FmpIcons.pause : FmpIcons.play,
-          size: iconSize,
-          color: colors.glassInk,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            FmpIcon(
+              playing ? FmpIcons.pause : FmpIcons.play,
+              size: loading ? iconSize * .75 : iconSize,
+              color: colors.glassInk,
+            ),
+            if (loading) LoadingRing(size: size - 2, color: colors.glassInk),
+          ],
         ),
       ),
     );
@@ -129,67 +140,6 @@ class SkipButton extends ConsumerWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// 迷你播放器與播放膠囊在臨時播放時標題旁的「臨時」小標（`.qu-tag`）：
-/// 17 高、圓角 5，強調色底、11 號粗體。
-class TemporaryTag extends StatelessWidget {
-  const TemporaryTag({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.fmpColors;
-    return Container(
-      height: 17,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: colors.accentFill,
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Text(
-        context.t.nowPlaying.temporaryTag,
-        maxLines: 1,
-        style: TextStyle(
-          fontSize: 11,
-          height: 1,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0,
-          color: colors.accentInk,
-        ),
-      ),
-    );
-  }
-}
-
-/// 標題與它後面的「臨時」小標（`.mi b`：flex、間距 6）：標題過長時截斷，
-/// 小標不截。
-class NowPlayingTitle extends ConsumerWidget {
-  const NowPlayingTitle({super.key, required this.title, required this.style});
-
-  final String title;
-  final TextStyle style;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final temporary = ref.watch(
-      temporaryPlayProvider.select((value) => value != null),
-    );
-    final text = Text(
-      title,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: style,
-    );
-    if (!temporary) return text;
-    return Row(
-      children: [
-        Flexible(child: text),
-        const SizedBox(width: 6),
-        const TemporaryTag(),
-      ],
     );
   }
 }

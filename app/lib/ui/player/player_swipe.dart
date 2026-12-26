@@ -8,12 +8,13 @@ import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/ui/common/source_mark.dart';
 import 'package:fmp/ui/player/player_controls.dart';
 import 'package:fmp/ui/player/player_page.dart';
-import 'package:fmp/ui/player/player_queue.dart';
+import 'package:fmp/app/icons/fmp_icons.dart';
+import 'package:fmp/ui/queue/up_next.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:fmp/ui/common/motion.dart';
 
-/// 左右滑的畫面，依序排（`player.html` 的 `PL_PAGES`，歌詞那頁 M4 才有）。
+/// 左右滑的畫面，依序排（決定 0139）；歌詞做好之前沒有那一頁。
 enum PlayerPane { queue, cover }
 
 /// 手機與平板直向的播放頁（`plPhone`、`plMid` 直向）：頂列與音源膠囊之間的
@@ -41,14 +42,27 @@ class PlayerSwipe extends ConsumerStatefulWidget {
 }
 
 class _PlayerSwipeState extends ConsumerState<PlayerSwipe> {
-  final _pages = PageController(initialPage: PlayerPane.cover.index);
+  /// 打開在封面；為了看佇列而打開時（[playerQueueRequestProvider]）在佇列。
+  late final _opensOn = ref.read(playerQueueRequestProvider)
+      ? PlayerPane.queue
+      : PlayerPane.cover;
+  late final _pages = PageController(initialPage: _opensOn.index);
 
   /// 減少動態效果時（沒有 [PageView]）目前的畫面。
-  PlayerPane _pane = PlayerPane.cover;
+  late PlayerPane _pane = _opensOn;
 
   /// 往下拉收起：手指拉了多遠；放開時回去或收起。
   double _pull = 0;
   bool _pulling = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _pages;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(playerQueueRequestProvider.notifier).done();
+    });
+  }
 
   @override
   void dispose() {
@@ -73,6 +87,12 @@ class _PlayerSwipeState extends ConsumerState<PlayerSwipe> {
     final media = MediaQuery.of(context);
     final width = media.size.width;
     final reduce = FmpMotion.reduced(context);
+    // 已經開著時才要看佇列：換過去。
+    ref.listen(playerQueueRequestProvider, (_, wanted) {
+      if (!wanted) return;
+      _goTo(PlayerPane.queue, reduce: reduce);
+      ref.read(playerQueueRequestProvider.notifier).done();
+    });
     const density = PlayerDensity(touch: true);
     final tablet = widget.tablet;
     // 平板：一條置中的欄，寬度上限 560（`.pl-mcol`）。
@@ -89,9 +109,11 @@ class _PlayerSwipeState extends ConsumerState<PlayerSwipe> {
         child: Row(
           children: [
             widget.topBar.collapse(context),
-            const SizedBox(width: 8),
-            const Expanded(child: PlayerContext()),
-            const SizedBox(width: 8),
+            const Spacer(),
+            if (widget.topBar.keep(ref) case final keep?) ...[
+              keep,
+              const SizedBox(width: FmpSpace.s2),
+            ],
             more,
           ],
         ),
@@ -313,21 +335,27 @@ class _QueuePane extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 2),
+          // 和頂列的圓鈕隔開，小卡才不會看起來跟它們是一組。
+          const SizedBox(height: 16),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
             child: mini,
           ),
-          const SizedBox(height: 12),
-          const Expanded(child: PlayerQueue(column: false, touch: true)),
+          const SizedBox(height: 24),
+          const Expanded(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: FmpSpace.s3),
+              child: UpNext(inset: FmpSpace.s3, bottom: FmpSpace.s3),
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-/// 頁面點點：目前那頁拉長成 20 的膠囊，其他是 7 的淡圓點；
-/// 滑動時寬度跟著手指在兩頁之間變，點一個點換頁時寬度用 spring 拉長（減少
+/// 最下面換頁的一排：佇列是圖示，封面是一個點，在那一頁時點拉長成 20 的膠囊、
+/// 圖示變亮；滑動時跟著手指在兩頁之間變，點一個換頁時寬度用 spring 拉長（減少
 /// 動態效果時 out 280、不彈跳）。不是玻璃。螢幕閱讀器讀「封面，第 2 頁，
 /// 共 2 頁」。
 class _PageDots extends StatefulWidget {
@@ -453,37 +481,29 @@ class _PageDotsState extends State<_PageDots>
     required String label,
     required bool selected,
   }) {
-    final width = 7 + 13 * on;
-    // 每個點的點擊區 44×44（`DESIGN.md`〈無障礙〉）；看得到的點照稿 7 高、點之間
-    // 7（`.pl-dots` 的 gap），所以點靠在點擊區朝向另一個點的那一邊。
-    final first = p == PlayerPane.values.first;
-    final last = p == PlayerPane.values.last;
+    final colors = context.fmpColors;
+    final color = Color.lerp(colors.label3, colors.label, on.clamp(0.0, 1.0))!;
     return ShellButton(
       key: Key('player-dot-${p.name}'),
       onTap: () => _select(p),
       label: label,
       selected: selected,
       focusRadius: 999,
-      builder: (context, _) => Container(
-        width: 44,
+      builder: (context, _) => SizedBox(
+        width: 72,
         height: 44,
-        alignment: first
-            ? Alignment.centerRight
-            : last
-            ? Alignment.centerLeft
-            : Alignment.center,
-        padding: EdgeInsets.only(left: first ? 0 : 3.5, right: last ? 0 : 3.5),
-        child: Container(
-          width: width,
-          height: 7,
-          decoration: BoxDecoration(
-            color: Color.lerp(
-              context.fmpColors.label4,
-              context.fmpColors.label,
-              on.clamp(0.0, 1.0),
+        child: Center(
+          child: switch (p) {
+            PlayerPane.queue => FmpIcon(FmpIcons.queue, size: 22, color: color),
+            PlayerPane.cover => Container(
+              width: 7 + 13 * on,
+              height: 7,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(4),
+              ),
             ),
-            borderRadius: BorderRadius.circular(4),
-          ),
+          },
         ),
       ),
     );

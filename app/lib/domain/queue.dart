@@ -34,8 +34,10 @@ class QueueEntry {
 /// 佇列（`GLOSSARY.md`）：要播放的曲目序列，含播過的與接下來的，
 /// [entries] 永遠是播放順序。不可變：每個動作回傳新的佇列。
 ///
-/// 目前那首（[currentIndex]）以前是播過的，以後是接下來的。空佇列沒有目前
-/// 那首；不空時也可能沒有：移除正在播的最後一首後，剩下的都是播過的。
+/// 目前那首（[currentIndex]）以前是播過的，以後是接下來的。只有空佇列沒有
+/// 目前那首：移除目前那首、而它後面沒有歌時，退到前一首（[stepsBackOnRemove]）。
+/// 那一首已經播過了，所以由 `playback/` 停在它的開頭、不出聲；之後加歌只排到
+/// 後面，臨時播放完回到它時也停著，使用者自己按播放或點它才響。
 ///
 /// 播放模式（隨機與循環）也在這裡：隨機時 [entries] 是打亂後的播放順序，
 /// 原順序另外留著，關掉隨機時恢復。播放由 `playback/` 依目前那首去做。
@@ -53,7 +55,8 @@ class Queue {
 
   /// 從保存的狀態還原（`data/` 讀回時用）：[entries] 是播放順序，
   /// [originalOrder] 是隨機時的原順序，其餘的位置算拖動過或插進來的；
-  /// 不隨機時是 null。對不起來（id 重複、目前那首或原順序裡有不存在的
+  /// 不隨機時是 null。[currentEntryId] 是 null 而佇列不空時（舊版移除正在播的
+  /// 最後一首之後存的）停在最後一首。對不起來（id 重複、目前那首或原順序裡有不存在的
   /// 位置、[nextEntryId] 不比每個 id 大）就丟 [FormatException]。
   factory Queue.restore({
     required List<QueueEntry> entries,
@@ -71,7 +74,7 @@ class Queue {
       throw const FormatException('A queue entry id is not below the next id');
     }
     final currentIndex = currentEntryId == null
-        ? null
+        ? (ids.isEmpty ? null : ids.length - 1)
         : ids.indexOf(currentEntryId);
     if (currentIndex == -1) {
       throw const FormatException('The current queue entry is missing');
@@ -95,7 +98,7 @@ class Queue {
   /// 播放順序，不能從外面改。
   final List<QueueEntry> entries;
 
-  /// 目前那首在 [entries] 的位置；沒有目前那首時是 null。
+  /// 目前那首在 [entries] 的位置；佇列是空的時是 null。
   final int? currentIndex;
 
   /// 下一個加入的位置用的 [QueueEntry.id]。
@@ -225,9 +228,17 @@ class Queue {
     return index == to ? this : move(index, to);
   }
 
+  /// 移除 [index] 之後目前那首會退到前一首：移除的是目前那首，它後面沒有歌、
+  /// 前面有，也不會列表循環繞回第一首。
+  bool stepsBackOnRemove(int index) =>
+      index == currentIndex &&
+      index == entries.length - 1 &&
+      index > 0 &&
+      repeat != Repeat.all;
+
   /// 移除 [index] 的位置。移除的是目前那首時，原本的下一首成為目前那首；
   /// 它已是最後一首時，列表循環照 [next] 繞回去（隨機時用 [random] 重新
-  /// 打亂），否則就沒有目前那首了，剩下的都是播過的。
+  /// 打亂），否則退到前一首（[stepsBackOnRemove]）。
   Queue remove(int index, [Random? random]) {
     RangeError.checkValidIndex(index, entries, 'index');
     final remaining = [...entries];
@@ -236,7 +247,7 @@ class Queue {
     final int? newCurrent;
     if (current == null || index > current) {
       newCurrent = current;
-    } else if (index < current) {
+    } else if (index < current || stepsBackOnRemove(index)) {
       newCurrent = current - 1;
     } else {
       newCurrent = index < remaining.length ? index : null;

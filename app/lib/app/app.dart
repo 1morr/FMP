@@ -63,24 +63,15 @@ class _FmpAppState extends ConsumerState<FmpApp> with WidgetsBindingObserver {
     // App 開著就讓系統媒體控制接著播放（沒有媒體控制時是 null）。
     ref.watch(mediaControlsBindingProvider);
     final density = Density.ofWindow(MediaQuery.sizeOf(context).width);
-    final accent = ref.watch(accentProvider);
     return MaterialApp.router(
       routerConfig: _router,
-      // 設定「外觀 › 主題」與「強調色」；換的時候顏色照明暗翻轉 out 280
+      // 設定「外觀 › 主題」；換的時候顏色照明暗翻轉 out 280
       // 過去（`docs/design/DESIGN.md`〈動態〉）。
       themeMode: ref.watch(themeModeProvider),
       themeAnimationDuration: FmpMotion.mid,
       themeAnimationCurve: FmpMotion.outCurve,
-      theme: buildTheme(
-        brightness: Brightness.light,
-        density: density,
-        accent: accent,
-      ),
-      darkTheme: buildTheme(
-        brightness: Brightness.dark,
-        density: density,
-        accent: accent,
-      ),
+      theme: buildTheme(brightness: Brightness.light, density: density),
+      darkTheme: buildTheme(brightness: Brightness.dark, density: density),
       onGenerateTitle: (context) => context.t.app.name,
       locale: TranslationProvider.of(context).flutterLocale,
       supportedLocales: AppLocaleUtils.supportedLocales,

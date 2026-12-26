@@ -9,10 +9,9 @@ import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/search/parts.dart';
 import 'package:fmp/ui/now_playing/mini_player.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
-import 'package:fmp/ui/queue/queue_page.dart';
+import 'package:fmp/ui/queue/up_next.dart';
 import 'package:fmp/ui/search/search_page.dart';
 import 'package:fmp/ui/search/search_rows.dart';
-import 'package:fmp/ui/shell/destination.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -108,10 +107,6 @@ void main() {
     final controls = find.byWidgetPredicate(
       (w) => w is MiniPlayer || w is TransportBar,
     );
-    final tag = find.descendant(
-      of: controls,
-      matching: find.text(t.nowPlaying.temporaryTag),
-    );
     Finder until(bool Function() condition) =>
         find.byWidgetPredicate((w) => w is MaterialApp && condition());
     await playSearchResult(tester, find.byKey(key));
@@ -119,11 +114,9 @@ void main() {
       PlaybackStatus.playing,
       timeout: const Duration(seconds: 60),
     );
-    await run.waitFor(tag);
     expect(playback()!.track.ref, parts.first.ref);
     final playing1 = await run.step('playing-part-1', within: controls);
     expect(playing1, contains(parts.first.title));
-    expect(playing1, contains(t.nowPlaying.temporaryTag));
 
     // 下一首：換到第 2 個分 P（預載好的）。
     await tester.tap(
@@ -141,14 +134,11 @@ void main() {
     );
     final playing2 = await run.step('playing-part-2', within: controls);
     expect(playing2, contains(parts[1].title));
-    expect(playing2, contains(t.nowPlaying.temporaryTag));
     expect(container.read(temporaryPlayProvider), isNotNull);
 
-    // 佇列頁：臨時播放的卡片。
-    await openDestination(tester, Destination.queue);
-    await run.waitFor(find.byKey(const Key('queue-temporary')));
-    final queue = await run.step('queue', within: find.byType(QueuePage));
-    expect(queue, contains(t.queue.temporary.title));
+    // 佇列：被打斷的那首排第一個。
+    await openQueue(tester);
+    final queue = await run.step('queue', within: find.byType(UpNext));
     expect(queue, contains(queued.title));
   });
 }

@@ -17,7 +17,6 @@ import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/player/player_page.dart';
-import 'package:fmp/ui/shell/detail_content.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -110,14 +109,6 @@ void main() {
       await settle();
     }
 
-    Future<void> both(String name) async {
-      for (final b in [Brightness.light, Brightness.dark]) {
-        await brightness(b);
-        await run.step('$name-${b.name}');
-      }
-      await brightness(Brightness.light);
-    }
-
     void play(int index) {
       queue.show(Queue.empty.add(tracks).jumpTo(index).withRepeat(Repeat.all));
       playback.set(
@@ -161,42 +152,21 @@ void main() {
       await settle();
     }
 
-    // 稿的詳情面板畫的是第 1 首「夜行列車」，播放頁是第 6 首。
     if (desktop) {
       await run.system('resize-wide', 'resize', ['1280x800']);
-      await settle();
-      await both('wide-detail-empty');
-      play(0);
-      await settle();
-      await run.waitFor(find.byKey(const Key('detail-description')));
-      await settle();
-      await both('wide-detail');
-      await tester.tap(find.byTooltip(t.shell.detail.hide));
-      await settle();
-      await both('wide-detail-hidden');
-      await tester.tap(find.byTooltip(t.shell.detail.show));
       await settle();
       play(5);
       await settle();
       await openPlayer();
-      await info('wide-info', find.byKey(const Key('player-info')));
+      await info('wide-info', find.byKey(const Key('player-signature')));
       await closePlayer();
 
       await run.system('resize-medium', 'resize', ['960x720']);
       await settle();
-      play(0);
-      await tester.tap(find.byTooltip(t.shell.detail.show));
-      await run.waitFor(find.byKey(const Key('detail-description')));
-      await settle();
-      await both('medium-detail');
-      // 浮出的面板拿到焦點，Esc 關掉。
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await settle();
-      expect(find.byType(DetailContent), findsNothing);
       play(5);
       await settle();
       await openPlayer();
-      await info('medium-info', find.byKey(const Key('player-info')));
+      await info('medium-info', find.byKey(const Key('player-signature')));
       await closePlayer();
     } else {
       play(5);

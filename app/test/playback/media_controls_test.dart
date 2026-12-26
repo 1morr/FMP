@@ -175,6 +175,29 @@ void main() {
     expect(controls.shown.last, isNull);
   });
 
+  test('removing the last track goes straight to the one before it, paused, '
+      'without clearing Now Playing', () async {
+    await queue().add([track('a'), track('b')]);
+    await queue().next();
+    await settle();
+    final sent = controls.shown.length;
+
+    await queue().remove(1);
+    await settle();
+
+    final after = controls.shown.sublist(sent);
+    expect(
+      [
+        for (final now in after)
+          '${now?.track.ref.trackId}:${now?.status.name}',
+      ],
+      ['a:paused'],
+    );
+    expect(after.single!.position, Duration.zero);
+    expect(after.single!.canPrevious, isFalse);
+    expect(after.single!.canNext, isFalse);
+  });
+
   test('previous and next follow what the queue can do', () async {
     await queue().add([track('a'), track('b')]);
     await settle();

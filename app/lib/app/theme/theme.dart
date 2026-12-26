@@ -1,11 +1,9 @@
-import 'package:fmp/app/theme/accent.dart';
 import 'package:fmp/app/theme/colors.dart';
 import 'package:fmp/app/theme/metrics.dart';
 import 'package:fmp/app/theme/text.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:material_ui/material_ui.dart';
 
-export 'package:fmp/app/theme/accent.dart';
 export 'package:fmp/app/theme/colors.dart';
 export 'package:fmp/app/theme/metrics.dart';
 export 'package:fmp/app/theme/motion.dart';
@@ -16,9 +14,8 @@ export 'package:fmp/app/theme/text.dart';
 ThemeData buildTheme({
   required Brightness brightness,
   required Density density,
-  Accent accent = Accent.none,
 }) {
-  final colors = FmpColors.of(brightness, accent);
+  final colors = FmpColors.of(brightness);
   final text = FmpText.of(density);
   final colorScheme = ColorScheme(
     brightness: brightness,

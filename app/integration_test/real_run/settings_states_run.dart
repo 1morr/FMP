@@ -7,7 +7,6 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/settings/settings_page.dart';
-import 'package:fmp/ui/settings/settings_sections.dart';
 import 'package:fmp/ui/shell/destination.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,9 +15,8 @@ import '../../test/support/shell.dart';
 import 'driver.dart';
 
 /// 票 19 的設定頁截圖（和 `docs/design/settings.html` 並排比對用）：不聯網
-/// （沒有插件、沒有曲目），設定全是預設，深淺色用測試綁定切。手機截首頁、
-/// 主題選單、玻璃效果選單；macOS 截寬版（1280×800）與窄視窗（960×720）的
-/// 外觀、播放：
+/// （沒有插件、沒有曲目），設定全是預設，深淺色用測試綁定切。手機截整頁、
+/// 玻璃效果選單；macOS 截寬版（1280×800）與窄視窗（960×720）：
 ///
 ///     dart run tool/real_run.dart -d macos --out build/real_run-settings-states integration_test/real_run/settings_states_run.dart
 void main() {
@@ -63,11 +61,6 @@ void main() {
       await settle();
     }
 
-    Future<void> category(SettingsCategory c) async {
-      await tester.tap(find.text(c.label(t)).first);
-      await settle();
-    }
-
     await openDestination(tester, Destination.settings);
     await run.waitFor(find.byType(SettingsPage));
 
@@ -81,18 +74,10 @@ void main() {
       ]) {
         await run.system('resize-$width', 'resize', [size]);
         await settle();
-        await category(SettingsCategory.appearance);
-        await both('$width-appearance');
-        await category(SettingsCategory.playback);
-        await both('$width-playback');
+        await both(width);
       }
-      await category(SettingsCategory.appearance);
     } else {
       await both('narrow');
-      await both('narrow-theme-menu', () async {
-        await tester.tap(find.text(t.settings.theme));
-        await settle();
-      });
       await both('narrow-glass-menu', () async {
         await tester.tap(find.text(t.settings.glass));
         await settle();

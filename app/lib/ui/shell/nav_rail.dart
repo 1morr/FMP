@@ -10,7 +10,7 @@ import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 中寬度的玻璃細欄（`FMP.rail`，`docs/design/DESIGN.md`〈中寬度〉）：搜尋、首頁、
-/// 音樂庫、佇列，底部設定。搜尋是項目不是欄位。歌單在 M3 才有，所以沒有
+/// 音樂庫，底部設定。搜尋是項目不是欄位。歌單在 M3 才有，所以沒有
 /// 分隔線、歌單封面與新建鈕。外框寬 72（觸控 80）。
 class NavRail extends StatelessWidget {
   const NavRail({
@@ -59,7 +59,7 @@ class NavRail extends StatelessWidget {
               // 也是拖動視窗的地方。
               if (!touch)
                 TrafficLightsArea(
-                  spot: const Offset(7, 14),
+                  spot: navRailLights.spot,
                   child: WindowDragArea(
                     child: SizedBox(height: lights ? 52 : 6),
                   ),
@@ -67,7 +67,6 @@ class NavRail extends StatelessWidget {
               item(Destination.search),
               item(Destination.home),
               item(Destination.library),
-              item(Destination.queue),
               const Spacer(),
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -110,12 +109,6 @@ class _RailItem extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected || hovered ? colors.glassPress : null,
           borderRadius: BorderRadius.circular(touch ? 17 : 13),
-          border: selected
-              ? Border.all(
-                  color: const Color.fromRGBO(255, 255, 255, .22),
-                  width: .5,
-                )
-              : null,
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,

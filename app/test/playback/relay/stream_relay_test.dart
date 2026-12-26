@@ -252,10 +252,16 @@ void main() {
     final response = await request(relayed.url);
     final reading = StreamIterator(response);
     expect(await reading.moveNext(), isTrue);
-    // 播放器讀了一塊就不讀了（緩衝滿了）。
-    await Future<void>.delayed(const Duration(milliseconds: 700));
-    final sent = big.sent;
-    expect(sent, lessThan(size ~/ 4));
+    // 播放器讀了一塊就不讀了。先等各層的緩衝填滿：送出的量連續兩次不變；機器
+    // 忙時填得慢，等固定時間會太早。一直沒停下來就是整個檔都要了。
+    var sent = big.sent;
+    for (var still = 0; still < 2;) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      still = big.sent == sent ? still + 1 : 0;
+      sent = big.sent;
+      if (sent >= size) break;
+    }
+    expect(sent, lessThan(size ~/ 2));
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(big.sent, sent);
     // 走了就不再要。

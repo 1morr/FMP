@@ -25,13 +25,13 @@ import 'package:fmp/ui/player/ambient_colors.dart';
 import 'package:fmp/ui/player/player_background.dart';
 import 'package:fmp/ui/player/player_controls.dart';
 import 'package:fmp/ui/player/player_page.dart';
-import 'package:fmp/ui/player/player_queue.dart';
 import 'package:fmp/ui/player/player_transition.dart';
-import 'package:fmp/ui/queue/queue_rows.dart';
+import 'package:fmp/ui/queue/now_block.dart';
+import 'package:fmp/ui/queue/up_next.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
 import 'package:fmp/ui/shell/app_shell.dart';
-import 'package:fmp/ui/shell/detail_panel.dart';
+import 'package:fmp/ui/shell/queue_panel.dart';
 import 'package:fmp/ui/toast/toast.dart';
 
 import '../support/motion.dart' as motion;
@@ -204,6 +204,11 @@ void main() {
     });
   }
 
+  final queueInPlayer = find.descendant(
+    of: find.byType(PlayerPage),
+    matching: find.byType(UpNext),
+  );
+
   /// 手機從迷你播放器、桌面從播放膠囊打開播放頁。
   Future<void> openPlayer(WidgetTester tester, {bool desktop = false}) async {
     await tester.tap(
@@ -312,7 +317,7 @@ void main() {
 
       // 打開在封面：封面那頁在畫面上、佇列那頁沒有。
       expect(find.byType(PlayerCover), findsOneWidget);
-      expect(find.byType(PlayerQueue), findsNothing);
+      expect(find.byType(UpNext), findsNothing);
       expect(
         tester.getSemantics(find.byKey(const Key('player-dot-cover'))),
         isSemantics(label: '畫面：封面，第 2 頁，共 2 頁', isSelected: true),
@@ -462,42 +467,44 @@ void main() {
     }, semantics: true);
   });
 
-  group('context line', () {
-    playerTest('queue mode shows the position and the next track', (
-      tester,
-    ) async {
-      await openPlayer(tester);
-
-      expect(find.text('佇列 · 第 6 / 64 首'), findsOneWidget);
-      expect(find.text('下一首：Song 7'), findsOneWidget);
-    });
-
+  group('temporary play', () {
     final from = queueOf();
     const other = Track(
       ref: TrackRef(pluginId: 'demo', trackId: 'tmp'),
       title: 'Temp song',
       author: 'Someone',
       duration: Duration(minutes: 2),
-      url: 'https://example.com/v/tmp',
     );
-    playerTest(
-      'temporary play shows 臨時播放 and where it returns to',
-      (tester) async {
-        await openPlayer(tester);
+    for (final (name, size, platform) in [
+      ('phone', phone, TargetPlatform.iOS),
+      ('desktop', desktop, TargetPlatform.macOS),
+    ]) {
+      playerTest(
+        '$name: only a ＋ tells it apart, and it queues the track',
+        (tester) async {
+          await openPlayer(tester, desktop: size == desktop);
+          expect(find.textContaining('臨時'), findsNothing);
+          await tester.tap(find.byKey(const Key('keep-track')).last);
+          await tester.pump();
+          expect(queue.calls, ['add tmp']);
+        },
+        size: size,
+        platform: platform,
+        initialQueue: from,
+        initial: playing(other),
+        temporary: TemporaryPlay.start(
+          [other],
+          previous: null,
+          leaving: from.current,
+          position: Duration.zero,
+        ),
+      );
+    }
 
-        expect(find.text('臨時播放'), findsOneWidget);
-        expect(find.text('播完回到佇列第 6 首'), findsOneWidget);
-        expect(find.text('佇列 · 第 6 / 64 首'), findsNothing);
-      },
-      initialQueue: from,
-      initial: playing(other),
-      temporary: TemporaryPlay.start(
-        [other],
-        previous: null,
-        leaving: from.current,
-        position: Duration.zero,
-      ),
-    );
+    playerTest('a track of the queue has no ＋', (tester) async {
+      await openPlayer(tester);
+      expect(find.byType(KeepButton), findsNothing);
+    });
   });
 
   group('queue', () {
@@ -508,7 +515,7 @@ void main() {
       await tester.tap(find.byKey(const Key('player-dot-queue')));
       await settle(tester);
 
-      expect(find.byType(PlayerQueue), findsOneWidget);
+      expect(queueInPlayer, findsOneWidget);
       expect(find.text('Song 7'), findsOneWidget);
       expect(find.text('Song 8'), findsOneWidget);
       // 播過的與正在播的不在「接下來」裡（正在播的在上面的小卡）。
@@ -524,15 +531,15 @@ void main() {
       'desktop: the queue toggle hides and shows the right column',
       (tester) async {
         await openPlayer(tester, desktop: true);
-        expect(find.byType(PlayerQueue), findsOneWidget);
+        expect(queueInPlayer, findsOneWidget);
 
         await tester.tap(find.byKey(const Key('player-queue-toggle')));
         await settle(tester);
-        expect(find.byType(PlayerQueue), findsNothing);
+        expect(queueInPlayer, findsNothing);
 
         await tester.tap(find.byKey(const Key('player-queue-toggle')));
         await settle(tester);
-        expect(find.byType(PlayerQueue), findsOneWidget);
+        expect(queueInPlayer, findsOneWidget);
       },
       size: desktop,
       platform: TargetPlatform.macOS,
@@ -611,44 +618,49 @@ void main() {
     }
 
     playerTest(
-      'desktop: the cover is at most 360 in a tall window',
+      'desktop: the cover grows to 560 in a large window, both columns '
+      'start on one line',
       (tester) async {
         await openPlayer(tester, desktop: true);
         expect(
           tester.getSize(find.byType(PlayerCover)),
-          const Size.square(360),
+          const Size.square(560),
+        );
+        final header = find.descendant(
+          of: queueInPlayer,
+          matching: find.text('接下來'),
+        );
+        expect(
+          tester.getCenter(header).dy,
+          closeTo(tester.getTopLeft(find.byType(PlayerCover)).dy, 40),
         );
       },
-      size: const Size(1600, 1100),
+      size: const Size(2560, 1440),
       platform: TargetPlatform.macOS,
     );
 
-    playerTest(
-      'phone: the title takes two lines and queue rows are 72 high with '
-      'two-line titles',
-      (tester) async {
-        await openPlayer(tester);
-        final title = find.descendant(
-          of: find.byType(PlayerTitle),
-          matching: find.text(long),
-        );
-        expect(tester.getSize(title).height, 2 * 28);
+    playerTest('phone: the title takes two lines, queue rows are 72 high with '
+        'one-line titles', (tester) async {
+      await openPlayer(tester);
+      final title = find.descendant(
+        of: find.byType(PlayerTitle),
+        matching: find.text(long),
+      );
+      expect(tester.getSize(title).height, 2 * 28);
 
-        await tester.tap(find.byKey(const Key('player-dot-queue')));
-        await settle(tester);
-        final rows = find.descendant(
-          of: find.byType(PlayerQueue),
-          matching: find.text(long),
-        );
-        expect(tester.getSize(rows.first).height, 2 * 20);
-        expect(
-          tester.getTopLeft(rows.at(1)).dy - tester.getTopLeft(rows.first).dy,
-          72,
-        );
-        expect(tester.takeException(), isNull);
-      },
-      initialQueue: longQueue,
-    );
+      await tester.tap(find.byKey(const Key('player-dot-queue')));
+      await settle(tester);
+      final rows = find.descendant(
+        of: queueInPlayer,
+        matching: find.text(long),
+      );
+      expect(tester.getSize(rows.first).height, 20);
+      expect(
+        tester.getTopLeft(rows.at(1)).dy - tester.getTopLeft(rows.first).dy,
+        72,
+      );
+      expect(tester.takeException(), isNull);
+    }, initialQueue: longQueue);
   });
 
   /// 紫、藍底紅、純黑、純白、亮黃的封面，兩種主題：字和底都要有 4.5。
@@ -676,10 +688,15 @@ void main() {
                 matching: find.text('Artist 6'),
               ),
               find.text('1:36'),
-              find.text('佇列 · 第 6 / 64 首'),
-              find.text('下一首：Song 7'),
+              find.descendant(
+                of: find.byKey(const Key('player-queue-toggle')),
+                matching: find.text('佇列'),
+              ),
               find.text('Demo Source'),
-              find.text('Artist 9'),
+              find.descendant(
+                of: queueInPlayer,
+                matching: find.text('Artist 9'),
+              ),
             ]) {
               expect(
                 await contrastIn(tester, text),
@@ -703,29 +720,35 @@ void main() {
   /// 頁面點點（`DESIGN.md`〈狀態變化對照〉的選取）：點一個點換頁時寬度用
   /// spring，滑動時跟著位置走；減少動態效果時 out 280、不彈跳。
   group('page dots', () {
-    double width(WidgetTester tester, String pane) => tester
+    /// 封面那個點的寬度；佇列是圖示，不變寬。
+    double width(WidgetTester tester) => tester
         .getSize(
           find
               .descendant(
-                of: find.byKey(Key('player-dot-$pane')),
+                of: find.byKey(const Key('player-dot-cover')),
                 matching: find.byType(Container),
               )
               .last,
         )
         .width;
 
-    /// 點 [pane] 的點後每一幀那個點的寬度，到 [total] 為止。
+    Future<void> toQueue(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('player-dot-queue')));
+      await settle(tester);
+      expect(width(tester), 7);
+    }
+
+    /// 點封面的點後每一幀它的寬度，到 [total] 為止。
     Future<List<double>> widthsAfterTap(
-      WidgetTester tester,
-      String pane, {
+      WidgetTester tester, {
       Duration total = const Duration(milliseconds: 600),
     }) async {
-      await tester.tap(find.byKey(Key('player-dot-$pane')));
+      await tester.tap(find.byKey(const Key('player-dot-cover')));
       await tester.pump();
       final widths = <double>[];
       for (var t = 0; t < total.inMilliseconds; t += 20) {
         await tester.pump(const Duration(milliseconds: 20));
-        widths.add(width(tester, pane));
+        widths.add(width(tester));
       }
       return widths;
     }
@@ -734,13 +757,13 @@ void main() {
       tester,
     ) async {
       await openPlayer(tester);
-      final widths = await widthsAfterTap(tester, 'queue');
+      await toQueue(tester);
+      final widths = await widthsAfterTap(tester);
       expect(widths.reduce(math.max), greaterThan(20.1));
       expect(widths.last, 20);
-      expect(width(tester, 'cover'), 7);
     });
 
-    playerTest('swiping, the dots follow the finger between the pages', (
+    playerTest('swiping, the dot follows the finger between the pages', (
       tester,
     ) async {
       await openPlayer(tester);
@@ -748,9 +771,8 @@ void main() {
       await gesture.moveBy(const Offset(40, 0));
       await gesture.moveBy(const Offset(155, 0));
       await tester.pump();
-      // 拉了大約半頁：兩個點都在 7 和 20 之間。
-      expect(width(tester, 'queue'), inExclusiveRange(9, 18));
-      expect(width(tester, 'cover'), inExclusiveRange(9, 18));
+      // 拉了大約半頁：在 7 和 20 之間。
+      expect(width(tester), inExclusiveRange(9, 18));
       await gesture.up();
       await settle(tester);
     });
@@ -760,7 +782,8 @@ void main() {
       'overshooting',
       (tester) async {
         await openPlayer(tester);
-        final widths = await widthsAfterTap(tester, 'queue');
+        await toQueue(tester);
+        final widths = await widthsAfterTap(tester);
         expect(widths.first, inExclusiveRange(7, 20));
         expect(widths.reduce(math.max), 20);
         expect(widths[(280 ~/ 20) - 1], moreOrLessEquals(20, epsilon: .01));
@@ -770,7 +793,7 @@ void main() {
   });
 
   /// 換歌時封面交叉淡出（`DESIGN.md`〈狀態變化對照〉的內容替換）：迷你播放
-  /// 器、播放膠囊、播放頁、詳情面板；減少動態效果時照樣。
+  /// 器、播放膠囊、播放頁、右側面板；減少動態效果時照樣。
   group('cover cross-fade', () {
     /// [scope] 裡的封面在換歌途中：舊的與新的同時在，舊的半透明。
     void expectCrossFading(WidgetTester tester, Finder scope) {
@@ -830,11 +853,11 @@ void main() {
       );
 
       playerTest(
-        'desktop: the capsule and the detail panel covers cross-fade$suffix',
+        'desktop: the capsule and the panel covers cross-fade$suffix',
         (tester) async {
           await changeSongHalfway(tester);
           expectCrossFading(tester, find.byType(TransportBar));
-          expectCrossFading(tester, find.byType(DetailPanel));
+          expectCrossFading(tester, find.byType(QueuePanel));
           await settle(tester);
         },
         size: desktop,
@@ -906,11 +929,11 @@ void main() {
         await openPlayer(tester, desktop: true);
         await tester.tap(find.byKey(const Key('player-queue-toggle')));
         await settle(tester);
-        expect(find.byType(PlayerQueue), findsNothing);
+        expect(queueInPlayer, findsNothing);
 
         await closeByButton(tester);
         await openPlayer(tester, desktop: true);
-        expect(find.byType(PlayerQueue), findsNothing);
+        expect(queueInPlayer, findsNothing);
       },
       size: desktop,
       platform: TargetPlatform.macOS,
@@ -937,29 +960,6 @@ void main() {
 
       expect(find.byType(PlayerPage), findsOneWidget);
     });
-
-    playerTest('dragging an upcoming row by its handle reorders the queue', (
-      tester,
-    ) async {
-      await openPlayer(tester);
-      await tester.tap(find.byKey(const Key('player-dot-queue')));
-      await settle(tester);
-      final handle = find.descendant(
-        of: find.byType(PlayerQueue),
-        matching: find.byType(QueueDragHandle),
-      );
-      final gesture = await tester.startGesture(tester.getCenter(handle.first));
-      await tester.pump(const Duration(milliseconds: 100));
-      for (var i = 0; i < 12; i++) {
-        await gesture.moveBy(const Offset(0, 10));
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      await gesture.up();
-      await settle(tester);
-
-      // 第 7 首（接下來的第一首）拖過兩列，排到第 9 首的位置。
-      expect(queue.calls, contains('move 6 8'));
-    }, semantics: true);
 
     playerTest('copying the link shows the toast on the player', (
       tester,
@@ -1021,6 +1021,35 @@ void main() {
     );
   });
 
+  playerTest(
+    'closing fades the player away before it reaches the capsule',
+    (tester) async {
+      await openPlayer(tester, desktop: true);
+      await tester.tap(find.byKey(const Key('player-collapse')));
+      final seen = <(double, double)>[];
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 8));
+        final fade = find.byKey(PlayerReveal.fadeKey);
+        if (fade.evaluate().isEmpty) break;
+        final box = tester.renderObject<RenderClipRRect>(
+          find.byKey(const Key('player-reveal')),
+        );
+        seen.add((
+          box.clipper!.getClip(box.size).height,
+          tester.widget<FadeTransition>(fade).opacity.value,
+        ));
+      }
+      expect(seen.first.$2, 1);
+      expect(seen.last.$2, lessThan(.03));
+      // 外框縮得最快的那幾格也不會一次掉太多；到膠囊大小時早就透明了。
+      for (var i = 1; i < seen.length; i++) {
+        expect((seen[i - 1].$2 - seen[i].$2).abs(), lessThan(.2));
+      }
+    },
+    size: desktop,
+    platform: TargetPlatform.macOS,
+  );
+
   group('macOS traffic lights', () {
     Map<Object?, Object?>? lastSpot() =>
         windowCalls
@@ -1028,22 +1057,28 @@ void main() {
                 .arguments
             as Map<Object?, Object?>?;
 
-    playerTest(
-      'the player takes the spot at its top left and gives it back on close',
-      (tester) async {
-        final shell = lastSpot();
-        expect(shell, isNotNull);
+    for (final size in const [desktop, Size(800, 600), Size(2560, 1440)]) {
+      playerTest(
+        'the lights stay put when the player opens and closes at $size',
+        (tester) async {
+          final shell = lastSpot();
+          expect(shell, isNotNull);
+          windowCalls.clear();
 
-        await openPlayer(tester, desktop: true);
-        expect(lastSpot(), {'x': 14.0, 'y': 22.0, 'minX': 6.0, 'maxX': 86.0});
-
-        await closeByButton(tester);
-        expect(lastSpot(), isNotNull);
-        expect(lastSpot(), shell);
-      },
-      size: desktop,
-      platform: TargetPlatform.macOS,
-    );
+          await openPlayer(tester, desktop: true);
+          await closeByButton(tester);
+          final moved = [
+            for (final call in windowCalls)
+              if (call.method == 'setTrafficLights' &&
+                  !mapEquals(call.arguments as Map?, shell))
+                call.arguments,
+          ];
+          expect(moved, isEmpty);
+        },
+        size: size,
+        platform: TargetPlatform.macOS,
+      );
+    }
   });
 
   group('accessibility', () {
@@ -1148,13 +1183,10 @@ void main() {
           opacityAbove(tester, find.byType(PlayerCover)),
           inExclusiveRange(0, 1),
         );
-        expect(
-          opacityAbove(tester, find.byType(PlayerQueue)),
-          inExclusiveRange(0, 1),
-        );
+        expect(opacityAbove(tester, queueInPlayer), inExclusiveRange(0, 1));
         await settle(tester);
         expect(find.byType(PlayerCover), findsNothing);
-        expect(find.byType(PlayerQueue), findsOneWidget);
+        expect(queueInPlayer, findsOneWidget);
         expect(find.byKey(const Key('player-panes-fade')), findsOneWidget);
       },
       reduceMotion: true,
@@ -1179,8 +1211,8 @@ void main() {
           stops.add(tester.getRect(ring));
         } while (stops.length < 40 &&
             (stops.length == 1 || stops.last != stops.first));
-        // 收起、資訊、更多、佇列；膠囊；五個控制；隨機與循環；再回到第一個。
-        expect(stops, hasLength(13));
+        // 收起、更多、佇列；清單的 ⋯ 與清單；膠囊；五個控制；隨機與循環；再回到第一個。
+        expect(stops, hasLength(12));
       },
       size: desktop,
       platform: TargetPlatform.macOS,
@@ -1228,6 +1260,10 @@ class _FakeQueue extends QueueController {
 
   @override
   Future<void> previous() async => calls.add('previous');
+
+  @override
+  Future<void> add(List<Track> tracks) async =>
+      calls.add('add ${tracks.single.ref.trackId}');
 
   @override
   Future<void> playAt(int index) async => calls.add('playAt $index');

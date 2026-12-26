@@ -488,14 +488,28 @@ class Playback extends Notifier<PlaybackState?> {
 
   /// 停止：暫停後端、沒有正在播的曲目（狀態回到 null）。解析或載入到一半
   /// 的那首不會再開始播。
-  Future<void> stop() async {
+  Future<void> stop() => _halt(null);
+
+  /// 停在 [track] 的開頭、不出聲，也不載入：和重啟後還原的一樣，按播放才解析
+  /// 並開始。
+  Future<void> stopAt(Track track) {
+    _resumeFrom = (track: track, position: Duration.zero);
+    return _halt(PlaybackState(track: track, status: PlaybackStatus.paused));
+  }
+
+  /// 放手正在播或載入的那首，狀態一次換成 [next]：畫面與系統媒體控制不會先
+  /// 看到「沒有曲目」。
+  Future<void> _halt(PlaybackState? next) async {
     ++_generation;
     _wantsToPlay = false;
     _phase = _Phase.none;
+    _seekingTo = null;
+    _sounding = false;
     _sounded = false;
     _finished = false;
+    _pausedBySystem = false;
     _cancelWatchdog();
-    state = null;
+    state = next;
     await _backendOrNull?.pause();
   }
 

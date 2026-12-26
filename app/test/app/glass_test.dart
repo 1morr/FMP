@@ -87,7 +87,7 @@ void main() {
         mainAxisSize: MainAxisSize.min,
         children: [
           glass(key: keys[0]),
-          glass(key: keys[1], variant: GlassVariant.clear),
+          glass(key: keys[1], variant: GlassVariant.side),
           glass(key: keys[2]),
         ],
       ),
@@ -158,13 +158,29 @@ void main() {
     );
   });
 
-  testWidgets('clear glass refracts with a 2.4 px blur', (tester) async {
+  testWidgets('clear glass is a flat fill: the field under it is smooth', (
+    tester,
+  ) async {
     await pump(tester, glass(key: a, variant: GlassVariant.clear));
-    final style = tester
-        .widget<LiquidGlassLens>(inGlass(a, LiquidGlassLens))
-        .style;
-    expect(style.blur, 2.4);
-    expect(style.saturation, 1.7);
+    expect(inGlass(a, LiquidGlassLens), findsNothing);
+    expect(inGlass(a, LiquidGlassLite), findsNothing);
+    expect(solidFillOf(tester, a).a, inExclusiveRange(0, 1));
+  });
+
+  testWidgets('glass with nothing under it paints the colour the glass would '
+      'have, without blur or refraction', (tester) async {
+    await pump(
+      tester,
+      const Glass(
+        key: a,
+        variant: GlassVariant.side,
+        still: true,
+        child: SizedBox(width: 100, height: 40),
+      ),
+    );
+    expect(inGlass(a, LiquidGlassLens), findsNothing);
+    expect(inGlass(a, LiquidGlassLite), findsNothing);
+    expect(solidFillOf(tester, a).a, 1);
   });
 
   testWidgets('thick glass never refracts and blurs 28 px', (tester) async {

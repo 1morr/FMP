@@ -10,10 +10,7 @@ import 'package:fmp/playback/playback.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/now_playing/mini_player.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
-import 'package:fmp/ui/queue/queue_page.dart';
-import 'package:fmp/ui/shell/app_shell.dart';
-import 'package:fmp/ui/shell/destination.dart';
-import 'package:go_router/go_router.dart';
+import 'package:fmp/ui/queue/up_next.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -163,21 +160,18 @@ void main() {
     await waitFor(inControls(find.text('第二首')), seconds: 45);
     await waitFor(inControls(find.byTooltip('暫停')));
 
-    // 佇列頁：第一首播過了，正在播第二首。
-    GoRouter.of(tester.element(find.byType(AppShell)))
-        .go(Destination.queue.path);
-    await waitFor(find.byType(QueuePage));
-    final page = find.byType(QueuePage);
+    // 佇列：第二首正在播，後面沒有了；播過的第一首在往上捲的地方。
+    await openQueue(tester);
+    await waitFor(find.byType(UpNext));
+    final page = find.byType(UpNext);
+    expect(
+      find.descendant(of: page, matching: find.text(t.player.nothingNext)),
+      findsOneWidget,
+    );
+    await tester.drag(page, const Offset(0, 120));
+    await pumpFor(const Duration(milliseconds: 400));
     expect(
       find.descendant(of: page, matching: find.text('第一首')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: page, matching: find.text('第二首')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: page, matching: find.text('已播放 1 首')),
       findsOneWidget,
     );
     expect(

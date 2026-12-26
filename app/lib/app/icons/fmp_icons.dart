@@ -30,13 +30,6 @@ enum FmpIcons {
     _Part('M15.5 14.6v6l4.9-3z', fill: true, strokeWidth: 1.2),
   ]),
   settings(null),
-  sidebarR([
-    // rect x=3.5 y=5 w=17 h=14 rx=2.8
-    _Part(
-      'M6.3 5h11.4a2.8 2.8 0 0 1 2.8 2.8v8.4a2.8 2.8 0 0 1 -2.8 2.8h-11.4a2.8 2.8 0 0 1 -2.8 -2.8v-8.4a2.8 2.8 0 0 1 2.8 -2.8z',
-    ),
-    _Part('M14.5 5v14'),
-  ]),
   close([_Part('M6.5 6.5l11 11M17.5 6.5l-11 11')]),
   minus([_Part('M5 12h14')]),
   plus([_Part('M12 5v14M5 12h14')]),

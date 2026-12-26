@@ -36,8 +36,8 @@ import 'package:fmp/ui/common/motion.dart';
 /// 跟裝置走，設計稿〈待確認〉28）。搜尋欄依寬度放在 dock、側欄或這一頁的
 /// 頂端（中寬度，`DESIGN.md`〈中寬度〉）。
 ///
-/// 點一首是臨時播放（brief〈播放〉）：觸控點一下；滑鼠單擊選取，雙擊或按 ↩
-/// 才播。要放進佇列用 ⋮、右鍵或多選。
+/// 點一首是臨時播放（brief〈播放〉）：單擊就播，點正在播的那首是暫停
+/// 或繼續（決定 0141）；桌面按住 ⌘ 或 ⇧ 點是選取。要放進佇列用 ⋮、右鍵或多選。
 ///
 /// 多 P 影片（[hasParts]）可以展開列出分 P：點父列把整組當成一首臨時播放，
 /// 點分 P 只播那一段；選單與多選的佇列動作拆成每個分 P（[trackActionRunner]）。
@@ -126,12 +126,23 @@ class _SearchPageState extends ConsumerState<SearchPage>
         if (mounted) f();
       });
 
-  void _play(Track track) =>
-      unawaited(trackActionRunner(context, ref)(TrackAction.play, [track]));
+  /// 點一首（決定 0141）。[isCurrent] 是畫面上標成目前的那首：多 P 影片播的是
+  /// 它的某個分 P 時也算，點了是暫停或繼續。
+  void _play(Track track, {bool isCurrent = false}) => unawaited(
+    isCurrent
+        ? ref.read(playbackProvider.notifier).playPause()
+        : tapTrack(context, ref, track),
+  );
 
-  /// 只臨時播放一個分 P。
-  void _playPart(Track part) =>
-      unawaited(ref.read(queueProvider.notifier).playTemporarily(part));
+  /// 只臨時播放一個分 P；是正在播的那個就暫停或繼續。
+  void _playPart(Track part) => unawaited(
+    tapTrack(
+      context,
+      ref,
+      part,
+      play: () => ref.read(queueProvider.notifier).playTemporarily(part),
+    ),
+  );
 
   /// 展開或收起 [track] 的分 P；列不出來就收起並提示原因。
   Future<void> _toggleParts(Track track) async {
@@ -367,7 +378,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
 
     final head = <Widget>[
       if (medium)
-        _mediumTop(context, table, showHints: !history && table)
+        _mediumTop(table)
       else
         _title(context, phone, history ? null : search.query, table),
       if (!history)
@@ -376,9 +387,6 @@ class _SearchPageState extends ConsumerState<SearchPage>
           filter: filter,
           table: table,
           onFilter: ref.read(searchFilterProvider.notifier).select,
-          hints: !medium && table
-              ? SearchKeyHints(commandKey: WindowChrome.commandKeyLabel)
-              : null,
         ),
     ];
     // 找不到（`.srh-empty`）：每個音源都成功、都沒有結果時。
@@ -506,33 +514,17 @@ class _SearchPageState extends ConsumerState<SearchPage>
     );
   }
 
-  /// 中寬度的頂端（`.srh-mf`、`.srh-mtop`）：細欄沒有搜尋欄，欄位在這裡；
-  /// 窄視窗的欄位右邊是快速鍵提示。
-  Widget _mediumTop(
-    BuildContext context,
-    bool table, {
-    required bool showHints,
-  }) {
-    const field = SearchField(placement: SearchFieldPlacement.page);
-    if (!table) {
-      // 觸控欄位的點擊區 44 比看得到的 40 高，多的 4 從下面的間距扣。
-      return const Padding(
-        padding: EdgeInsets.fromLTRB(20, 0, 16, 6),
-        child: field,
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-      child: Row(
-        children: [
-          field,
-          const Spacer(),
-          if (showHints)
-            SearchKeyHints(commandKey: WindowChrome.commandKeyLabel),
-        ],
-      ),
-    );
-  }
+  /// 中寬度的頂端（`.srh-mf`、`.srh-mtop`）：細欄沒有搜尋欄，欄位在這裡。
+  Widget _mediumTop(bool table) => Padding(
+    // 觸控欄位的點擊區 44 比看得到的 40 高，多的 4 從下面的間距扣。
+    padding: table
+        ? const EdgeInsets.fromLTRB(10, 0, 10, 10)
+        : const EdgeInsets.fromLTRB(20, 0, 16, 6),
+    child: const Align(
+      alignment: Alignment.centerLeft,
+      child: SearchField(placement: SearchFieldPlacement.page),
+    ),
+  );
 
   List<Widget> _history(BuildContext context, String typed, bool table) {
     final t = context.t;
@@ -639,7 +631,6 @@ class _SearchPageState extends ConsumerState<SearchPage>
         count: loading && tracks.isEmpty ? null : tracks.length,
         table: table,
       ),
-      if (table) SearchTableHeader(narrow: narrowTable),
       for (final s in failed) error(s),
     ];
     final after = [
@@ -766,7 +757,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
             _selected.contains(tracks[i + 1].ref) &&
             !expanded,
         onPointerDown: (event) => _pointerSelect(event, tracks, i),
-        onPlay: () => _play(track),
+        onPlay: () => _play(track, isCurrent: isCurrent),
         onMenu: (at) => showTrackActions(context, ref, track, at: at),
         partCount: parts ? track.partCount : null,
         expanded: expanded,
@@ -782,7 +773,8 @@ class _SearchPageState extends ConsumerState<SearchPage>
       playing: playing,
       selecting: _selecting,
       selected: _selected.contains(track.ref),
-      onTap: () => _selecting ? _toggle(track) : _play(track),
+      onTap: () =>
+          _selecting ? _toggle(track) : _play(track, isCurrent: isCurrent),
       onLongPress: () => _selecting ? _toggle(track) : _startSelecting(track),
       onMore: (at) => showTrackActions(context, ref, track, at: at),
       partCount: parts ? track.partCount : null,

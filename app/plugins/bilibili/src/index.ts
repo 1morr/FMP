@@ -240,7 +240,7 @@ function rankedTrack(item: unknown): PluginTrack {
     author: typeof owner?.name === 'string' ? owner.name : '',
     durationMs: seconds === undefined || seconds === 0 ? undefined : seconds * 1000,
     coverUrl: coverUrl(pic),
-    coverLargeUrl: coverUrl(pic, '@720w_720h_1c.webp'),
+    coverLargeUrl: coverUrl(pic, '@1080w_1080h_1c.webp'),
     playCount: count(stat?.view),
     partCount: parts === undefined || parts === 0 ? undefined : parts,
     url: `https://www.bilibili.com/video/${bvid}`,
@@ -430,7 +430,7 @@ function toTrack(item: unknown): PluginTrack {
     author: typeof author === 'string' ? author : '',
     durationMs: parseDuration(duration),
     coverUrl: coverUrl(pic),
-    coverLargeUrl: coverUrl(pic, '@720w_720h_1c.webp'),
+    coverLargeUrl: coverUrl(pic, '@1080w_1080h_1c.webp'),
     playCount:
       typeof play === 'number' && Number.isFinite(play) && play >= 0
         ? Math.round(play)
@@ -443,7 +443,8 @@ function toTrack(item: unknown): PluginTrack {
  * 清單用的縮圖：搜尋結果的 `pic` 是 `//host/…` 或 `http://…` 的原圖（平均約
  * 450 KB），一律改成 https（iOS 擋明文 http），再加 B 站圖床的縮圖參數，裁成
  * 160 方形 webp（約 2 KB），3x 螢幕上 40–52 點的封面夠用（事實 F23）。
- * 播放頁的大封面用同一張原圖加 `@720w_720h_1c.webp`（約 30–40 KB）。
+ * 播放頁的大封面用同一張原圖加 `@1080w_1080h_1c.webp`；原圖
+ * 比較小時圖床不放大（事實 F23）。
  */
 function coverUrl(
   pic: unknown,

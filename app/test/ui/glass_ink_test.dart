@@ -98,7 +98,12 @@ void main() {
         '${dark ? 'white' : 'dark'} text in the light theme', (tester) async {
       await pumpOver(
         tester,
-        const TransportBar(state: state, touch: false),
+        TransportBar(
+          state: state,
+          touch: false,
+          queueShown: false,
+          onQueue: () {},
+        ),
         backdrop: backdrop,
         then: () async {
           final mouse = await tester.createGesture(

@@ -1,5 +1,6 @@
 ---
-status: todo
+status: done
+reviewed: ffc0dad7
 phase: 5
 feature: UI 重新設計
 needs: 068
@@ -47,3 +48,15 @@ needs: 068
 - 做完時在回報裡逐條寫：票 061 到 066 的 `## Done when` 哪些已經做到、哪些還沒，讓大腦把那幾張票縮小。
 
 ## Evidence
+
+索引在 [`docs/evidence/069/README.md`](../evidence/069/README.md)，程式是 `0418d744`；工人的回報與 061 到 066 的對照表在 [`report.md`](../evidence/069/report.md)。
+- 沒驗的：真的 2560×1440、iPad、Windows、玻璃與拖視窗的錄影、效能。Android 在審查後的修正沒有重跑。
+
+## Review
+
+沒參與實作的 session（Gemini 4 Neon，每輪都是新的）看了三輪，第三輪核准 `ffc0dad7`。
+- 第一輪打回四項：佇列裡重複的同一首點了變暫停、正在播的那首移不掉、移除最後一首後佇列看不到、按鈕的名字和圖示相反。
+- 第二輪：四項修好，修正帶進兩項：移除最後一首後再試聽，回來時進度歸零；浮動面板自己關掉。
+- 第三輪：都修好，23 項播放驗收與快速閘門全過。
+
+它列出而沒有擋的，分到票 062、065 與 `docs/ROADMAP.md`〈不排里程碑〉。

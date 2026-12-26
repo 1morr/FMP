@@ -1,3 +1,5 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fmp/ui/common/cover_shelf.dart';
 import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
@@ -11,7 +13,7 @@ import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 桌面左側的浮動玻璃側欄（`FMP.side`，`docs/design/DESIGN.md`〈桌面〉）：搜尋欄、
-/// 首頁、音樂庫、佇列，底部設定。歌單清單在 M3 才有，現在不出現。外框寬
+/// 首頁、音樂庫，底部設定。還沒有歌單，那一段不出現。外框寬
 /// [width]，圓角 18。
 class SideBar extends StatelessWidget {
   const SideBar({
@@ -45,9 +47,13 @@ class SideBar extends StatelessWidget {
       touch: touch,
       onTap: () => onSelect(d),
     );
-    return Glass(
-      variant: GlassVariant.side,
-      radius: context.fmpMetrics.radii.sidebar,
+    return Consumer(
+      builder: (context, ref, child) => Glass(
+        variant: GlassVariant.side,
+        still: !ref.watch(sideSeeThroughProvider),
+        radius: context.fmpMetrics.radii.sidebar,
+        child: child!,
+      ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
         child: Column(
@@ -56,7 +62,7 @@ class SideBar extends StatelessWidget {
             // 紅綠燈的位置（`.side .lights`：上內距 14、左內縮 8，加高 40），
             // 也是拖動視窗的地方。
             TrafficLightsArea(
-              spot: const Offset(8, 14),
+              spot: sideBarLights.spot,
               child: WindowDragArea(
                 child: SizedBox(
                   height: WindowChrome.insetTrafficLights ? 54 : 8,
@@ -82,11 +88,7 @@ class SideBar extends StatelessWidget {
               label: t.shell.nav.label,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  item(Destination.home),
-                  item(Destination.library),
-                  item(Destination.queue),
-                ],
+                children: [item(Destination.home), item(Destination.library)],
               ),
             ),
             const Spacer(),

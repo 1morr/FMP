@@ -18,7 +18,7 @@ class SavedQueue {
 
   final Queue queue;
 
-  /// 目前那首（[Queue.current]）播到哪裡；沒有目前那首時是零。
+  /// 目前那首（[Queue.current]）播到哪裡；佇列是空的時是零。
   final Duration position;
 }
 
@@ -74,7 +74,7 @@ class QueueStore {
     );
     return SavedQueue(
       queue,
-      queue.current == null
+      state.currentEntryId == null
           ? Duration.zero
           : Duration(milliseconds: state.positionMs),
     );

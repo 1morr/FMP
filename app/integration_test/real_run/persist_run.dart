@@ -8,8 +8,7 @@ import 'package:fmp/platform/app_data_directory.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/playback/queue_saver.dart';
-import 'package:fmp/ui/queue/queue_page.dart';
-import 'package:fmp/ui/shell/destination.dart';
+import 'package:fmp/ui/queue/up_next.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -75,8 +74,8 @@ void main() {
     await run.waitFor(
       until(() => playback()!.position >= const Duration(seconds: 63)),
     );
-    await openDestination(tester, Destination.queue);
-    await run.waitFor(find.byType(QueuePage));
+    await openQueue(tester);
+    await run.waitFor(find.byType(UpNext));
     final lines = await run.step('queue-playing');
     expect(lines, containsAll([first, second]));
 

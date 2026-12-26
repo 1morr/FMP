@@ -112,7 +112,7 @@ void main() {
         duration: Duration(minutes: 4, seconds: 5),
         coverUrl: 'https://i0.hdslb.com/bfs/archive/a.jpg@160w_160h_1c.webp',
         coverLargeUrl:
-            'https://i0.hdslb.com/bfs/archive/a.jpg@720w_720h_1c.webp',
+            'https://i0.hdslb.com/bfs/archive/a.jpg@1080w_1080h_1c.webp',
         url: 'https://www.bilibili.com/video/BV1xx411c7mD',
       ),
       Track(
@@ -122,7 +122,7 @@ void main() {
         duration: Duration(hours: 1, minutes: 2, seconds: 3),
         coverUrl: 'https://i1.hdslb.com/bfs/archive/b.jpg@160w_160h_1c.webp',
         coverLargeUrl:
-            'https://i1.hdslb.com/bfs/archive/b.jpg@720w_720h_1c.webp',
+            'https://i1.hdslb.com/bfs/archive/b.jpg@1080w_1080h_1c.webp',
         url: 'https://www.bilibili.com/video/BV1yy411c7mE',
       ),
       Track(
@@ -397,7 +397,8 @@ void main() {
       title: '合集',
       author: 'UP 主',
       coverUrl: 'https://i0.hdslb.com/bfs/archive/a.jpg@160w_160h_1c.webp',
-      coverLargeUrl: 'https://i0.hdslb.com/bfs/archive/a.jpg@720w_720h_1c.webp',
+      coverLargeUrl:
+          'https://i0.hdslb.com/bfs/archive/a.jpg@1080w_1080h_1c.webp',
       partCount: 3,
     );
 
@@ -618,7 +619,7 @@ void main() {
       );
       expect(
         first.coverLargeUrl,
-        'https://i1.hdslb.com/bfs/archive/abc.jpg@720w_720h_1c.webp',
+        'https://i1.hdslb.com/bfs/archive/abc.jpg@1080w_1080h_1c.webp',
       );
       expect(first.url, 'https://www.bilibili.com/video/BV1Z1sA6vEN6');
       final request = http.requests.single.uri;

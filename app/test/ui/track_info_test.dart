@@ -17,7 +17,6 @@ import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/player/player_page.dart';
-import 'package:fmp/ui/shell/detail_content.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/motion.dart' as motion;
@@ -221,13 +220,12 @@ void main() {
     });
 
     infoTest(
-      'desktop: the info button in the top bar opens a centred dialog, '
+      'desktop: the source capsule opens a centred dialog, '
       'Esc closes it',
       (tester) async {
         await openPlayer(tester, desktop: true);
 
-        expect(find.byTooltip('曲目資訊（⌘I）'), findsOneWidget);
-        await tester.tap(find.byKey(const Key('player-info')));
+        await tester.tap(find.byKey(const Key('player-signature')));
         await tester.pump();
         expect(find.byKey(const Key('track-info-fade')), findsOneWidget);
         expect(find.byKey(const Key('sheet-slide')), findsNothing);
@@ -351,6 +349,7 @@ void main() {
         FocusManager.instance.highlightStrategy =
             FocusHighlightStrategy.alwaysTraditional;
         await tester.pump();
+        await tester.pump();
 
         expect(
           tester
@@ -403,7 +402,7 @@ void main() {
       'the close button and links are reachable with the keyboard',
       (tester) async {
         await openPlayer(tester, desktop: true);
-        await tester.tap(find.byKey(const Key('player-info')));
+        await tester.tap(find.byKey(const Key('player-signature')));
         await settle(tester);
 
         for (final key in [
@@ -420,52 +419,6 @@ void main() {
             reason: key,
           );
         }
-      },
-      size: desktop,
-      platform: TargetPlatform.macOS,
-    );
-  });
-
-  group('shared button keyboard', () {
-    infoTest(
-      'a focused text button is pressed with Enter; Space still plays and '
-      'pauses',
-      (tester) async {
-        answer = (_) async => throw const NetworkError();
-        await pumpFor(tester, trackInfoSettleDelay * 1.5);
-        final retry = find.byKey(const Key('detail-retry'));
-        expect(retry, findsOneWidget);
-        expect(asked[song(1).ref], 1);
-
-        FocusManager.instance.highlightStrategy =
-            FocusHighlightStrategy.alwaysTraditional;
-        Focus.of(
-          tester.element(
-            find.descendant(of: retry, matching: find.byType(FocusRing)),
-          ),
-        ).requestFocus();
-        await tester.pump();
-        await tester.pump();
-        expect(
-          tester
-              .widget<FocusRing>(
-                find.descendant(of: retry, matching: find.byType(FocusRing)),
-              )
-              .visible,
-          isTrue,
-        );
-
-        await tester.sendKeyEvent(LogicalKeyboardKey.space);
-        await tester.pump();
-        expect(playback.playPauses, 1);
-        expect(asked[song(1).ref], 1);
-
-        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        await settle(tester);
-        expect(asked[song(1).ref], 2);
-        expect(playback.playPauses, 1);
-        FocusManager.instance.highlightStrategy =
-            FocusHighlightStrategy.automatic;
       },
       size: desktop,
       platform: TargetPlatform.macOS,
@@ -494,143 +447,6 @@ void main() {
     size: desktop,
     platform: TargetPlatform.macOS,
   );
-
-  group('detail panel', () {
-    infoTest(
-      'shows the playing track, its source, the next three and, after a '
-      'moment, the description',
-      (tester) async {
-        final panel = find.byType(DetailContent);
-        Finder inPanel(String text) =>
-            find.descendant(of: panel, matching: find.text(text));
-
-        expect(inPanel('Song 1'), findsOneWidget);
-        expect(inPanel('Demo Source'), findsOneWidget);
-        expect(inPanel('Song 2'), findsOneWidget);
-        expect(inPanel('Song 4'), findsOneWidget);
-        expect(inPanel('Song 5'), findsNothing);
-        expect(
-          find.descendant(of: panel, matching: find.byType(Cover)),
-          findsWidgets,
-        );
-
-        await pumpFor(tester, trackInfoSettleDelay * 1.2);
-        expect(inPanel('收錄於專輯。'), findsOneWidget);
-        expect(
-          find.descendant(of: panel, matching: find.textContaining('376,272')),
-          findsOneWidget,
-        );
-
-        await tester.tap(inPanel('Song 3'));
-        await tester.pump();
-        expect(queue.calls, ['playAt 2']);
-      },
-      size: desktop,
-      platform: TargetPlatform.macOS,
-    );
-
-    infoTest(
-      'says nothing is playing when there is no track',
-      (tester) async {
-        expect(find.byKey(const Key('detail-empty')), findsOneWidget);
-        expect(find.text('目前沒有播放的曲目'), findsOneWidget);
-      },
-      size: desktop,
-      platform: TargetPlatform.macOS,
-      nothingPlaying: true,
-    );
-
-    infoTest(
-      'a collapsed panel does not look the track up',
-      (tester) async {
-        await tester.tap(find.byTooltip('收起面板'));
-        await pumpFor(tester, trackInfoSettleDelay * 2);
-
-        expect(find.byType(DetailContent), findsNothing);
-        expect(asked, isEmpty);
-      },
-      size: desktop,
-      platform: TargetPlatform.macOS,
-    );
-
-    infoTest(
-      'a narrow window without the floating panel does not look the track up',
-      (tester) async {
-        await pumpFor(tester, trackInfoSettleDelay * 2);
-
-        expect(find.byType(DetailContent), findsNothing);
-        expect(asked, isEmpty);
-      },
-      size: const Size(960, 720),
-      platform: TargetPlatform.macOS,
-    );
-
-    infoTest(
-      'the floating panel of a narrow window closes with Esc',
-      (tester) async {
-        await tester.tap(find.byTooltip('顯示詳情面板'));
-        await settle(tester);
-        expect(find.byType(DetailContent), findsOneWidget);
-
-        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-        await settle(tester);
-
-        expect(find.byType(DetailContent), findsNothing);
-      },
-      size: const Size(960, 720),
-      platform: TargetPlatform.macOS,
-    );
-
-    infoTest(
-      'the panel under the full-screen player does not look tracks up',
-      (tester) async {
-        await openPlayer(tester, desktop: true);
-        playback.show(song(2));
-        await pumpFor(tester, trackInfoSettleDelay * 2);
-
-        expect(asked.containsKey(song(2).ref), isFalse);
-
-        // 收起播放頁、面板又看得到時才查。
-        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-        await pumpFor(tester, trackInfoSettleDelay * 1.5);
-        expect(asked[song(2).ref], 1);
-      },
-      size: desktop,
-      platform: TargetPlatform.macOS,
-    );
-
-    infoTest(
-      'quickly skipping through tracks only looks up the one it stays on',
-      (tester) async {
-        for (final n in [2, 3, 4]) {
-          playback.show(song(n));
-          await pumpFor(tester, const Duration(milliseconds: 300));
-        }
-        await pumpFor(tester, trackInfoSettleDelay * 1.2);
-
-        expect(asked.keys, [song(4).ref]);
-      },
-      size: desktop,
-      platform: TargetPlatform.macOS,
-    );
-
-    infoTest(
-      'a track already looked up is not asked again in this run',
-      (tester) async {
-        await pumpFor(tester, trackInfoSettleDelay * 1.2);
-        playback.show(song(2));
-        await pumpFor(tester, trackInfoSettleDelay * 1.2);
-        playback.show(song(1));
-        await pumpFor(tester, const Duration(milliseconds: 100));
-
-        expect(asked, {song(1).ref: 1, song(2).ref: 1});
-        // 回到查過的那首，簡介馬上就在，不用再等。
-        expect(find.text('收錄於專輯。'), findsOneWidget);
-      },
-      size: desktop,
-      platform: TargetPlatform.macOS,
-    );
-  });
 }
 
 PlaybackState _playing(Track track) => PlaybackState(

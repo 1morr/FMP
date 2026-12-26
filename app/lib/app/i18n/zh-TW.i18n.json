@@ -8,7 +8,6 @@
       "label": "主導覽",
       "home": "首頁",
       "library": "音樂庫",
-      "queue": "佇列",
       "settings": "設定",
       "search": "搜尋",
       "backTo": "回到$tab"
@@ -17,18 +16,9 @@
       "hint": "搜尋歌曲、歌手",
       "clear": "清除"
     },
-    "detail": {
-      "title": "正在播放",
-      "show": "顯示詳情面板",
-      "hide": "收起面板",
-      "empty": "目前沒有播放的曲目",
-      "next": "下一首",
-      "description": "簡介",
-      "noDescription": "這個音源沒有提供簡介。",
-      "plays": "次播放",
-      "comments": "則評論",
-      "albumBefore": "專輯《",
-      "albumAfter": "》"
+    "panel": {
+      "queue": "佇列",
+      "resize": "調整面板寬度"
     },
     "library": {
       "empty": "還沒有歌單"
@@ -45,7 +35,7 @@
     "previous": "上一首",
     "play": "播放",
     "pause": "暫停",
-    "temporaryTag": "臨時"
+    "loading": "載入中"
   },
   "toast": {
     "retry": "重試",
@@ -78,17 +68,7 @@
       "playNext": "下一首播放",
       "addToQueue": "加入佇列"
     },
-    "tracks(plural, param=count)": {
-      "one": "$count 首",
-      "other": "$count 首"
-    },
-    "duration": {
-      "hoursMinutes": "$hours 小時 $minutes 分",
-      "minutes": "$minutes 分"
-    },
-    "played": "已播放 $count 首",
     "upNext": "接下來",
-    "shuffledOrder": "隨機順序",
     "nowPlaying": "正在播放",
     "clear": "清空佇列",
     "remove": "從佇列移除",
@@ -104,36 +84,7 @@
       "cancel": "取消",
       "confirm": "清空"
     },
-    "empty": {
-      "title": "佇列是空的",
-      "body": "從搜尋加入曲目，就會排在這裡",
-      "search": "去搜尋"
-    },
-    "columns": {
-      "track": "曲目",
-      "source": "音源",
-      "duration": "時長"
-    },
-    "hints": {
-      "dragOr": "拖動或",
-      "reorder": "調整順序",
-      "remove": "移除",
-      "play": "播放"
-    },
-    "end": {
-      "off": "循環關閉：最後一首播完就停止",
-      "all": "列表循環開著：最後一首播完回到第 1 首",
-      "allShuffled": "列表循環開著：最後一首播完回到第 1 首，並重新打亂",
-      "one": "單曲循環開著：一直重複正在播的那首"
-    },
-    "temporary": {
-      "title": "臨時播放",
-      "notInQueue": "不在佇列裡",
-      "returnTouch(rich)": "播完或切歌後回到下方第 $number 首「$title」，從 $position 繼續（倒退 $seconds 秒）",
-      "returnTable(rich)": "播完或按上一首／下一首，回到下方第 $number 首「$title」，從 $position 繼續（倒退 $seconds 秒）",
-      "returnRow": "回來時從 $position 繼續",
-      "backToQueue": "現在回到佇列"
-    }
+    "alreadyQueued": "已在佇列裡"
   },
   "playMode": {
     "shuffle": "隨機",
@@ -177,19 +128,6 @@
       "body": "沒有相符的曲目。試試少一點關鍵字，或檢查有沒有錯字。"
     },
     "allLoaded": "已載入全部",
-    "hints": {
-      "doubleClick": "雙擊",
-      "play": "臨時播放",
-      "multiSelect": "點選多選",
-      "rightClick": "右鍵",
-      "more": "更多"
-    },
-    "columns": {
-      "titleArtist": "標題／歌手",
-      "source": "音源",
-      "plays": "播放數",
-      "duration": "時長"
-    },
     "actions": {
       "play": "播放",
       "playHint": "臨時播放，不動佇列",
@@ -222,17 +160,9 @@
     "collapse": "收起",
     "collapseShortcut": "收起（$key）",
     "queue": "佇列",
-    "position": "第 $number / $total 首",
     "nothingNext": "沒有接下來的曲目",
     "progress": "播放進度",
     "source": "音源：$name",
-    "context": {
-      "queue": "佇列 · 第 $number / $total 首",
-      "next": "下一首：$title",
-      "temporary": "臨時播放",
-      "returnsTo": "播完回到佇列第 $number 首",
-      "stopsAfter": "播完後停止"
-    },
     "pages": {
       "label": "畫面：$page，第 $number 頁，共 $total 頁",
       "queue": "佇列",
@@ -242,7 +172,6 @@
   },
   "trackInfo": {
     "title": "曲目資訊",
-    "titleShortcut": "曲目資訊（$key）",
     "close": "關閉",
     "closeShortcut": "關閉（$key）",
     "source": "音源",
@@ -261,9 +190,6 @@
     "openIn": "在 $source 打開"
   },
   "home": {
-    "charts": "近期熱門",
-    "chartSources": "排行榜音源",
-    "chartCaption": "$title · 前 $count 名",
     "showMore": "顯示第 $from–$to 名",
     "showLess": "收起",
     "offline": "沒有網路",
@@ -287,38 +213,18 @@
       "failed": "這個音源暫時給不了排行榜。",
       "offlineTitle": "沒有網路，排行榜載入不了",
       "offlineBody": "連上網路後按重試。佇列照常可用。"
-    },
-    "coverShelf": "看封面挑歌",
-    "continueListening": "繼續聽",
-    "nowPlaying": "正在播放",
-    "temporary": "臨時播放 · 播完回到佇列第 $number 首",
-    "position": "第 $number / $total 首"
+    }
   },
   "settings": {
-    "categories": "設定分類",
     "appearance": "外觀",
     "playback": "播放",
-    "appearanceLead": "字體跟隨系統，不另外提供選項。",
-    "playbackLead": "佇列與進度一定會保存，重啟後不會自動開始播放。",
     "theme": "主題",
     "themeSystem": "跟隨系統",
     "themeLight": "淺色",
     "themeDark": "深色",
-    "themeFooter": "跟隨系統時，iOS、macOS、Android、Windows 切換深淺色會即時跟著換。",
-    "accent": "強調色",
-    "accentNone": "無",
-    "accentNoneDefault": "無（預設）",
-    "accentViolet": "堇紫",
-    "accentIndigo": "靛藍",
-    "accentTeal": "青綠",
-    "accentFooterTouch": "預設「無」：選取與主要動作用文字的黑白。選了顏色後，開著的切換鈕、勾選、正在播放與主要按鈕換成那個顏色。",
-    "accentFooter": "用在主要按鈕、開著的切換鈕、勾選、正在播放與連結。不跟封面變色；紅、粉、金、天藍留給音源與存取等級，所以不在選項裡。",
     "language": "語言",
     "languageSystem": "跟隨系統",
     "languageSystemWith": "跟隨系統（$language）",
-    "interfaceLanguage": "介面語言",
-    "languageHint": "改了之後立即生效，不用重開",
-    "languageFooter": "可選：跟隨系統、繁體中文、简体中文、English。",
     "glass": "玻璃效果",
     "glassFull": "完整",
     "glassFullHint": "折射、模糊與高光",
@@ -326,13 +232,13 @@
     "glassLiteHint": "只有模糊，沒有折射",
     "glassOff": "關閉",
     "glassOffHint": "實心背景",
-    "progress": "進度",
     "rewind": "臨時播放結束後倒退",
-    "rewindHint": "回到佇列原本那首時，往前倒退幾秒",
-    "rewindFooter": "臨時播放結束、回到佇列原本那首時，從離開的位置往前倒退幾秒，接得上剛才聽到的地方。",
+    "rewindHint": "回到佇列時，從離開前幾秒接著播",
     "rewindSeconds": "$seconds 秒",
-    "rewindNone": "不倒退",
-    "decrease": "減少",
-    "increase": "增加"
+    "rewindNone": "不倒退"
+  },
+  "shelf": {
+    "back": "往前翻",
+    "forward": "往後翻"
   }
 }

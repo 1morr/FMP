@@ -118,7 +118,7 @@ void main() {
     for (final (index, name) in [(0, 'first'), (1, 'second'), (2, 'third')]) {
       final row = searchResultAt(index);
       final title = searchResultTitle(tester, index);
-      // 點一首是臨時播放（桌面雙擊）；連點三首是連續臨時播放。
+      // 點一首是臨時播放；連點三首是連續臨時播放。
       await playSearchResult(tester, row);
       await run.waitFor(
         find.descendant(of: controls, matching: find.text(title)),

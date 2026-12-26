@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/theme/theme.dart';
-import 'package:fmp/ui/home/chart_rows.dart';
+import 'package:fmp/ui/common/track_row.dart';
 import 'package:fmp/ui/shell/destination.dart';
 import 'package:fmp/ui/shell/phone_dock.dart';
 import 'package:integration_test/integration_test.dart';
@@ -38,9 +38,9 @@ void main() {
 
     final tab = find.descendant(
       of: find.byType(PhoneDock),
-      matching: find.text(Destination.queue.label(t)),
+      matching: find.text(Destination.library.label(t)),
     );
-    await run.slowly('tab-queue', () => tester.tap(tab));
+    await run.slowly('tab-library', () => tester.tap(tab));
     await run.slowly(
       'tab-home',
       () => tester.tap(
@@ -52,7 +52,7 @@ void main() {
     );
 
     // 榜的第一首的 ⋮：sheet 只淡入。
-    final row = find.byType(HomeTouchRow);
+    final row = find.byType(TrackRow);
     await run.waitFor(row, timeout: const Duration(seconds: 30));
     await run.slowly(
       'sheet',

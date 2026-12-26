@@ -146,6 +146,35 @@ void main() {
   void playedTo(Duration position) =>
       backend.emit(backend.state.copyWith(position: position));
 
+  test('a queue an older version saved without a current track opens stopped '
+      'at its last track, at 0, and does not play by itself', () async {
+    await queue().add([track('a'), track('b')]);
+    await container.read(queueSaverProvider)!.idle;
+    await database.customStatement(
+      'UPDATE queue_states SET current_entry_id = NULL, position_ms = 5000',
+    );
+    await restart();
+
+    expect(ids(current()), ['a', 'b']);
+    expect(current().currentIndex, 1);
+    expect(playback()!.track, track('b'));
+    expect(playback()!.status, PlaybackStatus.paused);
+    expect(playback()!.position, Duration.zero);
+    expect(loaded(), isEmpty);
+  });
+
+  test('stopping at the track before a removed last one survives a '
+      'restart', () async {
+    await queue().add([track('a'), track('b')]);
+    await queue().next();
+    await queue().remove(1);
+    await restart();
+    expect(current().current!.track, track('a'));
+    expect(playback()!.status, PlaybackStatus.paused);
+    expect(playback()!.position, Duration.zero);
+    expect(loaded(), isEmpty);
+  });
+
   test('the queue and its current track come back after a restart, paused '
       'where it was, without playing', () async {
     await queue().add([track('a'), track('b'), track('c')]);

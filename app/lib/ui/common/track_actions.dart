@@ -9,6 +9,7 @@ import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/platform/web_links.dart';
 import 'package:fmp/platform/window_chrome.dart';
+import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/search/parts.dart';
@@ -31,6 +32,9 @@ enum TrackAction {
   trackInfo,
   copyLink,
   openInBrowser,
+
+  /// 把佇列裡正在播的那首移掉（右側面板與播放頁的 ⋮）。
+  removeFromQueue,
 }
 
 /// [track] 的動作：曲目有網址才有複製連結與在瀏覽器開啟（ADR 0039）。
@@ -44,19 +48,21 @@ List<TrackAction> trackActionsFor(Track track) => [
 /// 打開 [track] 的「更多」，選了就做：手機（窄、觸控）從底部升起 sheet，
 /// 平板是從按鈕長出的選單，桌面是右鍵選單（設計稿〈待確認〉20、31）。[at]
 /// 是選單的錨點（全域座標）。多 P 影片的摘要寫明動作套用到全部分 P。
-/// [actions] 換掉預設的那幾項（[trackActionsFor]），例如播放頁只放連結兩項。
+/// [actions] 換掉預設的那幾項（[trackActionsFor]），例如播放頁不放佇列的
+/// 動作。[queueEntryId] 是 [TrackAction.removeFromQueue] 要移掉的那個位置。
 Future<void> showTrackActions(
   BuildContext context,
   WidgetRef ref,
   Track track, {
   required Offset at,
   List<TrackAction>? actions,
+  int? queueEntryId,
 }) async {
   final form = FormFactor.of(context);
   final phone =
       form.widthClass == WidthClass.narrow && form.density == Density.touch;
   // 選單開著時畫面可能換掉（例如新的搜尋），先拿好要用的東西。
-  final run = trackActionRunner(context, ref);
+  final run = trackActionRunner(context, ref, queueEntryId: queueEntryId);
   actions ??= trackActionsFor(track);
   final note =
       hasParts(track, ref.read(pluginManifestProvider(track.ref.pluginId)))
@@ -80,6 +86,49 @@ Future<void> showTrackActions(
   if (chosen != null) await run(chosen, [track]);
 }
 
+/// 點一首歌（決定 0141），每一頁都走這裡：是目前這首就暫停或繼續，不然就播。
+/// [play] 是怎麼播；null 是臨時播放（多 P 影片整組播）。
+Future<void> tapTrack(
+  BuildContext context,
+  WidgetRef ref,
+  Track track, {
+  Future<void> Function()? play,
+}) {
+  if (ref.read(playbackProvider)?.track.ref == track.ref) {
+    return ref.read(playbackProvider.notifier).playPause();
+  }
+  if (play != null) return play();
+  return trackActionRunner(context, ref)(TrackAction.play, [track]);
+}
+
+/// 目前這首的「更多」（右側面板、播放頁）：曲目資訊，曲目有網址時加複製連結
+/// 與在瀏覽器開啟，最後是從佇列移除；臨時播放的不在佇列裡，沒有這一項。從 [button] 的右下角長出來。
+Future<void> showCurrentTrackMenu(
+  BuildContext button,
+  WidgetRef ref,
+  Track track,
+) {
+  final box = button.findRenderObject()! as RenderBox;
+  final entry = ref.read(temporaryPlayProvider) == null
+      ? ref.read(queueProvider).current
+      : null;
+  return showTrackActions(
+    button,
+    ref,
+    track,
+    at: box.localToGlobal(box.size.bottomRight(Offset.zero)),
+    actions: [
+      TrackAction.trackInfo,
+      if (track.url != null) ...[
+        TrackAction.copyLink,
+        TrackAction.openInBrowser,
+      ],
+      if (entry != null) TrackAction.removeFromQueue,
+    ],
+    queueEntryId: entry?.id,
+  );
+}
+
 /// 做 [action]。多選時 [tracks] 依畫面上的順序。
 typedef TrackActionRunner = Future<void> Function(
   TrackAction action,
@@ -89,7 +138,11 @@ typedef TrackActionRunner = Future<void> Function(
 /// 綁好 [ref] 的 [TrackActionRunner]：選單與多選的動作列都用它。多 P 影片
 /// 先列出分 P：播放是整組臨時播放，佇列的動作拆成每個分 P。列不出來就提示
 /// 原因：播放退回只播這首（它就是第一個分 P），佇列的動作不做。
-TrackActionRunner trackActionRunner(BuildContext context, WidgetRef ref) {
+TrackActionRunner trackActionRunner(
+  BuildContext context,
+  WidgetRef ref, {
+  int? queueEntryId,
+}) {
   final t = context.t;
   final container = ProviderScope.containerOf(context, listen: false);
   final queue = ref.read(queueProvider.notifier);
@@ -138,6 +191,8 @@ TrackActionRunner trackActionRunner(BuildContext context, WidgetRef ref) {
         toasts.show(
           ToastMessage(t.search.actions.linkCopied, icon: FmpIcons.check),
         );
+      case TrackAction.removeFromQueue:
+        await queue.removeEntry(queueEntryId!);
       case TrackAction.openInBrowser:
         if (!await links.open(Uri.parse(tracks.first.url!))) {
           toasts.show(ToastMessage(t.search.actions.openFailed));
@@ -153,6 +208,7 @@ String _label(Translations t, TrackAction action) => switch (action) {
   TrackAction.trackInfo => t.trackInfo.title,
   TrackAction.copyLink => t.search.actions.copyLink,
   TrackAction.openInBrowser => t.search.actions.openInBrowser,
+  TrackAction.removeFromQueue => t.queue.remove,
 };
 
 FmpIcons _icon(TrackAction action) => switch (action) {
@@ -162,6 +218,7 @@ FmpIcons _icon(TrackAction action) => switch (action) {
   TrackAction.trackInfo => FmpIcons.info,
   TrackAction.copyLink => FmpIcons.link,
   TrackAction.openInBrowser => FmpIcons.external,
+  TrackAction.removeFromQueue => FmpIcons.close,
 };
 
 /// 選單的項目：佇列的動作在上，連結的兩項隔一條細線放在下面（擁有者
@@ -179,18 +236,33 @@ List<GlassMenuEntry<TrackAction>> _menuEntries(
     shortcut: pointer && a == TrackAction.play
         ? WindowChrome.enterKeyLabel
         : null,
+    destructive: a == TrackAction.removeFromQueue,
   );
-  final queue = actions.where((a) => !_isLink(a));
-  final links = actions.where(_isLink);
+  final (:main, :links, :last) = _grouped(actions);
   return [
-    for (final a in queue) item(a),
-    if (links.isNotEmpty) const GlassMenuDivider(),
-    for (final a in links) item(a),
+    for (final a in main) item(a),
+    for (final group in [links, last])
+      if (group.isNotEmpty) ...[
+        const GlassMenuDivider(),
+        for (final a in group) item(a),
+      ],
   ];
 }
 
-bool _isLink(TrackAction a) =>
-    a == TrackAction.copyLink || a == TrackAction.openInBrowser;
+/// 中間隔線的三組：主要的、連結的兩項、從佇列移除。
+({List<TrackAction> main, List<TrackAction> links, List<TrackAction> last})
+_grouped(List<TrackAction> actions) {
+  const links = {TrackAction.copyLink, TrackAction.openInBrowser};
+  const last = {TrackAction.removeFromQueue};
+  return (
+    main: [
+      for (final a in actions)
+        if (!links.contains(a) && !last.contains(a)) a,
+    ],
+    links: actions.where(links.contains).toList(),
+    last: actions.where(last.contains).toList(),
+  );
+}
 
 /// 列不出 [track] 的分 P 的提示：網路與限流說得出原因，其他的不多說。
 /// [source] 是音源名稱（manifest 的 `name`）。
@@ -328,6 +400,7 @@ class _TrackSheet extends StatelessWidget {
       icon: _icon(a),
       label: _label(t, a),
       hint: hint(a),
+      destructive: a == TrackAction.removeFromQueue,
       onTap: () => Navigator.of(context).pop(a),
     );
     final separator = Container(
@@ -335,8 +408,7 @@ class _TrackSheet extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
       color: colors.glassInk.withValues(alpha: .14),
     );
-    final queue = actions.where((a) => !_isLink(a)).toList();
-    final links = actions.where(_isLink).toList();
+    final (:main, :links, :last) = _grouped(actions);
     return GestureDetector(
       onVerticalDragEnd: (details) {
         if ((details.primaryVelocity ?? 0) > 200) Navigator.of(context).pop();
@@ -379,9 +451,12 @@ class _TrackSheet extends StatelessWidget {
                         note: note,
                       ),
                     ),
-                    for (final a in queue) item(a),
-                    if (links.isNotEmpty) separator,
-                    for (final a in links) item(a),
+                    for (final a in main) item(a),
+                    for (final group in [links, last])
+                      if (group.isNotEmpty) ...[
+                        separator,
+                        for (final a in group) item(a),
+                      ],
                   ],
                 ),
               ),
@@ -400,11 +475,15 @@ class _SheetItem extends StatefulWidget {
     required this.label,
     required this.onTap,
     this.hint,
+    this.destructive = false,
   });
 
   final FmpIcons icon;
   final String label;
   final String? hint;
+
+  /// 會拿掉東西的動作：`--danger` 字色，同桌面的選單。
+  final bool destructive;
   final VoidCallback onTap;
 
   @override
@@ -417,6 +496,7 @@ class _SheetItemState extends State<_SheetItem> {
   @override
   Widget build(BuildContext context) {
     final colors = context.fmpColors;
+    final ink = widget.destructive ? colors.danger : colors.glassInk;
     return Semantics(
       button: true,
       child: GestureDetector(
@@ -431,16 +511,12 @@ class _SheetItemState extends State<_SheetItem> {
           color: _pressed ? colors.glassPress : null,
           child: Row(
             children: [
-              FmpIcon(widget.icon, size: 22, color: colors.glassInk),
+              FmpIcon(widget.icon, size: 22, color: ink),
               const SizedBox(width: 14),
               Expanded(
                 child: Text(
                   widget.label,
-                  style: TextStyle(
-                    fontSize: 16,
-                    letterSpacing: 0,
-                    color: colors.glassInk,
-                  ),
+                  style: TextStyle(fontSize: 16, letterSpacing: 0, color: ink),
                 ),
               ),
               if (widget.hint case final hint?)

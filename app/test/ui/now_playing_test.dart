@@ -18,9 +18,11 @@ import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/now_playing/mini_player.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
-import 'package:fmp/ui/queue/queue_page.dart';
+import 'package:fmp/ui/now_playing/spine.dart';
+import 'package:fmp/ui/player/player_page.dart';
+import 'package:fmp/ui/queue/up_next.dart';
 import 'package:fmp/ui/shell/app_shell.dart';
-import 'package:fmp/ui/shell/detail_panel.dart';
+import 'package:fmp/ui/shell/queue_panel.dart';
 import 'package:fmp/ui/shell/phone_dock.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:flutter/gestures.dart';
@@ -169,15 +171,22 @@ void main() {
   /// 只有一首：沒有上一首、下一首。
   final single = Queue.empty.add([track]);
 
+  final queueButton = find.byKey(const Key('queue-button'));
+
   /// 照 manifest 畫出來的音源標識，螢幕閱讀器讀音源名稱。
   final sourceMark = find.byWidgetPredicate(
     (w) => w is Semantics && w.properties.label == 'Demo Source',
   );
 
-  /// 書脊的已播放段寬度佔膠囊的比例。
-  double played(WidgetTester tester, Finder capsule) =>
-      tester.getSize(find.byKey(const Key('spine-played'))).width /
-      tester.getSize(capsule).width;
+  /// 書脊畫到膠囊的幾分之幾。
+  double played(WidgetTester tester, Finder capsule) => tester
+      .widgetList<CustomPaint>(
+        find.descendant(of: capsule, matching: find.byType(CustomPaint)),
+      )
+      .map((paint) => paint.painter)
+      .whereType<SpinePainter>()
+      .single
+      .at;
 
   /// 外殼的無障礙（`docs/design/DESIGN.md`〈無障礙〉）：開在空狀態的音樂庫，
   /// 畫面上只有外殼的控制，各種寬度一起檢查。
@@ -233,7 +242,6 @@ void main() {
           equals('下一首'),
           equals('首頁'),
           equals('音樂庫'),
-          equals('佇列'),
           equals('設定'),
           equals('搜尋'),
         ]),
@@ -271,7 +279,7 @@ void main() {
       final visited = await tabThrough(tester, 14);
       for (final label in [
         '隨機', '上一首', '播放', '下一首', '循環', //
-        '首頁', '音樂庫', '佇列', '設定', '收起面板',
+        '佇列', '首頁', '音樂庫', '設定', '更多',
       ]) {
         expect(visited, contains(label));
       }
@@ -283,7 +291,7 @@ void main() {
       await startShell(tester, desktop, platform: TargetPlatform.macOS);
 
       await tester.tap(
-        find.descendant(of: find.byType(SideBar), matching: find.text('佇列')),
+        find.descendant(of: find.byType(SideBar), matching: find.text('首頁')),
         kind: PointerDeviceKind.mouse,
       );
       await tester.pumpAndSettle();
@@ -406,8 +414,8 @@ void main() {
       expect(queue.calls, isEmpty);
     });
 
-    testWidgets('a temporary track has the 臨時 tag, and next goes back to '
-        'the queue even from its last track', (tester) async {
+    testWidgets('a temporary track looks like any other, and next goes '
+        'back to the queue even from its last track', (tester) async {
       await start(
         tester,
         phone,
@@ -416,19 +424,9 @@ void main() {
         temporary: temporaryFrom(single),
       );
 
-      final mini = find.byType(MiniPlayer);
-      expect(
-        find.descendant(of: mini, matching: find.text('臨時')),
-        findsOneWidget,
-      );
+      expect(find.text('臨時'), findsNothing);
       await tester.tap(find.byTooltip('下一首'));
       expect(queue.calls, ['next']);
-    });
-
-    testWidgets('a queue track has no 臨時 tag', (tester) async {
-      await start(tester, phone, initial: state(PlaybackStatus.playing));
-
-      expect(find.text('臨時'), findsNothing);
     });
 
     testWidgets('with nothing in the queue to go back to, next is disabled', (
@@ -452,7 +450,7 @@ void main() {
         initial: state(PlaybackStatus.playing, position: Duration.zero),
       );
       final mini = find.byType(MiniPlayer);
-      expect(played(tester, mini), 0);
+      expect(played(tester, mini), closeTo(0, .001));
 
       await set(
         tester,
@@ -479,7 +477,12 @@ void main() {
 
       testWidgets('$name: shows the track and pauses, and its spine follows '
           'the position', (tester) async {
-        await start(tester, size, initial: state(PlaybackStatus.playing));
+        // 測試的字型比真的寬：桌面給寬一點的視窗，時間才放得下。
+        await start(
+          tester,
+          size == desktop ? const Size(1600, 900) : size,
+          initial: state(PlaybackStatus.playing),
+        );
 
         final bar = find.byType(TransportBar);
         Finder inBar(Finder f) => find.descendant(of: bar, matching: f);
@@ -506,8 +509,8 @@ void main() {
         expect(queue.calls, ['previous', 'next']);
       });
 
-      testWidgets('$name: a temporary track has the 臨時 tag and both skips '
-          'go back to the queue', (tester) async {
+      testWidgets('$name: during temporary play both skips go back to the '
+          'queue', (tester) async {
         await start(
           tester,
           size,
@@ -516,11 +519,7 @@ void main() {
           temporary: temporaryFrom(single),
         );
 
-        final bar = find.byType(TransportBar);
-        expect(
-          find.descendant(of: bar, matching: find.text('臨時')),
-          findsOneWidget,
-        );
+        expect(find.text('臨時'), findsNothing);
         await tester.tap(find.byTooltip('上一首'));
         await tester.tap(find.byTooltip('下一首'));
         expect(queue.calls, ['previous', 'next']);
@@ -599,7 +598,7 @@ void main() {
 
         // 溢位在測試裡會丟例外，所以每一幀都查到了。
         var halfway = false;
-        await tester.tap(find.byTooltip('顯示詳情面板'));
+        await tester.tap(queueButton);
         for (var i = 0; i < 60; i++) {
           await tester.pump(const Duration(milliseconds: 16));
           if (shuffle.evaluate().isNotEmpty) {
@@ -618,7 +617,7 @@ void main() {
         expect(shuffle, modes ? findsOneWidget : findsNothing);
         expect(halfway, !modes);
         final bar = tester.getRect(find.byType(TransportBar));
-        for (final name in ['上一首', '播放', '下一首']) {
+        for (final name in [if (modes) '上一首', '播放', '下一首']) {
           final button = tester.getRect(
             find.descendant(
               of: find.byType(TransportBar),
@@ -644,8 +643,8 @@ void main() {
     const medium = Size(960, 720);
     const halfway = Duration(milliseconds: 260);
 
-    Finder motion() => find.byKey(const Key('detail-panel-motion'));
-    Rect panel(WidgetTester tester) => tester.getRect(find.byType(DetailPanel));
+    Finder motion() => find.byKey(const Key('queue-panel-motion'));
+    Rect panel(WidgetTester tester) => tester.getRect(find.byType(QueuePanel));
     double opacity(WidgetTester tester) =>
         tester.widget<Opacity>(motion()).opacity;
     double capsuleRight(WidgetTester tester) =>
@@ -656,8 +655,15 @@ void main() {
       await start(tester, size, initial: state(PlaybackStatus.paused));
     }
 
-    Future<void> tapHalfway(WidgetTester tester, String tooltip) async {
-      await tester.tap(find.byTooltip(tooltip));
+    Future<void> tapHalfway(WidgetTester tester) async {
+      await tester.tap(queueButton);
+      await tester.pump();
+      await tester.pump(halfway);
+    }
+
+    /// 浮動面板開著時膠囊很窄、佇列鈕收掉了：用 Esc 關。
+    Future<void> escapeHalfway(WidgetTester tester) async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       await tester.pump(halfway);
     }
@@ -672,7 +678,7 @@ void main() {
       tester,
     ) async {
       await desktopStart(tester, medium);
-      await tapHalfway(tester, '顯示詳情面板');
+      await tapHalfway(tester);
       expect(panel(tester).left, inExclusiveRange(openLeft, 960));
       expect(opacity(tester), inExclusiveRange(0, 1));
       expect(
@@ -685,7 +691,7 @@ void main() {
       expect(opacity(tester), 1);
       expect(capsuleRight(tester), capsuleOpen);
 
-      await tapHalfway(tester, '收起面板');
+      await escapeHalfway(tester);
       expect(panel(tester).left, inExclusiveRange(openLeft, 960));
       expect(opacity(tester), inExclusiveRange(0, 1));
       expect(
@@ -694,7 +700,7 @@ void main() {
       );
 
       await _settle(tester);
-      expect(find.byType(DetailPanel), findsNothing);
+      expect(find.byType(QueuePanel), findsNothing);
       expect(capsuleRight(tester), capsuleClosed);
       debugDefaultTargetPlatformOverride = null;
     });
@@ -714,7 +720,7 @@ void main() {
       expect(contentRight(tester), wideOpenLeft);
       expect(capsuleRight(tester), wideOpenLeft - 24);
 
-      await tapHalfway(tester, '收起面板');
+      await tapHalfway(tester);
       expect(panel(tester).left, inExclusiveRange(wideOpenLeft, 1280));
       expect(contentRight(tester), panel(tester).left);
       expect(
@@ -723,11 +729,11 @@ void main() {
       );
 
       await _settle(tester);
-      expect(find.byType(DetailPanel), findsNothing);
+      expect(find.byType(QueuePanel), findsNothing);
       expect(contentRight(tester), 1280);
       expect(capsuleRight(tester), 1280 - 24);
 
-      await tapHalfway(tester, '顯示詳情面板');
+      await tapHalfway(tester);
       expect(panel(tester).left, inExclusiveRange(wideOpenLeft, 1280));
       expect(contentRight(tester), panel(tester).left);
 
@@ -745,7 +751,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(halfway);
-      expect(find.byType(DetailPanel), findsNothing);
+      expect(find.byType(QueuePanel), findsNothing);
       debugDefaultTargetPlatformOverride = null;
     });
 
@@ -754,22 +760,22 @@ void main() {
     ) async {
       reduceMotion(tester);
       await desktopStart(tester, medium);
-      await tapHalfway(tester, '顯示詳情面板');
+      await tapHalfway(tester);
       expect(panel(tester).left, openLeft);
       expect(opacity(tester), inExclusiveRange(0, 1));
       await _settle(tester);
-      await tapHalfway(tester, '收起面板');
+      await escapeHalfway(tester);
       expect(panel(tester).left, openLeft);
       expect(opacity(tester), inExclusiveRange(0, 1));
       await _settle(tester);
-      expect(find.byType(DetailPanel), findsNothing);
+      expect(find.byType(QueuePanel), findsNothing);
 
       await desktopStart(tester, desktop);
-      await tapHalfway(tester, '收起面板');
+      await tapHalfway(tester);
       expect(panel(tester).left, wideOpenLeft);
       expect(opacity(tester), inExclusiveRange(0, 1));
       await _settle(tester);
-      expect(find.byType(DetailPanel), findsNothing);
+      expect(find.byType(QueuePanel), findsNothing);
       debugDefaultTargetPlatformOverride = null;
     });
   });
@@ -892,9 +898,13 @@ void main() {
       expect(find.textContaining('找不到「晴天」'), findsNothing);
     });
 
-    for (final (name, size) in [('phone', phone), ('desktop', desktop)]) {
-      testWidgets('$name: stopping after three failures says so; 看佇列 opens '
-          'the queue page', (tester) async {
+    for (final (name, size) in [
+      ('phone', phone),
+      ('desktop', desktop),
+      ('medium', const Size(960, 720)),
+    ]) {
+      testWidgets('$name: stopping after three failures says so; 看佇列 shows '
+          'the queue', (tester) async {
         await start(tester, size, initial: state(PlaybackStatus.playing));
 
         await fail(
@@ -906,7 +916,11 @@ void main() {
         expect(find.text('連續 3 首都無法播放，已停止。找不到「晴天」，可能已被刪除。'), findsOneWidget);
         await tester.tap(find.text('看佇列'));
         await tester.pumpAndSettle();
-        expect(find.byType(QueuePage), findsOneWidget);
+        expect(find.byType(UpNext).hitTestable(), findsOneWidget);
+        expect(
+          find.byType(PlayerPage),
+          size == phone ? findsOneWidget : findsNothing,
+        );
       });
     }
   });

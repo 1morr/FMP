@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
@@ -18,13 +19,14 @@ import 'package:fmp/ui/common/track_actions.dart';
 import 'package:fmp/ui/player/ambient_colors.dart';
 import 'package:fmp/ui/player/player_background.dart';
 import 'package:fmp/ui/player/player_controls.dart';
-import 'package:fmp/ui/player/player_queue.dart';
 import 'package:fmp/ui/player/player_swipe.dart';
+import 'package:fmp/ui/player/player_transition.dart';
 import 'package:fmp/ui/shell/caption_buttons.dart';
 import 'package:fmp/ui/shell/destination.dart';
+import 'package:fmp/ui/queue/now_block.dart';
+import 'package:fmp/ui/queue/up_next.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:fmp/ui/toast/toast_layer.dart';
-import 'package:fmp/ui/track_info/track_info.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -39,6 +41,26 @@ class PlayerQueueShown extends Notifier<bool> {
   bool build() => true;
 
   void toggle() => state = !state;
+
+  void show() => state = true;
+}
+
+/// 有人要看佇列（提示的「看佇列」）：播放頁打開或正開著時，換到佇列。
+final playerQueueRequestProvider = NotifierProvider<PlayerQueueRequest, bool>(
+  PlayerQueueRequest.new,
+);
+
+class PlayerQueueRequest extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void request() {
+    ref.read(playerQueueShownProvider.notifier).show();
+    state = true;
+  }
+
+  /// 已經換過去了。
+  void done() => state = false;
 }
 
 /// 全螢幕播放頁（根目錄 `DESIGN.md`）：蓋住整個外殼，背景的顏色從封面取，深色
@@ -128,18 +150,23 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                   ),
                   if (shown != null)
                     Positioned.fill(
-                      child: swipe
-                          ? PlayerSwipe(
-                              track: shown,
-                              tablet: form.widthClass != WidthClass.narrow,
-                              topBar: _topBar(shown, touch: true),
-                              onClose: _close,
-                            )
-                          : _Columns(
-                              track: shown,
-                              touch: touch,
-                              topBar: _topBar(shown, touch: touch),
-                            ),
+                      // 收起時內容先淡掉，封面自己飛（根目錄 `DESIGN.md` 第 8 節）。
+                      child: FadeTransition(
+                        opacity: RevealProgress.of(context)
+                            .drive(CurveTween(curve: const Interval(.35, .8))),
+                        child: swipe
+                            ? PlayerSwipe(
+                                track: shown,
+                                tablet: form.widthClass != WidthClass.narrow,
+                                topBar: _topBar(shown, touch: true),
+                                onClose: _close,
+                              )
+                            : _Columns(
+                                track: shown,
+                                touch: touch,
+                                topBar: _topBar(shown, touch: touch),
+                              ),
+                      ),
                     ),
                   // 提示（例如「已複製連結」、播放失敗）浮在控制上方；手機在
                   // 音源膠囊上面，其他在視窗底部置中。它的玻璃是厚的，
@@ -153,19 +180,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                             : 24,
                         stretch: form.widthClass == WidthClass.narrow,
                         touch: touch,
-                        reportsFailures: false,
                       ),
                     ),
                   ),
                   if (WindowChrome.insetTrafficLights && !swipe)
-                    // 紅綠燈留在左上，和頂列的按鈕對齊中線。
-                    const Positioned(
-                      left: 6,
-                      top: 8,
-                      child: TrafficLightsArea(
-                        spot: Offset(8, 14),
-                        child: SizedBox(width: 80, height: 40),
-                      ),
+                    _TrafficLightsSpot(
+                      form.widthClass == WidthClass.wide
+                          ? sideBarLights
+                          : navRailLights,
                     ),
                   if (WindowChrome.captionButtons)
                     const Positioned(top: 0, right: 0, child: CaptionButtons()),
@@ -185,8 +207,28 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       PlayerTopButtons(track: track, touch: touch, onClose: _close);
 }
 
+/// 紅綠燈留在外殼裡的那個位置：打開與收起播放頁時一格
+/// 都不動。
+class _TrafficLightsSpot extends StatelessWidget {
+  const _TrafficLightsSpot(this.place);
+
+  final TrafficLightsPlace place;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    left: place.left,
+    top: place.top,
+    width: place.width,
+    height: 40,
+    child: TrafficLightsArea(
+      spot: place.spot,
+      child: const IgnorePointer(child: SizedBox.expand()),
+    ),
+  );
+}
+
 /// 頂列兩端的玻璃圓鈕（`.pl-top`／`.pl-dtop`）：左邊收起、右邊 ⋮；排法由
-/// 各版面自己決定（手機中間是播放來源，兩欄最右是「佇列」開關）。
+/// 各版面自己決定（兩欄最右是「佇列」開關）。
 class PlayerTopButtons {
   const PlayerTopButtons({
     required this.track,
@@ -221,43 +263,19 @@ class PlayerTopButtons {
       tooltip: context.t.queue.more,
       touch: touch,
       variant: GlassVariant.clear,
-      onTap: () {
-        final box = context.findRenderObject()! as RenderBox;
-        showTrackActions(
-          context,
-          ref,
-          track,
-          at: box.localToGlobal(box.size.bottomRight(Offset.zero)),
-          actions: [
-            TrackAction.trackInfo,
-            if (track.url != null) ...[
-              TrackAction.copyLink,
-              TrackAction.openInBrowser,
-            ],
-          ],
-        );
-      },
+      onTap: () => showCurrentTrackMenu(context, ref, track),
     ),
   );
 
-  /// 兩欄頂列的資訊鈕（`plG('info')`）：打開曲目資訊；桌面的提示寫 ⌘I。
-  Widget info(BuildContext context) {
-    final t = context.t;
-    return GlassIconButton(
-      key: const Key('player-info'),
-      icon: FmpIcons.info,
-      tooltip: touch
-          ? t.trackInfo.title
-          : t.trackInfo.titleShortcut(key: WindowChrome.shortcutLabel('I')),
-      touch: touch,
-      variant: GlassVariant.clear,
-      onTap: () => showTrackInfo(context, track),
-    );
-  }
+  /// 臨時播放的這首要留下來（[KeepButton]）；不在臨時播放時是 null。
+  Widget? keep(WidgetRef ref) =>
+      ref.watch(temporaryPlayProvider.select((t) => t != null))
+      ? KeepButton(track: track, size: touch ? 44 : 34, glass: true)
+      : null;
 }
 
-/// 頂列右端的「佇列」開關（`.pl-seg`，歌詞那段還沒有）：清玻璃膠囊裡一段，
-/// 開著時 `--glass-press` 的底。
+/// 頂列右端的「佇列」開關：清玻璃膠囊裡一段，開著時字變粗、有底色，再點
+/// 一次收起。歌詞那段等歌詞做好才加。
 class _QueueToggle extends ConsumerWidget {
   const _QueueToggle({required this.touch});
 
@@ -268,9 +286,9 @@ class _QueueToggle extends ConsumerWidget {
     final t = context.t;
     final colors = context.fmpColors;
     final on = ref.watch(playerQueueShownProvider);
-    final (height, padding, font, icon) = touch
-        ? (38.0, 16.0, 15.0, 18.0)
-        : (28.0, 13.0, 13.0, 15.0);
+    final (height, padding, font) = touch
+        ? (38.0, 16.0, 15.0)
+        : (28.0, 14.0, 13.0);
     return Glass(
       variant: GlassVariant.clear,
       child: Padding(
@@ -289,21 +307,15 @@ class _QueueToggle extends ConsumerWidget {
                 color: on || hovered ? colors.glassPress : null,
                 borderRadius: BorderRadius.circular(height / 2),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  FmpIcon(FmpIcons.queue, size: icon, color: colors.glassInk),
-                  const SizedBox(width: 5),
-                  Text(
-                    t.player.queue,
-                    style: TextStyle(
-                      fontSize: font,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0,
-                      color: colors.glassInk,
-                    ),
-                  ),
-                ],
+              alignment: Alignment.center,
+              child: Text(
+                t.player.queue,
+                style: TextStyle(
+                  fontSize: font,
+                  fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                  letterSpacing: 0,
+                  color: on ? colors.glassInk : colors.glassInk2,
+                ),
               ),
             ),
           ),
@@ -318,8 +330,10 @@ class _QueueToggle extends ConsumerWidget {
 class PlayerCover extends StatelessWidget {
   const PlayerCover({super.key, required this.track, required this.maxSize});
 
-  /// 插件給的大圖是 720，兩倍螢幕上再大就糊了（根目錄 `DESIGN.md` 5.1）。
+  /// 平常最大多少；高的桌面視窗到 [largestTall]（決定 0143），插件給的大圖
+  /// 1080，兩倍螢幕上還清楚。
   static const largest = 360.0;
+  static const largestTall = 560.0;
 
   final Track track;
   final double maxSize;
@@ -347,11 +361,14 @@ class PlayerCover extends StatelessWidget {
                 ),
               ],
             ),
-            child: Cover(
-              url: track.largestCoverUrl,
-              size: size,
-              radius: radius,
-              crossFade: true,
+            child: FlyingCover(
+              inPlayer: true,
+              child: Cover(
+                url: track.largestCoverUrl,
+                size: size,
+                radius: radius,
+                crossFade: true,
+              ),
             ),
           );
         },
@@ -417,15 +434,34 @@ class _Columns extends ConsumerWidget {
 
   static const _barHeight = 58.0;
 
+  /// 兩欄合起來最寬多少。
+  static const _groupWidth = 1560.0;
+
+  /// 左欄封面以外的東西（曲名、進度、控制）大約多高。
+  static const _belowCover = 300.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final media = MediaQuery.of(context);
     final width = media.size.width;
     final queueShown = ref.watch(playerQueueShownProvider);
-    final leftWidth = width * .46;
+    // 大螢幕上兩欄收成一組放中間，不貼著左右兩邊。
+    final group = math.min(width, _groupWidth);
+    final left = (width - group) / 2;
+    final leftWidth = group * .46;
+    final largest = (media.size.height * .42).clamp(
+      PlayerCover.largest,
+      PlayerCover.largestTall,
+    );
     final barTop = touch ? media.viewPadding.top : 0.0;
     final top = barTop + _barHeight;
     final bottom = math.max(24.0, media.viewPadding.bottom);
+    // 高的視窗裡兩欄從同一條線開始，不要左邊置中、右邊貼頂。
+    final cover = math.min(largest, width * .38);
+    final drop = math.max(
+      0.0,
+      (media.size.height - top - bottom - cover - _belowCover) / 2,
+    );
     final page = Stack(
       children: [
         AnimatedPositioned(
@@ -434,29 +470,30 @@ class _Columns extends ConsumerWidget {
               ? Duration.zero
               : FmpMotion.morph,
           curve: FmpMotion.morphCurve,
-          left: queueShown ? 0 : (width - leftWidth) / 2,
-          top: top,
+          left: queueShown ? left : (width - leftWidth) / 2,
+          top: top + drop,
           bottom: bottom,
           width: leftWidth,
-          child: Center(
-            child: _NowColumn(
-              track: track,
-              touch: touch,
-              maxCover: math.min(PlayerCover.largest, width * .38),
-            ),
+          child: Align(
+            alignment: drop > 0 ? Alignment.topCenter : Alignment.center,
+            child: _NowColumn(track: track, touch: touch, maxCover: cover),
           ),
         ),
         if (queueShown)
           Positioned(
-            left: leftWidth,
+            left: left + leftWidth,
             right: 40,
-            top: top,
+            // 清單標題的字和封面上緣對齊。
+            top: top + math.max(0, drop - FmpSpace.s2),
             bottom: 0,
             child: Align(
               alignment: Alignment.topLeft,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
-                child: PlayerQueue(column: true, touch: touch),
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: const Padding(
+                  padding: EdgeInsets.only(top: FmpSpace.s4),
+                  child: UpNext(bottom: FmpSpace.s10),
+                ),
               ),
             ),
           ),
@@ -467,19 +504,19 @@ class _Columns extends ConsumerWidget {
           height: _barHeight,
           child: Padding(
             padding: EdgeInsets.only(
-              left: WindowChrome.insetTrafficLights ? 82 : 16,
+              left: WindowChrome.insetTrafficLights ? 96 : 16,
               right: 16 + WindowChrome.captionButtonsWidth,
             ),
             child: Row(
               children: [
                 topBar.collapse(context),
-                const SizedBox(width: 14),
-                const Expanded(child: PlayerContext(inline: true)),
-                const SizedBox(width: 14),
-                topBar.info(context),
-                const SizedBox(width: 8),
+                const Spacer(),
+                if (topBar.keep(ref) case final keep?) ...[
+                  keep,
+                  const SizedBox(width: FmpSpace.s2),
+                ],
                 topBar.more(context, ref),
-                const SizedBox(width: 8),
+                const SizedBox(width: FmpSpace.s2),
                 _QueueToggle(touch: touch),
               ],
             ),

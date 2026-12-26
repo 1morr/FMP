@@ -744,14 +744,17 @@ void main() {
     test('a start that takes longer than the start threshold fails like a '
         'broken stream', () async {
       backend.holdLoad = Completer<void>();
-      unawaited(playback().play(playable));
+      final playing = playback().play(playable);
 
       await _until(() => backend.loaded.length == 2);
+      // 第二次載入也有看門狗：先放行、停下播放，它才不會在 log 關掉之後醒來。
+      backend.holdLoad!.complete();
+      await playback().stop();
+      await playing;
       expect(
         await closeAndReadLog(),
         contains('WARNING Playback stalled: starting for over 300 ms'),
       );
-      backend.holdLoad!.complete();
     });
 
     test('a paused stream that buffers is left alone', () async {
@@ -766,6 +769,45 @@ void main() {
       expect(backend.loaded, hasLength(1));
     });
   });
+
+  for (final loading in [false, true]) {
+    test('stopping at a track is one change of state, never none'
+        '${loading ? ', also while another one loads' : ''}', () async {
+      if (loading) backend.holdLoad = Completer<void>();
+      final playing = playback().play(playable);
+      if (loading) {
+        await _until(() => backend.loaded.isNotEmpty);
+      } else {
+        await playing;
+      }
+      final seen = <String>[];
+      container.listen(
+        playbackProvider,
+        (_, next) => seen.add('${next?.track.title}:${next?.status.name}'),
+      );
+      const other = Track(
+        ref: TrackRef(pluginId: 'songs', trackId: 'two'),
+        title: 'Two',
+        author: 'D',
+      );
+      await playback().stopAt(other);
+      backend.holdLoad?.complete();
+      await playing;
+      // 遲到的後端狀態不算它的。
+      backend.emit(
+        backend.state.copyWith(
+          status: AudioBackendStatus.ready,
+          playing: true,
+          position: const Duration(seconds: 30),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(seen, ['Two:paused']);
+      expect(current()!.position, Duration.zero);
+      expect(backend.calls.last, 'pause');
+    });
+  }
 
   test(
     'playing another track while one is loading keeps only the latest',

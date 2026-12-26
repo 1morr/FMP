@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fmp/app/theme/accent.dart';
 import 'package:fmp/data/settings_store.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,26 +26,34 @@ class ThemeModeSetting extends EnumSetting<ThemeMode> {
   };
 }
 
-/// 設定「外觀 › 強調色」：預設無（`docs/design/DESIGN.md`〈強調色〉）。
-final accentProvider = NotifierProvider<AccentSetting, Accent>(
-  AccentSetting.new,
+/// 使用者拖出來的佇列面板寬度，重開 App 還在；null 是照視窗大小的預設。
+final queuePanelWidthProvider = NotifierProvider<QueuePanelWidth, double?>(
+  QueuePanelWidth.new,
 );
 
-class AccentSetting extends EnumSetting<Accent> {
-  @override
-  String get key => 'appearance.accent';
+class QueuePanelWidth extends SavedSetting<double?> {
+  /// 拖得到的範圍（決定 0142）。
+  static const min = 280.0;
+  static const max = 560.0;
+
+  static const _default = 'default';
 
   @override
-  Accent get fallback => Accent.none;
+  String get key => 'layout.queuePanelWidth';
 
   @override
-  List<Accent> get values => Accent.values;
+  double? get fallback => null;
 
   @override
-  String encode(Accent value) => switch (value) {
-    Accent.none => 'none',
-    Accent.violet => 'violet',
-    Accent.indigo => 'indigo',
-    Accent.teal => 'teal',
-  };
+  ({double? value})? decode(String raw) {
+    if (raw == _default) return (value: null);
+    final width = double.tryParse(raw);
+    if (width == null || !(width >= min && width <= max)) {
+      return null;
+    }
+    return (value: width);
+  }
+
+  @override
+  String encode(double? value) => value == null ? _default : '$value';
 }

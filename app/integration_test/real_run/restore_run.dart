@@ -8,8 +8,7 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/platform/app_data_directory.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
-import 'package:fmp/ui/queue/queue_page.dart';
-import 'package:fmp/ui/shell/destination.dart';
+import 'package:fmp/ui/queue/up_next.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -64,8 +63,8 @@ void main() {
     expect(playback()!.status, PlaybackStatus.paused);
     expect(playback()!.position, restored.position);
 
-    await openDestination(tester, Destination.queue);
-    await run.waitFor(find.byType(QueuePage));
+    await openQueue(tester);
+    await run.waitFor(find.byType(UpNext));
     final lines = await run.step('queue-restored');
     expect(lines, contains(current));
 

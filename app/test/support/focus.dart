@@ -180,7 +180,7 @@ class TablePage {
   /// 選單裡的一項，每一層選單有一個。
   final String menuItem;
 
-  /// 捲到底時看得到、點了會選取的列；底部不是列的頁面是 null。
+  /// 捲到底時看得到的列；底部不是列的頁面是 null。
   final int? lastRow;
 
   /// 把清單變短到只剩幾首，選取的那首不一定還在。
@@ -249,8 +249,10 @@ final menuKeyCases =
         if (page.lastRow case final last?) {
           await _scrollAway(tester, page);
           await _menuKey(tester);
+          // 按住 ⌘ 點是選取。
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
           await tester.tap(page.row(last), kind: PointerDeviceKind.mouse);
-          await tester.pump(kDoubleTapTimeout);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
           await tester.pumpAndSettle();
           expect(find.text(page.menuItem), findsNothing);
         }
