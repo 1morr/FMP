@@ -140,13 +140,13 @@
 
 | 部位 | 深色主題 | 淺色主題 |
 | --- | --- | --- |
-| 播放列、dock、圓鈕：底下暗 `glassColorOnDark` | `rgb(48 50 52)` 38%，字白 | `rgb(29 30 31)` 66%，字白 |
-| 同上：底下亮 `glassColorOnLight` | `rgb(15 16 17)` 56%，**字仍是白** | 白 72%，字 `#131515` |
+| 播放列、dock、圓鈕：底下暗 `glassColorOnDark` | `rgb(30 31 32)` 52%，字白 | `rgb(29 30 31)` 66%，字白 |
+| 同上：底下亮 `glassColorOnLight` | 同上一列，不分底下亮暗 | 白 72%，字 `#131515` |
 | 側欄 | `rgb(25 26 27)` 62% | `rgb(252 253 253)` 66% |
 | 選單、sheet、提示 | `rgb(34 36 37)` 68% | `rgb(252 253 253)` 74% |
 | 播放頁上的按鈕 | 白 11% | 白 42% |
 
-- **深色主題永遠是深玻璃。** `continuous: true`，填色跟著底下的平均明度（L\*）連續變濃，0.2 以下最薄、0.8 以上最濃（套件內建的上下限）。`contentColorOnDark` 和 `contentColorOnLight` 都給白。
+- **深色主題永遠是同一種深玻璃**，填色固定，不讀底下的亮度（[決定 0144](docs/decisions/0144-measure-at-full-screen.md)）。壓在純白上，次要字最低 4.8。套件的 `continuousGlassColor` 不能用：玻璃一重建填色就跳一格，拖視窗、滑鼠移上去都會閃。
 - 淺色主題會翻面：`darkBelow: 0.5`、`lightAbove: 0.6`、`duration: 280ms`。
 - 手機的導覽與搜尋鈕共用一個判斷（`LiquidGlassAdaptivityLink`）。側欄、選單、播放頁不判斷。
 - 玻璃上的次要字：深玻璃白 93%，亮玻璃墨 80%。

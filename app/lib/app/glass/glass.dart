@@ -15,7 +15,7 @@ const double standardBlur = 18;
 
 /// 玻璃的變體（根目錄 `DESIGN.md` 第 6 節）。
 enum GlassVariant {
-  /// 播放列、dock、頂列按鈕、小膠囊：填色跟著底下的亮度變。
+  /// 播放列、dock、頂列按鈕、小膠囊：淺色主題的填色跟著底下的亮度翻面。
   regular(
     _VariantSpec(
       bezel: (.42, 24),
@@ -100,7 +100,7 @@ class _VariantSpec {
   /// lite glass 的模糊；lite glass 沒有飽和度參數（事實 K21）。
   final double liteBlur;
 
-  /// 填色與字色看底下的亮度（[GlassStage]）。
+  /// 淺色主題的填色與字色看底下的亮度（[GlassStage]）。
   final bool adaptive;
 
   final _GlowSpec glow;
@@ -121,8 +121,8 @@ double _refractionIndex(double displacement) {
 }
 
 /// 玻璃底下的內容（[background]）與浮在上面的玻璃（[child]）。
-/// [GlassVariant.regular] 每秒讀幾次 [background] 縮得很小的樣子，照自己底下
-/// 那一塊的平均亮度決定填色與字色；不在這裡面的玻璃只跟主題走。
+/// 淺色主題的 [GlassVariant.regular] 每秒讀幾次 [background] 縮得很小的樣子，
+/// 照自己底下那一塊的平均亮度翻面；深色主題與不在這裡面的玻璃只跟主題走。
 class GlassStage extends StatelessWidget {
   const GlassStage({super.key, required this.background, required this.child});
 
@@ -135,7 +135,10 @@ class GlassStage extends StatelessWidget {
     // `LiquidGlassLens`（[drawnGlassTierProvider]），否則它會拿這張不更新的
     // 擷取當底。
     realTimeCapture: false,
-    adaptiveSampling: const lg.LiquidGlassAdaptiveSampling(),
+    // 深色主題的填色固定（決定 0144），不讀。
+    adaptiveSampling: Theme.of(context).brightness == Brightness.dark
+        ? null
+        : const lg.LiquidGlassAdaptiveSampling(),
     // 頁面自己是透明的；沒有底色時空白處會被讀成黑的。
     backgroundWidget: ColoredBox(
       color: context.fmpColors.bg,
@@ -190,20 +193,20 @@ class _GlassState extends ConsumerState<Glass> {
     final tier = ref.watch(drawnGlassTierProvider).atMost(widget.tier);
     final brightness = Theme.of(context).brightness;
     final palette = _Palette.of(brightness);
-    if (!widget.variant._spec.adaptive || tier == GlassTier.minimal) {
+    // 深色主題永遠是同一種深玻璃（決定 0144）；淺色主題在兩套之間翻面。填色不能
+    // 用套件的 `continuousGlassColor`：玻璃一重建它就清掉、之後才補回來，拖視窗
+    // 或滑鼠移上去時會一閃一閃（`liquid_glass_easy` 5.2.0）。
+    if (!widget.variant._spec.adaptive ||
+        tier == GlassTier.minimal ||
+        brightness == Brightness.dark) {
       return _surface(context, tier, palette, onDark: null);
     }
-    final dark = brightness == Brightness.dark;
-    // 深色主題永遠是深玻璃，填色隨底下的亮度連續變濃；淺色主題在兩套之間翻面。
     return lg.LiquidGlassAdaptiveArea(
       adaptivity: lg.LiquidGlassAdaptivity(
         glassColorOnDark: palette.fill,
         glassColorOnLight: palette.fillOnLight,
         contentColorOnDark: const Color(0xFFFFFFFF),
-        contentColorOnLight: dark
-            ? const Color(0xFFFFFFFF)
-            : const Color(0xFF000000),
-        continuousGlassColor: dark,
+        contentColorOnLight: const Color(0xFF000000),
         darkBelow: .5,
         lightAbove: .6,
         duration: _flip,
@@ -211,7 +214,7 @@ class _GlassState extends ConsumerState<Glass> {
       child: lg.LiquidGlassAdaptiveContent(
         // 內容色在黑白之間走，紅色那一格就是翻面走到哪裡（1 是底下暗）。
         builder: (context, color, _) =>
-            _surface(context, tier, palette, onDark: dark ? null : color.r),
+            _surface(context, tier, palette, onDark: color.r),
       ),
     );
   }
@@ -331,7 +334,7 @@ class _GlassState extends ConsumerState<Glass> {
         dispersion: spec.dispersion,
         blur: spec.blur,
         saturation: spec.saturation,
-        // regular 的填色由外面的 LiquidGlassAdaptiveArea 給。
+        // 淺色主題 regular 的填色由外面的 LiquidGlassAdaptiveArea 給。
         color: fill,
       ),
     );
@@ -475,8 +478,8 @@ class _Palette {
   };
 
   static const _dark = _Palette(
-    fill: Color.fromRGBO(48, 50, 52, .38),
-    fillOnLight: Color.fromRGBO(15, 16, 17, .56),
+    fill: Color.fromRGBO(30, 31, 32, .52),
+    fillOnLight: Color.fromRGBO(30, 31, 32, .52),
     liteOnDark: Color.fromRGBO(22, 23, 24, .72),
     liteOnLight: Color.fromRGBO(22, 23, 24, .72),
     sideFill: Color.fromRGBO(25, 26, 27, .62),
@@ -524,7 +527,7 @@ class _Palette {
     ],
   );
 
-  /// regular 的填色：底下是暗的、底下是亮的。
+  /// regular 的填色：底下是暗的、底下是亮的。深色主題不分，兩個一樣。
   final Color fill;
   final Color fillOnLight;
 

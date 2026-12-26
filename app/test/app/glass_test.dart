@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/glass/glass.dart';
@@ -230,6 +231,63 @@ void main() {
       await tester.pumpAndSettle();
       expect(solidFillOf(tester, a), colorsOf(brightness).glassSolid);
     }
+  });
+
+  // 拖視窗、滑鼠移上去都會讓玻璃重建。填色跟著底下的亮度走時，套件在重建時
+  // 把它清掉、下次讀到亮度才補回來，看起來就是一閃（決定 0144：深色固定填色）。
+  testWidgets('dark glass keeps its tint when it is resized', (tester) async {
+    final shot = GlobalKey();
+    // 中間亮度：全白全黑時清掉前後剛好是同一個顏色。
+    final below = ValueNotifier(const Color(0xFF707070));
+    addTearDown(below.dispose);
+    Future<void> show(double width) => pump(
+      tester,
+      RepaintBoundary(
+        key: shot,
+        child: GlassStage(
+          background: ValueListenableBuilder(
+            valueListenable: below,
+            builder: (_, color, _) => ColoredBox(color: color),
+          ),
+          child: Center(
+            child: Glass(child: SizedBox(width: width, height: 56)),
+          ),
+        ),
+      ),
+    );
+    // 讓套件有時間讀底下的亮度。
+    Future<void> settle() async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+      }
+      await tester.pump();
+    }
+
+    /// 玻璃正中間剛畫好的那一格。
+    Future<int> tint() async => (await tester.runAsync(() async {
+      final box = shot.currentContext!.findRenderObject()!;
+      final layer = box.debugLayer! as OffsetLayer;
+      final image = await layer.toImage(box.paintBounds);
+      final bytes = (await image.toByteData())!;
+      final at = (image.height ~/ 2) * image.width + image.width ~/ 2;
+      image.dispose();
+      return bytes.getUint8(at * 4);
+    }))!;
+
+    await show(400);
+    await settle();
+    // 底下的內容一直在動一點點。
+    for (final color in const [Color(0xFF747474), Color(0xFF717171)]) {
+      below.value = color;
+      await settle();
+    }
+    final settled = await tint();
+
+    await show(401);
+    expect(await tint(), settled);
   });
 
   testWidgets('text on clear glass follows the theme', (tester) async {
