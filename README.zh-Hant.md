@@ -5,7 +5,6 @@
 <p align="center">一款整合 Bilibili、YouTube 與網易雲音樂的音樂播放器。<br>支援 Android 與 Windows。</p>
 <p align="center">
   <a href="https://github.com/1morr/FMP/releases/latest"><img src="https://img.shields.io/github/v/release/1morr/FMP?color=blue" alt="Latest release"></a>
-  <a href="https://github.com/1morr/FMP/actions/workflows/ci.yml"><img src="https://github.com/1morr/FMP/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/platform-Android%20%7C%20Windows-green" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
 </p>
