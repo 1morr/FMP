@@ -8,9 +8,10 @@
 useDefault = true
 
 # YouTube 網頁端寫在前端裡、人人相同的公開 InnerTube key，不是我們的密鑰。
+# 兩條規則：排除 gcp-api-key 之後，generic-api-key 會命中同一個值。
 [[allowlists]]
 description = "public InnerTube WEB client key (legacy app)"
-targetRules = ["gcp-api-key"]
+targetRules = ["gcp-api-key", "generic-api-key"]
 condition = "AND"
 paths = ['''^lib/core/utils/innertube_utils\.dart$''']
 regexes = ['''^AIzaSyAO[A-Za-z0-9_-]{27}qcW8$''']

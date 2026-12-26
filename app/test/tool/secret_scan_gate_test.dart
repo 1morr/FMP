@@ -58,6 +58,20 @@ void main() {
     expect(await runStep(), isFalse);
   });
 
+  // `.gitleaks.toml` 排除的是舊版裡的公開值；同一個值可能被不只一條規則
+  // 命中，所以拿真的檔案掃。
+  test('the excluded public values in the legacy app pass', () async {
+    for (final path in [
+      'lib/core/utils/innertube_utils.dart',
+      'lib/core/utils/netease_crypto.dart',
+      'test/core/logger/redaction_test.dart',
+    ]) {
+      write(path, File('../$path').readAsStringSync());
+    }
+
+    expect(await runStep(), isTrue, reason: '$out');
+  });
+
   test('without gitleaks it fails and says how to install it', () async {
     expect(await runStep(_NoGitleaksShell(env)), isFalse);
     expect(out.toString(), contains('brew install gitleaks'));
