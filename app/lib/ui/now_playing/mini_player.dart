@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/ui/common/cover.dart';
+import 'package:fmp/ui/common/now_state.dart';
+import 'package:fmp/ui/common/smooth_progress.dart';
 import 'package:fmp/ui/common/source_mark.dart';
 import 'package:fmp/ui/now_playing/now_playing.dart';
 import 'package:fmp/ui/now_playing/spine.dart';
@@ -39,10 +41,10 @@ class MiniPlayer extends ConsumerWidget {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: Spine(
-                    progress: spineProgress(
-                      state.position,
-                      state.effectiveDuration,
+                  child: LayoutBuilder(
+                    builder: (context, box) => SmoothProgress(
+                      width: box.maxWidth,
+                      builder: (context, progress) => Spine(progress: progress),
                     ),
                   ),
                 ),
@@ -50,11 +52,14 @@ class MiniPlayer extends ConsumerWidget {
                   padding: const EdgeInsets.only(left: 8, right: 6),
                   child: Row(
                     children: [
-                      Cover(
-                        url: track.coverUrl,
-                        size: 40,
-                        radius: 9,
-                        crossFade: true,
+                      FlyingCover(
+                        inPlayer: false,
+                        child: Cover(
+                          url: track.coverUrl,
+                          size: 40,
+                          radius: 9,
+                          crossFade: true,
+                        ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -64,8 +69,10 @@ class MiniPlayer extends ConsumerWidget {
                           children: [
                             // 字色在玻璃裡面取，才會跟著底下的亮暗換。
                             Builder(
-                              builder: (context) => NowPlayingTitle(
-                                title: track.title,
+                              builder: (context) => Text(
+                                track.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: text.body.copyWith(
                                   fontSize: 15,
                                   height: 19 / 15,
@@ -83,6 +90,7 @@ class MiniPlayer extends ConsumerWidget {
                       // 稿是 42，點擊區補到 44（`DESIGN.md`〈無障礙〉）。
                       PlayPauseButton(
                         playing: state.playing,
+                        loading: nowStateOf(state.status) == NowState.loading,
                         size: 44,
                         iconSize: 24,
                       ),

@@ -15,10 +15,11 @@ import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/search/parts.dart';
 import 'package:fmp/search/search.dart';
+import 'package:fmp/ui/common/track_row.dart';
 import 'package:fmp/ui/home/home_page.dart';
+import 'package:fmp/ui/queue/up_next.dart';
 import 'package:fmp/ui/search/search_page.dart';
 import 'package:fmp/ui/search/search_query.dart';
-import 'package:fmp/ui/shell/destination.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -149,10 +150,9 @@ void main() {
     // 搜尋多選：動作列從底部滑入（手機的 dock 同時往下離開）。
     final results = find.byWidgetPredicate((w) => w.key is ValueKey<TrackRef>);
     if (pointer) {
-      await tester.tap(results.at(0), kind: PointerDeviceKind.mouse);
-      await run.wait(const Duration(milliseconds: 600));
       await run.slowly('multi-select', () async {
         await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        await tester.tap(results.at(0), kind: PointerDeviceKind.mouse);
         await tester.tap(results.at(2), kind: PointerDeviceKind.mouse);
         await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
       });
@@ -175,30 +175,32 @@ void main() {
       after: const Duration(milliseconds: 500),
     );
 
-    // 佇列移除：三首、第二首正在播（換歌那步換過去的），移除第一首（播過的）。
-    await openDestination(tester, Destination.queue);
+    // 佇列移除：三首、第二首正在播（換歌那步換過去的），移除第三首。
+    await openQueue(tester);
     await run.wait(const Duration(seconds: 1));
     await run.step('queue-before');
-    final firstTitle = find.text(songs[0].title).last;
     await run.slowly('queue-remove', () async {
+      // 清單有鍵盤焦點時 Delete 移除選取的那首；觸控從 ⋮ 選。
+      final last = find.ancestor(
+        of: find.descendant(
+          of: find.byType(UpNext),
+          matching: find.text(songs[2].title),
+        ),
+        matching: find.byType(TrackRow),
+      );
       if (pointer) {
-        await tester.tap(firstTitle, kind: PointerDeviceKind.mouse);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        await tester.tap(last, kind: PointerDeviceKind.mouse);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
         await tester.pump();
         await tester.sendKeyEvent(LogicalKeyboardKey.delete);
       } else {
         await tester.tap(
-          find
-              .descendant(
-                of: find.ancestor(
-                  of: firstTitle,
-                  matching: find.byWidgetPredicate(
-                    (w) => w.runtimeType.toString() == 'QueueTouchRow',
-                  ),
-                ),
-                matching: find.byKey(const Key('queue-remove')),
-              )
-              .first,
+          find.descendant(of: last, matching: find.byTooltip(t.queue.more)),
         );
+        await run.waitFor(find.text(t.queue.remove));
+        await tester.tap(find.text(t.queue.remove));
+        await tester.pump();
       }
       expect(container.read(queueProvider).entries, hasLength(2));
     });

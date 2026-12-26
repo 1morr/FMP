@@ -8,9 +8,8 @@ import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/search/search.dart';
-import 'package:fmp/ui/queue/queue_page.dart';
+import 'package:fmp/ui/queue/up_next.dart';
 import 'package:fmp/ui/search/search_page.dart';
-import 'package:fmp/ui/shell/destination.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -83,7 +82,7 @@ void main() {
         Density.pointer;
     final second = searchResultTitle(tester, 1);
 
-    // 臨時播放第一首（觸控點一下、桌面雙擊）。
+    // 臨時播放第一首。
     await playSearchResult(tester, searchResultAt(0));
     await run.waitForStatus(PlaybackStatus.playing);
     await run.step('playing');
@@ -110,11 +109,11 @@ void main() {
 
     // 多選：滑鼠 ⌘／Ctrl 點選，觸控長按；動作列出現，再取消。
     if (pointer) {
-      await tester.tap(searchResultAt(2), kind: PointerDeviceKind.mouse);
       final command = mac
           ? LogicalKeyboardKey.metaLeft
           : LogicalKeyboardKey.controlLeft;
       await tester.sendKeyDownEvent(command);
+      await tester.tap(searchResultAt(2), kind: PointerDeviceKind.mouse);
       await tester.tap(searchResultAt(3), kind: PointerDeviceKind.mouse);
       await tester.sendKeyUpEvent(command);
     } else {
@@ -139,10 +138,12 @@ void main() {
     }
 
     // 佇列頁：選單加入的第二首在裡面。
-    await openDestination(tester, Destination.queue);
-    await run.waitFor(find.byType(QueuePage));
-    final queue = await run.step('queue', within: find.byType(QueuePage));
+    await openQueue(tester);
+    await run.waitFor(find.byType(UpNext));
+    final queue = await run.step('queue', within: find.byType(UpNext));
     expect(queue.join('\n'), contains(second));
+
+    await closeQueue(tester);
 
     // 回搜尋頁、清掉欄位：回到搜尋紀錄，剛才的「lofi」在上面。
     await openSearch(tester);

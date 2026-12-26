@@ -25,3 +25,35 @@ class ThemeModeSetting extends EnumSetting<ThemeMode> {
     ThemeMode.dark => 'dark',
   };
 }
+
+/// 使用者拖出來的佇列面板寬度，重開 App 還在；null 是照視窗大小的預設。
+final queuePanelWidthProvider = NotifierProvider<QueuePanelWidth, double?>(
+  QueuePanelWidth.new,
+);
+
+class QueuePanelWidth extends SavedSetting<double?> {
+  /// 拖得到的範圍（決定 0142）。
+  static const min = 280.0;
+  static const max = 560.0;
+
+  static const _default = 'default';
+
+  @override
+  String get key => 'layout.queuePanelWidth';
+
+  @override
+  double? get fallback => null;
+
+  @override
+  ({double? value})? decode(String raw) {
+    if (raw == _default) return (value: null);
+    final width = double.tryParse(raw);
+    if (width == null || !(width >= min && width <= max)) {
+      return null;
+    }
+    return (value: width);
+  }
+
+  @override
+  String encode(double? value) => value == null ? _default : '$value';
+}

@@ -8,24 +8,19 @@ import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/library/library_page.dart';
-import 'package:fmp/ui/queue/queue_page.dart';
 import 'package:fmp/ui/search/search_field.dart';
 import 'package:fmp/ui/search/search_page.dart';
 import 'package:fmp/ui/settings/settings_page.dart';
-import 'package:fmp/ui/shell/detail_panel.dart';
 import 'package:fmp/ui/shell/nav_rail.dart';
 import 'package:fmp/ui/shell/phone_dock.dart';
-import 'package:fmp/ui/shell/shell_controls.dart';
-import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:fmp/ui/shell/side_bar.dart';
 import 'package:fmp/app/theme/theme.dart';
 
-import '../support/a11y.dart';
 import '../support/motion.dart';
 
 import 'package:material_ui/material_ui.dart';
 
-/// App 外殼的路由與導覽（`docs/design/DESIGN.md`〈外殼〉）：打開在首頁，四個
+/// App 外殼的路由與導覽（`docs/design/DESIGN.md`〈外殼〉）：打開在首頁，三個
 /// 分頁與搜尋都到得了，返回行為照手機的分頁慣例。三種寬度各用一個視窗大小。
 void main() {
   const phone = Size(390, 844);
@@ -61,13 +56,13 @@ void main() {
       find.descendant(of: find.byType(PhoneDock), matching: find.text(text));
 
   group('phone', () {
-    testWidgets('opens on home with the four tabs and the search orb', (
+    testWidgets('opens on home with the three tabs and the search orb', (
       tester,
     ) async {
       await start(tester, phone);
 
       expect(find.byType(HomePage), findsOneWidget);
-      for (final label in ['首頁', '音樂庫', '佇列', '設定']) {
+      for (final label in ['首頁', '音樂庫', '設定']) {
         expect(inDock(label), findsOneWidget);
       }
       expect(find.byTooltip('搜尋'), findsOneWidget);
@@ -81,8 +76,6 @@ void main() {
       await tap(tester, inDock('音樂庫'));
       expect(find.byType(LibraryPage), findsOneWidget);
       expect(find.text('還沒有歌單'), findsOneWidget);
-      await tap(tester, inDock('佇列'));
-      expect(find.byType(QueuePage), findsOneWidget);
       await tap(tester, inDock('設定'));
       expect(find.byType(SettingsPage), findsOneWidget);
       await tap(tester, inDock('首頁'));
@@ -140,11 +133,11 @@ void main() {
       tester,
     ) async {
       await start(tester, phone);
-      await tap(tester, inDock('佇列'));
+      await tap(tester, inDock('音樂庫'));
       await tap(tester, find.byTooltip('搜尋'));
 
       expect(await systemBack(tester), isTrue);
-      expect(find.byType(QueuePage), findsOneWidget);
+      expect(find.byType(LibraryPage), findsOneWidget);
 
       expect(await systemBack(tester), isTrue);
       expect(find.byType(HomePage), findsOneWidget);
@@ -176,14 +169,14 @@ void main() {
     ) async {
       await start(tester, phone);
       final colors = tester.element(find.byType(PhoneDock)).fmpColors;
-      await tester.tap(inDock('佇列'));
+      await tester.tap(inDock('音樂庫'));
       await tester.pump();
       await tester.pump(halfway);
-      final mid = labelColor(tester, '佇列');
+      final mid = labelColor(tester, '音樂庫');
       expect(mid, isNot(colors.glassInk));
       expect(mid, isNot(colors.accent));
       await tester.pumpAndSettle();
-      expect(labelColor(tester, '佇列'), colors.accent);
+      expect(labelColor(tester, '音樂庫'), colors.accent);
       expect(labelColor(tester, '首頁'), colors.glassInk);
     });
 
@@ -194,18 +187,21 @@ void main() {
       reduceMotion(tester);
       await start(tester, phone);
       final homeRect = tester.getRect(indicator('home'));
-      await tester.tap(inDock('佇列'));
+      await tester.tap(inDock('音樂庫'));
       await tester.pump();
       await tester.pump(halfway);
       expect(tester.getRect(indicator('home')), homeRect);
       expect(opacityAbove(tester, indicator('home')), inExclusiveRange(0, 1));
-      expect(opacityAbove(tester, indicator('queue')), inExclusiveRange(0, 1));
+      expect(
+        opacityAbove(tester, indicator('library')),
+        inExclusiveRange(0, 1),
+      );
       // 不放大：膠囊外面沒有縮放（dock 自己的位移不算）。
       expect(
         tester
             .widgetList<Transform>(
               find.ancestor(
-                of: indicator('queue'),
+                of: indicator('library'),
                 matching: find.byType(Transform),
               ),
             )
@@ -214,7 +210,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(opacityAbove(tester, indicator('home')), 0);
-      expect(opacityAbove(tester, indicator('queue')), 1);
+      expect(opacityAbove(tester, indicator('library')), 1);
     });
 
     testWidgets('with reduced motion entering search cross-fades the dock '
@@ -237,18 +233,15 @@ void main() {
   });
 
   group('medium', () {
-    testWidgets('the rail reaches search, the four tabs, and floats the '
-        'detail panel', (tester) async {
+    testWidgets('the rail reaches search and the three tabs', (tester) async {
       await start(tester, tablet);
       expect(find.byType(NavRail), findsOneWidget);
       expect(find.byType(PhoneDock), findsNothing);
-      expect(find.byType(DetailPanel), findsNothing);
 
       Finder inRail(String text) =>
           find.descendant(of: find.byType(NavRail), matching: find.text(text));
       for (final (label, page) in [
         ('音樂庫', LibraryPage),
-        ('佇列', QueuePage),
         ('設定', SettingsPage),
         ('首頁', HomePage),
       ]) {
@@ -268,12 +261,6 @@ void main() {
       );
       expect(await systemBack(tester), isTrue);
       expect(find.byType(HomePage), findsOneWidget);
-
-      await tap(tester, find.byTooltip('顯示詳情面板'));
-      expect(find.byType(DetailPanel), findsOneWidget);
-      expect(find.text('正在播放'), findsOneWidget);
-      await tap(tester, find.byTooltip('收起面板'));
-      expect(find.byType(DetailPanel), findsNothing);
     });
   });
 
@@ -301,19 +288,14 @@ void main() {
   });
 
   group('wide', () {
-    testWidgets('the sidebar reaches the four tabs, its field opens search, '
-        'and the detail panel collapses', (tester) async {
+    testWidgets('the sidebar reaches the three tabs and its field opens '
+        'search', (tester) async {
       await start(tester, desktop);
       expect(find.byType(SideBar), findsOneWidget);
-      expect(find.byType(DetailPanel), findsOneWidget);
 
       Finder inSide(String text) =>
           find.descendant(of: find.byType(SideBar), matching: find.text(text));
-      for (final (label, page) in [
-        ('音樂庫', LibraryPage),
-        ('佇列', QueuePage),
-        ('首頁', HomePage),
-      ]) {
+      for (final (label, page) in [('音樂庫', LibraryPage), ('首頁', HomePage)]) {
         await tap(tester, inSide(label));
         expect(find.byType(page), findsOneWidget);
       }
@@ -324,14 +306,9 @@ void main() {
       expect(find.byType(HomePage), findsOneWidget);
 
       // 系統返回（例如平板的返回鍵）：非首頁的分頁回首頁。
-      await tap(tester, inSide('佇列'));
+      await tap(tester, inSide('音樂庫'));
       expect(await systemBack(tester), isTrue);
       expect(find.byType(HomePage), findsOneWidget);
-
-      await tap(tester, find.byTooltip('收起面板'));
-      expect(find.byType(DetailPanel), findsNothing);
-      await tap(tester, find.byTooltip('顯示詳情面板'));
-      expect(find.byType(DetailPanel), findsOneWidget);
     });
 
     testWidgets('one mouse click on the sidebar field opens search with the '
@@ -363,31 +340,13 @@ void main() {
       expect(tester.getTopLeft(title).dx, 256 + 24);
     });
 
-    testWidgets('settings opens with the detail panel collapsed', (
-      tester,
-    ) async {
-      await start(tester, desktop);
-      await tap(
-        tester,
-        find.descendant(of: find.byType(SideBar), matching: find.text('設定')),
-      );
-      expect(find.byType(SettingsPage), findsOneWidget);
-      expect(find.byType(DetailPanel), findsNothing);
-
-      await tap(
-        tester,
-        find.descendant(of: find.byType(SideBar), matching: find.text('首頁')),
-      );
-      expect(find.byType(DetailPanel), findsOneWidget);
-    });
-
-    testWidgets('the search field shows the shortcut of the platform', (
+    testWidgets('the search field does not spell out its shortcut', (
       tester,
     ) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
       await start(tester, desktop);
-      expect(find.text('⌘K'), findsOneWidget);
+      expect(find.text('⌘K'), findsNothing);
       debugDefaultTargetPlatformOverride = null;
     });
   });
@@ -547,195 +506,6 @@ void main() {
       await tester.tapAt(topBar);
       await tester.pumpAndSettle();
       expect(calls.map((c) => c.method), ['zoom']);
-    });
-
-    windowsTest('double-clicking a button in the top bar does not maximize', (
-      tester,
-    ) async {
-      await start(tester, desktop);
-      calls.clear();
-      final hide = tester.getCenter(find.byTooltip('收起面板'));
-      await tester.tapAt(hide);
-      await tester.pump(const Duration(milliseconds: 80));
-      await tester.tapAt(tester.getCenter(find.byTooltip('顯示詳情面板')));
-      await tester.pumpAndSettle();
-
-      expect(calls.map((c) => c.method), isNot(contains('zoom')));
-      expect(find.byType(DetailPanel), findsOneWidget);
-    });
-
-    windowsTest('wide: the top-bar glass button gives up the 138 the '
-        'caption buttons take', (tester) async {
-      await start(tester, desktop);
-      await tap(tester, find.byTooltip('收起面板'));
-      // 頂列 `.wtop` 的右端退到 138，玻璃鈕再內縮 16。
-      expect(
-        tester.getRect(find.byTooltip('顯示詳情面板')).right,
-        desktop.width - 138 - 16,
-      );
-      expect(find.byType(GlassIconButton), findsWidgets);
-      expect(
-        find.descendant(
-          of: find.byType(CaptionButtons),
-          matching: find.byTooltip('顯示詳情面板'),
-        ),
-        findsNothing,
-      );
-    });
-
-    const medium = Size(960, 720);
-    Finder showDetail() => find.descendant(
-      of: find.byType(CaptionButtons),
-      matching: find.byTooltip('顯示詳情面板'),
-    );
-
-    windowsTest('medium: showing the detail panel is a fourth flat caption '
-        'button left of minimize, not a glass button in the top bar', (
-      tester,
-    ) async {
-      await start(tester, medium);
-      expect(
-        tester.getRect(showDetail()),
-        const Rect.fromLTWH(960 - 184, 0, 46, 32),
-      );
-      expect(
-        find.ancestor(
-          of: find.byTooltip('顯示詳情面板'),
-          matching: find.byType(GlassIconButton),
-        ),
-        findsNothing,
-      );
-      // 內容頂列的右端讓出四顆鈕與鈕前的 8。
-      final bar = ShellInsets.topBarOf(tester.element(find.byType(HomePage)));
-      expect(bar.right, 184 + 8);
-
-      await tap(tester, showDetail());
-      expect(find.byType(DetailPanel), findsOneWidget);
-      // 面板開著時這顆淡出，點不到。
-      expect(showDetail().hitTestable(), findsNothing);
-      await tap(tester, find.byTooltip('收起面板'));
-      expect(find.byType(DetailPanel), findsNothing);
-      expect(showDetail().hitTestable(), findsOneWidget);
-    });
-
-    windowsTest('medium: the flat button fills on hover like the other '
-        'caption buttons', (tester) async {
-      await start(tester, medium);
-      Color? fill() {
-        final box = tester.widget<AnimatedContainer>(
-          find.descendant(
-            of: showDetail(),
-            matching: find.byType(AnimatedContainer),
-          ),
-        );
-        return (box.decoration as BoxDecoration?)?.color;
-      }
-
-      expect(fill(), const Color(0x00000000));
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      addTearDown(mouse.removePointer);
-      await mouse.addPointer(location: tester.getCenter(showDetail()));
-      await tester.pumpAndSettle();
-      expect(fill(), tester.element(showDetail()).fmpColors.fill);
-    });
-
-    windowsTest('medium: the flat button fills darker while pressed', (
-      tester,
-    ) async {
-      await start(tester, medium);
-      Color? fill() {
-        final box = tester.widget<AnimatedContainer>(
-          find.descendant(
-            of: showDetail(),
-            matching: find.byType(AnimatedContainer),
-          ),
-        );
-        return (box.decoration as BoxDecoration?)?.color;
-      }
-
-      final press = await tester.startGesture(tester.getCenter(showDetail()));
-      await tester.pumpAndSettle();
-      expect(fill(), tester.element(showDetail()).fmpColors.fill2);
-      await press.up();
-      await tester.pumpAndSettle();
-      expect(find.byType(DetailPanel), findsOneWidget);
-    });
-
-    windowsTest('medium: with reduced motion the flat button still fades out '
-        'when the panel opens', (tester) async {
-      reduceMotion(tester);
-      await start(tester, medium);
-      final fade = find.ancestor(
-        of: showDetail(),
-        matching: find.byType(FadeTransition),
-      );
-      await tester.tap(showDetail());
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 140));
-      expect(
-        tester.widget<FadeTransition>(fade.first).opacity.value,
-        inExclusiveRange(0, 1),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.widget<FadeTransition>(fade.first).opacity.value, 0);
-    });
-
-    windowsTest('medium: pressing or double-clicking the flat button neither '
-        'drags nor maximizes the window', (tester) async {
-      await start(tester, medium);
-      calls.clear();
-      await tester.dragFrom(
-        tester.getCenter(showDetail()),
-        const Offset(120, 80),
-      );
-      await tester.pumpAndSettle();
-      // 拖出點擊範圍就不算按下。
-      expect(find.byType(DetailPanel), findsNothing);
-      final center = tester.getCenter(showDetail());
-      await tester.tapAt(center);
-      await tester.pump(const Duration(milliseconds: 80));
-      await tester.tapAt(center);
-      await tester.pumpAndSettle();
-      expect(
-        calls.map((c) => c.method),
-        isNot(anyOf(contains('startDrag'), contains('zoom'))),
-      );
-    });
-
-    windowsTest('medium: Tab reaches the flat button', (tester) async {
-      final semantics = tester.ensureSemantics();
-      await start(tester, medium);
-      expect(await tabThrough(tester, 16), contains('顯示詳情面板'));
-      semantics.dispose();
-    });
-
-    windowsTest('macOS keeps the glass button in the medium top bar', (
-      tester,
-    ) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-      await start(tester, medium);
-      expect(
-        find.ancestor(
-          of: find.byTooltip('顯示詳情面板'),
-          matching: find.byType(GlassIconButton),
-        ),
-        findsOneWidget,
-      );
-    });
-
-    windowsTest('the detail panel starts its header below the caption '
-        'buttons, with the hide button back at its right end', (tester) async {
-      await start(tester, desktop);
-      final docked = tester.getRect(find.byTooltip('收起面板'));
-      expect(docked.top, greaterThanOrEqualTo(32));
-      // 標頭右內距 10，和其他平台一樣。
-      expect(docked.right, 1280 - 10);
-
-      await start(tester, medium);
-      await tap(tester, showDetail());
-      // 浮動面板從視窗鈕下方再 8 開始。
-      expect(tester.getRect(find.byType(DetailPanel)).top, 32 + 8);
-      expect(tester.getRect(find.byTooltip('收起面板')).right, 960 - 8 - 10);
     });
   });
 

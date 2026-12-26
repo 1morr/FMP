@@ -4,8 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/glass/glass.dart';
-import 'package:fmp/app/i18n/strings.g.dart';
-import 'package:fmp/app/icons/fmp_icons.dart';
+import 'package:fmp/app/router.dart';
+import 'package:fmp/app/theme/appearance.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/platform/window_chrome.dart';
@@ -16,9 +16,10 @@ import 'package:fmp/ui/now_playing/transport_bar.dart';
 import 'package:fmp/ui/search/search_query.dart';
 import 'package:fmp/ui/shell/caption_buttons.dart';
 import 'package:fmp/ui/shell/destination.dart';
-import 'package:fmp/ui/shell/detail_panel.dart';
 import 'package:fmp/ui/shell/nav_rail.dart';
 import 'package:fmp/ui/shell/phone_dock.dart';
+import 'package:fmp/ui/shell/queue_panel.dart';
+import 'package:fmp/ui/player/player_page.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:fmp/ui/shell/side_bar.dart';
@@ -33,9 +34,12 @@ const double _transportInset = 120;
 /// 提示和它下面的迷你播放器或播放膠囊之間的距離。
 const double _toastGap = 12;
 
+/// 播放膠囊最寬多少；更寬的視窗裡置中（決定 0143）。
+const double _transportMaxWidth = 1080;
+
 /// App 的外殼（`docs/design/DESIGN.md`〈外殼〉）：導覽浮在 [child]（目前路由的頁面）
 /// 上面，依寬度分級換版面：窄是底部 dock，中是左側玻璃細欄，寬是左側玻璃
-/// 側欄加右側詳情面板。
+/// 側欄加右側的佇列面板。
 ///
 /// 導覽：分頁用 `go` 換掉整疊；搜尋用 `push` 疊在目前的分頁上，返回就回到
 /// 那個分頁。非首頁的分頁按系統返回回首頁，首頁再返回才離開 App。
@@ -55,21 +59,24 @@ class _AppShellState extends ConsumerState<AppShell>
   /// 進搜尋前最後在的分頁：手機搜尋模式的左圓鈕顯示它。
   late Destination _lastTab = _tabOrHome(Destination.of(widget.location));
 
-  /// 寬級的詳情面板；設定頁預設收起（`docs/design/DESIGN.md`〈桌面〉）。
-  bool _detailOpen = true;
-  bool _settingsDetailOpen = false;
+  /// 寬級的佇列面板；設定頁預設收起（`docs/design/DESIGN.md`〈桌面〉）。
+  bool _panelOpen = true;
+  bool _settingsPanelOpen = false;
 
-  /// 中寬度浮出的詳情面板。
-  bool _floatingDetail = false;
+  /// 中寬度浮出的佇列面板。
+  bool _floating = false;
 
-  /// 詳情面板叫出與收起的過場（`docs/design/DESIGN.md`〈動態〉的 morph）：0 收起、
+  /// 正在拖的面板寬度；放開才存（[queuePanelWidthProvider]）。
+  double? _draggedWidth;
+
+  /// 佇列面板叫出與收起的過場（`docs/design/DESIGN.md`〈動態〉的 morph）：0 收起、
   /// 1 打開。寬級的常駐面板一個、中寬度的浮動面板一個。減少動態效果時照樣
   /// 跑完整長度（[AnimationBehavior.preserve]；預設會縮成 1/20，淡入淡出就
   /// 看不到了），只是不位移（[_panelLerp]、[_panelMotion]）。
   late final _dockMotion = AnimationController(
     vsync: this,
     duration: FmpMotion.morph,
-    value: _detailVisible ? 1 : 0,
+    value: _panelVisible ? 1 : 0,
     animationBehavior: AnimationBehavior.preserve,
   );
   late final _floatMotion = AnimationController(
@@ -90,9 +97,16 @@ class _AppShellState extends ConsumerState<AppShell>
     reverseCurve: FmpMotion.morphCurve.flipped,
   );
 
-  /// 浮出的詳情面板打開時拿焦點，Esc 才關得掉：焦點已經在別處時
+  /// 浮出的面板打開時拿焦點，Esc 才關得掉：焦點已經在別處時
   /// `autofocus` 不會搶過來。
-  final _floatingDetailFocus = FocusNode(debugLabel: 'floating detail');
+  final _floatingFocus = FocusNode(debugLabel: 'floating queue');
+
+  @override
+  void initState() {
+    super.initState();
+    // 中寬度用不到它；不先建好，關掉時才建會來不及讀設定。
+    _dock;
+  }
 
   @override
   void dispose() {
@@ -100,20 +114,20 @@ class _AppShellState extends ConsumerState<AppShell>
     _float.dispose();
     _dockMotion.dispose();
     _floatMotion.dispose();
-    _floatingDetailFocus.dispose();
+    _floatingFocus.dispose();
     super.dispose();
   }
 
-  void _openFloatingDetail() {
-    setState(() => _floatingDetail = true);
+  void _openFloating() {
+    setState(() => _floating = true);
     _floatMotion.forward();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _floatingDetail) _floatingDetailFocus.requestFocus();
+      if (mounted && _floating) _floatingFocus.requestFocus();
     });
   }
 
-  void _closeFloatingDetail() {
-    setState(() => _floatingDetail = false);
+  void _closeFloating() {
+    setState(() => _floating = false);
     _floatMotion.reverse();
   }
 
@@ -129,7 +143,7 @@ class _AppShellState extends ConsumerState<AppShell>
     // 換分頁直接換（`DESIGN.md`〈狀態變化對照〉刻意不動）：進出設定頁時面板跟著
     // 那一頁記得的開合，不跑過場。
     if (Destination.of(old.location) != _current) {
-      _dockMotion.value = _detailVisible ? 1 : 0;
+      _dockMotion.value = _panelVisible ? 1 : 0;
     }
   }
 
@@ -158,22 +172,65 @@ class _AppShellState extends ConsumerState<AppShell>
     ref.read(searchFocusRequestProvider.notifier).request();
   }
 
-  bool get _detailVisible =>
-      _current == Destination.settings ? _settingsDetailOpen : _detailOpen;
+  /// 寬級的面板現在該不該在：沒有在播的歌時一律不在。
+  bool get _panelVisible =>
+      (_current == Destination.settings ? _settingsPanelOpen : _panelOpen) &&
+      ref.read(playbackProvider) != null;
 
-  void _setDetail(bool open) {
+  void _setPanel(bool open) {
     setState(() {
       if (_current == Destination.settings) {
-        _settingsDetailOpen = open;
+        _settingsPanelOpen = open;
       } else {
-        _detailOpen = open;
+        _panelOpen = open;
       }
     });
-    open ? _dockMotion.forward() : _dockMotion.reverse();
+    _panelVisible ? _dockMotion.forward() : _dockMotion.reverse();
+  }
+
+  /// 播放列的佇列鈕：開關面板。
+  void _togglePanel() {
+    if (FormFactor.of(context).widthClass == WidthClass.wide) {
+      _setPanel(!_panelVisible);
+    } else {
+      _floating ? _closeFloating() : _openFloating();
+    }
+  }
+
+  /// 讓使用者看到佇列（提示的「看佇列」）：播放頁開著時在播放頁裡；手機的
+  /// 佇列就在播放頁（決定 0139）；其他寬度叫出面板。
+  void _showQueue() {
+    final phone = FormFactor.of(context).widthClass == WidthClass.narrow;
+    final playerOpen =
+        GoRouter.of(context)
+            .routerDelegate
+            .currentConfiguration
+            .last
+            .matchedLocation ==
+        playerPath;
+    if (phone || playerOpen) {
+      ref.read(playerQueueRequestProvider.notifier).request();
+      if (!playerOpen) unawaited(context.push(playerPath));
+    } else if (FormFactor.of(context).widthClass == WidthClass.wide) {
+      _setPanel(true);
+    } else {
+      _openFloating();
+    }
+  }
+
+  /// 有歌了或沒有歌了：面板跟著出現或收起。
+  void _onHasTrack(bool hasTrack) {
+    setState(() {});
+    if (!hasTrack && _floating) _closeFloating();
+    _panelVisible ? _dockMotion.forward() : _dockMotion.reverse();
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(
+      playbackProvider.select((state) => state != null),
+      (_, hasTrack) => _onHasTrack(hasTrack),
+    );
     final form = FormFactor.of(context);
     final shell = switch (form.widthClass) {
       WidthClass.narrow => _phone(context),
@@ -209,16 +266,10 @@ class _AppShellState extends ConsumerState<AppShell>
                 ? Stack(
                     children: [
                       Positioned.fill(child: shell),
-                      Positioned(
+                      const Positioned(
                         top: 0,
                         right: 0,
-                        // 中寬度的「顯示詳情面板」是視窗鈕列的第四顆。
-                        child: CaptionButtons(
-                          onShowDetail: form.widthClass == WidthClass.medium
-                              ? _openFloatingDetail
-                              : null,
-                          showDetailVisible: !_floatingDetail,
-                        ),
+                        child: CaptionButtons(),
                       ),
                     ],
                   )
@@ -231,34 +282,20 @@ class _AppShellState extends ConsumerState<AppShell>
 
   /// 內容區。[dragStrip] 是頂端拖動視窗的區域高；那裡只有頁面頂列的控制項
   /// 收得到點擊（[ShellTopStripGate]）。
-  Widget _content(
-    EdgeInsets padding,
-    ShellTopBar topBar, {
-    double? dragStrip,
-    bool detailPanelOpen = false,
-  }) {
+  Widget _content(EdgeInsets padding, ShellTopBar topBar, {double? dragStrip}) {
     final content = ShellInsets(
       padding: padding,
       topBar: topBar,
-      detailPanelOpen: detailPanelOpen,
       child: widget.child,
     );
     if (dragStrip == null || !WindowChrome.drawsTitleBar) return content;
     return ShellTopStripGate(height: dragStrip, child: content);
   }
 
-  /// 頂列右端讓給詳情面板鈕（`_detailButton`）：鈕本身、右邊的 16 與鈕前
-  /// 的 8；內容區右緣就是視窗右緣時才要（以視窗右緣算 [_captionInset]）。
-  static double _detailButtonInset(bool touch) =>
-      8 + _captionInset(8) + 16 + (touch ? 44 : 34) + 8;
-
-  /// 中寬度頂列右端讓出的寬度：Windows 讓給四顆視窗鈕（含詳情面板鈕）與鈕前
-  /// 的 8，其他平台讓給玻璃鈕。
-  static double _mediumTopBarInset(bool touch) => WindowChrome.captionButtons
-      ? WindowChrome.captionButtonsWidth +
-            WindowChrome.captionButtonSize.width +
-            8
-      : _detailButtonInset(touch);
+  /// 內容區右緣就是視窗右緣時，頂列右端讓出的寬度：Windows 的視窗鈕再加 8。
+  static double get _topBarInset =>
+      16.0 +
+      (WindowChrome.captionButtons ? WindowChrome.captionButtonsWidth - 8 : 0);
 
   /// 面板過場的進度 [t] 換成 [closed] 到 [open] 之間的值；減少動態效果時
   /// 版面直接到 [opened] 那一端，只有面板自己淡入淡出。
@@ -282,7 +319,7 @@ class _AppShellState extends ConsumerState<AppShell>
   }) {
     final reduced = FmpMotion.reduced(context);
     return Opacity(
-      key: const Key('detail-panel-motion'),
+      key: const Key('queue-panel-motion'),
       opacity: reduced || fade ? t.clamp(0.0, 1.0) : 1,
       child: Transform.translate(
         offset: Offset(reduced ? 0 : (1 - t) * slide, 0),
@@ -331,6 +368,7 @@ class _AppShellState extends ConsumerState<AppShell>
           // 時和 dock 一起上移。
           Positioned.fill(
             child: ToastLayer(
+              showQueue: _showQueue,
               bottom:
                   (_hasTrack ? 176.0 : 112.0) +
                   math.max(0.0, media.viewPadding.bottom - 34),
@@ -351,12 +389,24 @@ class _AppShellState extends ConsumerState<AppShell>
     required double right,
     required double bottom,
     required bool touch,
+    required bool queueShown,
   }) => [
     Positioned(
       left: left,
       right: right,
       bottom: bottom,
-      child: _Transport(touch: touch),
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _transportMaxWidth),
+          child: _Transport(
+            touch: touch,
+            queueShown: queueShown,
+            onQueue: _togglePanel,
+          ),
+        ),
+      ),
     ),
   ];
 
@@ -369,6 +419,7 @@ class _AppShellState extends ConsumerState<AppShell>
     required bool touch,
   }) => Positioned.fill(
     child: ToastLayer(
+      showQueue: _showQueue,
       bottom: _hasTrack
           ? bottom + TransportBar.heightOf(touch: touch) + _toastGap
           : bottom + 8,
@@ -399,8 +450,8 @@ class _AppShellState extends ConsumerState<AppShell>
     // 平板的細欄與浮動面板離底 20（讓出 home indicator）。
     final bottom = touch ? math.max(20.0, media.viewPadding.bottom) : 8.0;
     final side = NavRail.widthOf(touch: touch) + 8;
-    final panelWidth = DetailPanel.widthOf(touch: touch, floating: true);
-    final opened = _floatingDetail;
+    final panelWidth = QueuePanel.floatingWidth(touch: touch);
+    final opened = _floating;
     // 播放膠囊：離細欄 24（left 104，平板 112），叫出面板時右端讓到面板
     // 左邊 24，跟著面板的過場。
     final transportRight = _panelLerp(
@@ -424,12 +475,12 @@ class _AppShellState extends ConsumerState<AppShell>
               32,
               touch ? 150 : _transportInset,
             ),
-            // `.wtop`：離頂 8、高 50（平板 6、52），左 24；右端讓出詳情面板鈕。
+            // `.wtop`：離頂 8、高 50（平板 6、52），左 24；右端讓出佇列面板鈕。
             ShellTopBar(
               top: top0 + (touch ? 6 : 8),
               height: touch ? 52 : 50,
               left: under + 24,
-              right: _mediumTopBarInset(touch),
+              right: _topBarInset,
             ),
             dragStrip: top0 + 58,
           ),
@@ -452,16 +503,14 @@ class _AppShellState extends ConsumerState<AppShell>
               right: transportRight,
               bottom: touch ? bottom : 16,
               touch: touch,
+              queueShown: opened,
             ),
-            // Windows 的叫出鈕在視窗鈕那一列（[CaptionButtons]）。
-            if (!WindowChrome.captionButtons && !_floatMotion.isCompleted)
-              _detailButton(touch, top0, _openFloatingDetail, inert: opened),
             // 點外面關掉。
             if (opened)
               Positioned.fill(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: _closeFloatingDetail,
+                  onTap: _closeFloating,
                 ),
               ),
             if (panelShown)
@@ -480,17 +529,13 @@ class _AppShellState extends ConsumerState<AppShell>
                   child: CallbackShortcuts(
                     bindings: {
                       const SingleActivator(LogicalKeyboardKey.escape):
-                          _closeFloatingDetail,
+                          _closeFloating,
                     },
                     child: Focus(
-                      focusNode: _floatingDetailFocus,
+                      focusNode: _floatingFocus,
                       // 只為了接 Esc；整塊面板對螢幕閱讀器不是一個可聚焦的東西。
                       includeSemantics: false,
-                      child: DetailPanel(
-                        touch: touch,
-                        floating: true,
-                        onHide: _closeFloatingDetail,
-                      ),
+                      child: QueuePanel(touch: touch, floating: true),
                     ),
                   ),
                 ),
@@ -507,6 +552,21 @@ class _AppShellState extends ConsumerState<AppShell>
     );
   }
 
+  /// 拖完：記住放開時實際的寬度，不是滑鼠拉到的地方。
+  void _keepDraggedWidth() {
+    if (_draggedWidth == null) return;
+    _keepWidth(_panelWidth(MediaQuery.sizeOf(context).width, _draggedWidth));
+  }
+
+  static double _panelWidth(double window, double? chosen) =>
+      QueuePanel.widthIn(window, side: SideBar.width + 8, chosen: chosen);
+
+  /// 拖完或雙擊面板的左緣：記住寬度，null 是回到預設。
+  void _keepWidth(double? width) {
+    setState(() => _draggedWidth = null);
+    unawaited(ref.read(queuePanelWidthProvider.notifier).set(width));
+  }
+
   Widget _wide(BuildContext context, bool touch) {
     return AnimatedBuilder(
       animation: _dock,
@@ -518,14 +578,17 @@ class _AppShellState extends ConsumerState<AppShell>
   Widget _wideFrame(BuildContext context, bool touch, double t) {
     final media = MediaQuery.of(context);
     final top0 = touch ? media.viewPadding.top : 0.0;
-    final open = _detailVisible;
-    final panelWidth = DetailPanel.widthOf(touch: touch, floating: false);
+    final open = _panelVisible;
+    final panelWidth = _panelWidth(
+      media.size.width,
+      _draggedWidth ?? ref.watch(queuePanelWidthProvider),
+    );
     final transportBottom = touch
         ? math.max(20.0, media.viewPadding.bottom)
         : 16.0;
     // 面板佔掉的寬度：內容欄的右緣、播放膠囊右端都從這裡算。
     final taken = _panelLerp(t, 0, panelWidth, opened: open);
-    // 播放膠囊：左右各離側欄與詳情面板 24（left 280、right 344）。
+    // 播放膠囊：左右各離側欄與佇列面板 24（left 280、right 344）。
     final transportRight = taken + 24;
     // 側欄佔掉的寬度，與頁面伸到它底下多少。
     const beside = SideBar.width + 8;
@@ -542,10 +605,9 @@ class _AppShellState extends ConsumerState<AppShell>
               top: top0 + (touch ? 6 : 8),
               height: touch ? 52 : 50,
               left: under + 24,
-              right: _panelLerp(t, _detailButtonInset(touch), 16, opened: open),
+              right: _panelLerp(t, _topBarInset, 16, opened: open),
             ),
             dragStrip: top0 + 58,
-            detailPanelOpen: open,
           ),
         ),
         child: Stack(
@@ -567,9 +629,8 @@ class _AppShellState extends ConsumerState<AppShell>
               right: transportRight,
               bottom: transportBottom,
               touch: touch,
+              queueShown: open,
             ),
-            if (!_dockMotion.isCompleted)
-              _detailButton(touch, top0, () => _setDetail(true), inert: open),
             if (!_dockMotion.isDismissed)
               Positioned(
                 top: 0,
@@ -582,12 +643,24 @@ class _AppShellState extends ConsumerState<AppShell>
                   t: t,
                   slide: panelWidth,
                   fade: false,
-                  child: DetailPanel(
+                  child: QueuePanel(
                     touch: touch,
-                    // Windows 上標頭讓出視窗鈕那一列。
+                    // Windows 上讓出視窗鈕那一列。
                     topInset: top0 + WindowChrome.captionButtonsHeight,
-                    onHide: () => _setDetail(false),
                   ),
+                ),
+              ),
+            if (open && !touch && _dockMotion.isCompleted)
+              Positioned(
+                top: 0,
+                bottom: 0,
+                right: panelWidth - QueuePanelHandle.grip / 2,
+                width: QueuePanelHandle.grip,
+                child: QueuePanelHandle(
+                  width: panelWidth,
+                  onDrag: (width) => setState(() => _draggedWidth = width),
+                  onDragEnd: _keepDraggedWidth,
+                  onReset: () => _keepWidth(null),
                 ),
               ),
             _transportToast(
@@ -601,47 +674,31 @@ class _AppShellState extends ConsumerState<AppShell>
       ),
     );
   }
-
-  /// 頂端離視窗右緣 [fromRight] 的東西，右端還要再讓出多少給視窗鈕
-  /// （`docs/design/DESIGN.md`〈桌面〉：內容頂列右端讓出 138）。
-  static double _captionInset(double fromRight) =>
-      math.max(0, WindowChrome.captionButtonsWidth - fromRight);
-
-  /// 頂列右端叫出詳情面板的玻璃鈕（`sidebarR`）。面板的過場中它還在原位：
-  /// 打開時被面板蓋過去，收起時面板滑開就露出來；面板打開時（含過場中，
-  /// [inert]）點不到、Tab 不到、螢幕閱讀器讀不到。
-  Widget _detailButton(
-    bool touch,
-    double top0,
-    VoidCallback onTap, {
-    required bool inert,
-  }) {
-    return Positioned(
-      // 頂列 `.wtop`：離頂 8（平板 6）、高 50（平板 52），右邊 8 再內縮 16。
-      top: top0 + (touch ? 6 + (52 - 44) / 2 : 8 + (50 - 34) / 2),
-      right: 8 + _captionInset(8) + 16,
-      child: Inert(
-        inert: inert,
-        child: GlassIconButton(
-          icon: FmpIcons.sidebarR,
-          tooltip: context.t.shell.detail.show,
-          onTap: onTap,
-          touch: touch,
-        ),
-      ),
-    );
-  }
 }
 
 /// 有目前曲目時的播放膠囊；位置與進度一起變，只有它跟著播放狀態重畫。
 class _Transport extends ConsumerWidget {
-  const _Transport({required this.touch});
+  const _Transport({
+    required this.touch,
+    required this.queueShown,
+    required this.onQueue,
+  });
 
   final bool touch;
+  final bool queueShown;
+  final VoidCallback onQueue;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(playbackProvider);
+    // 秒數變了才重建；進度條自己照像素走。
+    ref.watch(
+      playbackProvider.select(
+        (s) => s == null
+            ? null
+            : (s.track, s.status, s.effectiveDuration, s.position.inSeconds),
+      ),
+    );
+    final state = ref.read(playbackProvider);
     // 出現與消失比照手機的迷你播放器（`DESIGN.md`〈狀態變化對照〉的小元件）。
     return AppearSwitcher(
       child: state == null
@@ -650,6 +707,8 @@ class _Transport extends ConsumerWidget {
               key: const ValueKey('transport'),
               state: state,
               touch: touch,
+              queueShown: queueShown,
+              onQueue: onQueue,
             ),
     );
   }

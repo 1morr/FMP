@@ -3,8 +3,7 @@ import 'package:fmp/playback/playback.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/ui/now_playing/mini_player.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
-import 'package:fmp/ui/queue/queue_page.dart';
-import 'package:fmp/ui/shell/destination.dart';
+import 'package:fmp/ui/queue/up_next.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,7 +31,7 @@ void main() {
     await run.waitFor(more);
     await run.step('search');
 
-    // 點第一首（臨時播放，桌面雙擊）：曲名出現在迷你播放器或播放膠囊，
+    // 點第一首（臨時播放）：曲名出現在迷你播放器或播放膠囊，
     // 狀態到播放中。
     final title = searchResultTitle(tester, 0);
     await playSearchResult(tester, searchResultAt(0));
@@ -45,10 +44,10 @@ void main() {
     await run.waitForStatus(PlaybackStatus.playing);
     await run.step('playing');
 
-    // 佇列頁：點導覽的「佇列」。臨時播放的曲目不在佇列裡，佇列還是空的。
-    await openDestination(tester, Destination.queue);
-    await run.waitFor(find.byType(QueuePage));
-    final queue = await run.step('queue', within: find.byType(QueuePage));
-    expect(queue, contains(t.queue.empty.title));
+    // 佇列：臨時播放的曲目不在佇列裡，佇列還是空的。
+    await openQueue(tester);
+    await run.waitFor(find.byType(UpNext));
+    final queue = await run.step('queue', within: find.byType(UpNext));
+    expect(queue, contains(t.player.nothingNext));
   });
 }

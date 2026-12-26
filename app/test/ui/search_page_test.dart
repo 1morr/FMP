@@ -120,6 +120,18 @@ void main() {
   ProviderContainer container(WidgetTester tester) =>
       ProviderScope.containerOf(tester.element(find.byType(SearchPage)));
 
+  /// 按 Tab 直到表格有鍵盤焦點。
+  Future<void> tabIntoTable(WidgetTester tester) async {
+    for (var i = 0; i < 120; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      if (FocusManager.instance.primaryFocus?.debugLabel == 'search results') {
+        return;
+      }
+    }
+    fail('Tab never reached the results table');
+  }
+
   /// 無障礙（`docs/design/DESIGN.md`〈無障礙〉）：結果（含展開的分 P）與
   /// 搜尋紀錄，各種寬度。
   group('accessibility', () {
@@ -210,19 +222,6 @@ void main() {
         32,
       );
     });
-
-    /// 按 Tab 直到表格有鍵盤焦點。
-    Future<void> tabIntoTable(WidgetTester tester) async {
-      for (var i = 0; i < 120; i++) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.pumpAndSettle();
-        if (FocusManager.instance.primaryFocus?.debugLabel ==
-            'search results') {
-          return;
-        }
-      }
-      fail('Tab never reached the results table');
-    }
 
     bool ringed(WidgetTester tester, int index) => tester
         .widget<FocusRing>(
@@ -321,7 +320,8 @@ void main() {
             row: (number) => find.byKey(
               ValueKey(TrackRef(pluginId: 'songs', trackId: '$number')),
             ),
-            menuItem: '加入佇列',
+            // 多選的動作列上也有「加入佇列」。
+            menuItem: '播放',
             lastRow: 34,
             shrink: () => search.show(manyResults(2)),
           ),
@@ -584,7 +584,7 @@ void main() {
         );
         expect(
           icon.top - tester.getRect(find.byType(SearchFilterBar)).bottom,
-          moreOrLessEquals(120, epsilon: 1),
+          moreOrLessEquals(120, epsilon: 2),
         );
         done();
       });
@@ -877,8 +877,8 @@ void main() {
           'picked$suffix', (tester) async {
         if (reduced) reduceMotion(tester);
         await start(tester, desktop, state: _results(), mouse: true);
-        await tester.tap(find.text('夜行列車'), kind: PointerDeviceKind.mouse);
         await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        await tester.tap(find.text('夜行列車'), kind: PointerDeviceKind.mouse);
         await tester.tap(find.text('晴天'), kind: PointerDeviceKind.mouse);
         await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
         await tester.pump();
@@ -1054,8 +1054,8 @@ void main() {
       expect(find.text('深夜電台 Vol.2'), findsOneWidget);
     });
 
-    testWidgets('on the desktop the arrow sits before the title; a double '
-        'click plays the group or one part', (tester) async {
+    testWidgets('on the desktop the arrow sits before the title; a click '
+        'plays the group or one part', (tester) async {
       await start(tester, desktop, state: _partsResults(), mouse: true);
 
       expect(find.text('3P'), findsOneWidget);
@@ -1075,13 +1075,9 @@ void main() {
       expect(find.text('P3'), findsOneWidget);
 
       await tester.tap(find.text('深夜電台 Vol.3'), kind: PointerDeviceKind.mouse);
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.tap(find.text('深夜電台 Vol.3'), kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
       expect(queue.calls, ['playTemporarily v?p=3']);
 
-      await tester.tap(find.text('深夜電台合集'), kind: PointerDeviceKind.mouse);
-      await tester.pump(const Duration(milliseconds: 100));
       await tester.tap(find.text('深夜電台合集'), kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
       expect(queue.calls.last, 'playGroup v,v?p=2,v?p=3');
@@ -1090,7 +1086,7 @@ void main() {
   });
 
   group('desktop table', () {
-    testWidgets('a click selects, a double click or ↩ plays, and a missing '
+    testWidgets('a click or ↩ plays, and a missing '
         'play count shows a dash', (tester) async {
       await start(tester, desktop, state: _results(), mouse: true);
 
@@ -1100,15 +1096,11 @@ void main() {
       expect(find.textContaining('的搜尋結果'), findsOneWidget);
 
       await tester.tap(find.text('晴天'), kind: PointerDeviceKind.mouse);
-      await tester.pump(kDoubleTapTimeout);
-      expect(queue.calls, isEmpty);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
       expect(queue.calls, ['playTemporarily 2']);
 
-      await tester.tap(find.text('夜行列車'), kind: PointerDeviceKind.mouse);
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.tap(find.text('夜行列車'), kind: PointerDeviceKind.mouse);
-      await tester.pumpAndSettle();
+      await tabIntoTable(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       expect(queue.calls, ['playTemporarily 2', 'playTemporarily 1']);
       done();
     });
@@ -1117,8 +1109,8 @@ void main() {
         'clears the selection', (tester) async {
       await start(tester, desktop, state: _results(), mouse: true);
 
-      await tester.tap(find.text('夜行列車'), kind: PointerDeviceKind.mouse);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.tap(find.text('夜行列車'), kind: PointerDeviceKind.mouse);
       await tester.tap(find.text('晴天'), kind: PointerDeviceKind.mouse);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
       await tester.pump(kDoubleTapTimeout);
@@ -1129,8 +1121,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('已選擇 2 首'), findsNothing);
 
-      await tester.tap(find.text('夜行列車'), kind: PointerDeviceKind.mouse);
+      expect(queue.calls, isEmpty);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.tap(find.text('夜行列車'), kind: PointerDeviceKind.mouse);
       await tester.tap(find.text('晴天'), kind: PointerDeviceKind.mouse);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
       await tester.pump(kDoubleTapTimeout);

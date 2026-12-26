@@ -5,7 +5,6 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/platform/form_factor.dart';
-import 'package:fmp/platform/window_chrome.dart';
 import 'package:fmp/ui/search/search_query.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
@@ -152,11 +151,7 @@ class _SearchFieldState extends ConsumerState<SearchField> {
         fill: colors.fill2,
         color: colors.label2,
       ),
-      _ => _Kbd(
-        WindowChrome.shortcutLabel('K'),
-        color: ink2,
-        boxed: placement == SearchFieldPlacement.page,
-      ),
+      _ => const SizedBox(width: 4),
     };
     final row = Row(
       children: [
@@ -296,36 +291,6 @@ class _ClearButton extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-/// 快捷鍵提示（`kbd`）。
-class _Kbd extends StatelessWidget {
-  const _Kbd(this.label, {required this.color, required this.boxed});
-
-  final String label;
-  final Color color;
-  final bool boxed;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Text(
-      label,
-      style: context.fmpText.cap2.tabular.copyWith(
-        fontSize: 11,
-        fontWeight: FontWeight.w500,
-        color: boxed ? context.fmpColors.label2 : color.withValues(alpha: .8),
-      ),
-    );
-    if (!boxed) return text;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(
-        color: context.fmpColors.fill2,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: text,
     );
   }
 }

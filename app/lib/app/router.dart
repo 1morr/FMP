@@ -2,7 +2,6 @@ import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/library/library_page.dart';
 import 'package:fmp/ui/player/player_page.dart';
 import 'package:fmp/ui/player/player_transition.dart';
-import 'package:fmp/ui/queue/queue_page.dart';
 import 'package:fmp/ui/search/search_page.dart';
 import 'package:fmp/ui/settings/settings_page.dart';
 import 'package:fmp/ui/shell/app_shell.dart';
@@ -60,7 +59,6 @@ GoRouter buildRouter() => GoRouter(
 Widget _pageOf(Destination destination) => switch (destination) {
   Destination.home => const HomePage(),
   Destination.library => const LibraryPage(),
-  Destination.queue => const QueuePage(),
   Destination.settings => const SettingsPage(),
   Destination.search => const SearchPage(),
 };

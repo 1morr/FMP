@@ -8,7 +8,6 @@
       "label": "Main navigation",
       "home": "Home",
       "library": "Library",
-      "queue": "Queue",
       "settings": "Settings",
       "search": "Search",
       "backTo": "Back to $tab"
@@ -17,18 +16,9 @@
       "hint": "Search songs, artists",
       "clear": "Clear"
     },
-    "detail": {
-      "title": "Now Playing",
-      "show": "Show details",
-      "hide": "Hide details",
-      "empty": "Nothing is playing",
-      "next": "Up next",
-      "description": "About",
-      "noDescription": "This source doesn't give a description.",
-      "plays": "plays",
-      "comments": "comments",
-      "albumBefore": "Album ",
-      "albumAfter": ""
+    "panel": {
+      "queue": "Queue",
+      "resize": "Resize the panel"
     },
     "library": {
       "empty": "No playlists yet"
@@ -45,7 +35,7 @@
     "previous": "Previous",
     "play": "Play",
     "pause": "Pause",
-    "temporaryTag": "Temp"
+    "loading": "Loading"
   },
   "toast": {
     "retry": "Retry",
@@ -78,17 +68,7 @@
       "playNext": "Play Next",
       "addToQueue": "Add to Queue"
     },
-    "tracks(plural, param=count)": {
-      "one": "$count track",
-      "other": "$count tracks"
-    },
-    "duration": {
-      "hoursMinutes": "$hours hr $minutes min",
-      "minutes": "$minutes min"
-    },
-    "played": "$count played",
     "upNext": "Up Next",
-    "shuffledOrder": "Shuffled",
     "nowPlaying": "Now playing",
     "clear": "Clear Queue",
     "remove": "Remove from Queue",
@@ -104,36 +84,7 @@
       "cancel": "Cancel",
       "confirm": "Clear"
     },
-    "empty": {
-      "title": "The queue is empty",
-      "body": "Add tracks from search and they’ll line up here",
-      "search": "Search"
-    },
-    "columns": {
-      "track": "Track",
-      "source": "Source",
-      "duration": "Time"
-    },
-    "hints": {
-      "dragOr": "Drag or",
-      "reorder": "to reorder",
-      "remove": "to remove",
-      "play": "to play"
-    },
-    "end": {
-      "off": "Repeat is off: playback stops after the last track",
-      "all": "Repeat All is on: after the last track, back to track 1",
-      "allShuffled": "Repeat All is on: after the last track, back to track 1, reshuffled",
-      "one": "Repeat One is on: the playing track keeps repeating"
-    },
-    "temporary": {
-      "title": "Temporary play",
-      "notInQueue": "Not in the queue",
-      "returnTouch(rich)": "When it ends or you skip, back to #$number below, “$title”, from $position ($seconds s earlier)",
-      "returnTable(rich)": "When it ends or you press Previous or Next, back to #$number below, “$title”, from $position ($seconds s earlier)",
-      "returnRow": "Resumes from $position",
-      "backToQueue": "Back to Queue"
-    }
+    "alreadyQueued": "Already in the queue"
   },
   "playMode": {
     "shuffle": "Shuffle",
@@ -177,19 +128,6 @@
       "body": "No matching tracks. Try fewer keywords, or check the spelling."
     },
     "allLoaded": "That's everything",
-    "hints": {
-      "doubleClick": "Double-click",
-      "play": "to play now",
-      "multiSelect": "click to select more",
-      "rightClick": "Right-click",
-      "more": "for more"
-    },
-    "columns": {
-      "titleArtist": "Title / Artist",
-      "source": "Source",
-      "plays": "Plays",
-      "duration": "Time"
-    },
     "actions": {
       "play": "Play",
       "playHint": "Queue stays as is",
@@ -222,17 +160,9 @@
     "collapse": "Close",
     "collapseShortcut": "Close ($key)",
     "queue": "Queue",
-    "position": "$number of $total",
     "nothingNext": "Nothing up next",
     "progress": "Playback position",
     "source": "Source: $name",
-    "context": {
-      "queue": "Queue · $number of $total",
-      "next": "Next: $title",
-      "temporary": "Temporary play",
-      "returnsTo": "Then back to #$number in the queue",
-      "stopsAfter": "Stops when it ends"
-    },
     "pages": {
       "label": "$page, page $number of $total",
       "queue": "Queue",
@@ -242,7 +172,6 @@
   },
   "trackInfo": {
     "title": "Track info",
-    "titleShortcut": "Track info ($key)",
     "close": "Close",
     "closeShortcut": "Close ($key)",
     "source": "Source",
@@ -261,9 +190,6 @@
     "openIn": "Open in $source"
   },
   "home": {
-    "charts": "Trending",
-    "chartSources": "Chart sources",
-    "chartCaption": "$title · Top $count",
     "showMore": "Show $from–$to",
     "showLess": "Show less",
     "offline": "No connection",
@@ -287,12 +213,7 @@
       "failed": "This source can't give its chart right now.",
       "offlineTitle": "No connection, so the charts can't load",
       "offlineBody": "Connect and tap Retry. The queue still works."
-    },
-    "coverShelf": "Pick by cover",
-    "continueListening": "Continue listening",
-    "nowPlaying": "Now playing",
-    "temporary": "Temporary play · back to queue track $number after",
-    "position": "$number of $total"
+    }
   },
   "settings": {
     "appearance": "Appearance",
@@ -315,5 +236,9 @@
     "rewindHint": "The queue resumes a few seconds before you left it",
     "rewindSeconds": "$seconds s",
     "rewindNone": "None"
+  },
+  "shelf": {
+    "back": "Previous",
+    "forward": "Next"
   }
 }

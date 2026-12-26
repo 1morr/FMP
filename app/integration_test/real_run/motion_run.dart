@@ -12,7 +12,8 @@ import 'package:fmp/ui/now_playing/mini_player.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
 import 'package:fmp/ui/search/search_page.dart';
 import 'package:fmp/ui/search/search_rows.dart';
-import 'package:fmp/ui/shell/destination.dart';
+import 'package:fmp/ui/common/track_row.dart';
+import 'package:fmp/ui/queue/up_next.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -152,33 +153,30 @@ void main() {
       await tester.runAsync(() => container.read(partsProvider(video).future));
     }, after: const Duration(milliseconds: 500));
 
-    // 佇列移除：不是正在播的那首（第一首）收起並淡出，資料馬上就沒有它。
-    await openDestination(tester, Destination.queue);
+    // 佇列移除：最後一首收起並淡出，資料馬上就沒有它。
+    await openQueue(tester);
     await run.wait(const Duration(seconds: 1));
-    final first = container.read(queueProvider).entries.first.track;
-    final firstRow = find
-        .ancestor(
-          of: find.text(first.title).last,
-          matching: find.byWidgetPredicate(
-            (w) =>
-                w.runtimeType.toString().startsWith('Queue') &&
-                w.runtimeType.toString().endsWith('Row'),
-          ),
-        )
-        .first;
+    final last = container.read(queueProvider).entries.last.track.title;
     await run.step('queue-before');
     await run.slowly('queue-remove', () async {
+      // 清單有鍵盤焦點時 Delete 移除選取的那首；觸控從 ⋮ 選。
+      final row = find.ancestor(
+        of: find.descendant(of: find.byType(UpNext), matching: find.text(last)),
+        matching: find.byType(TrackRow),
+      );
       if (pointer) {
-        await tester.tap(firstRow, kind: PointerDeviceKind.mouse);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        await tester.tap(row, kind: PointerDeviceKind.mouse);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
         await tester.pump();
         await tester.sendKeyEvent(LogicalKeyboardKey.delete);
       } else {
         await tester.tap(
-          find.descendant(
-            of: firstRow,
-            matching: find.byKey(const Key('queue-remove')),
-          ),
+          find.descendant(of: row, matching: find.byTooltip(t.queue.more)),
         );
+        await run.waitFor(find.text(t.queue.remove));
+        await tester.tap(find.text(t.queue.remove));
+        await tester.pump();
       }
       expect(container.read(queueProvider).entries, hasLength(1));
     }, after: const Duration(milliseconds: 300));

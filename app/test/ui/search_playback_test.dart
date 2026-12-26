@@ -130,6 +130,11 @@ void main() {
     // AVPlayer 遇到 CDN 中途斷線時把長度截短（事實 M14）。
     final backend = FakeAudioBackend()
       ..loadedDuration = const Duration(minutes: 33, seconds: 10);
+    // 測試的字型比真的寬，視窗夠寬時間才放得下。
+    tester.view
+      ..physicalSize = const Size(1600, 900)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       buildRoot(
         overrides: [

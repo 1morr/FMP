@@ -1,0 +1,742 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fmp/app/app.dart';
+import 'package:fmp/app/i18n/strings.g.dart';
+import 'package:fmp/app/theme/appearance.dart';
+import 'package:fmp/core/log/log.dart';
+import 'package:fmp/domain/track.dart';
+import 'package:fmp/playback/playback.dart';
+import 'package:fmp/playback/queue_controller.dart';
+import 'package:fmp/plugins/plugins.dart';
+import 'package:fmp/ui/common/focus_ring.dart';
+import 'package:fmp/ui/common/loading_ring.dart';
+import 'package:fmp/ui/common/track_row.dart';
+import 'package:fmp/ui/queue/now_block.dart';
+import 'package:fmp/ui/queue/up_next.dart';
+import 'package:fmp/ui/shell/queue_panel.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../support/a11y.dart';
+import '../support/motion.dart';
+
+/// 佇列（決定 0138、0139）：桌面在右側面板、手機在播放頁。接下來的歌、被打斷
+/// 的那首、移除、拖動、清空與鍵盤。佇列用真的 [QueueController]，播放換成
+/// 假的。
+void main() {
+  const phone = Size(390, 844);
+  const desktop = Size(1280, 800);
+
+  late Directory logDir;
+  late Log log;
+  late PluginHost host;
+  late _FakePlayback playback;
+  late ProviderContainer container;
+
+  setUp(() async {
+    LocaleSettings.setLocaleSync(AppLocale.zhTw);
+    logDir = Directory.systemTemp.createTempSync('fmp_queue_page_');
+    log = await Log.open(logDir, minimumLevel: LogLevel.debug);
+    host = PluginHost(
+      bundles: [
+        PluginBundle(
+          manifest: jsonEncode({
+            'id': 'demo',
+            'name': 'Demo Source',
+            'version': '1.0.0',
+            'capabilities': ['search', 'resolveStream'],
+            'domains': ['api.example.com'],
+            'mark': {
+              'short': 'Dm',
+              'color': '#FB7299',
+              'paths': [
+                {'pathData': 'M1 1h14v14H1z', 'fillColor': '#FB7299'},
+              ],
+            },
+          }),
+          code: '',
+        ),
+      ],
+      log: log,
+    );
+  });
+  tearDown(() async {
+    LocaleSettings.setLocaleSync(AppLocaleUtils.instance.baseLocale);
+    await host.close();
+    await log.close();
+    logDir.deleteSync(recursive: true);
+  });
+
+  /// 第 [n] 首（從 1 數）：三分鐘。
+  Track song(int n) => Track(
+    ref: TrackRef(pluginId: 'demo', trackId: 't$n'),
+    title: 'Song $n',
+    author: 'Artist $n',
+    duration: const Duration(minutes: 3),
+  );
+
+  const detour = Track(
+    ref: TrackRef(pluginId: 'demo', trackId: 'x'),
+    title: 'Detour',
+    author: 'Other',
+    duration: Duration(minutes: 4),
+  );
+
+  PlaybackState paused(Track track, [Duration at = Duration.zero]) =>
+      PlaybackState(
+        track: track,
+        status: PlaybackStatus.paused,
+        position: at,
+        duration: track.duration,
+      );
+
+  /// 放進 [count] 首、第 [current] 首（從 1 數）停在 1:36；[detoured] 時接著
+  /// 臨時播放 [detour]。桌面的面板一直開著，手機打開播放頁滑到佇列。
+  Future<void> start(
+    WidgetTester tester, {
+    Size size = desktop,
+    int count = 30,
+    int current = 21,
+    bool detoured = false,
+  }) async {
+    debugDefaultTargetPlatformOverride = size == phone
+        ? TargetPlatform.iOS
+        : TargetPlatform.macOS;
+    tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    playback = _FakePlayback();
+    await tester.pumpWidget(
+      buildRoot(
+        overrides: [
+          pluginHostProvider.overrideWith((_) => host),
+          playbackProvider.overrideWith(() => playback),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    container = ProviderScope.containerOf(
+      tester.element(find.byType(Scaffold).first),
+    );
+    final queue = container.read(queueProvider.notifier);
+    if (count > 0) {
+      await queue.add([for (var i = 1; i <= count; i++) song(i)]);
+      await queue.playAt(current - 1);
+      playback.set(
+        paused(song(current), const Duration(minutes: 1, seconds: 36)),
+      );
+    }
+    if (detoured) {
+      await queue.playTemporarily(detour);
+      playback.set(paused(detour));
+    }
+    await tester.pumpAndSettle();
+    if (size == phone) {
+      await tester.tap(find.byKey(const Key('mini-player')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('player-dot-queue')));
+      await tester.pumpAndSettle();
+    }
+    playback.played.clear();
+  }
+
+  void queueTest(
+    String name,
+    Future<void> Function(WidgetTester tester) body,
+  ) => testWidgets(name, (tester) async {
+    try {
+      await body(tester);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  List<String> order() => [
+    for (final entry in container.read(queueProvider).entries)
+      entry.track.title,
+  ];
+  String? current() => container.read(queueProvider).current?.track.title;
+
+  Finder inQueue(Finder finder) =>
+      find.descendant(of: find.byType(UpNext), matching: finder);
+  Finder rowOf(String title) => find.ancestor(
+    of: inQueue(find.text(title)),
+    matching: find.byType(TrackRow),
+  );
+
+  /// 畫面上看得到的列，由上到下。
+  List<String> shown(WidgetTester tester) {
+    final list = tester.getRect(inQueue(find.byType(CustomScrollView)));
+    final rows = [
+      for (final row in inQueue(find.byType(TrackRow)).evaluate())
+        if (list.overlaps(tester.getRect(find.byWidget(row.widget)).deflate(1)))
+          (tester.getTopLeft(find.byWidget(row.widget)).dy, row.widget),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    return [for (final (_, row) in rows) (row as TrackRow).track.title];
+  }
+
+  ScrollPosition position(WidgetTester tester) => tester
+      .state<ScrollableState>(inQueue(find.byType(Scrollable)).first)
+      .position;
+
+  Future<void> hover(WidgetTester tester, String title) async {
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(rowOf(title)));
+    await tester.pumpAndSettle();
+  }
+
+  group('what is listed', () {
+    queueTest('starts at the next track; the played ones are above, dimmed', (
+      tester,
+    ) async {
+      await start(tester);
+      expect(shown(tester).first, 'Song 22');
+      expect(rowOf('Song 21'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(NowBlock),
+          matching: find.text('Song 21'),
+        ),
+        findsOneWidget,
+      );
+
+      position(tester).jumpTo(-3 * TrackRow.height66);
+      await tester.pumpAndSettle();
+      expect(shown(tester).take(4), [
+        'Song 18',
+        'Song 19',
+        'Song 20',
+        'Song 22',
+      ]);
+      expect(tester.widget<TrackRow>(rowOf('Song 20')).dim, isTrue);
+      expect(tester.widget<TrackRow>(rowOf('Song 22')).dim, isFalse);
+    });
+
+    queueTest('goes back to the start of the list when the track changes', (
+      tester,
+    ) async {
+      await start(tester);
+      position(tester).jumpTo(200);
+      await tester.pumpAndSettle();
+      await container.read(queueProvider.notifier).next();
+      await tester.pumpAndSettle();
+      expect(position(tester).pixels, 0);
+      expect(shown(tester).first, 'Song 23');
+    });
+
+    queueTest('says so when nothing comes next', (tester) async {
+      await start(tester, current: 30);
+      expect(find.text('沒有接下來的曲目'), findsOneWidget);
+    });
+
+    queueTest('there is no panel and no queue button without a track', (
+      tester,
+    ) async {
+      await start(tester, count: 0);
+      expect(find.byType(QueuePanel), findsNothing);
+      expect(find.byKey(const Key('queue-button')), findsNothing);
+    });
+
+    queueTest('only builds the rows near the ones on screen', (tester) async {
+      await start(tester, count: 1200, current: 600);
+      expect(
+        find.byType(TrackRow, skipOffstage: false).evaluate().length,
+        lessThan(40),
+      );
+    });
+  });
+
+  group('playing', () {
+    queueTest('one click plays from that track', (tester) async {
+      await start(tester);
+      await tester.tap(rowOf('Song 23'));
+      await tester.pumpAndSettle();
+      expect(current(), 'Song 23');
+      expect(playback.played, [song(23)]);
+    });
+
+    queueTest('⌘ click only selects', (tester) async {
+      await start(tester);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.tap(rowOf('Song 23'));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+      expect(playback.played, isEmpty);
+      expect(tester.widget<TrackRow>(rowOf('Song 23')).selected, isTrue);
+    });
+  });
+
+  group('temporary play', () {
+    queueTest('the interrupted track comes first, with where it stopped and '
+        'no extra words', (tester) async {
+      await start(tester, detoured: true);
+      expect(shown(tester).take(2), ['Song 21', 'Song 22']);
+      // 停在 1:36，回來時倒退 10 秒。
+      expect(
+        find.descendant(
+          of: rowOf('Song 21'),
+          matching: find.text('1:26 / 3:00'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.getSize(rowOf('Song 21')).height, 72);
+      expect(tester.getSize(rowOf('Song 22')).height, 66);
+      expect(find.textContaining('臨時'), findsNothing);
+    });
+
+    queueTest('clicking the interrupted track goes back to it', (tester) async {
+      await start(tester, detoured: true);
+      await tester.tap(rowOf('Song 21'));
+      await tester.pumpAndSettle();
+      expect(playback.played, [song(21)]);
+      expect(playback.from, const Duration(minutes: 1, seconds: 26));
+      expect(container.read(temporaryPlayProvider), isNull);
+    });
+
+    queueTest('＋ puts the track last without touching what plays or what '
+        'comes next, and turns into a check', (tester) async {
+      await start(tester, detoured: true);
+      await tester.tap(find.byTooltip('加入佇列'));
+      await tester.pumpAndSettle();
+      expect(order().last, 'Detour');
+      expect(current(), 'Song 21');
+      expect(playback.played, isEmpty);
+      expect(container.read(temporaryPlayProvider), isNotNull);
+      expect(find.byTooltip('已在佇列裡'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('已在佇列裡'));
+      expect(order(), hasLength(31));
+    });
+
+    for (final reduced in [false, true]) {
+      queueTest('the interrupted track makes room for itself'
+          '${reduced ? ' at once, only fading, with reduced motion' : ''}', (
+        tester,
+      ) async {
+        if (reduced) reduceMotion(tester);
+        await start(tester);
+        final top = tester.getTopLeft(rowOf('Song 22')).dy;
+        await container.read(queueProvider.notifier).playTemporarily(detour);
+        playback.set(paused(detour));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        final moved = tester.getTopLeft(rowOf('Song 22')).dy - top;
+        expect(moved, reduced ? 72 : inExclusiveRange(0, 72));
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(rowOf('Song 22')).dy - top, 72);
+      });
+    }
+
+    queueTest('nothing can be dragged in front of the interrupted track', (
+      tester,
+    ) async {
+      await start(tester, detoured: true);
+      await hover(tester, 'Song 23');
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('queue-drag-handle'))),
+        kind: PointerDeviceKind.mouse,
+      );
+      for (var i = 0; i < 20; i++) {
+        await drag.moveBy(const Offset(0, -14));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(current(), 'Song 21');
+      expect(order().sublist(19, 24), [
+        'Song 20',
+        'Song 21',
+        'Song 23',
+        'Song 22',
+        'Song 24',
+      ]);
+    });
+  });
+
+  group('changing it', () {
+    queueTest('hovering swaps the time for remove and drag in the same place', (
+      tester,
+    ) async {
+      await start(tester);
+      final title = tester.getRect(inQueue(find.text('Song 23')));
+      await hover(tester, 'Song 23');
+      expect(find.byTooltip('從佇列移除'), findsOneWidget);
+      expect(find.byKey(const Key('queue-drag-handle')), findsOneWidget);
+      expect(tester.getRect(inQueue(find.text('Song 23'))), title);
+    });
+
+    for (final reduced in [false, true]) {
+      queueTest('a removed track leaves the queue at once while its row '
+          '${reduced ? 'only fades (reduced motion)' : 'folds away'}', (
+        tester,
+      ) async {
+        if (reduced) reduceMotion(tester);
+        await start(tester);
+        final top = tester.getTopLeft(rowOf('Song 24')).dy;
+        await hover(tester, 'Song 23');
+        await tester.tap(find.byTooltip('從佇列移除'));
+        await tester.pump();
+        expect(order(), isNot(contains('Song 23')));
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(rowOf('Song 23'), findsOneWidget);
+        expect(
+          top - tester.getTopLeft(rowOf('Song 24')).dy,
+          reduced ? 0 : inExclusiveRange(0, 66),
+        );
+        await tester.pumpAndSettle();
+        expect(rowOf('Song 23'), findsNothing);
+        expect(top - tester.getTopLeft(rowOf('Song 24')).dy, 66);
+      });
+    }
+
+    queueTest('removing two in a row keeps the folding rows in their place', (
+      tester,
+    ) async {
+      await start(tester);
+      final queue = shown(tester);
+      for (final title in ['Song 23', 'Song 24']) {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        await tester.tap(rowOf(title));
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(shown(tester).take(3), queue.take(3));
+      await tester.pumpAndSettle();
+      expect(shown(tester).take(2), ['Song 22', 'Song 25']);
+    });
+
+    queueTest('dragging the handle reorders without touching what plays', (
+      tester,
+    ) async {
+      await start(tester);
+      await hover(tester, 'Song 22');
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('queue-drag-handle'))),
+        kind: PointerDeviceKind.mouse,
+      );
+      for (var i = 0; i < 14; i++) {
+        await drag.moveBy(const Offset(0, 10));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(order().sublist(20, 24), [
+        'Song 21',
+        'Song 23',
+        'Song 24',
+        'Song 22',
+      ]);
+      expect(playback.played, isEmpty);
+    });
+
+    queueTest('clearing asks first', (tester) async {
+      await start(tester);
+      Future<void> clear(String answer) async {
+        await tester.tap(find.byKey(const Key('queue-menu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('清空佇列'));
+        await tester.pumpAndSettle();
+        expect(find.text('清空佇列？'), findsOneWidget);
+        await tester.tap(find.text(answer));
+        await tester.pumpAndSettle();
+      }
+
+      await clear('取消');
+      expect(order(), hasLength(30));
+      await clear('清空');
+      expect(order(), isEmpty);
+      expect(playback.stops, 1);
+    });
+
+    queueTest('the row menu moves a track next and copies its link', (
+      tester,
+    ) async {
+      await start(tester);
+      await tester.tap(rowOf('Song 25'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('移到下一首'));
+      await tester.pumpAndSettle();
+      expect(shown(tester).first, 'Song 25');
+    });
+  });
+
+  group('keyboard', () {
+    final ring = find.byWidgetPredicate((w) => w is FocusRing && w.visible);
+
+    bool onList() =>
+        FocusManager.instance.primaryFocus?.debugLabel == 'up next';
+
+    Future<void> tabToList(WidgetTester tester) async {
+      for (var i = 0; i < 40 && !onList(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+      }
+      expect(onList(), isTrue, reason: 'Tab never reached the queue');
+    }
+
+    Future<void> press(
+      WidgetTester tester,
+      LogicalKeyboardKey key, {
+      bool alt = false,
+    }) async {
+      if (alt) await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(key);
+      if (alt) await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pumpAndSettle();
+    }
+
+    /// 外框在 [title] 上，整個在清單裡。
+    void expectRinged(WidgetTester tester, String title) {
+      expect(find.descendant(of: rowOf(title), matching: ring), findsOneWidget);
+      final list = tester.getRect(inQueue(find.byType(CustomScrollView)));
+      final row = tester.getRect(rowOf(title));
+      expect(list.expandToInclude(row), list, reason: title);
+    }
+
+    queueTest('Tab rings the next track; ↓ ↑ move, also up into the played '
+        'ones; ↩ plays', (tester) async {
+      await start(tester);
+      await tabToList(tester);
+      expectRinged(tester, 'Song 22');
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expectRinged(tester, 'Song 23');
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expectRinged(tester, 'Song 20');
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(current(), 'Song 20');
+    });
+
+    queueTest('Delete removes and selects the next one; ⌥↓ ⌥↑ move the track '
+        'and keep it in sight', (tester) async {
+      await start(tester);
+      await tabToList(tester);
+      await press(tester, LogicalKeyboardKey.delete);
+      expect(order(), isNot(contains('Song 22')));
+      expectRinged(tester, 'Song 23');
+      for (var i = 0; i < 5; i++) {
+        await press(tester, LogicalKeyboardKey.arrowDown, alt: true);
+        expectRinged(tester, 'Song 23');
+      }
+      expect(order().indexOf('Song 23'), 26);
+      for (var i = 0; i < 9; i++) {
+        await press(tester, LogicalKeyboardKey.arrowUp, alt: true);
+      }
+      expectRinged(tester, 'Song 23');
+      // 不會越過正在播的那首。
+      expect(order().indexOf('Song 23'), 21);
+      expect(current(), 'Song 21');
+    });
+
+    queueTest('the selected row comes back after scrolling far away, without '
+        'building the rows between', (tester) async {
+      await start(tester, count: 500, current: 250);
+      await tabToList(tester);
+      for (final (far, key, title) in [
+        (9000.0, LogicalKeyboardKey.arrowDown, 'Song 252'),
+        (-9000.0, LogicalKeyboardKey.arrowDown, 'Song 253'),
+        (9000.0, LogicalKeyboardKey.arrowUp, 'Song 252'),
+        (9000.0, LogicalKeyboardKey.arrowUp, 'Song 251'),
+        (9000.0, LogicalKeyboardKey.arrowUp, 'Song 249'),
+      ]) {
+        position(tester).jumpTo(far);
+        await tester.pumpAndSettle();
+        var built = 0;
+        debugOnRebuildDirtyWidget = (element, _) {
+          if (element.widget is TrackRow) built++;
+        };
+        await press(tester, key);
+        debugOnRebuildDirtyWidget = null;
+        expectRinged(tester, title);
+        expect(built, lessThan(120));
+      }
+    });
+
+    queueTest('the menu key opens the menu of the selected row', (
+      tester,
+    ) async {
+      await start(tester);
+      await tabToList(tester);
+      await press(tester, LogicalKeyboardKey.contextMenu);
+      expect(find.text('從這首開始播放'), findsOneWidget);
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(find.text('從這首開始播放'), findsNothing);
+      expectRinged(tester, 'Song 22');
+    });
+  });
+
+  group('phone, inside the player', () {
+    queueTest('a tap plays; ⋮ removes; there is a 16 gap to the top buttons '
+        'and 24 to the list', (tester) async {
+      await start(tester, size: phone);
+      expect(shown(tester).first, 'Song 22');
+      expect(tester.getSize(rowOf('Song 22')).height, 72);
+
+      await tester.tap(
+        find.descendant(of: rowOf('Song 23'), matching: find.byTooltip('更多')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('從佇列移除'));
+      await tester.pumpAndSettle();
+      expect(order(), isNot(contains('Song 23')));
+
+      await tester.tap(find.text('Song 24'));
+      await tester.pumpAndSettle();
+      expect(current(), 'Song 24');
+    });
+
+    queueTest('holding a row and dragging moves it', (tester) async {
+      await start(tester, size: phone);
+      final drag = await tester.startGesture(
+        tester.getCenter(find.text('Song 22')),
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+      for (var i = 0; i < 9; i++) {
+        await drag.moveBy(const Offset(0, 10));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(order().sublist(20, 23), ['Song 21', 'Song 23', 'Song 22']);
+      expect(playback.played, isEmpty);
+    });
+
+    queueTest('every control is named, focusable and at least 44', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await start(tester, size: phone, detoured: true);
+      await expectAccessible(tester, touch: true);
+      semantics.dispose();
+    });
+  });
+
+  group('panel width', () {
+    double width(WidgetTester tester) =>
+        tester.getSize(find.byType(QueuePanel)).width;
+
+    Future<void> drag(WidgetTester tester, double by) async {
+      final handle = find.byType(QueuePanelHandle);
+      final at = tester.getRect(handle);
+      await tester.dragFrom(
+        Offset(at.center.dx, 300),
+        Offset(by, 0),
+        kind: PointerDeviceKind.mouse,
+        touchSlopX: 0,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    queueTest('drags between 280 and 560 and keeps the last width; a double '
+        'click goes back to the default', (tester) async {
+      await start(tester, size: const Size(1600, 900));
+      expect(width(tester), 320);
+      await drag(tester, -100);
+      expect(width(tester), 420);
+      expect(container.read(queuePanelWidthProvider), 420);
+      await drag(tester, -400);
+      expect(width(tester), 560);
+      await drag(tester, 600);
+      expect(width(tester), 280);
+
+      final handle = Offset(
+        tester.getCenter(find.byType(QueuePanelHandle)).dx,
+        300,
+      );
+      await tester.tapAt(handle);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tapAt(handle);
+      await tester.pumpAndSettle();
+      expect(width(tester), 320);
+      expect(container.read(queuePanelWidthProvider), isNull);
+    });
+
+    queueTest('is 400 by default in a large window, and always leaves the '
+        'page 480', (tester) async {
+      await start(tester, size: const Size(2560, 1440));
+      expect(width(tester), 400);
+      await drag(tester, -300);
+      expect(width(tester), 560);
+      tester.view.physicalSize = const Size(1200, 800);
+      await tester.pumpAndSettle();
+      expect(width(tester), 1200 - 256 - 480);
+    });
+
+    queueTest('a short panel puts a small cover beside the title', (
+      tester,
+    ) async {
+      await start(tester, size: const Size(1280, 560));
+      expect(tester.widget<NowBlock>(find.byType(NowBlock)).beside, isTrue);
+      tester.view.physicalSize = const Size(1280, 800);
+      await tester.pumpAndSettle();
+      expect(tester.widget<NowBlock>(find.byType(NowBlock)).beside, isFalse);
+    });
+  });
+
+  queueTest('while a track loads, its row and the play button show a ring, '
+      'but not within the first 150 ms', (tester) async {
+    await start(tester);
+    // 臨時播放一首佇列裡也有的：那一列跟著標成目前的。
+    await container.read(queueProvider.notifier).playTemporarily(song(23));
+    playback.set(
+      PlaybackState(track: song(23), status: PlaybackStatus.loading),
+    );
+    await tester.pump();
+    final rings = find.byType(LoadingRing);
+    expect(rings, findsNWidgets(2));
+    double opacity() => tester
+        .widget<FadeTransition>(
+          find
+              .descendant(
+                of: rings.first,
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(opacity(), 0);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(opacity(), 1);
+
+    playback.set(
+      PlaybackState(track: song(23), status: PlaybackStatus.playing),
+    );
+    await tester.pump();
+    expect(rings, findsNothing);
+  });
+}
+
+/// 假的播放：記下播了哪些曲目、停了幾次，狀態由測試直接設。
+class _FakePlayback extends Playback {
+  final played = <Track>[];
+  Duration? from;
+  int stops = 0;
+
+  @override
+  PlaybackState? build() => null;
+
+  void set(PlaybackState next) => state = next;
+
+  @override
+  Future<void> play(Track track, {Duration from = Duration.zero}) async {
+    played.add(track);
+    this.from = from;
+  }
+
+  @override
+  Future<void> stop() async => stops++;
+}

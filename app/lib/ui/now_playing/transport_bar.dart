@@ -12,7 +12,10 @@ import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/source_mark.dart';
 import 'package:fmp/ui/now_playing/now_playing.dart';
 import 'package:fmp/ui/now_playing/play_modes.dart';
+import 'package:fmp/ui/now_playing/queue_button.dart';
 import 'package:fmp/ui/now_playing/spine.dart';
+import 'package:fmp/ui/common/now_state.dart';
+import 'package:fmp/ui/common/smooth_progress.dart';
 import 'package:fmp/ui/player/player_transition.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:go_router/go_router.dart';
@@ -21,16 +24,22 @@ import 'package:material_ui/material_ui.dart';
 /// 桌面與中寬度的播放膠囊（`.transport`，`docs/design/DESIGN.md`〈桌面〉
 /// 〈中寬度〉）：玻璃膠囊本身是書脊式進度條；三欄，左邊封面、標題、音源符號
 /// ＋作者（點了打開播放頁），中間隨機、上一首、播放、下一首、循環，右邊
-/// 時間。膠囊窄於 640 時收掉時間；再窄（中寬度叫出詳情面板時）中間往右靠，
-/// 還不夠就收掉隨機與循環（播放頁與佇列頁也有），曲名一直都在。歌詞、佇列、
-/// 音量還沒有，不出現入口。
+/// 時間與佇列鈕。放不下時收掉時間；再窄（中寬度叫出佇列面板時）中間往
+/// 右靠，還不夠就收掉隨機與循環（播放頁也有）、佇列鈕（面板已經開著）與上一首，
+/// 曲名一直都在。歌詞、音量還沒有，不出現入口。
 ///
 /// 滑鼠版（[touch] 是假）可以改進度：點或拖膠囊的空白處、拖折線，放開才
 /// 跳過去。滑鼠移到空白處時游標變成左右箭頭、折線加粗、滑鼠的位置畫一條淡
 /// 刻線，膠囊上方浮出那個位置的時間（2026-11-19 擁有者選的樣子）。平板照
 /// 手機的迷你播放器只顯示。
 class TransportBar extends ConsumerStatefulWidget {
-  const TransportBar({super.key, required this.state, required this.touch});
+  const TransportBar({
+    super.key,
+    required this.state,
+    required this.touch,
+    required this.queueShown,
+    required this.onQueue,
+  });
 
   /// 平板版（`.transport.touch`）的高度；滑鼠版 64。
   static double heightOf({required bool touch}) => touch ? 68 : 64;
@@ -39,6 +48,10 @@ class TransportBar extends ConsumerStatefulWidget {
 
   /// 平板：高 68、封面 48、播放 50，手機字級。
   final bool touch;
+
+  /// 佇列面板開著沒有，與開關它的鈕。
+  final bool queueShown;
+  final VoidCallback onQueue;
 
   @override
   ConsumerState<TransportBar> createState() => _TransportBarState();
@@ -89,8 +102,6 @@ class _TransportBarState extends ConsumerState<TransportBar> {
     // 螢幕閱讀器調進度一次 [seekStep]（同播放頁的進度條）。
     final forward = clampPosition(state.position + seekStep, _duration);
     final back = clampPosition(state.position - seekStep, _duration);
-    final progress =
-        _drag ?? spineProgress(state.position, state.effectiveDuration);
     final hint = _drag ?? _hover;
     final glass = Glass(
       // 玻璃裡的顏色會跟著底下的亮暗換，所以在裡面才讀。
@@ -119,11 +130,14 @@ class _TransportBarState extends ConsumerState<TransportBar> {
             builder: (context, _) => Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Cover(
-                  url: track.coverUrl,
-                  size: touch ? 48 : 44,
-                  radius: 10,
-                  crossFade: true,
+                FlyingCover(
+                  inPlayer: false,
+                  child: Cover(
+                    url: track.coverUrl,
+                    size: touch ? 48 : 44,
+                    radius: 10,
+                    crossFade: true,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Flexible(
@@ -132,7 +146,12 @@ class _TransportBarState extends ConsumerState<TransportBar> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        NowPlayingTitle(title: track.title, style: title),
+                        Text(
+                          track.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: title,
+                        ),
                         const SizedBox(height: 2),
                         Row(
                           mainAxisSize: MainAxisSize.min,
@@ -163,7 +182,6 @@ class _TransportBarState extends ConsumerState<TransportBar> {
             height: height,
             child: LayoutBuilder(
               builder: (context, box) {
-                final compact = box.maxWidth < 640;
                 final width = box.maxWidth;
                 final padding = EdgeInsets.only(
                   left: 10,
@@ -185,7 +203,9 @@ class _TransportBarState extends ConsumerState<TransportBar> {
                           (room - play - 2 * button - cover) / (2 * button),
                         )
                         .clamp(0.0, 1.0);
-                    final controls = play + (2 + 2 * modes) * button;
+                    final previous = width >= 420;
+                    final controls =
+                        play + ((previous ? 2 : 1) + 2 * modes) * button;
                     // 平常中間的按鈕置中；左邊不到 [_infoWidth] 時往右靠。
                     final infoWidth = math.max(
                       (room - _gap - controls) / 2,
@@ -194,12 +214,16 @@ class _TransportBarState extends ConsumerState<TransportBar> {
                     return Stack(
                       children: [
                         Positioned.fill(
-                          child: Spine(
-                            progress: progress,
-                            hovered: hint != null,
-                            hint: _hover != null && _drag == null
-                                ? _hover
-                                : null,
+                          child: SmoothProgress(
+                            width: width,
+                            builder: (context, value) => Spine(
+                              progress: value,
+                              drag: _drag,
+                              hovered: hint != null,
+                              hint: _hover != null && _drag == null
+                                  ? _hover
+                                  : null,
+                            ),
                           ),
                         ),
                         // 空白處：內容沒接住的點擊、拖動與滑鼠移動落到這一層。
@@ -292,14 +316,20 @@ class _TransportBarState extends ConsumerState<TransportBar> {
                                           ),
                                         ),
                                       ),
-                                    SkipButton(
-                                      forward: false,
-                                      size: touch ? 44 : 32,
-                                      iconSize: 20,
-                                    ),
-                                    const SizedBox(width: _buttonGap),
+                                    // 很窄時（中寬度叫出面板）留位置給曲名。
+                                    if (previous) ...[
+                                      SkipButton(
+                                        forward: false,
+                                        size: touch ? 44 : 32,
+                                        iconSize: 20,
+                                      ),
+                                      const SizedBox(width: _buttonGap),
+                                    ],
                                     PlayPauseButton(
                                       playing: state.playing,
+                                      loading:
+                                          nowStateOf(state.status) ==
+                                          NowState.loading,
                                       size: touch ? 50 : 38,
                                       iconSize: 24,
                                     ),
@@ -325,30 +355,15 @@ class _TransportBarState extends ConsumerState<TransportBar> {
                                 ),
                               ),
                               Expanded(
-                                child: Align(
-                                  alignment: Alignment.centerRight,
-                                  child: compact
+                                child: _End(
+                                  time: playbackTime(state),
+                                  touch: touch,
+                                  queue: box.maxWidth < 460
                                       ? null
-                                      : IgnorePointer(
-                                          child: Padding(
-                                            padding: const EdgeInsets.only(
-                                              left: _gap,
-                                              right: 6,
-                                            ),
-                                            child: GlassPad(
-                                              child: Text(
-                                                playbackTime(state),
-                                                maxLines: 1,
-                                                style: text.cap
-                                                    .copyWith(
-                                                      fontSize: touch ? 12 : 11,
-                                                      letterSpacing: 0,
-                                                      color: colors.glassInk2,
-                                                    )
-                                                    .tabular,
-                                              ),
-                                            ),
-                                          ),
+                                      : QueueButton(
+                                          on: widget.queueShown,
+                                          touch: touch,
+                                          onTap: widget.onQueue,
                                         ),
                                 ),
                               ),
@@ -381,6 +396,60 @@ class _TransportBarState extends ConsumerState<TransportBar> {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 右端：時間與佇列鈕。放不下時先不寫時間（長片的時間有十幾個字）。
+class _End extends StatelessWidget {
+  const _End({required this.time, required this.touch, required this.queue});
+
+  final String time;
+  final bool touch;
+  final Widget? queue;
+
+  static const _left = 14.0;
+  static const _right = 6.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.fmpText.cap
+        .copyWith(
+          fontSize: touch ? 12 : 11,
+          letterSpacing: 0,
+          color: context.fmpColors.glassInk2,
+        )
+        .tabular;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: time,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final needed =
+        painter.width.ceilToDouble() +
+        _left +
+        _right +
+        (queue == null ? 0 : QueueButton.sizeOf(touch: touch));
+    painter.dispose();
+    return LayoutBuilder(
+      builder: (context, box) => Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          if (box.maxWidth >= needed)
+            IgnorePointer(
+              child: Padding(
+                padding: const EdgeInsets.only(left: _left, right: _right),
+                child: GlassPad(child: Text(time, maxLines: 1, style: style)),
+              ),
+            ),
+          // 面板的過場途中膠囊還在變窄，擠不下就先不畫。
+          if (box.maxWidth >= QueueButton.sizeOf(touch: touch)) ?queue,
         ],
       ),
     );

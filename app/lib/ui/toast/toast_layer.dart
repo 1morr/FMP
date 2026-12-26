@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
@@ -7,7 +6,6 @@ import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
-import 'package:fmp/ui/shell/destination.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:fmp/ui/toast/playback_toast.dart';
 import 'package:fmp/ui/toast/toast.dart';
@@ -24,7 +22,7 @@ class ToastLayer extends ConsumerWidget {
     required this.bottom,
     required this.stretch,
     required this.touch,
-    this.reportsFailures = true,
+    this.showQueue,
     this.left = 12,
     this.right = 12,
   });
@@ -43,18 +41,17 @@ class ToastLayer extends ConsumerWidget {
   /// 觸控密度的字級與圓角。
   final bool touch;
 
-  /// 把播放失敗轉成提示。外殼的那一層一直掛著（被播放頁蓋住時也在），由它
-  /// 轉；播放頁上的那一層只畫，免得同一次失敗轉兩次。
-  final bool reportsFailures;
+  /// 讓使用者看到佇列。外殼的那一層才有：它一直掛著（被播放頁蓋住時也在），
+  /// 由它把播放失敗轉成提示；播放頁上的那一層只畫，免得同一次失敗轉兩次。
+  final VoidCallback? showQueue;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.listen(playbackFailureProvider, (_, failure) {
-      if (failure == null || !reportsFailures) return;
+      final showQueue = this.showQueue;
+      if (failure == null || showQueue == null) return;
       final track = failure.state.track;
       final manifest = ref.read(pluginManifestProvider(track.ref.pluginId));
-      // 提示被點時這一層可能已經換掉，先抓好 router。
-      final router = GoRouter.of(context);
       ref
           .read(toastProvider.notifier)
           .show(
@@ -63,7 +60,7 @@ class ToastLayer extends ConsumerWidget {
               failure,
               source: manifest?.name ?? track.ref.pluginId,
               retry: () => ref.read(playbackProvider.notifier).play(track),
-              showQueue: () => router.go(Destination.queue.path),
+              showQueue: showQueue,
             ),
           );
     });

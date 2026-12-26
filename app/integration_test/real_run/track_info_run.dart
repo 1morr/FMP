@@ -5,7 +5,6 @@ import 'package:fmp/playback/playback.dart';
 import 'package:fmp/ui/now_playing/mini_player.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
 import 'package:fmp/ui/player/player_page.dart';
-import 'package:fmp/ui/shell/detail_content.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -43,21 +42,6 @@ void main() {
         .evaluate()
         .isNotEmpty;
     if (desktop) {
-      // 詳情面板：停一秒後查曲目資訊，簡介或「沒有提供簡介」出現。
-      await run.waitFor(
-        find.descendant(
-          of: find.byType(DetailContent),
-          matching: find.text(t.shell.detail.description),
-        ),
-      );
-      await run.waitFor(
-        find.byWidgetPredicate(
-          (w) =>
-              w.key == const Key('detail-description') ||
-              (w is Text && w.data == t.shell.detail.noDescription),
-        ),
-      );
-      await run.step('detail', within: find.byType(DetailContent));
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);

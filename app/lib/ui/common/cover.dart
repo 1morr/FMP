@@ -27,16 +27,27 @@ class Cover extends ConsumerWidget {
   final double radius;
 
   /// 換成另一張封面時 out 280 交叉淡出（換歌時的迷你播放器、播放膠囊、
-  /// 播放頁、詳情面板）；減少動態效果時照樣。清單裡的列不用。
+  /// 播放頁、右側面板）；減少動態效果時照樣。清單裡的列不用。
   final bool crossFade;
 
   static const imageFadeKey = Key('cover-image-fade');
+
+  /// 解碼成固定幾種大小：照實際大小解碼的話，拖動視窗或面板時每一格都是
+  /// 一張新的圖，會重新載入、閃一下。
+  static int decodeSize(double pixels) => const [
+    96,
+    160,
+    320,
+    480,
+    720,
+    1080,
+  ].firstWhere((s) => s >= pixels, orElse: () => 1080);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.fmpColors;
     final load = ref.watch(coverImageLoaderProvider);
-    final pixels = (size * MediaQuery.devicePixelRatioOf(context)).round();
+    final pixels = decodeSize(size * MediaQuery.devicePixelRatioOf(context));
     return SizedBox.square(
       dimension: size,
       child: DecoratedBox(
@@ -84,20 +95,47 @@ class Cover extends ConsumerWidget {
       fit: BoxFit.cover,
       width: size,
       height: size,
-      gaplessPlayback: !crossFade,
+      // 換解碼大小時先留著原本那張；換歌由 [_CrossFadeCover] 管。
+      gaplessPlayback: true,
       excludeFromSemantics: true,
       frameBuilder: (context, child, frame, synchronous) => synchronous
           ? child
-          : PreservedFade(
-              key: imageFadeKey,
-              opacity: frame == null ? 0 : 1,
-              duration: FmpMotion.fast,
-              child: child,
-            ),
+          : _FadeInOnce(url: url, ready: frame != null, child: child),
       // 有 errorBuilder 時失敗不報成 Flutter 錯誤；留著底色。
       errorBuilder: (_, _, _) => const SizedBox.expand(),
     ),
   };
+}
+
+/// 同一張封面只在第一次出現時淡入；之後換解碼大小不再淡。
+class _FadeInOnce extends StatefulWidget {
+  const _FadeInOnce({
+    required this.url,
+    required this.ready,
+    required this.child,
+  });
+  final String url;
+  final bool ready;
+  final Widget child;
+  @override
+  State<_FadeInOnce> createState() => _FadeInOnceState();
+}
+
+class _FadeInOnceState extends State<_FadeInOnce> {
+  late bool _shown = widget.ready;
+  @override
+  void didUpdateWidget(_FadeInOnce old) {
+    super.didUpdateWidget(old);
+    _shown = widget.ready || (_shown && old.url == widget.url);
+  }
+
+  @override
+  Widget build(BuildContext context) => PreservedFade(
+    key: Cover.imageFadeKey,
+    opacity: _shown ? 1 : 0,
+    duration: FmpMotion.fast,
+    child: widget.child,
+  );
 }
 
 /// 換歌時的封面：新封面解碼出第一個 frame 才 out 280 交叉淡出（之前舊封面

@@ -57,8 +57,8 @@ void main() {
               .isNotEmpty;
     }
 
-    // 外殼：導覽的「佇列」。
-    await tabUntil(() => focusedLabel(t.shell.nav.queue));
+    // 外殼：導覽的「音樂庫」。
+    await tabUntil(() => focusedLabel(t.shell.nav.library));
     await run.step('shell-tab');
 
     // 搜尋一次，Tab 到第二個篩選 chip（音源）。

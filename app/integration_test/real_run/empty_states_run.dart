@@ -81,8 +81,6 @@ void main() {
         final tag = '$width-${b.name}';
         await openDestination(tester, Destination.library);
         await run.step('$tag-library');
-        await openDestination(tester, Destination.queue);
-        await run.step('$tag-queue');
         await openSearch(tester);
         const query = '夜行列車 鋼琴四手聯彈 2019';
         search.show(

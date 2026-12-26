@@ -7,7 +7,6 @@ import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/ui/common/empty_state.dart';
 import 'package:fmp/ui/library/library_page.dart';
-import 'package:fmp/ui/queue/queue_page.dart';
 import 'package:fmp/ui/shell/destination.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:material_ui/material_ui.dart';
@@ -84,8 +83,9 @@ void main() {
     ('medium window', const Size(960, 720), true),
     ('wide', const Size(1280, 800), true),
   ]) {
-    testWidgets('$name: the library and the empty queue put the icon at the '
-        'same fixed height and centre', (tester) async {
+    testWidgets('$name: the library puts the icon at the fixed height', (
+      tester,
+    ) async {
       if (mouse) debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       try {
         tester.view
@@ -103,12 +103,6 @@ void main() {
             EmptyState.topOf(FormFactor.of(context));
         final library = tester.getRect(box());
         expect(library.top, expected);
-
-        await openDestination(tester, Destination.queue);
-        expect(find.byType(QueuePage), findsOneWidget);
-        expect(tester.getRect(box()).top, expected);
-        // 左右也不動：兩頁都在整個內容區置中。
-        expect(tester.getRect(box()).center.dx, library.center.dx);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }

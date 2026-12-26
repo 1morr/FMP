@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 /// 間距的 4pt 格（`docs/design/DESIGN.md`〈間距〉），名稱照設計稿的
 /// `--s1`…`--s14`（數字 × 4）。
 abstract final class FmpSpace {
+  /// 只用在同一塊文字的兩行之間（根目錄 `DESIGN.md` 第 4 節）。
+  static const double half = 2;
   static const double s1 = 4;
   static const double s2 = 8;
   static const double s3 = 12;

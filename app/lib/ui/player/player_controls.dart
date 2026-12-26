@@ -1,4 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fmp/ui/common/loading_ring.dart';
+import 'package:fmp/ui/common/now_state.dart';
+import 'package:fmp/ui/common/smooth_progress.dart';
 import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
@@ -76,7 +80,13 @@ class _PlayerProgressState extends ConsumerState<PlayerProgress> {
     final t = context.t;
     final colors = context.fmpColors;
     final density = widget.density;
-    final state = ref.watch(playbackProvider);
+    ref.watch(
+      playbackProvider.select(
+        (s) =>
+            (s?.track, s?.status, s?.effectiveDuration, s?.position.inSeconds),
+      ),
+    );
+    final state = ref.read(playbackProvider);
     final duration = state?.effectiveDuration;
     final canSeek = duration != null && duration > Duration.zero;
     final position = state?.position ?? Duration.zero;
@@ -131,12 +141,19 @@ class _PlayerProgressState extends ConsumerState<PlayerProgress> {
                 value: thick ? 9 : 5,
                 lerp: (a, b, t) => a + (b - a) * t,
                 duration: FmpMotion.fast,
-                builder: (context, height, _) => CustomPaint(
-                  painter: _BarPainter(
-                    fraction: fraction,
-                    height: height,
-                    track: colors.fill2,
-                    played: colors.label,
+                builder: (context, height, _) => SmoothProgress(
+                  width: width,
+                  builder: (context, value) => RepaintBoundary(
+                    child: CustomPaint(
+                      size: Size.infinite,
+                      painter: _BarPainter(
+                        live: value,
+                        drag: _dragging == null ? null : fraction,
+                        height: height,
+                        track: colors.fill2,
+                        played: colors.label,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -207,13 +224,16 @@ class _PlayerProgressState extends ConsumerState<PlayerProgress> {
 
 class _BarPainter extends CustomPainter {
   _BarPainter({
-    required this.fraction,
+    required this.live,
+    required this.drag,
     required this.height,
     required this.track,
     required this.played,
-  });
+  }) : super(repaint: live);
 
-  final double fraction;
+  final ValueListenable<double> live;
+  final double? drag;
+  double get fraction => drag ?? live.value;
   final double height;
   final Color track;
   final Color played;
@@ -239,7 +259,8 @@ class _BarPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BarPainter old) =>
-      old.fraction != fraction ||
+      old.drag != drag ||
+      old.live != live ||
       old.height != height ||
       old.track != track ||
       old.played != played;
@@ -259,6 +280,11 @@ class PlayerControls extends ConsumerWidget {
     final colors = context.fmpColors;
     final playing = ref.watch(
       playbackProvider.select((state) => state?.playing ?? false),
+    );
+    final loading = ref.watch(
+      playbackProvider.select(
+        (s) => s != null && nowStateOf(s.status) == NowState.loading,
+      ),
     );
     final (shuffled, repeat) = ref.watch(
       queueProvider.select((queue) => (queue.shuffled, queue.repeat)),
@@ -298,6 +324,7 @@ class PlayerControls extends ConsumerWidget {
             iconSize: d.bigIcon,
             color: colors.label,
             onTap: () => ref.read(playbackProvider.notifier).playPause(),
+            loading: loading,
           ),
           _ControlButton(
             key: const Key('player-next'),
@@ -335,7 +362,11 @@ class _ControlButton extends StatelessWidget {
     required this.color,
     required this.onTap,
     this.on,
+    this.loading = false,
   });
+
+  /// 要播、還沒出聲：外面一圈轉動的線。
+  final bool loading;
 
   final FmpIcons icon;
   final String label;
@@ -370,7 +401,13 @@ class _ControlButton extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              FmpIcon(icon, size: iconSize, color: color),
+              FmpIcon(
+                icon,
+                size: loading ? iconSize * .7 : iconSize,
+                color: color,
+              ),
+              if (loading)
+                LoadingRing(size: size - 4, color: color, stroke: 2.5),
               if (on ?? false)
                 Positioned(
                   bottom: 7,
@@ -459,87 +496,6 @@ class SignatureCapsule extends ConsumerWidget {
                 child: capsule,
               ),
       ),
-    );
-  }
-}
-
-/// 頂列的播放來源：「佇列 · 第 6 / 64 首」與下一首；臨時播放時是「臨時播放」
-/// 與回到佇列第幾首。手機兩行置中；[inline] 是兩欄的頂列，排成一行靠左。
-class PlayerContext extends ConsumerWidget {
-  const PlayerContext({super.key, this.inline = false});
-
-  final bool inline;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.t;
-    final colors = context.fmpColors;
-    final queue = ref.watch(queueProvider);
-    final temporary = ref.watch(temporaryPlayProvider);
-    final current = queue.currentIndex;
-    final String title;
-    final String? detail;
-    if (temporary != null) {
-      title = t.player.context.temporary;
-      detail = current == null
-          ? t.player.context.stopsAfter
-          : t.player.context.returnsTo(number: current + 1);
-    } else if (current != null) {
-      title = t.player.context.queue(
-        number: current + 1,
-        total: queue.entries.length,
-      );
-      detail = switch (queue.upcoming) {
-        final next? => t.player.context.next(title: next.track.title),
-        null => null,
-      };
-    } else {
-      title = t.player.queue;
-      detail = null;
-    }
-    final align = inline ? TextAlign.start : TextAlign.center;
-    final first = Text(
-      title,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      textAlign: align,
-      style: TextStyle(
-        fontSize: 13,
-        height: 17 / 13,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0,
-        color: colors.label,
-      ).tabular,
-    );
-    final second = detail == null
-        ? null
-        : Text(
-            detail,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: align,
-            style: TextStyle(
-              fontSize: inline ? 13 : 12,
-              height: inline ? 17 / 13 : 16 / 12,
-              letterSpacing: 0,
-              color: colors.label2,
-            ),
-          );
-    if (inline) {
-      return Row(
-        children: [
-          first,
-          if (second != null) ...[
-            const SizedBox(width: 13),
-            Expanded(child: second),
-          ],
-        ],
-      );
-    }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [first, ?second],
     );
   }
 }

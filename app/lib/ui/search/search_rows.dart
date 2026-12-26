@@ -1,4 +1,9 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:fmp/platform/window_chrome.dart';
+import 'package:fmp/ui/common/loading_ring.dart';
+import 'package:fmp/ui/common/now_state.dart';
+import 'package:fmp/ui/common/part_badge.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
@@ -264,7 +269,7 @@ class _Check extends StatelessWidget {
   }
 }
 
-/// 表格的欄（`.srh-th`、`.srh-tr`）：`# ｜標題／歌手｜音源｜播放數｜時長｜⋮`。
+/// 表格的欄（`.srh-th`、`.srh-tr`）：`# ｜標題（夠寬時加作者）｜播放數｜時長｜⋮`。
 /// 稿的「存取」欄等存取等級做出來（M2）才加。窄視窗欄寬略減。
 class SearchTableGrid extends StatelessWidget {
   const SearchTableGrid({
@@ -272,21 +277,23 @@ class SearchTableGrid extends StatelessWidget {
     required this.narrow,
     required this.number,
     required this.title,
-    required this.source,
     required this.plays,
     required this.duration,
     required this.more,
     this.wrapMiddle,
+    this.author,
   });
+
+  /// 夠寬時作者自己一欄。
+  final Widget? author;
 
   final bool narrow;
 
-  /// 包住序號與 ⋮ 之間的幾欄（列的雙擊只在這裡，序號的播放鈕與 ⋮ 點下
-  /// 立刻反應，不等雙擊逾時）。
+  /// 包住序號與 ⋮ 之間的幾欄（列的點擊只在這裡，序號的播放鈕與 ⋮ 是
+  /// 自己的）。
   final Widget Function(Widget middle)? wrapMiddle;
   final Widget number;
   final Widget title;
-  final Widget source;
   final Widget plays;
   final Widget duration;
   final Widget more;
@@ -297,9 +304,8 @@ class SearchTableGrid extends StatelessWidget {
     final middle = Row(
       children: [
         gap,
-        Expanded(child: title),
-        gap,
-        SizedBox(width: narrow ? 80 : 88, child: source),
+        Expanded(flex: 5, child: title),
+        if (author != null) ...[gap, Expanded(flex: 3, child: author!)],
         gap,
         // 稿是播放數 66（窄 56）、時長 46；B 站有十幾小時的長片（14:23:26），
         // 時長欄挪 8 過來才放得下一行，兩欄總寬不變。
@@ -319,47 +325,8 @@ class SearchTableGrid extends StatelessWidget {
   }
 }
 
-/// 表頭（`.srh-th`）：高 28，下緣細線。
-class SearchTableHeader extends StatelessWidget {
-  const SearchTableHeader({super.key, required this.narrow});
-
-  final bool narrow;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.fmpColors;
-    final t = context.t.search.columns;
-    return Container(
-      height: 28,
-      margin: const EdgeInsets.only(bottom: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: colors.sep, width: .5)),
-      ),
-      child: DefaultTextStyle(
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0,
-          color: colors.label2,
-        ),
-        child: SearchTableGrid(
-          narrow: narrow,
-          number: const Text('#', textAlign: TextAlign.right),
-          title: Text(t.titleArtist),
-          source: Text(t.source),
-          plays: Text(t.plays, textAlign: TextAlign.right),
-          duration: Text(t.duration, textAlign: TextAlign.right),
-          more: const SizedBox.shrink(),
-        ),
-      ),
-    );
-  }
-}
-
-/// 表格的一列（`.srh-tr`）：高 [height]、圓角 8。按下就選取（⌘ 加減、⇧ 選一段，
-/// 由 [onPointerDown] 判斷），雙擊或按序號位置的播放鈕臨時播放，右鍵或 ⋮
-/// 開選單。滑過時序號變播放鈕，⋮ 只在滑過或選取時出現。
+/// 表格的一列（`.srh-tr`）：高 [height]、圓角 8。點一下就播；按住 ⌘ 加減選取、
+/// ⇧ 選一段（[onPointerDown]），右鍵或 ⋮ 開選單。滑過時序號變播放鈕，⋮ 只在滑過或選取時出現。
 class SearchTableRow extends ConsumerStatefulWidget {
   const SearchTableRow({
     super.key,
@@ -383,7 +350,7 @@ class SearchTableRow extends ConsumerStatefulWidget {
   });
 
   /// 定值：清單靠它直接算出遠處的列在哪裡。
-  static const height = 50.0;
+  static const height = 66.0;
 
   final Track track;
 
@@ -422,29 +389,33 @@ class SearchTableRow extends ConsumerStatefulWidget {
 
 class _SearchTableRowState extends ConsumerState<SearchTableRow> {
   bool _hovered = false;
+  bool _modified = false;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.fmpColors;
     final t = context.t;
     final track = widget.track;
-    final name = ref.watch(pluginManifestProvider(track.ref.pluginId))?.name;
-    const r = Radius.circular(8);
     final small = TextStyle(
       fontSize: 12,
       letterSpacing: 0,
       color: colors.label2,
     );
     final Widget number;
-    if (widget.isCurrent && !_hovered) {
+    if (ref.watch(nowStateFor(track.ref)) == NowState.loading) {
+      number = LoadingRing(size: 15, color: colors.label);
+    } else if (widget.isCurrent && !_hovered) {
       number = Equalizer(playing: widget.playing, label: t.queue.nowPlaying);
     } else if (_hovered) {
       number = ShellButton(
         onTap: widget.onPlay,
         tooltip: t.search.actions.play,
         label: t.search.actions.play,
-        builder: (context, _) =>
-            FmpIcon(FmpIcons.play, size: 15, color: colors.label),
+        builder: (context, _) => FmpIcon(
+          widget.isCurrent && widget.playing ? FmpIcons.pause : FmpIcons.play,
+          size: 15,
+          color: colors.label,
+        ),
       );
     } else {
       number = Text(
@@ -452,12 +423,51 @@ class _SearchTableRowState extends ConsumerState<SearchTableRow> {
         style: small.copyWith(color: colors.label3).tabular,
       );
     }
+    final author = Row(
+      children: [
+        SourceMarkIcon(pluginId: track.ref.pluginId, size: 13),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            track.author,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: small.copyWith(height: 15 / 12),
+          ),
+        ),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, box) =>
+          _row(context, number, author, small, wide: box.maxWidth >= _wideFrom),
+    );
+  }
+
+  /// 至少這麼寬時作者自己一欄（決定 0143）。
+  static const _wideFrom = 860.0;
+
+  Widget _row(
+    BuildContext context,
+    Widget number,
+    Widget author,
+    TextStyle small, {
+    required bool wide,
+  }) {
+    final colors = context.fmpColors;
+    final t = context.t;
+    final track = widget.track;
+    const r = Radius.circular(8);
     return MouseRegion(
+      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: Listener(
         onPointerDown: (event) {
-          if (event.buttons & (kPrimaryButton | kSecondaryButton) != 0) {
+          // 只按一下是播；按著 ⌘ 或 ⇧ 才是選取。
+          _modified =
+              WindowChrome.commandKeyPressed ||
+              HardwareKeyboard.instance.isShiftPressed;
+          if (_modified || event.buttons & kSecondaryButton != 0) {
             widget.onPointerDown(event);
           }
         },
@@ -486,10 +496,15 @@ class _SearchTableRowState extends ConsumerState<SearchTableRow> {
                 ),
               ),
               child: SearchTableGrid(
+                author: wide ? author : null,
                 narrow: widget.narrow,
                 wrapMiddle: (middle) => GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onDoubleTap: widget.onPlay,
+                  // 螢幕閱讀器的點擊在 [FocusableTableRow]。
+                  excludeFromSemantics: true,
+                  onTap: () {
+                    if (!_modified) widget.onPlay();
+                  },
                   child: middle,
                 ),
                 number: Align(alignment: Alignment.centerRight, child: number),
@@ -497,7 +512,7 @@ class _SearchTableRowState extends ConsumerState<SearchTableRow> {
                   children: [
                     Cover(
                       url: track.coverUrl,
-                      size: 36,
+                      size: 40,
                       radius: context.fmpMetrics.radii.thumbnail,
                     ),
                     const SizedBox(width: 10),
@@ -521,7 +536,7 @@ class _SearchTableRowState extends ConsumerState<SearchTableRow> {
                               Flexible(
                                 child: Text(
                                   track.title,
-                                  maxLines: 1,
+                                  maxLines: wide ? 1 : 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 13,
@@ -542,35 +557,8 @@ class _SearchTableRowState extends ConsumerState<SearchTableRow> {
                               ],
                             ],
                           ),
-                          const SizedBox(height: 1),
-                          Text(
-                            track.author,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: small.copyWith(height: 15 / 12),
-                          ),
+                          if (!wide) ...[const SizedBox(height: 2), author],
                         ],
-                      ),
-                    ),
-                  ],
-                ),
-                source: Row(
-                  children: [
-                    SourceMarkIcon(pluginId: track.ref.pluginId, size: 15),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: Text(
-                        ref
-                                .watch(
-                                  pluginManifestProvider(track.ref.pluginId),
-                                )
-                                ?.mark
-                                ?.short ??
-                            name ??
-                            '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: small.copyWith(color: colors.label),
                       ),
                     ),
                   ],
@@ -604,37 +592,6 @@ class _SearchTableRowState extends ConsumerState<SearchTableRow> {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 分 P 數（`.part`）：高 17、圓角 5 的灰底小標「3P」。
-class PartBadge extends StatelessWidget {
-  const PartBadge({super.key, required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.fmpColors;
-    return Container(
-      height: 17,
-      padding: const EdgeInsets.symmetric(horizontal: 5),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: colors.fill2,
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Text(
-        context.t.search.parts.count(count: count),
-        style: TextStyle(
-          fontSize: 11,
-          height: 1,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0,
-          color: colors.label2,
         ),
       ),
     );
@@ -888,7 +845,8 @@ class _SearchPartTableRowState extends State<SearchPartTableRow> {
             narrow: widget.narrow,
             wrapMiddle: (middle) => GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onDoubleTap: widget.onPlay,
+              excludeFromSemantics: true,
+              onTap: widget.onPlay,
               child: middle,
             ),
             number: const SizedBox.shrink(),
@@ -925,7 +883,6 @@ class _SearchPartTableRowState extends State<SearchPartTableRow> {
                 ],
               ),
             ),
-            source: const SizedBox.shrink(),
             plays: const SizedBox.shrink(),
             duration: Text(
               widget.part.duration == null

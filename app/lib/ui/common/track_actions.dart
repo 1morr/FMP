@@ -9,6 +9,7 @@ import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/platform/web_links.dart';
 import 'package:fmp/platform/window_chrome.dart';
+import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/search/parts.dart';
@@ -78,6 +79,44 @@ Future<void> showTrackActions(
     );
   }
   if (chosen != null) await run(chosen, [track]);
+}
+
+/// 點一首歌（決定 0141），每一頁都走這裡：是目前這首就暫停或繼續，不然就播。
+/// [play] 是怎麼播；null 是臨時播放（多 P 影片整組播）。
+Future<void> tapTrack(
+  BuildContext context,
+  WidgetRef ref,
+  Track track, {
+  Future<void> Function()? play,
+}) {
+  if (ref.read(playbackProvider)?.track.ref == track.ref) {
+    return ref.read(playbackProvider.notifier).playPause();
+  }
+  if (play != null) return play();
+  return trackActionRunner(context, ref)(TrackAction.play, [track]);
+}
+
+/// 目前這首的「更多」（右側面板、播放頁）：曲目資訊，曲目有網址時加複製連結
+/// 與在瀏覽器開啟。從 [button] 的右下角長出來。
+Future<void> showCurrentTrackMenu(
+  BuildContext button,
+  WidgetRef ref,
+  Track track,
+) {
+  final box = button.findRenderObject()! as RenderBox;
+  return showTrackActions(
+    button,
+    ref,
+    track,
+    at: box.localToGlobal(box.size.bottomRight(Offset.zero)),
+    actions: [
+      TrackAction.trackInfo,
+      if (track.url != null) ...[
+        TrackAction.copyLink,
+        TrackAction.openInBrowser,
+      ],
+    ],
+  );
 }
 
 /// 做 [action]。多選時 [tracks] 依畫面上的順序。

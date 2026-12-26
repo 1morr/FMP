@@ -13,6 +13,7 @@ import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
+import 'package:fmp/ui/now_playing/spine.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 桌面播放膠囊的進度（`docs/design/DESIGN.md`〈桌面〉）：滑鼠版可以點或拖
@@ -170,10 +171,17 @@ void main() {
       expect(find.byKey(const Key('transport-seek-time')), findsNothing);
     });
 
+    final hintLine = find.byWidgetPredicate(
+      (w) =>
+          w is CustomPaint &&
+          w.painter is SpinePainter &&
+          (w.painter! as SpinePainter).hint != null,
+    );
+
     transportTest('hovering shows the time at the pointer and a hint line, '
         'and leaving removes them', (tester) async {
       expect(find.byKey(const Key('transport-seek-time')), findsNothing);
-      expect(find.byKey(const Key('spine-hint')), findsNothing);
+      expect(hintLine, findsNothing);
 
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: const Offset(600, 300));
@@ -188,7 +196,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('spine-hint')), findsOneWidget);
+      expect(hintLine, findsOneWidget);
       // 只是移上去，沒有 seek。
       expect(playback.seeks, isEmpty);
 
@@ -205,7 +213,7 @@ void main() {
       await mouse.moveTo(const Offset(600, 300));
       await tester.pump();
       expect(find.byKey(const Key('transport-seek-time')), findsNothing);
-      expect(find.byKey(const Key('spine-hint')), findsNothing);
+      expect(hintLine, findsNothing);
     });
   });
 

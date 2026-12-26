@@ -164,8 +164,12 @@ class Glass extends ConsumerStatefulWidget {
     this.variant = GlassVariant.regular,
     this.radius,
     this.tier,
+    this.still = false,
     required this.child,
   });
+
+  /// 底下現在什麼都沒有：直接畫出玻璃會得到的那個顏色，不做模糊與折射。看起來一樣。
+  final bool still;
 
   final GlassVariant variant;
 
@@ -251,10 +255,10 @@ class _GlassState extends ConsumerState<Glass> {
         child: content,
       );
     }
-    final emptyLight =
+    // 深色側欄的邊是一條均勻的細線，不畫粗細不一的邊光（決定 0137）。
+    final flatEdge =
         widget.variant == GlassVariant.side &&
-        theme.brightness == Brightness.dark &&
-        tier != GlassTier.minimal;
+        theme.brightness == Brightness.dark;
 
     return CustomPaint(
       painter: _ShadowPainter(cornerRadius, palette.shadow),
@@ -274,20 +278,26 @@ class _GlassState extends ConsumerState<Glass> {
                 ),
               ),
             ),
-            if (emptyLight) const Positioned.fill(child: _EmptySideLight()),
             content,
             Positioned.fill(
               child: IgnorePointer(
-                child: CustomPaint(
-                  painter: _RimPainter(
-                    radius: cornerRadius,
-                    light: palette.rimLight,
-                    white: palette.rimWhite,
-                    // 實心底上只留淡淡一道。
-                    strength: tier == GlassTier.minimal ? .4 : 1,
-                    glow: spec.glow,
-                  ),
-                ),
+                child: flatEdge
+                    ? DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(cornerRadius),
+                          border: Border.all(color: const Color(0x14FFFFFF)),
+                        ),
+                      )
+                    : CustomPaint(
+                        painter: _RimPainter(
+                          radius: cornerRadius,
+                          light: palette.rimLight,
+                          white: palette.rimWhite,
+                          // 實心底上只留淡淡一道。
+                          strength: tier == GlassTier.minimal ? .4 : 1,
+                          glow: spec.glow,
+                        ),
+                      ),
               ),
             ),
           ],
@@ -305,6 +315,18 @@ class _GlassState extends ConsumerState<Glass> {
     double shortSide,
   ) {
     if (tier == GlassTier.minimal) return ColoredBox(color: minimalFill);
+    // 播放頁的底是平滑的色場，折射與模糊看不出來：只疊那層薄填色。
+    if (widget.variant == GlassVariant.clear) {
+      return ColoredBox(color: palette.clearFill);
+    }
+    if (widget.still) {
+      return ColoredBox(
+        color: Color.alphaBlend(
+          palette.fillOf(widget.variant),
+          context.fmpColors.bg,
+        ),
+      );
+    }
     final spec = widget.variant._spec;
     final fill = palette.fillOf(widget.variant);
     final shape = lg.LiquidGlassShape.roundedRectangle(
@@ -391,69 +413,6 @@ class GlassPad extends ConsumerWidget {
       ],
     );
   }
-}
-
-/// 側欄底下空著時的三層明暗（根目錄 `DESIGN.md` 6.5）：左上與右下各一處淡淡
-/// 的光、右側微暗，看起來才是玻璃而不是一塊灰板。
-class _EmptySideLight extends StatelessWidget {
-  const _EmptySideLight();
-
-  @override
-  Widget build(BuildContext context) =>
-      const IgnorePointer(child: CustomPaint(painter: _EmptySidePainter()));
-}
-
-class _EmptySidePainter extends CustomPainter {
-  const _EmptySidePainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const white = Color(0xFFFFFFFF);
-    final rect = Offset.zero & size;
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment(-1, -.05),
-          end: Alignment(1, .05),
-          colors: [Color(0x00000000), Color.fromRGBO(0, 0, 0, .16)],
-          stops: [.55, 1],
-        ).createShader(rect),
-    );
-    void pool(Offset at, Size reach, List<(double, double)> stops) {
-      canvas
-        ..save()
-        ..clipRect(rect)
-        ..translate(at.dx, at.dy)
-        ..scale(reach.width, reach.height)
-        ..drawCircle(
-          Offset.zero,
-          1,
-          Paint()
-            ..shader = ui.Gradient.radial(
-              Offset.zero,
-              1,
-              [for (final (_, a) in stops) white.withValues(alpha: a)],
-              [for (final (at, _) in stops) at],
-            ),
-        )
-        ..restore();
-    }
-
-    pool(
-      Offset(size.width, size.height),
-      Size(size.width * .9, size.height * .3),
-      const [(0, .05), (1, 0)],
-    );
-    pool(Offset.zero, Size(size.width * 1.15, size.height * .4), const [
-      (0, .088),
-      (.55, .03),
-      (1, 0),
-    ]);
-  }
-
-  @override
-  bool shouldRepaint(_EmptySidePainter old) => false;
 }
 
 /// 玻璃自己的色值（根目錄 `DESIGN.md` 6.2、6.4、6.6）；實心底與字色在主題的

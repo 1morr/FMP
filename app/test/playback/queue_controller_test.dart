@@ -645,25 +645,6 @@ void main() {
       expect(container.read(playbackProvider)!.status, PlaybackStatus.playing);
     });
 
-    test('卡片的「下一首播放」 puts the temporary track after the queue track '
-        'and keeps playing it as the current track', () async {
-      await queue().add([track('a'), track('b')]);
-      await queue().playTemporarily(track('x'));
-      await settle();
-
-      queue().queueTemporaryNext();
-
-      expect(ids(), ['a', 'x', 'b']);
-      expect(currentInQueue(), 'x');
-      expect(playing(), 'x');
-      expect(loaded(), ['a.m4a', 'x.m4a']);
-      expect(temporary(), isNull);
-
-      finishCurrent();
-      await settle();
-      expect(playing(), 'b');
-    });
-
     test('removing the queue track to return to does not interrupt; it '
         'returns to the track that took its place, from the start', () async {
       await queue().add([track('a'), track('b')]);
@@ -985,23 +966,6 @@ void main() {
         expect(playing(), 'a');
         expect(failure()!.outcome, FailureOutcome.returnedToQueue);
         expect(temporary(), isNull);
-      });
-
-      test('卡片的「下一首播放」把正在播的與組內還沒播的分 P 排在原本那首後面，'
-          '聲音不中斷', () async {
-        await queue().add([track('a'), track('b')]);
-        await queue().playGroupTemporarily(parts);
-        await settle();
-        await queue().next();
-        await settle();
-        backend.calls.clear();
-
-        queue().queueTemporaryNext();
-
-        expect(ids(), ['a', 'p2', 'p3', 'b']);
-        expect(currentInQueue(), 'p2');
-        expect(temporary(), isNull);
-        expect(backend.calls.where((c) => c == 'load'), isEmpty);
       });
 
       test('連續臨時播放：組內時再臨時播放別首，回去的仍是最早的佇列位置', () async {

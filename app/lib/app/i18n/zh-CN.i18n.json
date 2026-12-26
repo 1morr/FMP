@@ -8,7 +8,6 @@
       "label": "主导航",
       "home": "首页",
       "library": "音乐库",
-      "queue": "队列",
       "settings": "设置",
       "search": "搜索",
       "backTo": "回到$tab"
@@ -17,18 +16,9 @@
       "hint": "搜索歌曲、歌手",
       "clear": "清除"
     },
-    "detail": {
-      "title": "正在播放",
-      "show": "显示详情面板",
-      "hide": "收起面板",
-      "empty": "目前没有播放的曲目",
-      "next": "下一首",
-      "description": "简介",
-      "noDescription": "这个音源没有提供简介。",
-      "plays": "次播放",
-      "comments": "条评论",
-      "albumBefore": "专辑《",
-      "albumAfter": "》"
+    "panel": {
+      "queue": "队列",
+      "resize": "调整面板宽度"
     },
     "library": {
       "empty": "还没有歌单"
@@ -45,7 +35,7 @@
     "previous": "上一首",
     "play": "播放",
     "pause": "暂停",
-    "temporaryTag": "临时"
+    "loading": "加载中"
   },
   "toast": {
     "retry": "重试",
@@ -78,17 +68,7 @@
       "playNext": "下一首播放",
       "addToQueue": "添加到队列"
     },
-    "tracks(plural, param=count)": {
-      "one": "$count 首",
-      "other": "$count 首"
-    },
-    "duration": {
-      "hoursMinutes": "$hours 小時 $minutes 分",
-      "minutes": "$minutes 分"
-    },
-    "played": "已播放 $count 首",
     "upNext": "接下來",
-    "shuffledOrder": "随机顺序",
     "nowPlaying": "正在播放",
     "clear": "清空队列",
     "remove": "从队列移除",
@@ -104,36 +84,7 @@
       "cancel": "取消",
       "confirm": "清空"
     },
-    "empty": {
-      "title": "队列是空的",
-      "body": "从搜索添加曲目，就会排在这里",
-      "search": "去搜索"
-    },
-    "columns": {
-      "track": "曲目",
-      "source": "音源",
-      "duration": "时长"
-    },
-    "hints": {
-      "dragOr": "拖动或",
-      "reorder": "调整顺序",
-      "remove": "移除",
-      "play": "播放"
-    },
-    "end": {
-      "off": "循环关闭：最后一首播完就停止",
-      "all": "列表循环开着：最后一首播完回到第 1 首",
-      "allShuffled": "列表循环开着：最后一首播完回到第 1 首，并重新打乱",
-      "one": "单曲循环开着：一直重复正在播的那首"
-    },
-    "temporary": {
-      "title": "临时播放",
-      "notInQueue": "不在队列里",
-      "returnTouch(rich)": "播完或切歌后回到下方第 $number 首「$title」，从 $position 继续（倒退 $seconds 秒）",
-      "returnTable(rich)": "播完或按上一首／下一首，回到下方第 $number 首「$title」，从 $position 继续（倒退 $seconds 秒）",
-      "returnRow": "回来时从 $position 继续",
-      "backToQueue": "现在回到队列"
-    }
+    "alreadyQueued": "已在队列里"
   },
   "playMode": {
     "shuffle": "随机",
@@ -177,19 +128,6 @@
       "body": "没有相符的曲目。试试少一点关键词，或检查有没有错字。"
     },
     "allLoaded": "已加载全部",
-    "hints": {
-      "doubleClick": "双击",
-      "play": "临时播放",
-      "multiSelect": "点选多选",
-      "rightClick": "右键",
-      "more": "更多"
-    },
-    "columns": {
-      "titleArtist": "标题／歌手",
-      "source": "音源",
-      "plays": "播放数",
-      "duration": "时长"
-    },
     "actions": {
       "play": "播放",
       "playHint": "临时播放，不动队列",
@@ -222,17 +160,9 @@
     "collapse": "收起",
     "collapseShortcut": "收起（$key）",
     "queue": "队列",
-    "position": "第 $number / $total 首",
     "nothingNext": "没有接下来的曲目",
     "progress": "播放进度",
     "source": "音源：$name",
-    "context": {
-      "queue": "队列 · 第 $number / $total 首",
-      "next": "下一首：$title",
-      "temporary": "临时播放",
-      "returnsTo": "播完回到队列第 $number 首",
-      "stopsAfter": "播完后停止"
-    },
     "pages": {
       "label": "画面：$page，第 $number 页，共 $total 页",
       "queue": "队列",
@@ -242,7 +172,6 @@
   },
   "trackInfo": {
     "title": "曲目信息",
-    "titleShortcut": "曲目信息（$key）",
     "close": "关闭",
     "closeShortcut": "关闭（$key）",
     "source": "音源",
@@ -261,9 +190,6 @@
     "openIn": "在 $source 打开"
   },
   "home": {
-    "charts": "近期热门",
-    "chartSources": "排行榜音源",
-    "chartCaption": "$title · 前 $count 名",
     "showMore": "显示第 $from–$to 名",
     "showLess": "收起",
     "offline": "没有网络",
@@ -287,12 +213,7 @@
       "failed": "这个音源暂时给不了排行榜。",
       "offlineTitle": "没有网络，排行榜加载不了",
       "offlineBody": "连上网络后按重试。队列照常可用。"
-    },
-    "coverShelf": "看封面挑歌",
-    "continueListening": "继续听",
-    "nowPlaying": "正在播放",
-    "temporary": "临时播放 · 播完回到队列第 $number 首",
-    "position": "第 $number / $total 首"
+    }
   },
   "settings": {
     "appearance": "外观",
@@ -315,5 +236,9 @@
     "rewindHint": "回到队列时，从离开前几秒接着播",
     "rewindSeconds": "$seconds 秒",
     "rewindNone": "不倒退"
+  },
+  "shelf": {
+    "back": "向前翻",
+    "forward": "向后翻"
   }
 }

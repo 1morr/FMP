@@ -10,12 +10,7 @@ import 'package:fmp/platform/audio_backend.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
-import 'package:fmp/ui/now_playing/mini_player.dart';
-import 'package:fmp/ui/now_playing/transport_bar.dart';
-import 'package:fmp/ui/queue/queue_page.dart';
-import 'package:fmp/ui/shell/app_shell.dart';
-import 'package:fmp/ui/shell/destination.dart';
-import 'package:go_router/go_router.dart';
+import 'package:fmp/ui/queue/up_next.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -186,10 +181,6 @@ void main() {
         playback()?.track.title == title &&
         playback()?.status == PlaybackStatus.playing;
 
-    final controls = find.byWidgetPredicate(
-      (w) => w is MiniPlayer || w is TransportBar,
-    );
-
     await openSearch(tester);
     await tester.enterText(find.byType(TextField), '合集');
     await tester.testTextInput.receiveAction(TextInputAction.search);
@@ -218,10 +209,6 @@ void main() {
     // 點父列：整組當成一首臨時播放，從第一個分 P 開始。
     await playSearchResult(tester, find.text('分 P 合集'));
     await waitUntil(() => playing('第一段'), reason: 'part 1 plays');
-    expect(
-      find.descendant(of: controls, matching: find.text('臨時')),
-      findsOneWidget,
-    );
     expect(container.read(temporaryPlayProvider)!.group, hasLength(2));
 
     // 第一段播完接第二段，佇列還停在原本那首。
@@ -249,13 +236,12 @@ void main() {
       reason: 'resumed 10 s before 0:30, at ${playback()!.position}',
     );
 
-    // 佇列頁：臨時播放沒有動佇列，只有原本那首。
-    GoRouter.of(tester.element(find.byType(AppShell)))
-        .go(Destination.queue.path);
-    await waitFor(find.byType(QueuePage));
-    final page = find.byType(QueuePage);
+    // 臨時播放沒有動佇列，只有原本那首，後面沒有別的。
+    await openQueue(tester);
+    await waitFor(find.byType(UpNext));
+    final page = find.byType(UpNext);
     expect(
-      find.descendant(of: page, matching: find.text('佇列那首')),
+      find.descendant(of: page, matching: find.text(t.player.nothingNext)),
       findsOneWidget,
     );
     expect(find.descendant(of: page, matching: find.text('第一段')), findsNothing);

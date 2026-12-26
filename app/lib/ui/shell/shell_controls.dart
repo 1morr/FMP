@@ -144,7 +144,7 @@ class _ShellButtonState extends State<ShellButton> {
         child: child,
       );
     }
-    // 自成一個節點：直接放在外殼的 Stack 裡時（搜尋圓鈕、詳情面板鈕），不然
+    // 自成一個節點：直接放在外殼的 Stack 裡時（搜尋圓鈕），不然
     // 名字與點擊會併進外層整個畫面的節點，螢幕閱讀器的框蓋住全螢幕。
     child = Semantics(
       container: true,

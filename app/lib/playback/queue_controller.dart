@@ -303,18 +303,6 @@ class QueueController extends Notifier<Queue> {
     );
   }
 
-  /// 佇列頁臨時播放卡片的「下一首播放」：把臨時播放的曲目（一組分 P 時是
-  /// 正在播的與組內還沒播的）插在目前那首後面，正在播的成為目前那首，聲音
-  /// 不中斷；原本那首算播過。
-  void queueTemporaryNext() {
-    final temporary = _temporary;
-    if (temporary == null) return;
-    _temporary = null;
-    final hadCurrent = state.current != null;
-    final inserted = state.playNext(temporary.group.sublist(temporary.index));
-    state = hadCurrent ? inserted.jumpTo(inserted.currentIndex! + 1) : inserted;
-  }
-
   /// 從 [index] 那首開始播；臨時播放就結束。
   Future<void> playAt(int index) {
     _failures = 0;

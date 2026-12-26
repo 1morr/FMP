@@ -120,6 +120,25 @@ void main() {
     );
   });
 
+  test('the width of the queue panel is kept across a restart, and going '
+      'back to the default too', () async {
+    await container.read(queuePanelWidthProvider.notifier).set(432.5);
+    await restart();
+    expect(container.read(queuePanelWidthProvider), 432.5);
+    await container.read(queuePanelWidthProvider.notifier).set(null);
+    await restart();
+    expect(container.read(queuePanelWidthProvider), isNull);
+  });
+
+  test('a stored panel width that makes no sense falls back to the '
+      'default', () async {
+    for (final raw in ['12', '9000', 'NaN', 'wide']) {
+      await SettingsStore(database).write('layout.queuePanelWidth', raw);
+      await restart();
+      expect(container.read(queuePanelWidthProvider), isNull, reason: raw);
+    }
+  });
+
   test('each choice is stored as its own fixed string, not a name in the '
       'code', () async {
     Future<String?> stored<T>(

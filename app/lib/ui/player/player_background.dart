@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/scheduler.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/ui/common/motion.dart';
+import 'package:fmp/ui/common/paced_clock.dart';
 import 'package:fmp/ui/player/ambient_colors.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,32 +19,19 @@ class PlayerBackground extends StatefulWidget {
   State<PlayerBackground> createState() => _PlayerBackgroundState();
 }
 
-class _PlayerBackgroundState extends State<PlayerBackground>
-    with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker(_tick);
-  final _time = ValueNotifier<double>(0);
-
-  /// 上次停下時的秒數：動畫停了再開時從這裡接著漂。
-  double _offset = 0;
-
-  void _tick(Duration elapsed) =>
-      _time.value = _offset + elapsed.inMicroseconds / 1e6;
+class _PlayerBackgroundState extends State<PlayerBackground> {
+  /// 漂移一秒 15 格：最快的色團每格移不到 1 個像素，看不出一格一格。
+  final _time = PacedClock(hz: 15);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final animate = !FmpMotion.reduced(context);
-    if (animate && !_ticker.isActive) {
-      _ticker.start();
-    } else if (!animate && _ticker.isActive) {
-      _offset = _time.value;
-      _ticker.stop();
-    }
+    _time.running =
+        !FmpMotion.reduced(context) && TickerMode.valuesOf(context).enabled;
   }
 
   @override
   void dispose() {
-    _ticker.dispose();
     _time.dispose();
     super.dispose();
   }
@@ -95,7 +82,7 @@ class _AmbientPainter extends CustomPainter {
   _AmbientPainter(this.colors, this.time) : super(repaint: time);
 
   final AmbientColors colors;
-  final ValueNotifier<double> time;
+  final PacedClock time;
 
   @override
   void paint(Canvas canvas, Size size) {

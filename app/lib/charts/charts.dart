@@ -16,8 +16,8 @@ final chartsClockProvider = Provider<DateTime Function()>(
 /// （brief〈之後的里程碑〉的不做清單）。
 const chartStaleAfter = Duration(hours: 1);
 
-/// 首頁的榜取前幾名（`docs/design/DESIGN.md`〈首頁〉）。
-const chartLength = 10;
+/// 首頁的榜取前幾名：最寬時四欄、每欄 5 首（根目錄 `DESIGN.md` 第 11 節）。
+const chartLength = 20;
 
 /// 一個音源的排行榜（`docs/design/home.html`）：各自抓、各自失敗、各自重試。
 class SourceChart {

@@ -69,6 +69,27 @@ class _TrafficLightsScope extends InheritedWidget {
   bool updateShouldNotify(_TrafficLightsScope oldWidget) => false;
 }
 
+/// 紅綠燈那一列在視窗裡的框與燈位。側欄、細欄與蓋住它們的播放頁都用這一組，
+/// 換頁時燈才不會動。
+typedef TrafficLightsPlace = ({
+  double left,
+  double top,
+  double width,
+  Offset spot,
+});
+const TrafficLightsPlace sideBarLights = (
+  left: 16,
+  top: 8,
+  width: 232,
+  spot: Offset(8, 14),
+);
+const TrafficLightsPlace navRailLights = (
+  left: 14,
+  top: 8,
+  width: 60,
+  spot: Offset(7, 14),
+);
+
 /// 側欄或細欄頂端讓給紅綠燈的那一列。量出它在視窗裡的框交給 [TrafficLights]：
 /// 第一顆按鈕的左上角照稿放在離這一列左上 [spot] 的地方；原生按鈕比稿上的燈大，
 /// 照稿會超出這一列時，原生端改成在 `minX`…`maxX` 裡置中（事實 M13）。

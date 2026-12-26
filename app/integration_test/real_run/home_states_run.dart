@@ -112,7 +112,7 @@ void main() {
           error: error,
         );
 
-    /// 稿的繼續聽：佇列 64 首、正在播第 6 首。
+    /// 佇列 64 首、正在播第 6 首。
     void playing() {
       queue.show(Queue.empty.add(queued).jumpTo(5));
       playback.set(
@@ -162,17 +162,13 @@ void main() {
       await run.system('resize-wide', 'resize', ['1280x800']);
       await settle();
       await both('wide');
-      // 稿的第二張：收起詳情面板（只有一個音源時 10 名已經排成兩欄）。
-      await tester.tap(find.byTooltip(t.shell.detail.hide));
+      // 收起佇列面板：榜多一欄。
+      await tester.tap(find.byKey(const Key('queue-button')));
       await settle();
       await both('wide-hidden');
-      await tester.drag(scroll.first, const Offset(0, -400));
+      await tester.tap(find.byKey(const Key('queue-button')));
       await settle();
-      await both('wide-continue');
-      await tester.drag(scroll.first, const Offset(0, 400));
-      await tester.tap(find.byTooltip(t.shell.detail.show));
-      await settle();
-      // 滑過第 2 名：名次變播放鈕、尾端浮出 ⋮（Flutter 裡的滑鼠，不動游標）。
+      // 滑過第 2 名：封面變播放鈕（Flutter 裡的滑鼠，不動游標）。
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
       await mouse.moveTo(tester.getCenter(find.text(ranked[1].title)));
@@ -180,7 +176,7 @@ void main() {
       await both('wide-hover');
       await mouse.moveTo(Offset.zero);
       await mouse.removePointer();
-      // 插件還在載入：照一個音源的版面畫兩欄 10 列骨架（票 18b）。
+      // 插件還在載入：只有骨架。
       charts.show(const ChartsState(starting: true));
       await settle();
       await both('wide-starting');
@@ -191,11 +187,6 @@ void main() {
       playing();
       await settle();
       await both('medium');
-      await tester.drag(scroll.first, const Offset(0, -400));
-      await settle();
-      await both('medium-continue');
-      await tester.drag(scroll.first, const Offset(0, 400));
-      await settle();
       await states('medium');
     } else {
       firstRun();
@@ -205,10 +196,7 @@ void main() {
       playing();
       await settle();
       await both('narrow');
-      await tester.drag(scroll.first, const Offset(0, -380));
-      await settle();
-      await both('narrow-continue');
-      await tester.drag(scroll.first, const Offset(0, 380));
+      await tester.drag(scroll.first, const Offset(0, -240));
       await settle();
       await tester.tap(find.text(t.home.showMore(from: 6, to: 10)));
       await settle();

@@ -259,8 +259,7 @@ void main() {
       expect(brightness(tester), Brightness.dark);
     });
 
-    testMac('the glass choices explain each choice and switch every glass '
-        'together', (tester) async {
+    testMac('the glass choices explain each choice and apply', (tester) async {
       await start(tester, desktop);
 
       for (final hint in ['折射、模糊與高光', '只有模糊，沒有折射', '實心背景']) {
@@ -268,7 +267,13 @@ void main() {
       }
       await tap(tester, find.text('輕量'));
 
-      expect(glassTiers(tester), {GlassTier.standard});
+      // 側欄底下沒有東西，畫的是玻璃會得到的顏色，看不出是哪一級；每塊玻璃
+      // 一起換在手機那條看。
+      expect(
+        ProviderScope.containerOf(tester.element(find.byType(SettingsPage)))
+            .read(glassEffectProvider),
+        GlassTier.standard,
+      );
     });
 
     testMac('the language popup names the system language', (tester) async {
