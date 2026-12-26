@@ -73,7 +73,7 @@ class _QueuePageState extends ConsumerState<QueuePage>
   final _headKey = GlobalKey();
   final _focus = FocusNode(debugLabel: 'queue table');
   late final KeyboardFocus _keyboard;
-  final _selectedRow = SelectedRow();
+  late final _selectedRow = SelectedRow(_focus);
   final _scrolled = ValueNotifier(false);
   late final ScrollController _scroll;
   bool _initialized = false;
@@ -420,7 +420,14 @@ class _QueuePageState extends ConsumerState<QueuePage>
     final entries = ref.read(queueProvider).entries;
     final alt = HardwareKeyboard.instance.isAltPressed;
     if (isMenuKey(event)) {
-      unawaited(_menuOnRow(_selectedId!));
+      final id = _selectedId!;
+      unawaited(
+        _selectedRow.openMenu(
+          event,
+          selection: () => _selectedId,
+          open: (at) => _showMenu(id, at),
+        ),
+      );
     } else if (!alt && key == LogicalKeyboardKey.arrowUp) {
       if (index > 0) setState(() => _selectedId = entries[index - 1].id);
       unawaited(_selectedRow.reveal());
@@ -447,11 +454,6 @@ class _QueuePageState extends ConsumerState<QueuePage>
       return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
-  }
-
-  Future<void> _menuOnRow(int id) async {
-    final at = await _selectedRow.revealForMenu();
-    if (at != null && mounted) await _showMenu(id, at);
   }
 
   Future<void> _showMenu(int id, Offset at) async {

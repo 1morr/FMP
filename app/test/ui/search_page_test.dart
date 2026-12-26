@@ -306,6 +306,30 @@ void main() {
       });
     }
 
+    for (final MapEntry(key: name, value: body) in menuKeyCases.entries) {
+      testWidgets('desktop: row keys: $name', (tester) async {
+        await start(
+          tester,
+          const Size(800, 600),
+          mouse: true,
+          state: manyResults(35),
+        );
+        await tabIntoTable(tester);
+        await body(
+          tester,
+          TablePage(
+            row: (number) => find.byKey(
+              ValueKey(TrackRef(pluginId: 'songs', trackId: '$number')),
+            ),
+            menuItem: '加入佇列',
+            lastRow: 34,
+            shrink: () => search.show(manyResults(2)),
+          ),
+        );
+        done();
+      });
+    }
+
     testWidgets('desktop: switching apps leaves the results where the mouse '
         'scrolled them', (tester) async {
       await start(
@@ -1278,6 +1302,8 @@ class _FakeSearch extends Search {
 
   /// 載入下一頁另外記：畫面填不滿時會自己叫。
   int loadMoreCalls = 0;
+
+  void show(SearchState value) => state = value;
 
   @override
   SearchState? build() => _initial;

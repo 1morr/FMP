@@ -83,9 +83,23 @@ class ShellInsets extends InheritedWidget {
 /// [rect] 是 [context] 裡面的一塊；null 是整塊。[context] 是清單（sliver）時
 /// 可以指定還沒建出來的一列，座標從清單的開頭算。
 void revealInPage(BuildContext context, {Rect? rect}) {
+  for (final (position, to) in _scrollsToReveal(context, rect)) {
+    position.jumpTo(to);
+  }
+}
+
+/// [context] 那一塊不用捲就整塊看得到（[revealInPage] 不會動）。
+bool isInSight(BuildContext context) => _scrollsToReveal(context, null).isEmpty;
+
+/// 要看到 [context] 裡的 [rect]，哪些捲動區要捲到哪裡；不用動的不列。
+List<(ScrollPosition, double)> _scrollsToReveal(
+  BuildContext context,
+  Rect? rect,
+) {
   final page = ShellInsets.of(context);
   final bar = ShellInsets.topBarOf(context);
   final target = context.findRenderObject()!;
+  final scrolls = <(ScrollPosition, double)>[];
   var viewport = RenderAbstractViewport.maybeOf(target);
   var scroll = Scrollable.maybeOf(context);
   while (viewport != null && scroll != null) {
@@ -103,10 +117,11 @@ void revealInPage(BuildContext context, {Rect? rect}) {
     final to = math
         .min(last, math.max(first, position.pixels))
         .clamp(position.minScrollExtent, position.maxScrollExtent);
-    if (to != position.pixels) position.jumpTo(to);
+    if (to != position.pixels) scrolls.add((position, to));
     viewport = RenderAbstractViewport.maybeOf(viewport.parent);
     scroll = Scrollable.maybeOf(scroll.context);
   }
+  return scrolls;
 }
 
 /// 使用者用鍵盤（Tab、方向鍵）把焦點移到了 [target]，外殼發的（`AppShell`）。

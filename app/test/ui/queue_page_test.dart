@@ -1292,6 +1292,33 @@ void main() {
       });
     }
 
+    for (final MapEntry(key: name, value: body) in menuKeyCases.entries) {
+      desktopTest('desktop: row keys: $name', (tester) async {
+        await start(
+          tester,
+          const Size(800, 600),
+          count: 35,
+          current: 1,
+          platform: TargetPlatform.macOS,
+        );
+        await tabIntoTable(tester);
+        await body(
+          tester,
+          TablePage(
+            row: (number) => rowOf('Song $number'),
+            menuItem: '從佇列移除',
+            lastRow: 34,
+            shrink: () {
+              final queue = container.read(queueProvider.notifier);
+              for (var i = 34; i > 0; i--) {
+                queue.remove(i);
+              }
+            },
+          ),
+        );
+      });
+    }
+
     desktopTest('desktop: switching apps leaves the page where the mouse '
         'scrolled it', (tester) async {
       await start(tester, desktop, platform: TargetPlatform.macOS);

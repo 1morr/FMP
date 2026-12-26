@@ -191,30 +191,78 @@ class _SelectedRowSliverState extends State<SelectedRowSliver> {
 /// （[FocusableTableRow.selectedRow]），長的清單另外登記它該在的位置
 /// （[SelectedRowSliver]）。不用 GlobalKey：視窗跨過寬度分級時，它會在排版
 /// 途中從舊的列搬到新的列，輔助功能開著時框架的斷言就一直跳。
+///
+/// 列不在畫面上時要等幾幀才捲得到。等的期間使用者可能又移動了選取、換了
+/// 頁：新的一次一來，舊的就作廢；表格的焦點（[table]）不在了也作廢。
 class SelectedRow {
+  SelectedRow(this.table);
+
+  final FocusNode table;
+
   BuildContext? _row;
   _SelectedRowSliverState? _place;
 
+  /// 第幾次捲動，用來認出作廢的那些。
+  int _turn = 0;
+  bool _revealing = false;
+
+  /// 選單剛打開，焦點還沒移過去。
+  bool _opening = false;
+
   /// 等選取或焦點的變化畫出來，再把那一列捲到看得到的地方。只在使用者用
   /// 鍵盤移動或開選單時呼叫；切回 App、關掉選單時框架把焦點還回來，不捲。
-  Future<void> reveal() async {
+  /// 回傳捲到了沒有：作廢或沒有那一列時是 false。
+  Future<bool> reveal() async {
+    final turn = ++_turn;
+    _revealing = true;
+    var done = false;
     // 列不在時先捲到它該在的位置，下一幀建出來再對準。清單的總長在捲到之前
     // 是估的，往底部跳可能先被截短，所以多試幾次。
-    for (var i = 0; i < 6; i++) {
+    for (var i = 0; i < 6 && !done; i++) {
       await WidgetsBinding.instance.endOfFrame;
-      if (_row case final row? when row.mounted) return revealInPage(row);
-      if (_place case final place? when place.mounted) place._reveal();
+      if (turn != _turn) return false;
+      if (!table.hasPrimaryFocus) break;
+      if (_row case final row? when row.mounted) {
+        revealInPage(row);
+        done = true;
+      } else if (_place case final place? when place.mounted) {
+        place._reveal();
+      }
     }
+    _revealing = false;
+    return done;
   }
 
-  /// 鍵盤開選單的位置：把那一列捲出來，回傳它左下角的螢幕座標；沒有那一列
-  /// 時是 null。
-  Future<Offset?> revealForMenu() async {
-    await reveal();
-    await WidgetsBinding.instance.endOfFrame;
+  /// 按下選單鍵（[isMenuKey]）：[open] 在選取那一列的左下角（螢幕座標）打開
+  /// 選單。那一列看得到時馬上開，不然先捲出來；等的期間又按了方向鍵、表格
+  /// 失去焦點或 [selection] 變了，就不開。按住不放與選單正要打開時不理。
+  Future<void> openMenu(
+    KeyEvent event, {
+    required Object? Function() selection,
+    required void Function(Offset at) open,
+  }) async {
+    if (event is! KeyDownEvent || _opening) return;
+    final selected = selection();
+    final now = _row;
+    if (_revealing || now == null || !now.mounted || !isInSight(now)) {
+      final revealed = reveal();
+      final turn = _turn;
+      if (!await revealed) return;
+      // 捲到的位置下一幀才畫好。
+      await WidgetsBinding.instance.endOfFrame;
+      if (turn != _turn || !table.hasPrimaryFocus || selection() != selected) {
+        return;
+      }
+    }
     final row = _row;
-    if (row == null || !row.mounted) return null;
+    if (row == null || !row.mounted) return;
     final box = row.findRenderObject()! as RenderBox;
-    return box.localToGlobal(box.size.bottomLeft(Offset.zero));
+    open(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+    // 焦點要到下一幀才進選單，在那之前再按一次會疊開第二層。
+    _opening = true;
+    for (var i = 0; i < 3 && table.hasPrimaryFocus; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    _opening = false;
   }
 }

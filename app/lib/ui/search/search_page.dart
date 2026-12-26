@@ -66,7 +66,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
   final _scroll = ScrollController();
   final _focus = FocusNode(debugLabel: 'search results');
   late final KeyboardFocus _keyboard;
-  final _selectedRow = SelectedRow();
+  late final _selectedRow = SelectedRow(_focus);
 
   late final DockHidden _dock;
 
@@ -237,13 +237,6 @@ class _SearchPageState extends ConsumerState<SearchPage>
     _anchor = track;
   }
 
-  Future<void> _menuOnRow(Track track) async {
-    final at = await _selectedRow.revealForMenu();
-    if (at != null && mounted) {
-      await showTrackActions(context, ref, track, at: at);
-    }
-  }
-
   KeyEventResult _onKey(FocusNode node, KeyEvent event, List<Track> tracks) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
@@ -256,7 +249,14 @@ class _SearchPageState extends ConsumerState<SearchPage>
     if (!node.hasPrimaryFocus) return KeyEventResult.ignored;
     final at = tracks.indexWhere((t) => t.ref == _anchor);
     if (isMenuKey(event) && at >= 0) {
-      unawaited(_menuOnRow(tracks[at]));
+      unawaited(
+        _selectedRow.openMenu(
+          event,
+          selection: () => _anchor,
+          open: (point) =>
+              showTrackActions(context, ref, tracks[at], at: point),
+        ),
+      );
       return KeyEventResult.handled;
     }
     final keys = HardwareKeyboard.instance;

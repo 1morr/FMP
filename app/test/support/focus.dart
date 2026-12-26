@@ -163,3 +163,196 @@ Future<void> expectFarRowsComeBack(
     expectRinged(2);
   }
 }
+
+/// 有表格的一頁，給 [menuKeyCases] 用。開始時表格有鍵盤焦點、選取第 1 列，
+/// 內容比畫面長。
+class TablePage {
+  const TablePage({
+    required this.row,
+    required this.menuItem,
+    required this.shrink,
+    this.lastRow,
+  });
+
+  /// 第幾首（從 1 數）的列。
+  final Finder Function(int number) row;
+
+  /// 選單裡的一項，每一層選單有一個。
+  final String menuItem;
+
+  /// 捲到底時看得到、點了會選取的列；底部不是列的頁面是 null。
+  final int? lastRow;
+
+  /// 把清單變短到只剩幾首，選取的那首不一定還在。
+  final void Function() shrink;
+}
+
+/// 選單鍵（Shift+F10）與捲動等待的那幾幀：三頁（首頁、佇列、搜尋）的行為
+/// 要一致，各自用同一組情況測。
+final menuKeyCases =
+    <String, Future<void> Function(WidgetTester tester, TablePage page)>{
+      'opens without waiting when the row is in sight': (tester, page) async {
+        await _menuKey(tester);
+        await tester.pump();
+        expect(find.text(page.menuItem), findsOneWidget);
+        await _expectOneMenu(tester, page);
+      },
+      for (final far in [false, true])
+        'pressed twice opens one menu${far ? ' for a row far away' : ''}':
+            (tester, page) async {
+              if (far) await wheelToEnd(tester);
+              await _menuKey(tester);
+              await _menuKey(tester);
+              await _expectOneMenu(tester, page);
+            },
+      for (final far in [false, true])
+        'held down opens one menu${far ? ' for a row far away' : ''}':
+            (tester, page) async {
+              if (far) await wheelToEnd(tester);
+              const key = LogicalKeyboardKey.contextMenu;
+              await tester.sendKeyDownEvent(key);
+              for (var i = 0; i < 3; i++) {
+                await tester.sendKeyRepeatEvent(key);
+              }
+              await tester.pump();
+              await tester.sendKeyRepeatEvent(key);
+              await tester.sendKeyUpEvent(key);
+              await _expectOneMenu(tester, page);
+            },
+      'opens again after it was closed': (tester, page) async {
+        for (var i = 0; i < 2; i++) {
+          await _menuKey(tester);
+          await _expectOneMenu(tester, page);
+        }
+      },
+      for (final root in [false, true])
+        'does not open over ${root ? 'the player' : 'another page'} pushed '
+            'meanwhile': (tester, page) async {
+          final position = await _scrollAway(tester, page);
+          final left = position.pixels;
+          await _menuKey(tester);
+          _push(root: root);
+          await tester.pumpAndSettle();
+          expect(find.text('another page'), findsOneWidget);
+          expect(find.text(page.menuItem), findsNothing);
+          expect(position.pixels, left);
+        },
+      'does not open once the selection moved on': (tester, page) async {
+        await _scrollAway(tester, page);
+        await _menuKey(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        expect(find.text(page.menuItem), findsNothing);
+        expectRingInSight(tester, page.row(2));
+      },
+      'does not open once another row was clicked': (tester, page) async {
+        if (page.lastRow case final last?) {
+          await _scrollAway(tester, page);
+          await _menuKey(tester);
+          await tester.tap(page.row(last), kind: PointerDeviceKind.mouse);
+          await tester.pump(kDoubleTapTimeout);
+          await tester.pumpAndSettle();
+          expect(find.text(page.menuItem), findsNothing);
+        }
+      },
+      'does not open once the table lost the focus': (tester, page) async {
+        await _scrollAway(tester, page);
+        await _menuKey(tester);
+        FocusManager.instance.primaryFocus!.unfocus();
+        await tester.pumpAndSettle();
+        expect(find.text(page.menuItem), findsNothing);
+      },
+      'an arrow key does not scroll the page after it was left':
+          (tester, page) async {
+            final position = await _scrollAway(tester, page);
+            final left = position.pixels;
+            await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+            _push(root: false);
+            await tester.pumpAndSettle();
+            expect(find.text('another page'), findsOneWidget);
+            expect(position.pixels, left);
+          },
+      'quick arrow keys end on the last selected row': (tester, page) async {
+        await _scrollAway(tester, page);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        expectRingInSight(tester, page.row(4));
+      },
+      for (final menu in [false, true])
+        'the list may shrink while ${menu ? 'the menu' : 'an arrow key'} waits':
+            (tester, page) async {
+              final position = await _scrollAway(tester, page);
+              if (menu) {
+                await _menuKey(tester);
+              } else {
+                await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+              }
+              page.shrink();
+              await tester.pumpAndSettle();
+              expect(tester.takeException(), isNull);
+              expect(
+                position.pixels,
+                inInclusiveRange(0, position.maxScrollExtent),
+              );
+              expect(
+                find.text(page.menuItem).evaluate().length,
+                lessThanOrEqualTo(1),
+              );
+            },
+    };
+
+/// 畫面上唯一的外框在 [row] 上，沒被頂列與播放列（離底 16、高 64）蓋住。
+void expectRingInSight(WidgetTester tester, Finder row) {
+  final ring = find.byWidgetPredicate((w) => w is FocusRing && w.visible);
+  expect(ring, findsOneWidget);
+  expect(find.descendant(of: row, matching: ring), findsOneWidget);
+  final rect = tester.getRect(ring);
+  expect(rect.top, greaterThanOrEqualTo(58));
+  expect(rect.bottom, lessThanOrEqualTo(tester.view.physicalSize.height - 80));
+}
+
+/// 按一下 Shift+F10，不等下一幀。
+Future<void> _menuKey(WidgetTester tester) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+}
+
+/// 只有一層選單，按一次 Esc 就關掉。
+Future<void> _expectOneMenu(WidgetTester tester, TablePage page) async {
+  await tester.pumpAndSettle();
+  expect(find.text(page.menuItem), findsOneWidget);
+  await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+  await tester.pumpAndSettle();
+  expect(find.text(page.menuItem), findsNothing);
+}
+
+/// 把第 1 列捲到看不到的地方，回傳頁面的捲動位置。
+Future<ScrollPosition> _scrollAway(WidgetTester tester, TablePage page) async {
+  final position = tester
+      .state<ScrollableState>(
+        find.ancestor(of: page.row(1), matching: find.byType(Scrollable)).first,
+      )
+      .position;
+  await wheelToEnd(tester);
+  final row = page.row(1);
+  expect(
+    row.evaluate().isEmpty || tester.getRect(row).bottom < 58,
+    isTrue,
+    reason: 'row 1 is still in sight',
+  );
+  return position;
+}
+
+/// 從有焦點的地方換到另一頁：外殼裡的一頁，或蓋住整個外殼的（[root]）。
+void _push({required bool root}) {
+  final context = FocusManager.instance.primaryFocus!.context!;
+  Navigator.of(context, rootNavigator: root).push(
+    MaterialPageRoute<void>(
+      builder: (_) => const Scaffold(body: Center(child: Text('another page'))),
+    ),
+  );
+}

@@ -943,6 +943,33 @@ void main() {
       });
     }
 
+    for (final MapEntry(key: name, value: body) in menuKeyCases.entries) {
+      testMac('row keys: $name', (tester) async {
+        await startPlaying(tester, const Size(800, 600));
+        await tab(tester);
+        await body(
+          tester,
+          TablePage(
+            row: (number) => find.byKey(
+              ValueKey((
+                'chart',
+                number - 1,
+                TrackRef(pluginId: 'demo', trackId: 'demo$number'),
+              )),
+            ),
+            menuItem: '加入佇列',
+            shrink: () => charts.show(
+              ChartsState(
+                sources: [
+                  ready('demo', tracks: [track('demo9')]),
+                ],
+              ),
+            ),
+          ),
+        );
+      });
+    }
+
     testMac('the arrow keys move between the covers and keep them in sight', (
       tester,
     ) async {

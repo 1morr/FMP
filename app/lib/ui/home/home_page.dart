@@ -62,7 +62,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   final _scroll = ScrollController();
   final _scrolled = ValueNotifier(false);
   final _focus = FocusNode(debugLabel: 'home charts');
-  final _selectedRow = SelectedRow();
+  late final _selectedRow = SelectedRow(_focus);
   late final KeyboardFocus _keyboard;
 
   /// 手機與桌面的榜展開到第 10 名。
@@ -99,11 +99,6 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   void _menu(Track track, Offset at) =>
       unawaited(showTrackActions(context, ref, track, at: at));
-
-  Future<void> _menuOnRow(Track track) async {
-    final at = await _selectedRow.revealForMenu();
-    if (at != null && mounted) _menu(track, at);
-  }
 
   void _select(Track track) {
     setState(() => _selected = track.ref);
@@ -143,7 +138,13 @@ class _HomePageState extends ConsumerState<HomePage> {
     final tracks = _visibleTracks();
     final at = tracks.indexWhere((t) => t.ref == _selected);
     if (isMenuKey(event) && at >= 0) {
-      if (event is KeyDownEvent) unawaited(_menuOnRow(tracks[at]));
+      unawaited(
+        _selectedRow.openMenu(
+          event,
+          selection: () => _selected,
+          open: (point) => _menu(tracks[at], point),
+        ),
+      );
       return KeyEventResult.handled;
     }
     switch (event.logicalKey) {
