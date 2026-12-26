@@ -202,23 +202,49 @@ e6da725d exit=0
 
 ## 三個音源的登入憑證（審查後補的驗收項）
 
-驗在 `e8355088`。預設規則抓不到這些（新測試在加規則前紅了 45 條），`.gitleaks.toml` 加了 6 條自訂規則。
+驗在 `f63d339f`。
 
-暫存 clone 裡把一行假值寫進 `lib/`，真的 `git commit`（值在執行時接出來）：
+**更正**：上一版（`e8355088`）寫「同一行多個憑證時輸出不帶出任何值」是錯的。`--verbose` 的 `Finding:` 行只遮當筆命中的值，
+前後文裡的其他憑證會露出片段；當時的測試只比整串完整值，所以沒抓到。另外多段的 `ya29.` 與未編碼的 `SESSDATA` 只吃到前半段。
+現在 hook 與閘門都不用 `--verbose`，輸出格式是 `.gitleaks-report.tmpl`，只有規則、檔案、行號；
+測試改成斷言輸出不含任何憑證的連續 6 字元片段。本檔上面幾節的輸出是舊格式（`7a579588`），裡面只有一筆命中、值已遮掉。
+
+改完前新測試是紅的；改完 `secret_scan_gate_test.dart` 與 `pre_commit_hook_test.dart` 共 121 個全過。
+
+暫存 clone 裡把假值寫進 `lib/`，真的 `git commit`（值在執行時接出來）。同一個值會出現兩行，是 gitleaks 另外把 `%2C` 解碼後又命中一次：
 
 ```text
-SESSDATA (header): exit=1 bilibili-sessdata
-bili_jct (JSON): exit=1 bilibili-bili-jct
-MUSIC_U (constant): exit=1 netease-music-u
-__csrf (header): exit=1 netease-csrf
-ya29 (constant): exit=1 google-access-token
-upsig (URL): exit=1 bilibili-upsig
-short fakes + *** + w_rid (mixed): exit=0 
+1 同一行多個（JSON）: exit=1 片段外洩=無 | netease-csrf lib/zz_t.txt:1; bilibili-bili-jct lib/zz_t.txt:1; bilibili-upsig lib/zz_t.txt:1
+1 同一行多個（Cookie 標頭）: exit=1 片段外洩=無 | bilibili-sessdata lib/zz_t.txt:1; bilibili-bili-jct lib/zz_t.txt:1; netease-csrf lib/zz_t.txt:1; bilibili-sessdata lib/zz_t.txt:1
+2 多段 ya29.: exit=1 片段外洩=無 | google-access-token lib/zz_t.txt:1
+2 ya29.c.: exit=1 片段外洩=無 | google-access-token lib/zz_t.txt:1
+2 未編碼 SESSDATA: exit=1 片段外洩=無 | bilibili-sessdata lib/zz_t.txt:1
+3 TypeScript 型別: exit=1 片段外洩=無 | bilibili-bili-jct lib/zz_t.txt:1
+3 後綴名稱: exit=1 片段外洩=無 | netease-music-u lib/zz_t.txt:1
+3 csrf_token: exit=1 片段外洩=無 | netease-csrf lib/zz_t.txt:1
+3 __csrf_token: exit=1 片段外洩=無 | netease-csrf lib/zz_t.txt:1
+3 Dart 三引號: exit=1 片段外洩=無 | bilibili-sessdata lib/zz_t.txt:1; bilibili-sessdata lib/zz_t.txt:1
+3 Dart 多行: exit=1 片段外洩=無 | netease-music-u lib/zz_t.txt:1
+3 cookies.txt（Tab）: exit=1 片段外洩=無 | bilibili-sessdata lib/zz_t.txt:1; bilibili-sessdata lib/zz_t.txt:1
+放行：短假值、***、w_rid: exit=0 片段外洩=無
+--- 一次完整輸出（git commit 的 stdout 加 stderr，終端色碼去掉）
+11:28PM WRN leaks found: 3
+
+bilibili-bili-jct lib/zz_t.txt:1
+bilibili-sessdata lib/zz_t.txt:1
+bilibili-sessdata lib/zz_t.txt:1
+pre-commit: gitleaks 沒過（上面列了檔案、行號、規則）。真的密鑰：拿掉它；誤報：在 .gitleaks.toml 加一條最小的排除
+
+--- linked worktree，從子目錄 git commit -a: exit=1
+11:28PM WRN leaks found: 1
+
+bilibili-bili-jct lib/main.dart:394
+pre-commit: gitleaks 沒過（上面列了檔案、行號、規則）。真的密鑰：拿掉它；誤報：在 .gitleaks.toml 加一條最小的排除
 ```
 
-全部寫法（Cookie 標頭、JSON、JSON 字串裡的 JSON、瀏覽器匯出的 `name`／`value`、Dart 常數、換行的常數）、
-同一行多個憑證時輸出不帶出任何值、短假值放行：`app/test/tool/secret_scan_gate_test.dart`。
-staged 改動的掃描 5 次：29、28、26、26、26 ms。
+樣板檔不見時 commit 也被擋（gitleaks 回 `Invalid report template`，不會放行）。staged 改動的掃描 5 次：29、29、28、26、28 ms。
+
+已知抓不到（票的範圍外）：`name` 與 `value` 不相鄰或順序顛倒的 cookie 匯出、位置參數建構子、把值拆成兩段的字串。
 
 門檻依據的真值格式（2026-12-26 網路查證，沒有拿真帳號的值比對）：
 
@@ -228,12 +254,27 @@ staged 改動的掃描 5 次：29、28、26、26、26 ms。
 
 repo 裡現有的假值最長 16 字元（`existing-music-u`、`bilibili-session`），`upsig` 的最長 10 字元。
 
-用新規則重掃（`e8355088` 前的工作樹內容、`origin/main..HEAD` 94 個提交、同一段的 commit 訊息）：都是 no leaks found。
+`f63d339f` 上用新規則重掃工作樹、`origin/main..HEAD` 與 commit 訊息：
+
+```text
+# 工作樹
+11:28PM INF scanned ~15294472 bytes (15.29 MB) in 1.43s
+11:28PM INF no leaks found
+
+# origin/main..f63d339f
+11:28PM INF 99 commits scanned.
+11:28PM INF scanned ~2386047 bytes (2.39 MB) in 226ms
+11:28PM INF no leaks found
+
+# commit 訊息
+11:28PM INF scanned ~10722 bytes (10.72 KB) in 14.4ms
+11:28PM INF no leaks found
+```
 
 二進位檔：git 判定為二進位的檔（內容含 NUL），`gitleaks git --pre-commit --staged` 回 no leaks found；
 `gitleaks dir` 掃得到認不出類型的（`.dat`、沒有副檔名），跳過 `.png`、`.bin`（預設的路徑排除）與 SQLite（`-l debug` 看得到 `skipping binary file`），zip 也沒掃到。
 
 ## 快速閘門與沒跑的部分
 
-`7a579588` 與它前一個 commit 都經 pre-commit 跑完快速閘門，全部 `ok`。完整閘門只跑到密鑰掃描；
+`7a579588` 與它前一個 commit、以及 `e8355088`、`f63d339f` 都經 pre-commit 跑完快速閘門，全部 `ok`。完整閘門只在 `7a579588` 跑到密鑰掃描；
 四平台的建置、原生測試、integration_test、插件打包檢查沒跑（這張票不改 App 的程式）。
