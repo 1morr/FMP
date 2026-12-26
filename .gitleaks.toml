@@ -1,0 +1,32 @@
+# gitleaks 的設定（docs/development.md〈開發環境與閘門〉）：`.githooks/pre-commit`
+# 與完整閘門的 `secret scan (gitleaks)` 都讀它。
+#
+# 排除誤報只用「路徑加值的樣式」兩個條件都符合（condition = "AND"），
+# 只對那一條規則；不關規則、不整個資料夾放行。
+
+[extend]
+useDefault = true
+
+# YouTube 網頁端寫在前端裡、人人相同的公開 InnerTube key，不是我們的密鑰。
+[[allowlists]]
+description = "public InnerTube WEB client key (legacy app)"
+targetRules = ["gcp-api-key"]
+condition = "AND"
+paths = ['''^lib/core/utils/innertube_utils\.dart$''']
+regexes = ['''^AIzaSyAO[A-Za-z0-9_-]{27}qcW8$''']
+
+# 網易雲 weapi 協定的固定 AES 預設密鑰，所有用戶端相同、公開。
+[[allowlists]]
+description = "public NetEase weapi preset key (legacy app)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^lib/core/utils/netease_crypto\.dart$''']
+regexes = ['''^0CoJUm6Q[A-Za-z0-9]{4}8jud$''']
+
+# 舊版 log 遮蔽測試的假值：測試要有一個像 key 的字串才看得出有沒有遮掉。
+[[allowlists]]
+description = "fake API key in the legacy log redaction test"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^test/core/logger/redaction_test\.dart$''']
+regexes = ['''^sk-live-[a-z0-9]{5}f123$''']

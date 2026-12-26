@@ -34,13 +34,14 @@ void main() {
     expect(names(quick: true), quickSteps);
   });
 
-  test('the full gate runs the quick steps first, then builds, the macOS '
+  test('the full gate runs the quick steps first, then scans for secrets, builds, the macOS '
       'native tests and integration tests on all four platforms, then checks '
       'the plugin bundles', () {
     final full = names(quick: false);
 
     expect(full.take(quickSteps.length), quickSteps);
     expect(full.skip(quickSteps.length), [
+      'secret scan (gitleaks)',
       'build macos',
       'build macos native tests',
       'build ios',

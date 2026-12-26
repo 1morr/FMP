@@ -1,10 +1,22 @@
 #!/bin/sh
 # commit 前的檢查（docs/development.md〈開發環境與閘門〉）。啟用：git config core.hooksPath .githooks
+# - 每次 commit：gitleaks 掃 staged 的改動（設定在 .gitleaks.toml）。
 # - 改到 app/：跑新版的快速閘門（裡面含文件檢查）。
 # - 沒改到 app/、但改到文件或票：只跑文件檢查；改到 scripts/ 的檢查腳本時再跑它們的測試。
 # - 只改舊版：都不跑，舊版的緊急修正不受新版閘門影響。
 # --no-renames：把檔案搬出 app/ 時，預設只會列出新路徑。
 staged=$(git diff --cached --name-only --no-renames)
+
+# 密鑰掃描排最前面，只改舊版的 commit 也要掃。要在下面清掉 GIT_* 之前跑：
+# `git commit -a`、`git commit <路徑>` 的暫時 index 靠 GIT_INDEX_FILE 傳進來。
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: 找不到 gitleaks。安裝：brew install gitleaks（其他平台：https://github.com/gitleaks/gitleaks/releases）" >&2
+  exit 1
+fi
+gitleaks git --pre-commit --staged --redact --verbose --no-banner --log-level=warn . || {
+  echo "pre-commit: gitleaks 沒過（上面列了檔案、行號、規則）。真的密鑰：拿掉它；誤報：在 .gitleaks.toml 加一條最小的排除" >&2
+  exit 1
+}
 
 # git 給 hook 的 GIT_DIR、GIT_INDEX_FILE 等變數會讓 flutter 把自己 SDK 的
 # 版本讀成 0.0.0-unknown，pub get 就解不出依賴；文件檢查的測試也會開暫存 repo。
