@@ -145,10 +145,6 @@ class QueueController extends Notifier<Queue> {
   /// 連續幾首播不了；有一首開始播就歸零。
   int _failures = 0;
 
-  /// 臨時播放中移除了要回去的那首、退到前一首（[Queue.stepsBackOnRemove]）時，
-  /// 前一首的 [QueueEntry.id]：播完臨時的那首回到它時停著，不出聲。
-  int? _stopsAt;
-
   @override
   Queue build() {
     ref.listen(playbackProvider, (previous, next) {
@@ -223,15 +219,17 @@ class QueueController extends Notifier<Queue> {
   void _preloadUpcoming() => _playback.preloadNext(_upcoming());
 
   /// 接下來會播的曲目：臨時播放時是組內的下一個，已是最後一個就是要回去的
-  /// 佇列目前那首；單曲循環時是同一首（自然播完時重播），否則是佇列的下一首
-  /// （[Queue.upcoming]）。
+  /// 佇列目前那首（回去會停住時沒有，[TemporaryPlay.stopsAt]）；單曲循環時是
+  /// 同一首（自然播完時重播），否則是佇列的下一首（[Queue.upcoming]）。
   Track? _upcoming() {
     final current = state.current;
-    if (_temporary?.next case final part?) return part.track;
+    final temporary = _temporary;
+    if (temporary?.next case final part?) return part.track;
     if (current == null) return null;
-    // 回到它時停著，不必預載。
-    if (_temporary != null && current.id == _stopsAt) return null;
-    if (_temporary != null || state.repeat == Repeat.one) return current.track;
+    if (temporary != null) {
+      return temporary.stopsAt(current) ? null : current.track;
+    }
+    if (state.repeat == Repeat.one) return current.track;
     return state.upcoming?.track;
   }
 
@@ -249,8 +247,8 @@ class QueueController extends Notifier<Queue> {
   /// 循環依序切到下一個：不循環 → 列表 → 單曲 → 不循環。
   void cycleRepeat() => state = state.withRepeat(state.repeat.cycled);
 
-  /// 加入佇列：排在最後。佇列是空的就開始播加入的第一首；有目前那首時（播放中、暫停、播完、重啟後
-  /// 還原）不換、不自動播。
+  /// 加入佇列：排在最後。佇列是空的就開始播加入的第一首；有目前那首時
+  /// （播放中、暫停、播完、重啟後還原）不換、不自動播。
   Future<void> add(List<Track> tracks) => _insert((queue) => queue.add(tracks));
 
   /// 下一首播放：插在目前那首後面；沒有目前那首時排在最後並開始播。
@@ -295,21 +293,20 @@ class QueueController extends Notifier<Queue> {
     return _playback.play(part.track);
   }
 
-  /// 臨時播放走完了（播完、播不了、按上一首或下一首）：回到佇列。要回去的那首
-  /// 被移除、退到播過的前一首時停在它的開頭，否則 [returnToQueue]。
+  /// 臨時播放走完了（播完、播不了、按上一首或下一首）：回到佇列。該停住時
+  /// （[TemporaryPlay.stopsAt]）停在那首的開頭，否則 [returnToQueue]。
   Future<void> _backToQueue() async {
     final entry = state.current;
-    if (_temporary == null || entry == null || entry.id != _stopsAt) {
+    if (entry == null || !(_temporary?.stopsAt(entry) ?? false)) {
       return returnToQueue();
     }
     _temporary = null;
     await _playback.stopAt(entry.track);
   }
 
-  /// 結束臨時播放、回到佇列的目前那首，倒退後接著播。佇列沒有目前那首時
-  /// 回不去，照舊臨時播放。
+  /// 使用者點了要回去的那首：結束臨時播放、回到佇列的目前那首，倒退後接著播。
+  /// 佇列沒有目前那首時回不去，照舊臨時播放。
   Future<void> returnToQueue() async {
-    _stopsAt = null;
     final temporary = _temporary;
     final entry = state.current;
     if (temporary == null || entry == null) return;
@@ -374,9 +371,13 @@ class QueueController extends Notifier<Queue> {
   Future<void> remove(int index) async {
     final wasCurrent = index == state.currentIndex;
     final stepsBack = state.stepsBackOnRemove(index);
-    if (stepsBack) _stopsAt = state.entries[index - 1].id;
+    final temporary = _temporary;
+    if (temporary != null && stepsBack) {
+      // 先記下來再改佇列：佇列一變就會問下一首要不要預載。
+      _temporary = temporary.stoppingAt(state.entries[index - 1]);
+    }
     state = state.remove(index, _random);
-    if (!wasCurrent || _temporary != null) return;
+    if (!wasCurrent || temporary != null) return;
     if (state.current case final entry?) {
       await (stepsBack ? _playback.stopAt(entry.track) : _playCurrent());
     } else {
@@ -475,7 +476,6 @@ class QueueController extends Notifier<Queue> {
       positionJumped(previous.position, next.position);
 
   Future<void> _playCurrent() async {
-    _stopsAt = null;
     if (state.current case final entry?) await _playback.play(entry.track);
   }
 }

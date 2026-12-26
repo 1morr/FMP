@@ -400,6 +400,7 @@ class _TrackSheet extends StatelessWidget {
       icon: _icon(a),
       label: _label(t, a),
       hint: hint(a),
+      destructive: a == TrackAction.removeFromQueue,
       onTap: () => Navigator.of(context).pop(a),
     );
     final separator = Container(
@@ -474,11 +475,15 @@ class _SheetItem extends StatefulWidget {
     required this.label,
     required this.onTap,
     this.hint,
+    this.destructive = false,
   });
 
   final FmpIcons icon;
   final String label;
   final String? hint;
+
+  /// 會拿掉東西的動作：`--danger` 字色，同桌面的選單。
+  final bool destructive;
   final VoidCallback onTap;
 
   @override
@@ -491,6 +496,7 @@ class _SheetItemState extends State<_SheetItem> {
   @override
   Widget build(BuildContext context) {
     final colors = context.fmpColors;
+    final ink = widget.destructive ? colors.danger : colors.glassInk;
     return Semantics(
       button: true,
       child: GestureDetector(
@@ -505,16 +511,12 @@ class _SheetItemState extends State<_SheetItem> {
           color: _pressed ? colors.glassPress : null,
           child: Row(
             children: [
-              FmpIcon(widget.icon, size: 22, color: colors.glassInk),
+              FmpIcon(widget.icon, size: 22, color: ink),
               const SizedBox(width: 14),
               Expanded(
                 child: Text(
                   widget.label,
-                  style: TextStyle(
-                    fontSize: 16,
-                    letterSpacing: 0,
-                    color: colors.glassInk,
-                  ),
+                  style: TextStyle(fontSize: 16, letterSpacing: 0, color: ink),
                 ),
               ),
               if (widget.hint case final hint?)

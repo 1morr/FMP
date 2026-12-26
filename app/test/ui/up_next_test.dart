@@ -11,8 +11,12 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/theme/appearance.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/track.dart';
+import 'package:fmp/app/theme/theme.dart';
+import 'package:fmp/data/queue_store.dart';
+import 'package:fmp/domain/queue.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
+import 'package:fmp/playback/queue_saver.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/common/equalizer.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
@@ -24,6 +28,7 @@ import 'package:fmp/ui/shell/queue_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/a11y.dart';
+import '../support/fake_audio_backend.dart';
 import '../support/motion.dart';
 
 /// 佇列（決定 0138、0139）：桌面在右側面板、手機在播放頁。接下來的歌、被打斷
@@ -96,8 +101,8 @@ void main() {
         duration: track.duration,
       );
 
-  /// 放進 [count] 首、第 [current] 首（從 1 數）停在 1:36；[songs] 換掉這份清單（同一首可以有好幾次）。[detoured] 時接著
-  /// 臨時播放 [detour]。桌面的面板一直開著，手機打開播放頁滑到佇列。
+  /// 放進 [count] 首、第 [current] 首（從 1 數）停在 1:36；[songs] 換掉這份清單
+  /// （同一首可以有好幾次）。[detoured] 時接著臨時播放 [detour]。桌面的面板一直開著，手機打開播放頁滑到佇列。
   Future<void> start(
     WidgetTester tester, {
     Size size = desktop,
@@ -402,6 +407,68 @@ void main() {
           matching: find.text('Song 2'),
         ),
         findsOneWidget,
+      );
+    });
+
+    // 播放用真的 [Playback]：假的不會經過它停下來的那幾步。
+    queueTest('the last one, in the floating panel: the panel stays open', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      tester.view
+        ..physicalSize = const Size(800, 600)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final saved = Queue.empty.add([song(1), song(2)]).jumpTo(1);
+      await tester.pumpWidget(
+        buildRoot(
+          overrides: [
+            pluginHostProvider.overrideWith((_) => host),
+            audioBackendProvider.overrideWithValue(FakeAudioBackend()),
+            savedQueueProvider.overrideWithValue(
+              SavedQueue(saved, const Duration(minutes: 1)),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      container = ProviderScope.containerOf(
+        tester.element(find.byType(Scaffold).first),
+      );
+      await tester.tap(find.byKey(const Key('queue-button')));
+      await tester.pumpAndSettle();
+      expect(find.byType(QueuePanel), findsOneWidget);
+
+      await tester.tap(panelMore);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('從佇列移除'));
+      await tester.pumpAndSettle();
+
+      expect(current(), 'Song 1');
+      final playback = container.read(playbackProvider)!;
+      expect(playback.track, song(1));
+      expect(playback.status, PlaybackStatus.paused);
+      expect(find.byType(QueuePanel).hitTestable(), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(NowBlock),
+          matching: find.text('Song 1'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    queueTest('on a phone the sheet shows it in the danger colour, like the '
+        'desktop menu', (tester) async {
+      await start(tester, size: phone);
+      await tester.tap(playerMore);
+      await tester.pumpAndSettle();
+      final text = find.text('從佇列移除');
+      final danger = tester.element(text).fmpColors.danger;
+      expect(tester.widget<Text>(text).style!.color, danger);
+      expect(
+        tester.widget<Text>(find.text('曲目資訊')).style!.color,
+        isNot(danger),
       );
     });
 

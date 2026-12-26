@@ -770,6 +770,45 @@ void main() {
     });
   });
 
+  for (final loading in [false, true]) {
+    test('stopping at a track is one change of state, never none'
+        '${loading ? ', also while another one loads' : ''}', () async {
+      if (loading) backend.holdLoad = Completer<void>();
+      final playing = playback().play(playable);
+      if (loading) {
+        await _until(() => backend.loaded.isNotEmpty);
+      } else {
+        await playing;
+      }
+      final seen = <String>[];
+      container.listen(
+        playbackProvider,
+        (_, next) => seen.add('${next?.track.title}:${next?.status.name}'),
+      );
+      const other = Track(
+        ref: TrackRef(pluginId: 'songs', trackId: 'two'),
+        title: 'Two',
+        author: 'D',
+      );
+      await playback().stopAt(other);
+      backend.holdLoad?.complete();
+      await playing;
+      // 遲到的後端狀態不算它的。
+      backend.emit(
+        backend.state.copyWith(
+          status: AudioBackendStatus.ready,
+          playing: true,
+          position: const Duration(seconds: 30),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(seen, ['Two:paused']);
+      expect(current()!.position, Duration.zero);
+      expect(backend.calls.last, 'pause');
+    });
+  }
+
   test(
     'playing another track while one is loading keeps only the latest',
     () async {
