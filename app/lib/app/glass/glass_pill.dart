@@ -17,6 +17,7 @@ class GlassPill extends StatelessWidget {
     required this.presence,
     required this.restSize,
     required this.liftedSize,
+    required this.bend,
     required this.maxStretch,
     required this.stretchGain,
   });
@@ -30,6 +31,10 @@ class GlassPill extends StatelessWidget {
 
   final Size restSize;
   final Size liftedSize;
+
+  /// 最外緣把底下的東西移多遠（邏輯像素）；大過邊緣到字的距離，字會倒映在
+  /// 邊上。
+  final double bend;
 
   /// 最多拉長（同時壓扁）的比例，與加速度換成拉長的倍率。
   final double maxStretch;
@@ -65,8 +70,7 @@ class GlassPill extends StatelessWidget {
           color: Color.fromRGBO(255, 255, 255, .08 * presence),
           // 有一點點模糊，正中間的字就糊了。
           blur: 0,
-          // 最外緣移約 10：再多，底邊會倒映出一排字。
-          refractionIndex: 1 + .01 * presence,
+          refractionIndex: glassRefractionIndex(bend * presence),
           refractionWidth: 22,
           // 再多，白字的邊會出現彩虹紋。
           dispersion: .3 * presence,

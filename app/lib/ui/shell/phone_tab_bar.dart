@@ -22,6 +22,11 @@ abstract final class TabPillFeel {
   /// 拿起時比平常寬、高多少（邏輯像素）。
   static const grow = Size(16, 14);
 
+  /// 折射：膠囊最外緣把底下的字與圖示移多遠（邏輯像素）。減少動態效果時膠囊
+  /// 不放大，邊緣離字近，要小一點，字才不會倒映在底邊。
+  static const bend = 10.0;
+  static const bendReduced = 5.0;
+
   /// 最多沿著方向拉長幾成（同時壓扁同樣的比例），與多容易拉長。
   static const maxStretch = .14;
   static const stretchGain = .00009;
@@ -272,6 +277,7 @@ class _PhoneTabBarState extends ConsumerState<PhoneTabBar>
         presence: _lift.value,
         restSize: rest,
         liftedSize: Size(rest.width + _grow.width, rest.height + _grow.height),
+        bend: _reduced ? TabPillFeel.bendReduced : TabPillFeel.bend,
         maxStretch: _reduced ? 0 : TabPillFeel.maxStretch,
         stretchGain: TabPillFeel.stretchGain,
       );
