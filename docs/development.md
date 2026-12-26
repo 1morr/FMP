@@ -142,9 +142,18 @@ log：`ssh winpc 'Get-Content "$env:APPDATA\com.personal.fmp\FMP Dev\logs\fmp.lo
 
 ## 開發環境與閘門
 
-- `dart run tool/check.dart --quick`（在 `app/` 裡跑）：產生 i18n、codegen（build_runner）、format、analyze、單元測試、schema 快照檢查（`docs/ARCHITECTURE.md`〈測試策略〉）、文件閘門（`python3 scripts/docs_check.py` 與 `scripts/tests/`，在 repo 根目錄跑，要 Python 3；規則寫在腳本開頭）；commit 改到 `app/` 時由 `.githooks/pre-commit` 執行；沒改到 `app/`、但改到 `scripts/` 的檢查腳本或它們的測試時，hook 跑 `python3 scripts/docs_check.py` 與 `python3 -m unittest discover -s scripts/tests`；只改到 `docs/`、`AGENTS.md` 或 `CHANGELOG.md` 時只跑 `python3 scripts/docs_check.py`。
-- `dart run tool/check.dart`（完整版）：quick 之後依序做 macOS、iOS 模擬器、Android 模擬器、Windows（SSH 同步工作樹到 `winpc`、以排程工作執行，不靠 push）的建置，再跑 macOS 的原生測試（`native tests macos`）與四平台的 `integration_test`（指令見〈平台〉各平台的「閘門」），最後檢查插件打包產物是否最新（`plugin bundles (esbuild)`：在 `app/plugins/` 跑 `npm ci` 與 `npm run build -- --outdir <暫存目錄>`，含型別檢查，再和提交的各插件 `dist/` 逐位元組比對）。前面的步驟失敗也照跑完，最後列出每一步的結果；步驟名稱帶平台，失敗時印成 `FAIL build ios`、`FAIL integration_test windows: integration_test/<檔>`，退出碼非零。前置條件：在 Mac 上跑（iOS 建置要 Xcode），Android 模擬器先開好，`winpc` 的桌面有人登入；iOS 至少要有一台可用的 iPhone 模擬器，沒開著時閘門會開最近用過的那台（〈iOS 模擬器〉）。什麼時候要跑到哪些平台見 `docs/WORKFLOW.md`〈機器擋什麼〉。
+- `dart run tool/check.dart --quick`（在 `app/` 裡跑）：產生 i18n、codegen（build_runner）、format、analyze、單元測試、schema 快照檢查（`docs/ARCHITECTURE.md`〈測試策略〉）、文件閘門（`python3 scripts/docs_check.py` 與 `scripts/tests/`，在 repo 根目錄跑，要 Python 3；規則寫在腳本開頭）；`.githooks/pre-commit` 在每次 commit 先跑密鑰掃描（下面那一條），之後 commit 改到 `app/` 時由 `.githooks/pre-commit` 執行；沒改到 `app/`、但改到 `scripts/` 的檢查腳本或它們的測試時，hook 跑 `python3 scripts/docs_check.py` 與 `python3 -m unittest discover -s scripts/tests`；只改到 `docs/`、`AGENTS.md` 或 `CHANGELOG.md` 時只跑 `python3 scripts/docs_check.py`。
+- `dart run tool/check.dart`（完整版）：quick 之後先掃密鑰（`secret scan (gitleaks)`，下面那一條），再依序做 macOS、iOS 模擬器、Android 模擬器、Windows（SSH 同步工作樹到 `winpc`、以排程工作執行，不靠 push）的建置，再跑 macOS 的原生測試（`native tests macos`）與四平台的 `integration_test`（指令見〈平台〉各平台的「閘門」），最後檢查插件打包產物是否最新（`plugin bundles (esbuild)`：在 `app/plugins/` 跑 `npm ci` 與 `npm run build -- --outdir <暫存目錄>`，含型別檢查，再和提交的各插件 `dist/` 逐位元組比對）。前面的步驟失敗也照跑完，最後列出每一步的結果；步驟名稱帶平台，失敗時印成 `FAIL build ios`、`FAIL integration_test windows: integration_test/<檔>`，退出碼非零。前置條件：在 Mac 上跑（iOS 建置要 Xcode），Android 模擬器先開好，`winpc` 的桌面有人登入；iOS 至少要有一台可用的 iPhone 模擬器，沒開著時閘門會開最近用過的那台（〈iOS 模擬器〉）。什麼時候要跑到哪些平台見 `docs/WORKFLOW.md`〈機器擋什麼〉。
 - `dart run tool/check.dart --skip-windows`：完整版，但不碰 `winpc`：Windows 的同步、建置與 `integration_test` 不跑，結果列成 `SKIP <步驟> (<原因>)`、不算失敗，其他步驟都綠就退出碼 0。2026-11-18 起 `winpc` 常藍屏（決定 0091），擁有者說它恢復前，每張票合併前都用這個旗標跑完整版；沒跑的 Windows 實跑在票的 Comments 記一行 `Windows 跳過：…`，等恢復後由 M1 驗收票一次補。
+- **密鑰掃描**（gitleaks，預設規則加 `.gitleaks.toml`）：
+  - 每次 commit（含只改舊版的）：`.githooks/pre-commit` 跑 `gitleaks git --pre-commit --staged --redact --no-banner --log-level=warn --report-format=template --report-template=.gitleaks-report.tmpl --report-path=- .`，只看 staged 的改動。
+  - 完整閘門：把追蹤中加上沒被忽略的檔照原路徑複製到暫存目錄，在那裡跑 `gitleaks dir`（同樣的輸出參數；`app/tool/src/secret_scan_gate.dart`）。建置產物與被忽略的本機檔不掃。
+  - 找不到 gitleaks 時兩邊都失敗並印安裝指令（`brew install gitleaks`）。
+  - 命中時只印規則、檔案、行號（樣板 `.gitleaks-report.tmpl`）。不要加 `--verbose`：它印的前後文只遮當筆命中的值，同一行的其他憑證會露出片段。真的密鑰就拿掉；誤報在 `.gitleaks.toml` 加一條「指定規則、路徑、值的樣式三者都符合」的排除，寫一句理由。
+  - 預設規則抓不到三個音源的登入憑證，`.gitleaks.toml` 的自訂規則補上：`SESSDATA`、`bili_jct`、`MUSIC_U`、`__csrf`（`csrf`）、`upsig`、Google 的 `ya29.` token。認 Cookie 標頭、JSON、程式裡的常數（含 TypeScript 型別註記、帶後綴的名稱如 `csrfToken`、`csrf_token`、三引號）與 Tab 分隔的匯出；值要像真的（長度與字元樣式）才算，測試裡的短假值（`SESSDATA=token`）與 `***` 放行。
+  - 已知抓不到：`name` 與 `value` 不相鄰或順序顛倒的 cookie 匯出、位置參數建構子（`Cookie('SESSDATA', …)`）、把值拆成兩段的字串。
+  - 看不到的二進位檔：git 判定為二進位的檔，commit 時的差異沒有內容，只有完整閘門掃得到；認得出類型的（圖片、`.bin`、SQLite、zip 這類）完整閘門也不掃。
+  - 不掃的：commit 訊息；不跑 pre-commit 的提交（`git merge` 自動產生的合併、rebase、`--no-verify`）由完整閘門掃到的只有還留在工作樹裡的內容。
 - **共用裝置鎖**：完整版在 Mac 上的建置（三個平台與 macOS 的原生測試）之後、`build windows` 之前跑 `lock shared devices`，四平台的 `integration_test` 跑完後跑 `unlock shared devices`；中間的步驟（`winpc` 的同步、建置與 integration_test，macOS 的原生測試，模擬器與 macOS 的 integration_test）持有鎖時才跑，沒拿到就判失敗。同一時間只有一個 worktree 的完整版在碰共用裝置。
   - 位置：`git rev-parse --path-format=absolute --git-common-dir` 底下（所有 worktree 共用的 `.git`）的 `fmp-device.lock`，持有者資訊在同目錄的 `fmp-device.lock.holder`（JSON：`worktree`、`pid`、`started`）。實作在 `app/tool/src/device_lock.dart`。
   - 包裝指令：`dart run tool/device_lock.dart [--repo <目錄>] -- <指令> [參數…]`（在 `app/` 裡跑，照 util-linux `flock(1)` 包住一個指令的慣例）拿目前目錄所在 repo 的鎖、執行指令、指令結束就放鎖，退出碼是指令的退出碼（被訊號結束時是 128 + 訊號編號）；收到 SIGINT、SIGTERM、SIGHUP 時轉給指令。訊息印到 stderr。`--held` 只回答這個 worktree 是否持有這把鎖（是 0，否則 1）。
@@ -155,7 +164,7 @@ log：`ssh winpc 'Get-Content "$env:APPDATA\com.personal.fmp\FMP Dev\logs\fmp.lo
   - 手動解除：只在持有者卡住時需要。看 `fmp-device.lock.holder` 的 `pid`，`ps -o pid,pgid,command -p <pid>` 確認是 `dart run tool/check.dart` 或 `tool/device_lock.dart`，先 `ps -o pid,command -g <pgid>` 看群組裡只有這個閘門與它開的行程（從沒有 job control 的 shell 啟動時，群組可能包含那個 shell），再用 `kill -- -<pgid>` 停掉整個群組（只停閘門本身時，它開的 `flutter test`、`run_task.sh` 會繼續用裝置），鎖隨之放掉。再確認 `winpc` 上沒有還在跑的排程工作（`ssh winpc 'schtasks /Query /TN fmpbuild'`、`fmptest`），有的話等它結束：排程工作不會跟著 Mac 上的行程結束，下一個閘門同步時會刪掉它正在用的 `C:\fmp-wt\app`。閘門在終端機按 Ctrl-C 時同理。不要刪 `fmp-device.lock`：持有者還活著時刪掉，下一個閘門會鎖到新建的同名檔，兩邊同時碰裝置。也不要刪 `fmp-device.lock.holder`：持有者還活著時刪掉，它自己開的 `sync.sh` 等腳本認不出鎖在自己這邊，會一直等它。持有者死掉後 `.holder` 可能留著，內容是上一個持有者，不影響拿鎖。
 - 插件：原始碼在 `app/plugins/<id>/src/`。改了之後在 `app/plugins/` 跑 `npm ci`（第一次）與 `npm run build`（`tsc --noEmit` 加 esbuild），把 `dist/plugin.js` 一起提交；新插件目錄另外要列進 `pubspec.yaml` 的 `assets`（`test/plugins/plugin_assets_test.dart` 守著）。宿主 API 的型別在 `app/plugins/host.d.ts`，和 Dart 端（`lib/plugins/src/`）一起改。npm 11 預設不跑 esbuild 的 postinstall，不影響建置（平台二進位由 optional dependency 裝好）。
 - GitHub Actions：新版平常不跑。`app-release.yml` 還沒建（M5）：預定由 `app-v*` tag 觸發，跑完整閘門後發佈。舊版的 `ci.yml` 只在改到舊版的檔案（根目錄的 `lib/`、`test/`、`tool/`、平台目錄、`pubspec` 等，清單在它的 `paths`）時才跑（2026-11-19）；新版的推送不觸發它。
-- 環境：Flutter 3.47.5（Mac 與 `winpc`）、Xcode 27.2、iPhone 18 Pro 模擬器（iOS 27.0 runtime，2026-11-15）、Android 模擬器 `Medium_Phone_API_37.0`、Node（開發插件與完整閘門用；2026-11-12 本機 26.12.0、npm 11.20.0，esbuild 0.28 要 Node ≥ 18）、rustup（Rust ≥ 1.95，fjs 在 Android 與 Windows 從原始碼編；`winpc` 的 default host 要是 msvc）。
+- 環境：Flutter 3.47.5（Mac 與 `winpc`）、Xcode 27.2、iPhone 18 Pro 模擬器（iOS 27.0 runtime，2026-11-15）、Android 模擬器 `Medium_Phone_API_37.0`、Node（開發插件與完整閘門用；2026-11-12 本機 26.12.0、npm 11.20.0，esbuild 0.28 要 Node ≥ 18）、rustup（Rust ≥ 1.95，fjs 在 Android 與 Windows 從原始碼編；`winpc` 的 default host 要是 msvc）、gitleaks 8.30.1（`brew install gitleaks`；commit 與完整閘門都要）、Python 3。
 
 ## 閘門
 
@@ -169,7 +178,7 @@ log：`ssh winpc 'Get-Content "$env:APPDATA\com.personal.fmp\FMP Dev\logs\fmp.lo
 | 單元測試 | `flutter test`（`--quick`） | 行為退化 |
 | 端到端冒煙 | `integration_test/` 的每個 `*_test.dart`，四平台各跑一次（`dart run tool/check.dart` 完整版） | 各模組都過、接起來卻跑不動 |
 | 原生測試 | macOS 的 `macos/RunnerTests`（XCTest；`dart run tool/check.dart` 完整版的 `native tests macos`） | Dart 看不到的原生行為退化，例如紅綠燈跑回原位、快速縮放視窗閃退（事實 M17） |
-| 密鑰掃描 | 待定，由 `docs/tickets/046-secret-scan.md` 補 | token、密碼被 commit 進公開 repo |
+| 密鑰掃描 | `gitleaks`（`.gitleaks.toml`；每次 commit 由 `.githooks/pre-commit` 掃 staged，完整版的 `secret scan (gitleaks)` 掃工作樹） | token、密碼被 commit 進公開 repo |
 | 依賴漏洞 | 待定，由 `docs/tickets/047-dependency-audit.md` 補 | 用到有已知漏洞的套件 |
 | 依賴更新 | 待定，由 `docs/tickets/048-dependency-updates.md` 補 | 依賴長期沒更新 |
 

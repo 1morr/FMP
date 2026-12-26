@@ -2,7 +2,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// `.githooks/pre-commit`：staged 檔案含 `app/` 時跑
+import 'support/fake_credentials.dart';
+
+/// `.githooks/pre-commit`：每次 commit 先用 gitleaks 掃 staged 的改動（真的
+/// gitleaks 加真的 `.gitleaks.toml`）；接著 staged 檔案含 `app/` 時跑
 /// `dart run tool/check.dart --quick`；沒有 `app/`、但有文件或票時跑
 /// `python3 scripts/docs_check.py`；只改舊版時都不跑。在暫存 repo 裡用真的
 /// `git commit` 驗證，兩支檢查都換成留下記號的替身。
@@ -39,6 +42,9 @@ void main() {
     write('.githooks/pre-commit', hook.readAsStringSync());
     Process.runSync('chmod', ['+x', '${repo.path}/.githooks/pre-commit']);
     git(['config', 'core.hooksPath', '.githooks']);
+    for (final config in ['.gitleaks.toml', '.gitleaks-report.tmpl']) {
+      write(config, File('../$config').readAsStringSync());
+    }
     write('app/tool/check.dart', '''
 import 'dart:io';
 void main(List<String> args) {
@@ -138,5 +144,122 @@ sys.exit(1 if os.path.exists("DOCS_FAIL") else 0)
       git(['log', '--oneline']).stdout.toString().trim().split('\n'),
       hasLength(2),
     );
+  });
+
+  // 在執行時才接起來：寫成整段的話，這個檔自己就過不了掃描。
+  final fakeToken = ['ghp', 'R7kq2mXv9TzL4bNc8WdY1sFh6JgP3aQe5uVo'].join('_');
+
+  int commits() =>
+      git(['log', '--oneline']).stdout.toString().trim().split('\n').length;
+
+  test('a staged token blocks even a legacy-only commit, without printing '
+      'it; removing it lets the commit through', () {
+    write('lib/main.dart', "const token = '$fakeToken';\n");
+    git(['add', '-A']);
+    final blocked = git(['commit', '-q', '-m', 'leak']);
+    final output = '${blocked.stdout}${blocked.stderr}';
+    expect(blocked.exitCode, isNot(0), reason: output);
+    expect(output, allOf(contains('github-pat'), contains('lib/main.dart')));
+    expect(output, isNot(contains(fakeToken)));
+    expect(commits(), 1);
+
+    write('lib/main.dart', 'void main() {}\n');
+    git(['add', '-A']);
+    final passed = git(['commit', '-q', '-m', 'clean']);
+    expect(passed.exitCode, 0, reason: '${passed.stdout}${passed.stderr}');
+    expect(commits(), 2);
+  });
+
+  // `git commit <路徑>` 與 `-a` 用暫時的 index，只有 GIT_INDEX_FILE 指得到。
+  test('committing a path directly is scanned too', () {
+    write('lib/main.dart', 'void main() {}\n');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'add']);
+    write('lib/main.dart', "const token = '$fakeToken';\n");
+
+    expect(git(['commit', '-q', '-m', 'leak', 'lib/main.dart']).exitCode, 1);
+    expect(git(['commit', '-q', '-a', '-m', 'leak']).exitCode, 1);
+    expect(commits(), 2);
+  });
+
+  // 輸出只能有規則、檔案、行號：同一行的其他憑證不能從前後文露出來。子目錄、
+  // `-a` 與 linked worktree 都要找得到 `.gitleaks-report.tmpl`。
+  test('the hook prints rule, file and line only, from a subdirectory, with '
+      '-a and in a linked worktree', () {
+    final line = [
+      for (final c in fakeCredentials) '"${c.constant}":"${c.value}"',
+    ].join(',');
+    write('lib/leak.json', '{}\n');
+    write('lib/sub/keep.txt', 'x\n');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'add']);
+    final main = repo;
+    final linked = Directory('${main.path}-linked');
+    addTearDown(() {
+      if (linked.existsSync()) linked.deleteSync(recursive: true);
+    });
+    expect(git(['worktree', 'add', '-q', linked.path]).exitCode, 0);
+
+    ProcessResult commitFrom(Directory dir, List<String> args) =>
+        Process.runSync(
+          'git',
+          [
+            '-c',
+            'user.name=someone',
+            '-c',
+            'user.email=someone@example.invalid',
+            'commit',
+            '-m',
+            'leak',
+            ...args,
+          ],
+          workingDirectory: dir.path,
+          environment: env,
+          includeParentEnvironment: false,
+        );
+
+    for (final root in [main, linked]) {
+      File('${root.path}/lib/leak.json').writeAsStringSync('{$line}\n');
+      for (final (dir, args) in [
+        (root, ['-a']),
+        (Directory('${root.path}/lib/sub'), ['-a']),
+      ]) {
+        final result = commitFrom(dir, args);
+        final output = '${result.stdout}${result.stderr}';
+        expect(result.exitCode, 1, reason: output);
+        expect(output, contains('netease-music-u lib/leak.json:1'));
+        expect(
+          leakedFragments(output, fakeCredentials.map((c) => c.value)),
+          isEmpty,
+        );
+        expect(output, isNot(contains('example.invalid')));
+      }
+    }
+  });
+
+  // 音源的公開請求簽名與遮過的值要能提交（AGENTS.md〈公開 repo〉）。
+  test('public request signatures and masked values are not secrets', () {
+    write(
+      'docs-sample.txt',
+      'https://api.bilibili.com/x/web-interface/wbi/search/type'
+          '?wts=1767000000&w_rid=3f2a9c1d8e7b6a5f4c3d2e1f0a9b8c7d\n'
+          '{"token": "***", "cookie": "SESSDATA=***"}\n',
+    );
+    git(['add', '-A']);
+    final result = git(['commit', '-q', '-m', 'fixture']);
+    expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+  });
+
+  test('without gitleaks the commit fails and says how to install it', () {
+    final path = env['PATH']!;
+    env['PATH'] = '/usr/bin:/bin';
+    addTearDown(() => env['PATH'] = path);
+    write('lib/main.dart', 'void main() {}\n');
+    git(['add', '-A']);
+
+    final result = git(['commit', '-q', '-m', 'legacy change']);
+    expect(result.exitCode, isNot(0));
+    expect('${result.stderr}', contains('brew install gitleaks'));
+    expect(commits(), 1);
   });
 }

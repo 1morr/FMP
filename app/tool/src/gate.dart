@@ -4,6 +4,7 @@ import 'device_lock.dart';
 import 'full_gate.dart';
 import 'plugin_bundle_gate.dart';
 import 'schema_gate.dart';
+import 'secret_scan_gate.dart';
 import 'steps.dart';
 
 /// `tool/check.dart` 的步驟（docs/development.md〈開發環境與閘門〉）。[quick] 時只有 quick 的步驟；完整版
@@ -45,6 +46,7 @@ List<CheckStep> gateSteps({
       'scripts/tests',
     ], workingDirectory: app.parent),
     if (!quick) ...[
+      secretScanStep(repo: app.parent, shell: shell, out: out),
       ...platformSteps(
         app: app,
         shell: shell,
