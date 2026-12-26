@@ -31,6 +31,24 @@ class AudioStream {
   /// 不知道時是 null。
   final SegmentBase? segmentBase;
 
+  /// 離過期不到 [refreshBeforeExpiry]：要先向音源換新的再用（architecture
+  /// 〈快取〉）。不知道有效期的都不算。
+  bool expiresSoon(DateTime now) {
+    final expiresAt = this.expiresAt;
+    return expiresAt != null && expiresAt.difference(now) < refreshBeforeExpiry;
+  }
+
+  /// 內容一樣的另一個物件：音訊後端以物件身分認串流，同一個網址再播一次要
+  /// 給新的。
+  AudioStream copy() => AudioStream(
+    url: url,
+    headers: headers,
+    expiresAt: expiresAt,
+    codec: codec,
+    bitrate: bitrate,
+    segmentBase: segmentBase,
+  );
+
   @override
   bool operator ==(Object other) =>
       other is AudioStream &&
@@ -58,6 +76,9 @@ class AudioStream {
   @override
   String toString() => 'AudioStream(expiresAt: $expiresAt, $codec, $bitrate)';
 }
+
+/// 要用串流網址前，離過期不到這麼久就先換新的（architecture〈快取〉）。
+const refreshBeforeExpiry = Duration(minutes: 2);
 
 /// 單檔 fragmented MP4 的索引位置，命名照 MPEG-DASH 的 `SegmentBase`
 /// （`Initialization@range`、`@indexRange`；ADR 0040）。

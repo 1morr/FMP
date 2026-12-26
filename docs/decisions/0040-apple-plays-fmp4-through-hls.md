@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 0145
 decided-by: together
 feature: 播放控制
 ---

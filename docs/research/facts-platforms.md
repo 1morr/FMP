@@ -52,6 +52,7 @@
 
 ### iOS
 
+- **I10** AVPlayer 自己接到清單的下一項時，just_audio 0.10.6 換了 index 之後還會報一兩次上一首的位置，早一點或晚一點都有（iOS 27 模擬器）。不擋的話，剛接上的那首會短暫顯示上一首的時間。處理：接過去之後，比開頭晚太多的位置先不收。出處：`app/integration_test/playback_acceptance_test.dart` 的 S08，2026-12-26。可信度：實測。
 - **I1** Info.plist 有 `UIBackgroundModes: [audio]` 時，App 切到背景照常播放：2026-11-19 iOS 27 模擬器上播 B 站、切到「設定」（`AppLifecycleState.paused`），10 秒後播放位置走了約 10 秒。【待重驗】上一版文件另記：沒有這個 key 的話，App 一進背景，Dart 與 JS 就一起被凍結；這個 key 免費帳號也能用。這次沒做拿掉 key 的對照。出處：`app/integration_test/real_run/media_run.dart`（M1 票 13）；`archive:docs/adr/0037` §決定 4。可信度：前半 2026-11-19 實測，【待重驗】是上一版文件。
 - **I2**【待重驗】`audio_session` 在 iOS 把每次中斷開始都報成 `unknown`；要等結束事件帶 `shouldResume` 才續播；別的 App 開始播放時只發開始、不發結束。just_audio 0.10.6 的 `handleInterruptions` 在 duck 結束時把音量乘 2，所以中斷要自己處理。出處：commit `f6b07480`、`archive:docs/adr/0037` §決定 8。可信度：上一版文件。
 - **I3**【待重驗】secure storage 在 iOS 預設 `unlocked`，鎖屏時讀不到（`-25308`）；解除安裝後 keychain 項目還在；換一個 Team 重簽後讀不到。出處：`archive:docs/adr/0037` §決定 6。可信度：上一版文件。

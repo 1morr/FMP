@@ -1118,9 +1118,10 @@ void main() {
         PluginBundle(
           manifest: manifest(),
           code: '''
+            let calls = 0;
             export async function search({ query }) {
               if (query === 'hang') while (true) {}
-              return { tracks: [] };
+              return { tracks: [{ id: String(++calls), title: query, author: '' }] };
             }
           ''',
         ),
@@ -1139,7 +1140,11 @@ void main() {
     ]);
 
     expect(c, isNotNull, reason: 'B failed after A closed the engine');
-    expect((await c)!.tracks, isEmpty);
+    expect((await c)!.tracks.single.ref.trackId, '1');
+    // C 的引擎還在用：B 沒有把它丟掉（丟掉的話這次是新的引擎，從 1 數起，
+    // C 的那個也沒人關）。
+    final d = await plugin.search('again');
+    expect(d.tracks.single.ref.trackId, '2');
   });
 
   group('source mark', () {

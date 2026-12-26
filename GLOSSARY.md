@@ -136,6 +136,10 @@ repo 根目錄的現行 App，凍結中，只收緊急修正。
 **fjs**：
 在 App 裡跑插件的 JS 引擎，底層是 QuickJS-NG。
 
+**本機轉送（Local relay）**：
+App 裡只有這台機器連得到的小伺服器，播放器向它要聲音；真的網址過期或斷線時由它補上，播放器不知道。
+_Avoid_：代理、proxy
+
 **HLS（HTTP Live Streaming）**：
 把一段音訊描述成許多小段的播放清單；Apple 平台播 B 站的音訊靠它避免播到一半中斷。
 

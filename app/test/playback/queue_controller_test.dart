@@ -1139,7 +1139,10 @@ void main() {
       await queue().next();
 
       expect(playing(), 'a');
-      expect(backend.calls.take(3), ['switch', 'seek 50000', 'play']);
+      // 先停住再跳，不會聽到開頭。
+      expect(backend.calls.take(4), [
+        'pause', 'switch', 'seek 50000', 'play', //
+      ]);
     });
 
     test('playing a group of parts preloads the next part, and the last part '

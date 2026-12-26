@@ -6,8 +6,23 @@ import 'dart:io';
 /// 每個檔在 `main()` 裡自己呼叫（`test/architecture/integration_test_guard_test.dart`
 /// 守著）。要在 binding 初始化之後呼叫：flutter_test 的 binding 初始化時會換上
 /// 自己的 `HttpOverrides`（回 400 的假 client），會蓋掉先裝的這個。
-void installNoNetworkGuard() {
-  HttpOverrides.global = _NoNetwork();
+///
+/// [allowLoopback] 時放行連到 127.0.0.1 的：本機轉送（`StreamRelay`）要連測試
+/// 自己開的假 CDN。連別的主機照樣報錯。
+void installNoNetworkGuard({bool allowLoopback = false}) {
+  HttpOverrides.global = allowLoopback ? _LoopbackOnly() : _NoNetwork();
+}
+
+class _LoopbackOnly extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      super.createHttpClient(context)
+        ..connectionFactory = (url, proxyHost, proxyPort) {
+          if (proxyHost != null || url.host != '127.0.0.1') {
+            throw NetworkAccessInTest();
+          }
+          return Socket.startConnect(url.host, url.port);
+        };
 }
 
 class _NoNetwork extends HttpOverrides {

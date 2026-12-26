@@ -1,0 +1,364 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fmp/core/errors/app_error.dart';
+import 'package:fmp/domain/audio_stream.dart';
+import 'package:fmp/playback/audio_backend.dart';
+import 'package:fmp/playback/backends/relay/stream_relay.dart';
+import 'package:fmp/playback/backends/relay/upstream.dart';
+
+import '../../support/fake_cdn.dart';
+import '../../support/fragmented_mp4.dart';
+import '../../support/no_network.dart';
+
+/// 本機轉送：播放器連的是真的本機伺服器，CDN 是 [FakeCdn]。
+void main() {
+  installNoNetworkGuard(allowLoopback: true);
+
+  const timings = RelayTimings(
+    answer: Duration(milliseconds: 200),
+    retryEvery: Duration(milliseconds: 20),
+    giveUp: Duration(milliseconds: 700),
+  );
+  final file = FragmentedMp4(fragments: 6);
+  final start = DateTime.utc(2027, 1, 15, 8);
+
+  late DateTime now;
+  late FakeCdn cdn;
+  late StreamRelay relay;
+  late HttpClient player;
+  late List<String> events;
+  late int renewals;
+
+  AudioStream stream(String query, {DateTime? expiresAt, FragmentedMp4? of}) =>
+      AudioStream(
+        url: cdn.url(query),
+        headers: const {'Referer': 'https://www.example.com'},
+        expiresAt: expiresAt,
+        segmentBase: of?.segmentBase,
+      );
+
+  StreamRelay newRelay({bool hls = false}) => StreamRelay(
+    hls: hls,
+    now: () => now,
+    timings: timings,
+    onEvent: events.add,
+  );
+
+  setUp(() async {
+    now = start;
+    events = [];
+    renewals = 0;
+    cdn = await FakeCdn.start(file.bytes);
+    relay = newRelay();
+    player = HttpClient();
+  });
+  tearDown(() async {
+    player.close(force: true);
+    await relay.close();
+    await cdn.close();
+  });
+
+  Future<AudioStream> renew() async => stream('n=${++renewals}');
+
+  Future<HttpClientResponse> request(Uri url, {String? range}) async {
+    final request = await player.getUrl(url);
+    if (range != null) request.headers.set('range', range);
+    return request.close();
+  }
+
+  Future<Uint8List> bytes(HttpClientResponse response) async {
+    final out = BytesBuilder(copy: false);
+    await response.forEach(out.add);
+    return out.takeBytes();
+  }
+
+  Future<Uint8List> get(Uri url, {String? range}) async =>
+      bytes(await request(url, range: range));
+
+  test('serves the file with ranges, and gives the CDN the stream headers '
+      'but the player none of it', () async {
+    final relayed = await relay.open(stream('sig=x'));
+    expect(relayed.url.host, '127.0.0.1');
+    expect('${relayed.url}', isNot(contains('sig')));
+
+    final whole = await request(relayed.url);
+    expect(whole.statusCode, 200);
+    expect(whole.headers.contentType?.mimeType, 'video/mp4');
+    expect(await bytes(whole), file.bytes);
+    final part = await request(relayed.url, range: 'bytes=100-199');
+    expect(part.statusCode, 206);
+    expect(
+      part.headers.value('content-range'),
+      'bytes 100-199/${file.bytes.length}',
+    );
+    expect(await bytes(part), file.bytes.sublist(100, 200));
+    expect(
+      await get(relayed.url, range: 'bytes=-10'),
+      file.bytes.sublist(file.bytes.length - 10),
+    );
+    final past = await request(relayed.url, range: 'bytes=99999999-');
+    expect(past.statusCode, 416);
+    await past.drain<void>();
+    for (final r in cdn.requests) {
+      expect(r.headers['referer'], 'https://www.example.com');
+    }
+  });
+
+  test('only answers the paths it handed out', () async {
+    final relayed = await relay.open(stream(''));
+    expect(relayed.url.pathSegments.first.length, 32);
+    for (final path in ['/', '/audio.m4s', '/${'0' * 32}/audio.m4s']) {
+      final response = await request(relayed.url.replace(path: path));
+      expect(response.statusCode, 404);
+      await response.drain<void>();
+    }
+    relayed.release();
+    expect((await request(relayed.url)).statusCode, 404);
+    expect(cdn.requests, isEmpty);
+  });
+
+  test('a connection the CDN drops is picked up where it stopped, without '
+      'asking for a new stream', () async {
+    cdn.behave = (_) => const CdnReply(cutAfter: 20000);
+    final relayed = await relay.open(stream(''), renew: renew);
+    expect(await get(relayed.url), file.bytes);
+    expect(renewals, 0);
+    expect(cdn.requests.length, (file.bytes.length / 20000).ceil());
+  });
+
+  test('a URL that stops working midway is renewed once and goes on from '
+      'the same byte, also for several requests at once', () async {
+    var valid = true;
+    cdn.behave = (r) {
+      if (r.uri.query.startsWith('n=')) return const CdnReply();
+      if (!valid) return const CdnReply(status: 403);
+      return const CdnReply(cutAfter: 20000);
+    };
+    final relayed = await relay.open(stream('old'), renew: renew);
+    final first = await request(relayed.url);
+    valid = false;
+    final all = await Future.wait([
+      bytes(first),
+      get(relayed.url, range: 'bytes=500-'),
+      get(relayed.url, range: 'bytes=900-1000'),
+    ]);
+    expect(all[0], file.bytes);
+    expect(all[1], file.bytes.sublist(500));
+    expect(all[2], file.bytes.sublist(900, 1001));
+    expect(renewals, 1);
+    expect(events, ['Renewing the stream: status 403']);
+  });
+
+  test('a stream about to expire is renewed before it is used', () async {
+    final relayed = await relay.open(
+      stream('old', expiresAt: start.add(const Duration(hours: 1))),
+      renew: renew,
+    );
+    await get(relayed.url, range: 'bytes=0-9');
+    expect(cdn.requests.last.query, 'old');
+    now = start.add(const Duration(minutes: 59));
+    await get(relayed.url, range: 'bytes=0-9');
+    expect(cdn.requests.last.query, 'n=1');
+    expect(cdn.requests.where((r) => r.query == 'old'), hasLength(1));
+  });
+
+  test('a clock that is wrong does not make it ask over and over', () async {
+    final past = start.subtract(const Duration(days: 1));
+    Future<AudioStream> stale() async {
+      renewals++;
+      return stream('n', expiresAt: past);
+    }
+
+    final relayed = await relay.open(
+      stream('old', expiresAt: start.add(const Duration(hours: 1))),
+      renew: stale,
+    );
+    now = start.add(const Duration(hours: 2));
+    for (var i = 0; i < 4; i++) {
+      await get(relayed.url, range: 'bytes=0-9');
+    }
+    expect(renewals, 1);
+  });
+
+  test('a stream refused after renewing is broken: it says so once, leaves '
+      'the player waiting, and asks no more', () async {
+    cdn.behave = (_) => const CdnReply(status: 403);
+    final relayed = await relay.open(stream('sig=secret'), renew: renew);
+    final waiting = get(relayed.url)..ignore();
+    final error = await relayed.broken;
+    expect(error.category, isA<NetworkError>());
+    expect(error.worthReopening, isFalse);
+    expect('$error $events', isNot(contains('secret')));
+    expect(renewals, 1);
+    final asked = cdn.requests.length;
+    expect(asked, 2);
+
+    get(relayed.url).ignore();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(cdn.requests, hasLength(asked));
+    // 放一陣子再用到，可能網路已經回來了。
+    now = now.add(const Duration(seconds: 30));
+    expect(relayed.error!.worthReopening, isTrue);
+    // 不要了就關掉還掛著的連線。
+    relayed.release();
+    await expectLater(waiting, throwsA(anything));
+  });
+
+  test('why the source gives no new stream is passed on', () async {
+    cdn.behave = (_) => const CdnReply(status: 403);
+    final relayed = await relay.open(
+      stream(''),
+      renew: () async => throw const NotFound(),
+    );
+    get(relayed.url).ignore();
+    expect((await relayed.broken).category, isA<NotFound>());
+  });
+
+  test('a CDN that accepts but never answers is tried again, renewed once, '
+      'and given up on', () async {
+    cdn.behave = (_) => const CdnReply(hang: true);
+    final relayed = await relay.open(stream(''), renew: renew);
+    final watch = Stopwatch()..start();
+    get(relayed.url).ignore();
+    await relayed.broken;
+    expect(watch.elapsed, greaterThan(timings.giveUp));
+    expect(watch.elapsed, lessThan(timings.giveUp * 3));
+    expect(renewals, 1);
+  });
+
+  test('a renewed stream that is another file cannot go on, but is worth '
+      'opening again', () async {
+    cdn.behave = (r) => r.uri.query == 'old'
+        ? const CdnReply(cutAfter: 1000)
+        : const CdnReply();
+    final relayed = await relay.open(
+      stream('old', expiresAt: start.add(const Duration(hours: 1)), of: file),
+      renew: () async => stream('n'),
+    );
+    now = start.add(const Duration(hours: 1));
+    get(relayed.url).ignore();
+    expect((await relayed.broken).worthReopening, isTrue);
+  });
+
+  test('reads no more from the CDN than the player takes', () async {
+    const size = 64 * 1024 * 1024;
+    final big = await FakeCdn.start(Uint8List(size));
+    addTearDown(big.close);
+    final relayed = await relay.open(AudioStream(url: big.url()));
+    final response = await request(relayed.url);
+    final reading = StreamIterator(response);
+    expect(await reading.moveNext(), isTrue);
+    // 播放器讀了一塊就不讀了（緩衝滿了）。
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    final sent = big.sent;
+    expect(sent, lessThan(size ~/ 4));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(big.sent, sent);
+    // 走了就不再要。
+    await reading.cancel();
+    player.close(force: true);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(big.sent, lessThan(size ~/ 2));
+    expect(big.requests, hasLength(1));
+  });
+
+  group('HLS', () {
+    setUp(() => relay = newRelay(hls: true));
+
+    test('reads the length from the index and serves the parts of the '
+        'file', () async {
+      final relayed = await relay.open(stream('', of: file));
+      expect(
+        (relayed.duration! - file.duration).abs(),
+        lessThan(const Duration(milliseconds: 1)),
+      );
+      expect(relayed.url.path, endsWith('/index.m3u8'));
+
+      final playlist = utf8.decode(await get(relayed.url));
+      expect(playlist, isNot(contains('http')));
+      final parts = [
+        await get(relayed.url.resolve('init.mp4')),
+        for (final line in playlist.split('\n'))
+          if (line.endsWith('.m4s')) await get(relayed.url.resolve(line)),
+      ];
+      expect(parts, hasLength(7));
+      final index = file.segmentBase.index;
+      expect(parts.expand((p) => p), [
+        ...file.bytes.sublist(0, index.first),
+        ...file.bytes.sublist(index.last + 1),
+      ]);
+      expect((await request(relayed.url.resolve('6.m4s'))).statusCode, 404);
+    });
+
+    test('an index it cannot read plays the file as it is', () async {
+      final relayed = await relay.open(
+        AudioStream(
+          url: cdn.url(),
+          segmentBase: const SegmentBase(
+            initialization: ByteRange(0, 9),
+            index: ByteRange(10, 99),
+          ),
+        ),
+      );
+      expect(relayed.duration, isNull);
+      expect(await get(relayed.url), file.bytes);
+      expect(events.single, startsWith('Playing the stream without HLS'));
+    });
+
+    test('a refused index fails to open after one renewal', () async {
+      cdn.behave = (_) => const CdnReply(status: 403);
+      await expectLater(
+        relay.open(
+          stream('', of: file),
+          renew: () async {
+            renewals++;
+            return stream('n', of: file);
+          },
+        ),
+        throwsA(
+          isA<AudioBackendError>().having(
+            (e) => e.worthReopening,
+            'worthReopening',
+            isFalse,
+          ),
+        ),
+      );
+      expect(renewals, 1);
+    });
+  });
+
+  test('when the system took the listening socket away, it listens again '
+      'and the URLs it gave out still work', () async {
+    final relayed = await relay.open(stream(''));
+    final url = relayed.url;
+    expect(await relay.listen(), isTrue);
+    expect(events, isEmpty);
+
+    await relay.breakForTest();
+    await expectLater(get(url), throwsA(isA<SocketException>()));
+    expect(await relay.listen(), isTrue);
+    expect(relayed.url, url);
+    expect(await get(url), file.bytes);
+    expect(events, ['The local relay stopped listening; opening it again']);
+  });
+
+  test('when its port is taken meanwhile, it says the old URLs are gone and '
+      'gives new ones', () async {
+    final relayed = await relay.open(stream(''));
+    final old = relayed.url;
+    await relay.breakForTest();
+    final thief = await ServerSocket.bind(
+      InternetAddress.loopbackIPv4,
+      old.port,
+    );
+    addTearDown(thief.close);
+
+    expect(await relay.listen(), isFalse);
+    expect(relayed.url.port, isNot(old.port));
+    expect(await get(relayed.url), file.bytes);
+  });
+}

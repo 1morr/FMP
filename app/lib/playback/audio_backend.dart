@@ -1,6 +1,9 @@
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/domain/audio_stream.dart';
 
+/// 向音源再要一次同一首的串流：網址過期或壞掉時用。要不到時丟錯誤分類。
+typedef RenewStream = Future<AudioStream> Function();
+
 /// 音訊後端：宿主自己的播放器介面（brief〈播放〉）。Android、iOS、macOS 的實作
 /// 用 just_audio，Windows 用 media_kit（`playback/backends/`）；依平台挑哪個
 /// 在 `platform/audio_backend.dart`。
@@ -9,6 +12,9 @@ import 'package:fmp/domain/audio_stream.dart';
 /// 預載的下一條（[preload]）：原生播放器把它排在後面、自己決定什麼時候先
 /// 緩衝它的開頭，目前這條播完就接著播它，[load] 它時換過去、不重開（事實
 /// I4、K4）。
+///
+/// 串流的網址會過期、連線會斷，這由音訊後端自己處理：呼叫端給 [RenewStream]，
+/// 後端在需要時換一條新的、從同一個位置接著播，救不回來才報失敗。
 ///
 /// 實作負責把原生播放器的錯誤轉成錯誤分類（[AudioBackendError]），呼叫端
 /// 負責寫 log。[state] 與 [states] 從載入起才有意義；實作不寫 log，也不在
@@ -27,14 +33,16 @@ abstract interface class AudioBackend {
   ///
   /// [stream] 是預載的那條（同一個物件）時換過去、不重開；已經自己接過去、
   /// 正在放它時什麼都不做（照舊在播就接著播）。
-  Future<void> load(AudioStream stream);
+  ///
+  /// [stream] 過期或壞掉時用 [renew] 換；沒給就不換。
+  Future<void> load(AudioStream stream, {RenewStream? renew});
 
   /// 把 [stream] 排在目前這條後面，取代原本預載的；null 清掉預載。原生
   /// 播放器自己決定什麼時候開始緩衝它。目前這條播完時接著播它：先為目前
   /// 這條報一次 [AudioBackendStatus.completed]，之後的 [state] 是它的
   /// （[AudioBackendState.stream]）。還沒有目前這條（沒載入、載入中、
   /// 失敗）時什麼都不做。預載的串流開不了時這裡不報，換過去才報（事實 I4）。
-  Future<void> preload(AudioStream? stream);
+  Future<void> preload(AudioStream? stream, {RenewStream? renew});
 
   /// 開始或繼續播放。不等播完。
   Future<void> play();
@@ -141,21 +149,30 @@ class AudioBackendState {
 
 /// 原生播放器的錯誤，已轉成錯誤分類。
 class AudioBackendError implements Exception {
-  const AudioBackendError(this.category, this.detail);
+  const AudioBackendError(
+    this.category,
+    this.detail, {
+    this.worthReopening = true,
+  });
 
   final AppError category;
 
   /// 原生播放器的代碼與訊息，只寫進 log（log 門面會遮蔽網址）。
   final String detail;
 
+  /// 重新載入一次可能就好了（播放器自己出錯）。false 是串流剛剛才換過網址、
+  /// 還是拿不到，再載入也一樣。
+  final bool worthReopening;
+
   @override
   bool operator ==(Object other) =>
       other is AudioBackendError &&
       other.category.toString() == category.toString() &&
-      other.detail == detail;
+      other.detail == detail &&
+      other.worthReopening == worthReopening;
 
   @override
-  int get hashCode => Object.hash(category.toString(), detail);
+  int get hashCode => Object.hash(category.toString(), detail, worthReopening);
 
   @override
   String toString() => 'AudioBackendError($category: $detail)';

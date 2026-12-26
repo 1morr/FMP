@@ -5,26 +5,17 @@ import 'package:fmp/domain/audio_stream.dart';
 import 'package:fmp/playback/audio_backend.dart';
 import 'package:fmp/playback/backends/backend_items.dart';
 import 'package:fmp/playback/backends/backend_states.dart';
-import 'package:fmp/playback/backends/hls/hls_packager.dart';
 import 'package:just_audio/just_audio.dart' as ja;
 
-/// Android、iOS、macOS 的音訊後端（brief〈播放〉、事實 K1）。
-///
-/// header 由原生播放器直接帶（ExoPlayer 的 default request properties、
-/// AVPlayer 的 `AVURLAssetHTTPHeaderFieldsKey`），不用 just_audio 預設的
-/// 本機 proxy：proxy 在 Dart 裡另開 HTTP 連線，繞過宿主的網路層，在 Android
-/// 與 Apple 平台還要放行明文 HTTP（brief 事實 K25）。
-///
-/// 給了 [hls] 時（Apple 平台，`platform/audio_backend.dart` 決定），有
-/// [AudioStream.segmentBase] 的串流改播 [HlsPackager] 產生的清單：AVPlayer
-/// 直接播單檔 fragmented MP4 時，CDN 中途斷線會讓它把長度截短、提早播完
-/// （ADR 0040）。包不了就照舊直接播網址，並呼叫 [onHlsUnavailable]。
+/// Android、iOS、macOS 的播放器（brief〈播放〉、事實 K1）：just_audio。播的是
+/// `RelayedBackend` 給的本機網址；header、斷線與過期都由那層處理，這裡不用
+/// `renew`，也不用 just_audio 自己的本機 proxy（事實 K25）。
 ///
 /// 預載的那條是 just_audio 清單的第二項：原生播放器自己決定什麼時候緩衝它
 /// （事實 K31），目前這條播完就自己接過去；[load] 它時用 `seek(index:)`
 /// 跳過去、不重開（事實 I4）。換過去之後把播過的那項移掉，清單最多兩項。
 class JustAudioBackend implements AudioBackend {
-  JustAudioBackend({this.hls, this.onHlsUnavailable}) {
+  JustAudioBackend() {
     _subscriptions = [
       _player.playerStateStream.listen((s) {
         _playerState = s;
@@ -46,13 +37,6 @@ class JustAudioBackend implements AudioBackend {
       }),
     ];
   }
-
-  /// 由這個後端擁有：[dispose] 時一起關掉。
-  final HlsPackager? hls;
-
-  /// HLS 包裝失敗、改直接播網址時呼叫；介面規定後端不寫 log，由組裝的
-  /// 平台層記。
-  final void Function(HlsUnavailable failure)? onHlsUnavailable;
 
   final _player = ja.AudioPlayer(useProxyForRequestHeaders: false);
   final _states = BackendStates();
@@ -90,7 +74,7 @@ class JustAudioBackend implements AudioBackend {
   Stream<AudioBackendState> get states => _states.stream;
 
   @override
-  Future<void> load(AudioStream stream) async {
+  Future<void> load(AudioStream stream, {RenewStream? renew}) async {
     final generation = ++_generation;
     switch (_items.planLoad(stream)) {
       case AlreadyCurrent():
@@ -107,9 +91,7 @@ class JustAudioBackend implements AudioBackend {
     _states.reset(stream);
     _pendingLoads++;
     try {
-      final url = await _playableUrl(stream);
-      if (generation != _generation) return;
-      final duration = await _player.setAudioSource(_source(url, stream));
+      final duration = await _player.setAudioSource(_source(stream));
       if (generation != _generation) return;
       _items.opened(stream);
       _states.update((s) => s.copyWith(duration: () => duration));
@@ -162,27 +144,24 @@ class JustAudioBackend implements AudioBackend {
   }
 
   @override
-  Future<void> preload(AudioStream? stream) => _edits.run(() async {
-    final onTopOf = _items.current;
-    if (onTopOf == null) return;
-    // 包 HLS 要抓一次索引（幾百毫秒）：先做好再動清單，這段時間原生自己
-    // 接到舊的預載時帳才對得上。
-    final url = stream == null ? null : await _playableUrl(stream);
-    if (!identical(_items.current, onTopOf)) return;
-    final edit = _items.preload(stream);
-    if (edit == null) return;
-    for (final index in edit.remove) {
-      await _player.removeAudioSourceAt(index);
-    }
-    final next = edit.append;
-    if (next == null) return;
-    await _player.addAudioSource(_source(url!, next));
-    if (!_items.appended(next, onTopOf: onTopOf) &&
-        _player.sequence.lastOrNull?.tag == next) {
-      // 加的期間清單被新的載入換掉、又接在它後面了：移掉。
-      await _player.removeAudioSourceAt(_player.sequence.length - 1);
-    }
-  });
+  Future<void> preload(AudioStream? stream, {RenewStream? renew}) =>
+      _edits.run(() async {
+        final onTopOf = _items.current;
+        if (onTopOf == null) return;
+        final edit = _items.preload(stream);
+        if (edit == null) return;
+        for (final index in edit.remove) {
+          await _player.removeAudioSourceAt(index);
+        }
+        final next = edit.append;
+        if (next == null) return;
+        await _player.addAudioSource(_source(next));
+        if (!_items.appended(next, onTopOf: onTopOf) &&
+            _player.sequence.lastOrNull?.tag == next) {
+          // 加的期間清單被新的載入換掉、又接在它後面了：移掉。
+          await _player.removeAudioSourceAt(_player.sequence.length - 1);
+        }
+      });
 
   /// 原生的位置變了：是自己接到預載的那項，就報播完並從它的開頭報起，
   /// 再移掉播過的。
@@ -211,11 +190,8 @@ class JustAudioBackend implements AudioBackend {
   }
 
   /// 項目的 `tag` 是它的串流，認得出原生清單裡哪項是誰。
-  ja.AudioSource _source(Uri url, AudioStream stream) => ja.AudioSource.uri(
-    url,
-    headers: stream.headers.isEmpty ? null : stream.headers,
-    tag: stream,
-  );
+  ja.AudioSource _source(AudioStream stream) =>
+      ja.AudioSource.uri(stream.url, tag: stream);
 
   /// 套上原生最近一次的播放狀態。從預載換過來的那條長度還不知道或是 0
   /// 時，ready 算緩衝中（事實 I4）。
@@ -231,25 +207,13 @@ class JustAudioBackend implements AudioBackend {
     return state.copyWith(status: status, playing: player.playing);
   }
 
-  /// 有 [hls] 與索引位置時是本機的 HLS 清單，否則是串流的網址。
-  Future<Uri> _playableUrl(AudioStream stream) async {
-    final packager = hls;
-    if (packager == null || stream.segmentBase == null) return stream.url;
-    try {
-      return await packager.playlistFor(stream);
-    } on HlsUnavailable catch (failure) {
-      onHlsUnavailable?.call(failure);
-      return stream.url;
-    }
-  }
-
   /// 自己接到預載那項後，移掉播過那項還沒做完就 seek，AVPlayer 會停在開頭、
-  /// 位置不再前進（事實 K34）；先等它做完。不等其他清單修改：預載要包 HLS
-  /// 時得抓索引，seek 不該卡在它後面。
+  /// 位置不再前進（事實 K34）；先等它做完。
   @override
   Future<void> seek(Duration position) async {
     await _droppingAfterAdvance;
     await _player.seek(position);
+    _states.seekedTo(position);
   }
 
   @override
@@ -268,7 +232,6 @@ class JustAudioBackend implements AudioBackend {
       await s.cancel();
     }
     await _player.dispose();
-    await hls?.close();
     await _states.close();
   }
 

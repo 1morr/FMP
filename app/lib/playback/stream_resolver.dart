@@ -1,0 +1,49 @@
+import 'package:fmp/domain/audio_stream.dart';
+import 'package:fmp/domain/track.dart';
+
+/// 向音源要串流，盡量少要：太頻繁帳號會被風控。同一首正在要的時候不再要
+/// 一次，要過、知道有效期而且還沒快過期的直接用。只記在記憶體（architecture
+/// 〈快取〉）。
+///
+/// 每次都給新的物件：音訊後端以物件身分認串流，同一首再播一次要從頭開。
+class StreamResolver {
+  StreamResolver({required this._ask, required this._now});
+
+  final Future<AudioStream> Function(Track track) _ask;
+  final DateTime Function() _now;
+
+  /// 記得幾首，最近的在最後。
+  static const kept = 32;
+
+  final _known = <TrackRef, AudioStream>{};
+  final _asking = <TrackRef, Future<AudioStream>>{};
+
+  /// [track] 的串流。
+  Future<AudioStream> resolve(Track track) async {
+    final known = _known[track.ref];
+    if (known != null && !known.expiresSoon(_now())) return known.copy();
+    return renew(track);
+  }
+
+  /// 記得的那條壞了或過期了：換一條新的。
+  Future<AudioStream> renew(Track track) async {
+    final id = track.ref;
+    _known.remove(id);
+    final asking = _asking[id] ??= _askAndKeep(track);
+    return (await asking).copy();
+  }
+
+  Future<AudioStream> _askAndKeep(Track track) async {
+    final id = track.ref;
+    try {
+      final stream = await _ask(track);
+      if (stream.expiresAt != null) {
+        _known[id] = stream;
+        if (_known.length > kept) _known.remove(_known.keys.first);
+      }
+      return stream;
+    } finally {
+      _asking.remove(id)?.ignore();
+    }
+  }
+}

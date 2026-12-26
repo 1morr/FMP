@@ -1,0 +1,6 @@
+# 改之前（720f1d66）
+MEASURE round 1: start 736 ms, next 406 ms
+MEASURE round 2: start 628 ms, next 392 ms
+# 改之後
+MEASURE round 1: start 849 ms, next 226 ms
+MEASURE round 2: start 638 ms, next 212 ms

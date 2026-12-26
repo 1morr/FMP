@@ -13,6 +13,9 @@ class FakeAudioBackend implements AudioBackend {
   /// 依序載入過的串流。
   final loaded = <AudioStream>[];
 
+  /// 每次 [load] 收到的 `renew`。
+  final renews = <RenewStream?>[];
+
   /// 依序收到的呼叫：`load`、`switch`、`load current`、`preload`、
   /// `preload null`、`play`、`pause`、`seek <毫秒>`、`dispose`。
   final calls = <String>[];
@@ -80,7 +83,8 @@ class FakeAudioBackend implements AudioBackend {
   }
 
   @override
-  Future<void> load(AudioStream stream) async {
+  Future<void> load(AudioStream stream, {RenewStream? renew}) async {
+    renews.add(renew);
     loaded.add(stream);
     if (identical(stream, _current)) {
       calls.add('load current');
@@ -109,7 +113,7 @@ class FakeAudioBackend implements AudioBackend {
   }
 
   @override
-  Future<void> preload(AudioStream? stream) async {
+  Future<void> preload(AudioStream? stream, {RenewStream? renew}) async {
     calls.add(stream == null ? 'preload null' : 'preload');
     preloads.add(stream);
     if (_current == null) return;

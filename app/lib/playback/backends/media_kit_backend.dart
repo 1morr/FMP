@@ -7,8 +7,9 @@ import 'package:fmp/playback/backends/backend_items.dart';
 import 'package:fmp/playback/backends/backend_states.dart';
 import 'package:media_kit/media_kit.dart' as mk;
 
-/// Windows 的音訊後端（brief〈播放〉、事實 K1）：media_kit（libmpv）。header 由
-/// `Media.httpHeaders` 轉成 mpv 的 `http-header-fields`（事實 K4）。
+/// Windows 的播放器（brief〈播放〉、事實 K1）：media_kit（libmpv）。播的是
+/// `RelayedBackend` 給的本機網址；header、斷線與過期都由那層處理，這裡不用
+/// `renew`。
 ///
 /// media_kit 的 `open()` 開不了也不會丟錯，錯誤只出現在 mpv 的 log
 /// （事實 W4），所以 [load] 等到長度出現、出錯或逾時才回來。
@@ -125,7 +126,7 @@ class MediaKitBackend implements AudioBackend {
   }
 
   @override
-  Future<void> load(AudioStream stream) async {
+  Future<void> load(AudioStream stream, {RenewStream? renew}) async {
     final generation = ++_generation;
     await _options;
     if (generation != _generation) return;
@@ -152,10 +153,7 @@ class MediaKitBackend implements AudioBackend {
         });
       } else {
         _items.clear();
-        await _player.open(
-          mk.Media(stream.url.toString(), httpHeaders: stream.headers),
-          play: false,
-        );
+        await _player.open(mk.Media(stream.url.toString()), play: false);
       }
       if (!await waiting || generation != _generation) return;
     } on AudioBackendError catch (error) {
@@ -180,26 +178,27 @@ class MediaKitBackend implements AudioBackend {
   }
 
   @override
-  Future<void> preload(AudioStream? stream) => _edits.run(() async {
-    final onTopOf = _items.current;
-    if (onTopOf == null) return;
-    final edit = _items.preload(stream);
-    if (edit == null) return;
-    for (final index in edit.remove) {
-      await _player.remove(index);
-    }
-    final next = edit.append;
-    if (next == null) return;
-    await _player.add(mk.Media(next.url.toString(), httpHeaders: next.headers));
-    if (!_items.appended(next, onTopOf: onTopOf)) {
-      // 加的期間清單被新的載入換掉了：open 已經換掉整個清單，加的那項若
-      // 接在後面就移掉。
-      final medias = _player.state.playlist.medias;
-      if (medias.length > 1 && medias.last.uri == next.url.toString()) {
-        await _player.remove(medias.length - 1);
-      }
-    }
-  });
+  Future<void> preload(AudioStream? stream, {RenewStream? renew}) =>
+      _edits.run(() async {
+        final onTopOf = _items.current;
+        if (onTopOf == null) return;
+        final edit = _items.preload(stream);
+        if (edit == null) return;
+        for (final index in edit.remove) {
+          await _player.remove(index);
+        }
+        final next = edit.append;
+        if (next == null) return;
+        await _player.add(mk.Media(next.url.toString()));
+        if (!_items.appended(next, onTopOf: onTopOf)) {
+          // 加的期間清單被新的載入換掉了：open 已經換掉整個清單，加的那項若
+          // 接在後面就移掉。
+          final medias = _player.state.playlist.medias;
+          if (medias.length > 1 && medias.last.uri == next.url.toString()) {
+            await _player.remove(medias.length - 1);
+          }
+        }
+      });
 
   /// mpv 的位置變了：是自己接到預載的那項，就報播完並從它的開頭報起，再
   /// 移掉播過的。載入中（[_loaded]）的位置變化歸 [load]。
@@ -224,14 +223,18 @@ class MediaKitBackend implements AudioBackend {
   Future<void> pause() => _player.pause();
 
   @override
-  Future<void> seek(Duration position) => _player.seek(position);
+  Future<void> seek(Duration position) async {
+    await _player.seek(position);
+    _states.seekedTo(position);
+  }
 
   @override
   Future<void> dispose() async {
     for (final s in _subscriptions) {
       await s.cancel();
     }
-    // 事實 W5：同時 dispose 多個 player 會原生崩潰；App 只有這一個。
+    // 事實 W5：同時 dispose 多個 player 會原生崩潰；App 只有這一個，壞了也
+    // 重用（`RelayedBackend.replacePlayers`）。
     await _player.dispose();
     await _states.close();
   }

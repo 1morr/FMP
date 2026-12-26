@@ -20,6 +20,7 @@ flowchart TB
   SEARCH["search 跨插件搜尋"]
   CHARTS["charts 排行榜與快取"]
   PLAY["playback 佇列、臨時播放、預載"]
+  RELAY["本機轉送（dart:io HttpServer，續傳、換網址）"]
   HOST["plugins 插件宿主（fjs / QuickJS）"]
   BILI["bilibili 插件（TypeScript）"]
   YT["youtube、netease、lrclib 插件（規劃中）"]
@@ -33,7 +34,8 @@ flowchart TB
   SEARCH --> HOST
   CHARTS --> HOST & DATA
   PLAY -->|解析串流| HOST
-  PLAY --> DATA & AUDIO & PLAT
+  PLAY --> DATA & RELAY & PLAT
+  RELAY --> AUDIO
   HOST --> BILI --> NET
   HOST -.-> YT
 ```
@@ -41,8 +43,9 @@ flowchart TB
 | 模組 | 管什麼 | 用什麼做 | 為什麼選它 |
 | --- | --- | --- | --- |
 | `app/lib/ui/` | 畫面與 view model | Flutter、material_ui、Riverpod；玻璃用 liquid_glass_easy | [material_ui](decisions/0071-use-material-ui.md)、[UI 重做中](decisions/0119-redo-ui-keep-core.md) |
-| `app/lib/playback/` | 佇列、隨機與循環、臨時播放、預載、失敗處理 | 純 Dart 規則，後面接兩個音訊後端 | [預載](decisions/0078-preload-next-track.md) |
-| `app/lib/playback/backends/` | 真的出聲 | just_audio（Android、iOS、macOS）、media_kit（Windows） | [Apple 平台走 HLS](decisions/0040-apple-plays-fmp4-through-hls.md) |
+| `app/lib/playback/` | 佇列、隨機與循環、臨時播放、預載、失敗處理；使用者要不要聲音與載入到哪分開記 | 純 Dart 規則，後面接音訊後端 | [預載](decisions/0078-preload-next-track.md) |
+| `app/lib/playback/backends/relay/` | 把串流轉送給播放器：帶 header、斷線續傳、過期換網址；Apple 平台另給 HLS 清單 | dart:io 的 `HttpServer`，只聽 127.0.0.1、路徑帶隨機權杖 | [本機轉送](decisions/0145-local-relay-for-all-platforms.md) |
+| `app/lib/playback/backends/` | 真的出聲；播放器壞了換新的 | just_audio（Android、iOS、macOS）、media_kit（Windows） | [本機轉送](decisions/0145-local-relay-for-all-platforms.md) |
 | `app/lib/plugins/` | 載入插件、給宿主 API、擋網域 | fjs（QuickJS-NG）、dio | [音源做成 JS 插件](decisions/0038-js-plugins-bundled-with-app.md)、[選 fjs](decisions/0055-fjs-as-js-engine.md) |
 | `app/plugins/` | 每個音源怎麼搜尋、解析、取榜 | TypeScript、esbuild | [插件能力清單](decisions/0039-plugin-capability-list.md) |
 | `app/lib/search/`、`charts/` | 跨插件搜尋與分頁、排行榜 | Riverpod notifier | 沒比過 |
@@ -51,7 +54,7 @@ flowchart TB
 
 ## 執行形態
 
-單一 Flutter App。插件在 fjs 的 JS 引擎（QuickJS-NG，brief 事實 K11）裡執行：每個插件一個引擎，JS 跑在 fjs 全行程共用的 2 條原生執行緒，Dart 端在主 isolate 以 async 呼叫，不另開 isolate。每個引擎設記憶體上限；每次呼叫都有逾時，逾時就 `close()` 這個引擎再重建、重新載入插件（2 個插件同時卡住會讓其他插件停擺到逾時為止）。宿主 API 都經 fjs 的單一 bridge 進 Dart，在一處分派與檢查；建立引擎時只開白名單內的內建模組。插件能力的清單與各自的介面在 ADR 0039。音訊在原生播放器裡（ExoPlayer、AVPlayer、libmpv）。
+單一 Flutter App。插件在 fjs 的 JS 引擎（QuickJS-NG，brief 事實 K11）裡執行：每個插件一個引擎，JS 跑在 fjs 全行程共用的 2 條原生執行緒，Dart 端在主 isolate 以 async 呼叫，不另開 isolate。每個引擎設記憶體上限；每次呼叫都有逾時，逾時就 `close()` 這個引擎再重建、重新載入插件（2 個插件同時卡住會讓其他插件停擺到逾時為止）。宿主 API 都經 fjs 的單一 bridge 進 Dart，在一處分派與檢查；建立引擎時只開白名單內的內建模組。插件能力的清單與各自的介面在 ADR 0039。音訊在原生播放器裡（ExoPlayer、AVPlayer、libmpv），它們只連 App 內的本機轉送，媒體的位元組經過主 isolate。
 
 ## 目錄結構
 
@@ -64,7 +67,7 @@ app/
     domain/     曲目、歌單、存取等級等模型（純 Dart）
     core/       log、遮蔽、錯誤分類
     plugins/    JS 引擎、宿主 API、宿主網路（只放行 manifest 宣告的網域）、插件管理
-    playback/   佇列、臨時播放、音訊後端介面與兩個實作（實作在 `playback/backends/`）
+    playback/   佇列、臨時播放、音訊後端介面；`playback/backends/` 是本機轉送與兩個播放器
     search/     跨插件搜尋、排序與分頁、搜尋紀錄
     charts/     跨插件排行榜與它的快取（何時重抓）
     library/    本地歌單、匯入歌單、刷新、遠端寫入
@@ -107,7 +110,7 @@ app/
 | 圖示 | path_parsing 1.1.0 | flutter.dev 官方、純 Dart，只解析 SVG 路徑字串；設計稿的線條圖示照原路徑畫（`app/icons/`），不加整套 SVG 渲染 |
 | 資料庫與設定 | drift 2.35.4（帶進 sqlite3 3.9.1）；drift_dev 2.35.3、build_runner 2.17.1（dev） | schema 快照與升級測試（〈測試策略〉）；設定也存這裡，不用 shared_preferences。sqlite3 3.x 用 build hook 自帶 SQLite，不用 `sqlite3_flutter_libs`（brief 事實 K14）；沒用 `drift_flutter`，檔案位置由 `platform/` 給 |
 | HTTP | dio 5.11.1 | 插件請求都經宿主網路層（`plugins/src/host_network.dart`：網域白名單、log 與遮蔽；依音源限流與重試還沒做，〈風險與回寫點〉），只有 `plugins/` 能 import（依賴規則）；測試換掉 `HttpClientAdapter` |
-| 音訊 | just_audio 0.10.6（Android、iOS、macOS；帶進 audio_session 0.2.4）、media_kit 1.2.6 與 media_kit_libs_windows_audio 1.0.9（Windows） | brief §6、事實 K1；介面在 `playback/audio_backend.dart`，兩個實作在 `playback/backends/`，依平台挑在 `platform/audio_backend.dart`。just_audio 關掉 Dart 端的 header proxy，由原生播放器帶 header（事實 K25）；media_kit 的錯誤只在 mpv 的 log（事實 K26） |
+| 音訊 | just_audio 0.10.6（Android、iOS、macOS；帶進 audio_session 0.2.4）、media_kit 1.2.6 與 media_kit_libs_windows_audio 1.0.9（Windows） | brief §6、事實 K1；介面在 `playback/audio_backend.dart`，兩個實作在 `playback/backends/`，依平台挑在 `platform/audio_backend.dart`。just_audio 自己的 header proxy 關掉（事實 K25），header 由本機轉送帶；media_kit 的錯誤只在 mpv 的 log（事實 K26） |
 | 媒體控制 | audio_service 0.18.19（Android、iOS、macOS）；Windows 用 runner 裡自己的 C++（`windows/runner/media_controls.cpp`，經 `fmp/media` 頻道） | macOS 已實測（事實 M10、K18）；Windows 不在 audio_service 的平台內（事實 R4），smtc_windows 和 fjs 的 flutter_rust_bridge 版本衝突（事實 W7） |
 | 登入 WebView | flutter_inappwebview 6.1.5 | 唯一涵蓋四平台的穩定版（事實 R1） |
 | 憑證 | flutter_secure_storage 11.2.0 | brief §8 |
@@ -129,23 +132,23 @@ app/
 
 第一版只有下面這些快取；清除快取在設定的「儲存空間」（M5）。
 
-- 串流網址：只在記憶體，跟著正在播的那首與預載的下一首，不進資料庫，重啟後重新解析。要用網址前（載入、預載、暫停後繼續、seek）離過期不到 2 分鐘就先重新解析；插件沒給有效期的，失敗（含 403）時重新解析一次。
+- 串流網址：只在記憶體，不進資料庫，重啟後重新解析。知道有效期的記最近 32 首，離過期超過 2 分鐘就直接用；同一首同時只問一次。播放中快過期或被拒絕（403），由本機轉送換一個新的、從同一個位元組接著要：因為壞掉的每分鐘最多換一次，一條串流最多 10 次。
 - 排行榜：每個音源最後一份榜存 drift，帶抓取時間。首頁先顯示快取，超過 1 小時才在背景重抓，下拉刷新強制重抓；沒有網路時照樣顯示並寫抓取多久了（`docs/design/DESIGN.md` §6.7）。
 - 圖片：`cached_network_image` 的磁碟快取，上限 1000 個檔、30 天沒用就刪（套件只能限檔數；以 B 站原圖平均約 450 KB 換算約 500 MB，清單用的縮圖小得多）。封面網址由插件給，請求不經宿主網路層，和串流網址的網域檢查一起在 M1.5 處理。
 - 搜尋結果、曲目資訊：只在記憶體，跟著 provider 的生命週期。
 - 歌詞：M4 定。
-- 音訊：沒有磁碟快取（brief §9），只有音訊後端在記憶體的緩衝。
+- 音訊：沒有磁碟快取（brief §9），只有播放器在記憶體的緩衝；轉送等播放器收下才向 CDN 要下一塊，自己不囤。
 
 ## 測試策略
 
-- 預設零聯網：`live` tag 預設跳過；`HttpOverrides` 讓任何真實連線直接報錯（`app/test/support/no_network.dart`）。`test/` 由 `flutter_test_config.dart` 裝；`integration_test/` 不吃那個設定，每個 `*_test.dart` 在 `main()` 裡呼叫 `installNoNetworkGuard()`，`test/architecture/integration_test_guard_test.dart` 守著。例外是實跑驅動：`integration_test/real_run/` 的 `*_run.dart` 打真的音源、不裝守門；檔名不是 `_test.dart`，完整閘門與 `flutter test integration_test` 都掃不到，只在手動實跑時指名執行（docs/development.md〈實跑驅動〉）。
+- 預設零聯網：`live` tag 預設跳過；`HttpOverrides` 讓任何真實連線直接報錯（`app/test/support/no_network.dart`）。`test/` 由 `flutter_test_config.dart` 裝；`integration_test/` 不吃那個設定，每個 `*_test.dart` 在 `main()` 裡呼叫 `installNoNetworkGuard()`，`test/architecture/integration_test_guard_test.dart` 守著。測播放的用 `allowLoopback: true`，只放行 127.0.0.1（本機轉送要連），連外照樣報錯。例外是實跑驅動：`integration_test/real_run/` 的 `*_run.dart` 打真的音源、不裝守門；檔名不是 `_test.dart`，完整閘門與 `flutter test integration_test` 都掃不到，只在手動實跑時指名執行（docs/development.md〈實跑驅動〉）。
 - `domain`、`playback`、`library` 用單元測試，音訊後端用 fake。
 - 每個插件套同一套契約測試，用 fixture 重播；錄製工具寫檔前經過遮蔽函式。已接上（工具在 `test/support/plugin_fixtures.dart`）：
   - `test/plugins/plugin_contract_test.dart` 掃 `app/plugins/` 底下每個插件，對 manifest 宣告的每個插件能力，重播 `plugins/<id>/fixtures/<插件能力>/*.json` 的每個案例（格式照 VCR 的 cassette：`input` 加一串請求與回應，見 `PluginFixture`）。案例可以加選填的 `expect`，要求插件能力的結果多滿足一條期望，例如 resolveStream 的 `{"expiresAt": true}`（串流要有有效期）；各插件能力認得哪些期望寫在 `checkContract`，認不得的會紅。錄製、重播與 live 冒煙測試都套用，錄製時照原樣寫回。請求以方法加遮蔽後的網址比對，每筆只用一次；沒有 fixture 的請求、沒用到的錄製請求、宣告了插件能力卻沒有案例或沒有 `keep.json` 的欄位清單都會紅。各插件能力的契約在 `checkContract` 的 switch，新增插件能力時編譯不過，提醒補契約。同一個測試檢查每份 fixture 都是遮蔽函式的不動點（沒有 cookie、token、簽名網址的值），回應內文只有 `keep.json` 列的欄位。
   - 錄製（打真實音源，一次一個案例）：先建 `plugins/<id>/fixtures/<插件能力>/<案例>.json`，至少寫 `{"input": {…}}`，再在 `app/` 跑 `FMP_RECORD=<id>/<插件能力>/<案例> flutter test --run-skipped --tags live test/plugins/record_plugin_fixture_test.dart`。網址、header、內文經遮蔽函式，回應內文再裁成插件會讀的欄位（清單在插件的 `fixtures/keep.json`，例如 `{"search": ["code", "data.result.title"]}`，路徑照 MongoDB projection：`.` 分隔、陣列套到每個元素；沒列的插件能力不錄），才寫檔；回應 header 只留 `content-type`、`location`；契約不過（例如被限流）就不寫。契約測試也檢查提交的 fixture 只有 `keep.json` 列的欄位。插件改成讀新的欄位時，先加進 `keep.json` 再重錄。提交前看一次 diff，確認沒有個人資訊（`AGENTS.md`〈公開 repo〉）。
   - 聯網冒煙測試：`flutter test --run-skipped --tags live test/plugins/plugin_live_test.dart`（加 `--plain-name <id>` 只跑一個插件），每個插件的每個插件能力用第一個案例的 `input` 打一次真實音源，檢查同一套契約。
 - 插件宿主與插件的單元測試在 Mac 上跑真的 fjs 引擎（`loadFjsForTests()`，brief 事實 K19），網路換成 `test/support/fake_http.dart`。widget 測試裡會呼叫引擎的動作要在 `tester.runAsync` 裡發起，等結果時交替真實等待與 `pump`（事實 K19）。
-- 每個里程碑的主要流程有一條 `integration_test`，四個平台都跑。M0 的是 `integration_test/search_and_play_test.dart`（搜尋、點一首、播放、暫停、繼續），跑的是這個平台真的音訊後端。原生播放器的連線不經 Dart 的 `HttpOverrides`，所以它的串流網址指向 `test/support/local_audio_server.dart`：只聽 127.0.0.1 的假 CDN，回產生出來的無聲 WAV、支援 Range，少了 Referer 或瀏覽器的 User-Agent 就回 403（brief 事實 F22），播得起來就證明 header 帶到了。
+- 每個里程碑的主要流程有一條 `integration_test`，四個平台都跑。M0 的是 `integration_test/search_and_play_test.dart`（搜尋、點一首、播放、暫停、繼續），跑的是這個平台真的音訊後端。串流網址指向 `test/support/local_audio_server.dart`：只聽 127.0.0.1 的假 CDN，回產生出來的無聲 WAV、支援 Range，少了 Referer 或瀏覽器的 User-Agent 就回 403（brief 事實 F22），播得起來就證明 header 帶到了。
 - 原生程式碼裡 Dart 看不到的行為（例如 macOS 紅綠燈的位置）用該平台的原生測試，跑在 App 裡讀真的視窗：macOS 是 `app/macos/RunnerTests`（XCTest），完整閘門跑 `xcodebuild test`。
 - drift 的 schema：每個版本的快照在 `app/drift_schemas/app_database/`，升級測試在 `app/test/drift/app_database/`。改 schema 時：改表、`schemaVersion` 加一、在 `app/` 跑 `dart run drift_dev make-migrations`（產生新快照、`generated/` 的各版本資料庫、`lib/data/database.steps.dart`），在 `AppDatabase.migration` 用 `stepByStep` 寫這一步；`migration_test.dart` 自動涵蓋每一對版本，改到既有欄位時照檔頭加資料完整性測試。閘門的 `schema snapshot (drift)` 比對目前的 schema 與最新快照，`migration_test.dart` 比對 `schemaVersion` 與最新快照的版本，忘了任一步都會紅。`*.g.dart` 不進 git，閘門的 `codegen (build_runner)` 先產生。
 - 聯網冒煙測試：每個音源每種插件能力最多一條，手動執行，不擋合併；用真實帳號時照 `AGENTS.md` 的最少操作規則。

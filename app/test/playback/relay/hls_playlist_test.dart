@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/domain/audio_stream.dart';
-import 'package:fmp/playback/backends/hls/hls_playlist.dart';
+import 'package:fmp/playback/backends/relay/hls_playlist.dart';
 
 import '../../support/fragmented_mp4.dart';
 
@@ -82,20 +82,12 @@ void main() {
   });
 
   group('hlsPlaylist', () {
-    test('describes the file as byte ranges of one URL', () {
-      final url = Uri.parse('https://cdn.example.com/a.m4s?deadline=1&sig=x');
+    test('lists each part of the file by its own URL', () {
       final playlist = hlsPlaylist(
-        url: url,
-        initialization: const ByteRange(0, 836),
+        initialization: 'init.mp4',
         segments: const [
-          MediaSegment(
-            ByteRange(9433, 114930),
-            Duration(microseconds: 5013333),
-          ),
-          MediaSegment(
-            ByteRange(114931, 204113),
-            Duration(microseconds: 2624000),
-          ),
+          (uri: '0.m4s', duration: Duration(microseconds: 5013333)),
+          (uri: '1.m4s', duration: Duration(microseconds: 2624000)),
         ],
       );
 
@@ -105,13 +97,11 @@ void main() {
         '#EXT-X-TARGETDURATION:5',
         '#EXT-X-PLAYLIST-TYPE:VOD',
         '#EXT-X-INDEPENDENT-SEGMENTS',
-        '#EXT-X-MAP:URI="$url",BYTERANGE="837@0"',
+        '#EXT-X-MAP:URI="init.mp4"',
         '#EXTINF:5.013333,',
-        '#EXT-X-BYTERANGE:105498@9433',
-        '$url',
+        '0.m4s',
         '#EXTINF:2.624000,',
-        '#EXT-X-BYTERANGE:89183@114931',
-        '$url',
+        '1.m4s',
         '#EXT-X-ENDLIST',
         '',
       ]);
@@ -120,10 +110,9 @@ void main() {
     test('the target duration rounds the longest segment', () {
       // RFC 8216 §4.3.3.1：每段的 EXTINF 四捨五入後不得超過它。
       final playlist = hlsPlaylist(
-        url: Uri.parse('https://a.example/x'),
-        initialization: const ByteRange(0, 1),
+        initialization: 'init.mp4',
         segments: const [
-          MediaSegment(ByteRange(2, 3), Duration(milliseconds: 5600)),
+          (uri: '0.m4s', duration: Duration(milliseconds: 5600)),
         ],
       );
       expect(playlist, contains('#EXT-X-TARGETDURATION:6\n'));

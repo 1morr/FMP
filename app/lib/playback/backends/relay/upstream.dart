@@ -1,0 +1,328 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:fmp/core/errors/app_error.dart';
+import 'package:fmp/domain/audio_stream.dart';
+import 'package:fmp/playback/audio_backend.dart';
+
+/// [Upstream] 等多久、試幾次；測試縮短它。
+class RelayTimings {
+  const RelayTimings({
+    this.answer = const Duration(seconds: 5),
+    this.retryEvery = const Duration(seconds: 1),
+    this.giveUp = const Duration(seconds: 19),
+    this.renewAgainAfter = const Duration(minutes: 1),
+  });
+
+  /// 連上並開始給資料、或給到一半又停住，最多等這麼久就換一條連線。
+  /// 一般不到 1 秒就給（事實 F25）。
+  final Duration answer;
+
+  /// 連著失敗時隔多久再試；第一次失敗馬上再試（多半是閒置的連線被關了）。
+  final Duration retryEvery;
+
+  /// 這麼久一個位元組都沒拿到，就算這條串流壞了。
+  final Duration giveUp;
+
+  /// 因為壞掉而換過網址後，隔這麼久才能再因為壞掉換一次。
+  final Duration renewAgainAfter;
+}
+
+/// CDN 上的一條串流：帶著它的 header 要某一段位元組，斷線就從斷的地方接著
+/// 要，網址快過期或被拒絕就用 [RenewStream] 換一個新的、再從同一個位元組
+/// 接著要。讀的人只看到一串不中斷的位元組。
+///
+/// 向音源要新網址有上限（太頻繁帳號會被風控）：同時只要一次；因為壞掉的
+/// 每 [RelayTimings.renewAgainAfter] 一次、一條串流最多 [maxRenewals] 次；
+/// 因為快過期的，要來的還是快過期（這台機器的時鐘不準）或要不到就不再要。
+class Upstream {
+  Upstream(
+    this._stream, {
+    required this._client,
+    required this._now,
+    this._renew,
+    this._timings = const RelayTimings(),
+    this._onEvent,
+  }) : _ignoreExpiry = _stream.expiresSoon(_now());
+
+  static const maxRenewals = 10;
+
+  AudioStream _stream;
+  final HttpClient Function() _client;
+  final DateTime Function() _now;
+  final RenewStream? _renew;
+  final RelayTimings _timings;
+
+  /// 記一筆 log 用的一句話；不含網址與 header。
+  final void Function(String message)? _onEvent;
+
+  bool _ignoreExpiry;
+  int _renewals = 0;
+  DateTime? _renewedAt;
+  Future<void>? _renewing;
+
+  /// 整個檔的長度；換了網址也要一樣，不一樣就不是同一個檔。
+  int? _length;
+
+  /// 連著失敗幾次、多久沒拿到資料；拿到資料就歸零。同一條串流的讀取共用：
+  /// 播放器等不及時會斷線重要，不能因此重新算。
+  int _failures = 0;
+  Stopwatch? _failing;
+
+  AudioBackendError? _dead;
+  DateTime? _diedAt;
+  bool _released = false;
+
+  /// 救不回來的原因；還好好的是 null。壞了一陣子才用到的話，網路可能已經
+  /// 回來了，值得重開一次（[AudioBackendError.worthReopening]）。
+  AudioBackendError? get dead {
+    final dead = _dead;
+    if (dead == null || dead.worthReopening) return dead;
+    return _now().difference(_diedAt!) > const Duration(seconds: 10)
+        ? AudioBackendError(dead.category, dead.detail)
+        : dead;
+  }
+
+  /// 不再用它了：還在重試的讀取不再連線。
+  void release() => _released = true;
+
+  /// 讀 [first] 到 [last]（含；null 是到檔尾）。連上時先呼叫 [onHead]。救不
+  /// 回來時丟 [AudioBackendError]，超出檔尾時丟 [PastTheEnd]。
+  Stream<List<int>> read(
+    int first, {
+    int? last,
+    void Function(UpstreamHead head)? onHead,
+  }) async* {
+    var at = first;
+    var end = last;
+    while (end == null || at <= end) {
+      if (_released) return;
+      if (_dead case final dead?) throw dead;
+      final stream = await _usable();
+      _failing ??= Stopwatch()..start();
+      HttpClientRequest? request;
+      try {
+        request = await _connect(stream.url);
+        stream.headers.forEach(request.headers.set);
+        request.headers.set(HttpHeaders.rangeHeader, 'bytes=$at-${end ?? ''}');
+        final response = await request.close().timeout(_timings.answer);
+        final length = _checkHead(response, at);
+        final stop = end = min(end ?? length - 1, length - 1);
+        onHead?.call(
+          UpstreamHead(length, response.headers.value('content-type')),
+        );
+        onHead = null;
+        await for (final chunk in response.timeout(_timings.answer)) {
+          _failures = 0;
+          _failing = null;
+          final wanted = min(chunk.length, stop - at + 1);
+          at += wanted;
+          yield wanted == chunk.length ? chunk : chunk.sublist(0, wanted);
+          if (at > stop) break;
+        }
+        if (at <= stop) throw const HttpException('closed early');
+      } on _Refused catch (refused) {
+        request?.abort();
+        await _renewOrDie(stream, 'status ${refused.status}');
+      } on PastTheEnd {
+        request?.abort();
+        rethrow;
+      } on AudioBackendError {
+        request?.abort();
+        rethrow;
+      } on Exception catch (e) {
+        request?.abort();
+        // 例外的訊息常帶整個網址（HttpException.uri），只留型別。
+        await _afterFailure(stream, '${e.runtimeType}');
+      }
+    }
+  }
+
+  /// 整個檔的長度與型別；要不到時丟的同 [read]。
+  Future<UpstreamHead> head() async {
+    late UpstreamHead head;
+    await read(0, last: 0, onHead: (h) => head = h).drain<void>();
+    return head;
+  }
+
+  Future<HttpClientRequest> _connect(Uri url) {
+    final opening = _client().getUrl(url);
+    return opening.timeout(
+      _timings.answer,
+      onTimeout: () {
+        // 之後才連上的那條不要了。
+        opening.then((late) => late.abort(), onError: (Object _) {}).ignore();
+        throw TimeoutException('connecting');
+      },
+    );
+  }
+
+  /// 檢查回應是不是從 [at] 開始的那段，回傳整個檔的長度。
+  int _checkHead(HttpClientResponse response, int at) {
+    final int length;
+    switch (response.statusCode) {
+      case HttpStatus.partialContent:
+        final range = RegExp(r'^bytes (\d+)-\d+/(\d+)$')
+            .firstMatch(response.headers.value('content-range') ?? '');
+        if (range == null || int.parse(range[1]!) != at) {
+          throw const HttpException('wrong range');
+        }
+        length = int.parse(range[2]!);
+      // 不支援 Range 的伺服器從頭給。
+      case HttpStatus.ok when at == 0 && response.contentLength > 0:
+        length = response.contentLength;
+      case HttpStatus.requestedRangeNotSatisfiable:
+        throw const PastTheEnd();
+      case final status
+          when status >= 400 &&
+              status < 500 &&
+              status != HttpStatus.requestTimeout &&
+              status != HttpStatus.tooManyRequests:
+        throw _Refused(status);
+      default:
+        throw const HttpException('unusable status');
+    }
+    if (_length != null && _length != length) _dieChanged();
+    return _length = length;
+  }
+
+  /// 現在可以用的串流：快過期的先換。
+  Future<AudioStream> _usable() async {
+    final stream = _stream;
+    if (_renew == null || _ignoreExpiry || !stream.expiresSoon(_now())) {
+      return stream;
+    }
+    try {
+      await _replace(stream, 'it is about to expire');
+    } on AudioBackendError {
+      rethrow;
+    } on Object catch (e) {
+      // 換不到就先用舊的試；真的過期了 CDN 會拒絕。
+      _ignoreExpiry = true;
+      _onEvent?.call('Renewing the stream failed: ${e.runtimeType}');
+    }
+    return _stream;
+  }
+
+  Future<void> _afterFailure(AudioStream used, String reason) async {
+    _failures++;
+    // 至少試三次：App 在背景被凍結時，時間過了但其實沒試過。
+    if (_failures >= 3 &&
+        (_failing?.elapsed ?? Duration.zero) >= _timings.giveUp) {
+      _die(
+        AudioBackendError(
+          const NetworkError(),
+          'no data: $reason',
+          worthReopening: false,
+        ),
+      );
+    }
+    if (_failures < 2) return;
+    if (_mayRenew && identical(_stream, used)) {
+      await _renewOrDie(used, reason);
+    } else {
+      await Future<void>.delayed(_timings.retryEvery);
+    }
+  }
+
+  bool get _mayRenew {
+    if (_renew == null || _renewals >= maxRenewals) return false;
+    final last = _renewedAt;
+    return last == null ||
+        _now().difference(last).abs() >= _timings.renewAgainAfter;
+  }
+
+  /// [used] 不能用了：換一個新的網址；已經有人換過就用那個。不能再換時算
+  /// 這條串流壞了。
+  Future<void> _renewOrDie(AudioStream used, String reason) async {
+    if (!identical(_stream, used)) return;
+    if (_renewing == null) {
+      if (!_mayRenew) {
+        _die(
+          AudioBackendError(
+            const NetworkError(),
+            reason,
+            worthReopening: false,
+          ),
+        );
+      }
+      _renewals++;
+      _renewedAt = _now();
+    }
+    try {
+      await _replace(used, reason);
+    } on AudioBackendError {
+      rethrow;
+    } on NetworkError {
+      // 現在連不上；照一般的失敗再試。
+      await Future<void>.delayed(_timings.retryEvery);
+    } on AppError catch (e) {
+      _die(
+        AudioBackendError(
+          e,
+          'renewing the stream failed',
+          worthReopening: false,
+        ),
+      );
+    } on Exception catch (e) {
+      _die(
+        AudioBackendError(
+          const ParseFailure(),
+          'renewing the stream failed: ${e.runtimeType}',
+          worthReopening: false,
+        ),
+      );
+    }
+  }
+
+  /// 向音源要新的網址換掉 [used]；同時只要一次，其他人等同一次。
+  Future<void> _replace(AudioStream used, String reason) {
+    if (!identical(_stream, used)) return Future.value();
+    return _renewing ??= () async {
+      try {
+        _onEvent?.call('Renewing the stream: $reason');
+        final fresh = await _renew!();
+        if (fresh.segmentBase != used.segmentBase) _dieChanged();
+        _ignoreExpiry = fresh.expiresSoon(_now());
+        _stream = fresh;
+      } finally {
+        _renewing = null;
+      }
+    }();
+  }
+
+  /// 換來的不是同一個檔（例如換了音質）：接不下去，從頭開一次就好。
+  Never _dieChanged() => _die(
+    const AudioBackendError(
+      NetworkError(),
+      'the renewed stream is a different file',
+    ),
+  );
+
+  Never _die(AudioBackendError error) {
+    _dead ??= error;
+    _diedAt ??= _now();
+    throw error;
+  }
+}
+
+/// 串流的長度與 Content-Type。
+class UpstreamHead {
+  const UpstreamHead(this.length, this.contentType);
+
+  final int length;
+  final String? contentType;
+}
+
+/// 要的位置超過檔尾。
+class PastTheEnd implements Exception {
+  const PastTheEnd();
+}
+
+/// CDN 明白拒絕（403 是網址失效）：重試沒用，換網址才有用。
+class _Refused implements Exception {
+  const _Refused(this.status);
+
+  final int status;
+}

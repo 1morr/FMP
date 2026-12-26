@@ -1,0 +1,20 @@
+# macOS
+MEASURE restored: 第一首 paused 0:00:42.000000
+MEASURE play goes on from there: 第一首 playing 0:00:43.003376
+MEASURE temporary play: 第三首 playing 0:00:01.002557
+MEASURE back in the queue, 10 s earlier: 第一首 playing 0:00:33.004144
+MEASURE shuffle and repeat leave it playing: 第一首 playing 0:00:35.006894
+# Android 模擬器
+MEASURE restored: 第一首 paused 0:00:42.000000
+MEASURE play goes on from there: 第一首 playing 0:00:43.119438
+MEASURE temporary play: 第三首 playing 0:00:01.478772
+MEASURE back in the queue, 10 s earlier: 第一首 playing 0:00:33.376087
+MEASURE shuffle and repeat leave it playing: 第一首 playing 0:00:35.100008
+MEASURE KEY pause
+MEASURE paused by the media key: 第一首 paused 0:00:36.582000
+MEASURE KEY play
+MEASURE resumed by the media key: 第一首 playing 0:00:36.582316
+MEASURE KEY next
+MEASURE next by the media key: 第二首 playing 0:00:00.116156
+MEASURE KEY previous
+MEASURE previous by the media key: 第一首 playing 0:00:00.072051
