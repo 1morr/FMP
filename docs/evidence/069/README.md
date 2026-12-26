@@ -1,6 +1,6 @@
 # 票 069 的證據
 
-2026-12-27。下表是在 `0418d744` 上驗的；審查打回後的修正是 `2122467f`，見〈審查打回後〉。畫面上的歌是假資料、封面是畫出來的色塊；只有 `upgrade.jpg` 的首頁是當天公開的 B 站排行榜。沒有個人資訊。
+2026-12-27。下表是在 `0418d744` 上驗的；審查打回後的修正是 `2122467f` 與 `4c6a2d8a`，見〈審查打回後〉。畫面上的歌是假資料、封面是畫出來的色塊；只有 `upgrade.jpg` 的首頁是當天公開的 B 站排行榜。沒有個人資訊。
 
 | 驗收例子 | 怎麼驗 | 結果 |
 | --- | --- | --- |
@@ -22,7 +22,7 @@
 - `macos-2060x1149-*.jpg`：要的是 2560×1440，螢幕放不下，實際是這個大小。2560×1440 的排版只有測試量過（榜四欄、封面 560、面板 400）。
 - `iphone.jpg`、`android.jpg`：上排深色、下排淺色。
 - `player-midway.jpg`：放慢 30 倍，打開與收起播放頁的中途。
-- `player-menu.jpg`（`2122467f`）：播放頁的 ⋮，多了「從佇列移除」。視窗是 1120×580、720×560、390×579，那時的螢幕只放得下這麼大；其他頁沒有變，圖沒有換。
+- `player-menu.jpg`：播放頁的 ⋮，多了「從佇列移除」。左兩欄是 macOS（`2122467f`，視窗 1120×580 與 720×560，那時的螢幕只放得下這麼大），右欄是 iPhone 模擬器（`4c6a2d8a`）。其他頁沒有變，圖沒有換。
 
 ## 審查打回後（`2122467f`）
 
@@ -37,6 +37,17 @@
 | 搜尋表格的按鈕名字 | `search_page_test` 的「hovering the row that is playing names its button 暫停…」 |
 
 實跑：快速閘門；macOS 的 `queue_test` 與 `look_run`；iPhone 18 Pro 模擬器的 `queue_test`。都過，沒有出聲。Android 沒有重跑。
+
+### 第二輪（`4c6a2d8a`）
+
+| 問題 | 測試 |
+| --- | --- |
+| 停在前一首、聽過之後再臨時播放，回來被歸零暫停 | `queue_controller_test`〈停在前一首、按播放聽了一段之後臨時播放〉：（平常移除、臨時播放中移除）×（上一首、下一首、播完）×（隨機開、關）十二條，加預載一條 |
+| 回來要停住這件事跟著那一次臨時播放 | `temporary_play_test` 三條；`queue_controller_test`〈臨時播放中移除要回去的那首、退到前一首〉五條：連移兩次、連續臨時播放、一組分 P、後面又加了歌、不預載 |
+| 停在前一首時狀態先變成沒有曲目 | 都用真的 `Playback`：`playback_test`「stopping at a track is one change of state, never none」兩條、`media_controls_test`「removing the last track goes straight to the one before it…」、`up_next_test`「the last one, in the floating panel: the panel stays open」（800×600） |
+| 手機的「從佇列移除」用危險色 | `up_next_test`「on a phone the sheet shows it in the danger colour…」 |
+
+實跑：快速閘門；macOS 的 `queue_test`；iPhone 18 Pro 模擬器的 `queue_test`、`playback_acceptance_test`（S01–S23 全過）與 `look_run`。音源是無聲檔與 −80 dB 的雜訊，聽不見。
 
 ## 重跑
 
