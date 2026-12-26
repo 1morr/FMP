@@ -1,0 +1,15 @@
+# 真的 macOS 播放器（RelayedBackend + just_audio + 本機伺服器），preload_race_run.dart，各 5 次
+
+## 修之前（lib/ 是 622b2ad6）
+round 1: ready playing=true second=true position=2958ms error=null; then completed playing=true third=false position=20014ms error=null
+round 2: ready playing=true second=true position=2962ms error=null; then completed playing=true third=false position=20015ms error=null
+round 3: ready playing=true second=true position=2957ms error=null; then completed playing=true third=false position=20015ms error=null
+round 4: ready playing=true second=true position=2963ms error=null; then completed playing=true third=false position=20015ms error=null
+round 5: ready playing=true second=true position=2968ms error=null; then completed playing=true third=false position=20014ms error=null
+
+## 修之後
+round 1: ready playing=true second=true position=2979ms error=null; then ready playing=true third=true position=2982ms error=null
+round 2: ready playing=true second=true position=2979ms error=null; then ready playing=true third=true position=2958ms error=null
+round 3: ready playing=true second=true position=2982ms error=null; then ready playing=true third=true position=2963ms error=null
+round 4: ready playing=true second=true position=2980ms error=null; then ready playing=true third=true position=2980ms error=null
+round 5: ready playing=true second=true position=2978ms error=null; then ready playing=true third=true position=2957ms error=null

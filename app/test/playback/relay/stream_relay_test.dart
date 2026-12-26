@@ -361,4 +361,56 @@ void main() {
     expect(relayed.url.port, isNot(old.port));
     expect(await get(relayed.url), file.bytes);
   });
+
+  test('two checks at once on a dead socket both say the URLs still work, and '
+      'no spare server holds the port', () async {
+    final relayed = await relay.open(stream(''));
+    final url = relayed.url;
+    await relay.breakForTest();
+
+    // 第二次探活的「連不上」扣著，等第一次重開完才交給它：兩次重疊的那幾毫秒。
+    final firstDone = Completer<void>();
+    var probes = 0;
+    final outside = Zone.current;
+    final results = await IOOverrides.runZoned(
+      () {
+        final first = relay.listen();
+        final second = relay.listen();
+        unawaited(first.whenComplete(firstDone.complete));
+        return Future.wait([first, second]);
+      },
+      socketConnect:
+          (host, port, {sourceAddress, sourcePort = 0, timeout}) async {
+            final late = ++probes == 2;
+            final connecting = outside.run(
+              () => Socket.connect(host, port, timeout: timeout),
+            );
+            try {
+              return await connecting;
+            } finally {
+              if (late) await firstDone.future;
+            }
+          },
+    );
+
+    final samePort = relayed.url.port == url.port;
+    await relay.close();
+    var portFree = true;
+    try {
+      await (await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        url.port,
+      )).close();
+    } on SocketException {
+      portFree = false;
+    }
+    expect(
+      {'results': results, 'samePort': samePort, 'portFree': portFree},
+      {
+        'results': [true, true],
+        'samePort': true,
+        'portFree': true,
+      },
+    );
+  });
 }

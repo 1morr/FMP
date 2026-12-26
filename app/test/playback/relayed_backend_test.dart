@@ -257,6 +257,31 @@ void main() {
     expect(identical(backend.state.stream, b), isTrue);
   });
 
+  test('next pressed while the preload is still being handed to the player: '
+      'that track is opened afresh and plays', () async {
+    final b = stream('b');
+    await backend.load(stream('a'));
+    await backend.play();
+    final handing = players[0].holdPreload = Completer<void>();
+    final preloading = backend.preload(b);
+    await until(() => players[0].preloads.isNotEmpty);
+
+    await backend.load(b);
+    await backend.play();
+    handing.complete();
+    await preloading;
+
+    expect(identical(backend.state.stream, b), isTrue);
+    expect(backend.state.status, AudioBackendStatus.ready);
+    expect(backend.state.playing, isTrue);
+    // 播放器還沒收下的那條不能拿來換過去。
+    expect(
+      identical(players[0].loaded.last, players[0].preloads.single),
+      isFalse,
+    );
+    expect(await readPart(players[0].loaded.last, 0), greaterThan(0));
+  });
+
   test('a preload that breaks before its turn is taken off the player '
       'quietly, and opened afresh when its turn comes', () async {
     final b = stream('b');
