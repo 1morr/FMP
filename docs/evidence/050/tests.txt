@@ -63,3 +63,36 @@
 
 # 第三輪：改後（51da9bcf）
 +11: All tests passed!
+
+# 第四輪：新測試在改前（2a7a0ce9）
++0 -1: home_page_test.dart: keyboard through the covers row keys: opens without waiting when the row is in sight [E]
++0 -2: search_page_test.dart: accessibility desktop: row keys: opens without waiting when the row is in sight [E]
++0 -3: queue_page_test.dart: accessibility desktop: row keys: opens without waiting when the row is in sight [E]
++0 -4: home_page_test.dart: keyboard through the covers row keys: pressed twice opens one menu [E]
++0 -5: queue_page_test.dart: accessibility desktop: row keys: pressed twice opens one menu [E]
++0 -6: search_page_test.dart: accessibility desktop: row keys: pressed twice opens one menu [E]
++0 -7: home_page_test.dart: keyboard through the covers row keys: pressed twice opens one menu for a row far away [E]
++1 -8: queue_page_test.dart: accessibility desktop: row keys: pressed twice opens one menu for a row far away [E]
++2 -9: search_page_test.dart: accessibility desktop: row keys: pressed twice opens one menu for a row far away [E]
++3 -10: queue_page_test.dart: accessibility desktop: row keys: held down opens one menu [E]
++3 -11: home_page_test.dart: keyboard through the covers row keys: does not open over another page pushed meanwhile [E]
++3 -12: search_page_test.dart: accessibility desktop: row keys: held down opens one menu [E]
++3 -13: queue_page_test.dart: accessibility desktop: row keys: held down opens one menu for a row far away [E]
++3 -14: home_page_test.dart: keyboard through the covers row keys: does not open over the player pushed meanwhile [E]
++4 -15: search_page_test.dart: accessibility desktop: row keys: held down opens one menu for a row far away [E]
++4 -16: home_page_test.dart: keyboard through the covers row keys: does not open once the selection moved on [E]
++6 -17: home_page_test.dart: keyboard through the covers row keys: does not open once the table lost the focus [E]
++6 -18: queue_page_test.dart: accessibility desktop: row keys: does not open over another page pushed meanwhile [E]
++8 -19: search_page_test.dart: accessibility desktop: row keys: does not open over another page pushed meanwhile [E]
++10 -20: queue_page_test.dart: accessibility desktop: row keys: does not open over the player pushed meanwhile [E]
++10 -21: search_page_test.dart: accessibility desktop: row keys: does not open over the player pushed meanwhile [E]
++10 -22: queue_page_test.dart: accessibility desktop: row keys: does not open once the selection moved on [E]
++10 -23: queue_page_test.dart: accessibility desktop: row keys: does not open once another row was clicked [E]
++10 -24: search_page_test.dart: accessibility desktop: row keys: does not open once the selection moved on [E]
++10 -25: queue_page_test.dart: accessibility desktop: row keys: does not open once the table lost the focus [E]
++10 -26: search_page_test.dart: accessibility desktop: row keys: does not open once another row was clicked [E]
++12 -27: search_page_test.dart: accessibility desktop: row keys: does not open once the table lost the focus [E]
++18 -27: Some tests failed.
+
+# 第四輪：改後（8c8b637c）
++45: All tests passed!

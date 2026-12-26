@@ -4,7 +4,7 @@
   python3 repro.py <App 的路徑或 pid> [情況,情況…] [--out 資料夾] [--at x,y]
 
 給路徑時腳本自己開 App（不搶前景）、跑完關掉；給 pid 時用已經開著的那個。
-情況：toast panel title queue restore table long laps a11y，不寫就全跑。
+情況：toast panel title queue restore table long menu laps a11y，不寫就全跑。
 --out：截圖放哪裡，預設 build/t050。--at：視窗左上角放哪裡，預設 0,30。
 """
 
@@ -227,6 +227,32 @@ def long():
             shot(f"long-{page[1:]}-{count}")
 
 
+def menu():
+    """選單鍵：同一幀裡連按、按住、接著換頁或移動選取。選取的列看得到與捲遠各一次。"""
+    pages = [("/home", "home charts", 10), ("/queue", "queue table", 35), ("/search", "search results", 35)]
+    for page, node, count in pages:
+        other = "/queue" if page == "/search" else "/search"
+        for far in (False, True):
+            for steps in ("menu", "menu,menu", "repeat", "menu,down", f"menu,push:{other}", "menu,push:/player"):
+                # 列看得到時選單馬上開，接著的那一步不在這裡量。
+                if not far and steps not in ("menu", "menu,menu", "repeat"):
+                    continue
+                open_page(800, 600, path=page, covers=",".join("abcdefghij"[i % 10] for i in range(count)))
+                tab_until(node)
+                if far:
+                    for _ in range(3):
+                        c("/scroll", axis="y", v="max")
+                        time.sleep(0.1)
+                c("/burst", do=steps)
+                time.sleep(0.6)
+                opened = c("/menus").split(" ")[0]
+                if far and steps != "menu":
+                    shot(f"menu-{page[1:]}-{steps.replace(',', '-').replace(':/', '-')}")
+                c("/key", k="esc")
+                time.sleep(0.4)
+                print(f"{page} {'捲遠' if far else '看得到'} {steps}：選單 {opened} 層，Esc 一次後 {c('/menus').split(' ')[0]} 層；例外 {c('/errors')[:80]}", flush=True)
+
+
 def laps():
     open_page(800, 600)
     stops = []
@@ -258,7 +284,7 @@ def a11y():
         print(errors[:800])
 
 
-CASES = dict(toast=toast, panel=panel, title=title, queue=queue, restore=restore, table=table, long=long, laps=laps, a11y=a11y)
+CASES = dict(toast=toast, panel=panel, title=title, queue=queue, restore=restore, table=table, long=long, menu=menu, laps=laps, a11y=a11y)
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("app")

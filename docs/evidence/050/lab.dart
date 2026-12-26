@@ -317,6 +317,38 @@ Future<String> command(Uri uri) async {
       put(KeyDownEvent(physicalKey: p, logicalKey: l, timeStamp: Duration.zero));
       put(KeyUpEvent(physicalKey: p, logicalKey: l, timeStamp: Duration.zero));
       if (shift) put(const KeyUpEvent(physicalKey: PhysicalKeyboardKey.shiftLeft, logicalKey: LogicalKeyboardKey.shiftLeft, timeStamp: Duration.zero));
+    case '/burst':
+      // 同一輪裡連續做完，中間不等下一幀：menu、repeat、down、push:<路徑>。
+      void put(LogicalKeyboardKey l, PhysicalKeyboardKey p, {bool repeat = false}) {
+        void one(KeyEvent e) {
+          HardwareKeyboard.instance.handleKeyEvent(e);
+          // ignore: deprecated_member_use
+          ServicesBinding.instance.keyEventManager.keyMessageHandler!(KeyMessage([e], null));
+        }
+        one(KeyDownEvent(physicalKey: p, logicalKey: l, timeStamp: Duration.zero));
+        for (var i = 0; repeat && i < 3; i++) {
+          one(KeyRepeatEvent(physicalKey: p, logicalKey: l, timeStamp: Duration.zero));
+        }
+        one(KeyUpEvent(physicalKey: p, logicalKey: l, timeStamp: Duration.zero));
+      }
+      for (final step in q['do']!.split(',')) {
+        switch (step) {
+          case 'menu':
+            put(LogicalKeyboardKey.contextMenu, PhysicalKeyboardKey.contextMenu);
+          case 'repeat':
+            put(LogicalKeyboardKey.contextMenu, PhysicalKeyboardKey.contextMenu, repeat: true);
+          case 'down':
+            put(LogicalKeyboardKey.arrowDown, PhysicalKeyboardKey.arrowDown);
+          default:
+            unawaited(GoRouter.of(all((e) => e.widget is Navigator).last).push(step.substring('push:'.length)));
+        }
+      }
+    case '/menus':
+      // 開著幾層選單，第一層的頭一行字。
+      final menus = all((e) => e.widget.runtimeType.toString().startsWith('_GlassMenu<')).toList();
+      if (menus.isEmpty) return '0';
+      final text = all((e) => e.widget is RichText).map((e) => (e.widget as RichText).text.toPlainText());
+      return '${menus.length} ${text.where((t) => t.startsWith('示範歌曲')).lastOrNull ?? ''}';
     case '/life':
       for (final x in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
         // ignore: invalid_use_of_protected_member
