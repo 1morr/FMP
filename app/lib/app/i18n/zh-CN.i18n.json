@@ -222,7 +222,7 @@
     "collapse": "收起",
     "collapseShortcut": "收起（$key）",
     "queue": "队列",
-    "queueNote": "在这里可以拖动排序；移除、清空与播过的曲目在侧栏的“队列”。",
+    "position": "第 $number / $total 首",
     "nothingNext": "没有接下来的曲目",
     "progress": "播放进度",
     "source": "音源：$name",

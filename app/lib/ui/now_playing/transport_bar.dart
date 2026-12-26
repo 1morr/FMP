@@ -13,6 +13,7 @@ import 'package:fmp/ui/common/source_mark.dart';
 import 'package:fmp/ui/now_playing/now_playing.dart';
 import 'package:fmp/ui/now_playing/play_modes.dart';
 import 'package:fmp/ui/now_playing/spine.dart';
+import 'package:fmp/ui/player/player_transition.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -370,7 +371,7 @@ class _TransportBarState extends ConsumerState<TransportBar> {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          glass,
+          PlayerCapsule(child: glass),
           if (hint != null && _duration != null)
             Positioned.fill(
               child: IgnorePointer(

@@ -79,12 +79,11 @@ class _PlayerSwipeState extends ConsumerState<PlayerSwipe> {
     final columnWidth = tablet ? math.min(560.0, width - 64) : width;
     final side = (width - columnWidth) / 2;
     final top = media.viewPadding.top;
-    // 底部點點下面：手機 34 加 home indicator（稿的 844 高框裡 dots 底在 776），
-    // 平板 40。
-    final bottom = (tablet ? 40.0 : 34.0) + media.viewPadding.bottom;
+    // 頁面點點下面留到畫面底邊。
+    final bottom = 31.0 + media.viewPadding.bottom;
     final more = widget.topBar.more(context, ref);
     final topBar = SizedBox(
-      height: 52,
+      height: 56,
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: tablet ? side : 16),
         child: Row(
@@ -134,8 +133,6 @@ class _PlayerSwipeState extends ConsumerState<PlayerSwipe> {
         children: [for (final p in PlayerPane.values) pane(p)],
       );
     }
-    // 控制列：手機左右 22（`.pl-ctl`），平板比欄寬各多 8（`.pl-mp .pl-ctl`）。
-    final controlsInset = tablet ? side - 8 : 22.0;
     final body = Column(
       children: [
         SizedBox(height: top),
@@ -148,30 +145,24 @@ class _PlayerSwipeState extends ConsumerState<PlayerSwipe> {
             child: SignatureCapsule(density: density),
           ),
         ),
-        // 條的上緣離音源膠囊上緣 44（稿 536 → 580）。
-        SizedBox(
-          height:
-              44 - density.signatureHeight - PlayerProgress.overhangOf(density),
-        ),
+        const SizedBox(height: 4),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: tablet ? side : 28),
           child: const PlayerProgress(density: density),
         ),
-        // 控制列離條的上緣：手機 42（580 → 622），平板接在時間下 4。
-        SizedBox(height: tablet ? 4 : 13),
+        const SizedBox(height: 8),
+        // 控制列比上面的內容寬一點，圖示才和兩側對齊。
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: controlsInset),
+          padding: EdgeInsets.symmetric(horizontal: tablet ? side - 6 : 22),
           child: const PlayerControls(density: density),
         ),
-        // 點點離控制列上緣：手機 130（622 → 752），平板接在下面 8；點點那列
-        // 為了點擊區高 44，比看得到的 24 上下各多 10。
-        SizedBox(height: (tablet ? 8 : 130 - density.controlsHeight) - 10),
+        const SizedBox(height: 2),
         _PageDots(
           controller: reduce ? null : _pages,
           pane: _pane,
           onSelect: (p) => _goTo(p, reduce: reduce),
         ),
-        SizedBox(height: bottom - 10),
+        SizedBox(height: bottom),
       ],
     );
     return GestureDetector(
@@ -196,8 +187,8 @@ class _PlayerSwipeState extends ConsumerState<PlayerSwipe> {
   }
 }
 
-/// 封面那頁：封面、曲名與作者。手機封面離頂列 12、寬 300（左右各 45），矮的
-/// 螢幕縮小；平板在這一塊裡置中、最大 520。
+/// 封面那頁：封面在上面那塊的正中間，曲名與作者貼著音源膠囊。封面最大 360，
+/// 矮的螢幕或曲名兩行時縮小。平板的封面與曲名合成一塊置中。
 class _CoverPane extends StatelessWidget {
   const _CoverPane({
     required this.track,
@@ -211,60 +202,53 @@ class _CoverPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final width = box.maxWidth;
-        final title = PlayerTitle(
-          track: track,
-          titleSize: tablet ? 26 : 22,
-          titleHeight: tablet ? 32 / 26 : 28 / 22,
-          artistSize: tablet ? 18 : 17,
-          artistHeight: tablet ? 23 / 18 : 22 / 17,
-        );
-        if (tablet) {
-          final cover = math.max(
-            120.0,
-            math.min(math.min(520.0, width - 2 * side), box.maxHeight - 120),
-          );
-          return Padding(
-            padding: EdgeInsets.symmetric(horizontal: side),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                PlayerCover(track: track, size: cover),
-                const SizedBox(height: 26),
-                Align(alignment: Alignment.centerLeft, child: title),
-                const SizedBox(height: 14),
-              ],
-            ),
-          );
-        }
-        // 封面 12 → 曲名 24 → 曲名與作者約 51 → 離音源膠囊 43（稿 106 → 536）。
-        final cover = math.max(
-          120.0,
-          math.min(width - 90, box.maxHeight - 12 - 24 - 51 - 43),
-        );
-        return Column(
+    final title = PlayerTitle(track: track, touch: true);
+    if (tablet) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: side),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: 12),
-            Center(
-              child: PlayerCover(track: track, size: cover),
+            Flexible(
+              child: Center(
+                heightFactor: 1,
+                child: PlayerCover(track: track, maxSize: PlayerCover.largest),
+              ),
             ),
-            const SizedBox(height: 24),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28),
-              child: title,
-            ),
+            const SizedBox(height: 26),
+            title,
+            const SizedBox(height: 2),
           ],
-        );
-      },
+        ),
+      );
+    }
+    final width = MediaQuery.sizeOf(context).width;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 8),
+        Expanded(
+          child: Center(
+            child: PlayerCover(
+              track: track,
+              maxSize: math.min(PlayerCover.largest, width * .785),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 28),
+          child: title,
+        ),
+        const SizedBox(height: 2),
+      ],
     );
   }
 }
 
-/// 佇列那頁（`.pl-mini`＋`.pl-pq`）：上面是正在播的小卡（封面 56、曲名、音源
-/// 符號與作者），下面是接下來的曲目，下緣淡出。
+/// 佇列那頁：上面是正在播的小卡（封面 48、曲名、音源符號與作者），下面是接下來
+/// 的曲目。
 class _QueuePane extends StatelessWidget {
   const _QueuePane({
     required this.track,
@@ -281,12 +265,7 @@ class _QueuePane extends StatelessWidget {
     final colors = context.fmpColors;
     final mini = Row(
       children: [
-        Cover(
-          url: track.coverUrl,
-          size: tablet ? 64 : 56,
-          radius: 9,
-          crossFade: true,
-        ),
+        Cover(url: track.coverUrl, size: 48, radius: 8, crossFade: true),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -298,8 +277,8 @@ class _QueuePane extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: tablet ? 20 : 17,
-                  height: tablet ? 26 / 20 : 22 / 17,
+                  fontSize: 17,
+                  height: 22 / 17,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0,
                   color: colors.label,
@@ -315,8 +294,8 @@ class _QueuePane extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: tablet ? 15 : 14,
-                        height: tablet ? 20 / 15 : 19 / 14,
+                        fontSize: 14,
+                        height: 19 / 14,
                         letterSpacing: 0,
                         color: colors.label2,
                       ),
@@ -334,40 +313,20 @@ class _QueuePane extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(height: tablet ? 28 : 6),
+          const SizedBox(height: 2),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
             child: mini,
           ),
-          SizedBox(height: tablet ? 18 : 10),
-          Expanded(
-            child: Padding(
-              // 列表離音源膠囊 26（稿到 510）。
-              padding: const EdgeInsets.only(bottom: 26),
-              child: ShaderMask(
-                // `mask: linear-gradient(#000 82%, transparent)`
-                shaderCallback: (rect) => const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [.82, 1],
-                  colors: [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
-                ).createShader(rect),
-                blendMode: BlendMode.dstIn,
-                child: const PlayerQueue(
-                  column: false,
-                  touch: true,
-                  bottomPadding: 60,
-                ),
-              ),
-            ),
-          ),
+          const SizedBox(height: 12),
+          const Expanded(child: PlayerQueue(column: false, touch: true)),
         ],
       ),
     );
   }
 }
 
-/// 頁面點點（`.pl-dots`）：目前那頁拉長成 20 的白膠囊，其他 7 的半透明圓點；
+/// 頁面點點：目前那頁拉長成 20 的膠囊，其他是 7 的淡圓點；
 /// 滑動時寬度跟著手指在兩頁之間變，點一個點換頁時寬度用 spring 拉長（減少
 /// 動態效果時 out 280、不彈跳）。不是玻璃。螢幕閱讀器讀「封面，第 2 頁，
 /// 共 2 頁」。
@@ -518,8 +477,11 @@ class _PageDotsState extends State<_PageDots>
           width: width,
           height: 7,
           decoration: BoxDecoration(
-            color: const Color(0xFFFFFFFF)
-                .withValues(alpha: (.38 + .62 * on).clamp(0.0, 1.0)),
+            color: Color.lerp(
+              context.fmpColors.label4,
+              context.fmpColors.label,
+              on.clamp(0.0, 1.0),
+            ),
             borderRadius: BorderRadius.circular(4),
           ),
         ),

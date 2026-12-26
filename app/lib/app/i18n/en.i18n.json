@@ -222,7 +222,7 @@
     "collapse": "Close",
     "collapseShortcut": "Close ($key)",
     "queue": "Queue",
-    "queueNote": "Drag to reorder here. Remove, clear and played tracks are in Queue in the sidebar.",
+    "position": "$number of $total",
     "nothingNext": "Nothing up next",
     "progress": "Playback position",
     "source": "Source: $name",

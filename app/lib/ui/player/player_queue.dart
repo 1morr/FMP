@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/theme/theme.dart';
@@ -12,29 +14,16 @@ import 'package:fmp/ui/now_playing/play_modes.dart';
 import 'package:fmp/ui/queue/queue_rows.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 播放頁的佇列（`player.html` 的 `.pl-pq` 與 `.pl-dq`）：只列接下來的（佇列
-/// 目前那首之後的，臨時播放時是要回去的那首之後的），順序和佇列頁一樣，可以
-/// 拖動排序，點一首從它開始播；隨機與循環的文字切換鈕在標題列。移除、清空
-/// 與播過的在佇列頁。[column] 是兩欄的右欄（`.pl-dq`）：多一列正在播放、
-/// 「接下來」的摺線與底下的說明；否則是手機與平板直向左右滑的那一頁（`.pl-pq`）。
-/// [touch] 是觸控的列（56 高、封面 48），否則是滑鼠的（48 高、封面 36）。
+/// 播放頁的佇列：列接下來的曲目（佇列目前那首之後的，臨時播放時是要回去的那首
+/// 之後的），順序和佇列頁一樣，可以拖動排序，點一首從它開始播；隨機與循環的
+/// 文字切換鈕在標題列。移除、清空與播過的在佇列頁。[column] 是兩欄的右欄：
+/// 最上面多一列正在播放的；手機與平板直向左右滑的那一頁沒有，它在上面的小卡。
+/// [touch] 是觸控的列（72 高、封面 48），否則是滑鼠的（至少 50、封面 36）。
 class PlayerQueue extends ConsumerWidget {
-  const PlayerQueue({
-    super.key,
-    required this.column,
-    required this.touch,
-    this.note = false,
-    this.bottomPadding = 0,
-  });
+  const PlayerQueue({super.key, required this.column, required this.touch});
 
   final bool column;
   final bool touch;
-
-  /// 底下說明移除與清空在佇列頁（只有桌面稿有，`plDesk`）。
-  final bool note;
-
-  /// 列表底下留白：手機的畫面下緣淡出（`mask`），最後一首要能捲上來。
-  final double bottomPadding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -46,132 +35,116 @@ class PlayerQueue extends ConsumerWidget {
     // 沒有目前那首時（臨時播放回不去）剩下的都算播過。
     final base = current == null ? queue.entries.length : current + 1;
     final upcoming = queue.entries.sublist(base);
-    final total = upcoming.fold(
-      Duration.zero,
-      (sum, entry) => sum + (entry.track.duration ?? Duration.zero),
-    );
     final title = TextStyle(
-      fontSize: column ? 12 : 13,
+      fontSize: 13,
       fontWeight: FontWeight.w700,
       letterSpacing: 0,
       color: colors.label,
     );
-    final count = TextStyle(
-      fontSize: column ? 12 : 13,
-      fontWeight: FontWeight.w500,
-      letterSpacing: 0,
-      color: colors.label2,
+    final count = column
+        ? current == null
+              ? null
+              : t.player.position(
+                  number: current + 1,
+                  total: queue.entries.length,
+                )
+        : t.queue.tracks(count: upcoming.length);
+    final header = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: column
+                ? const EdgeInsets.symmetric(horizontal: 10)
+                : const EdgeInsets.only(left: 24, right: 20),
+            child: Row(
+              children: [
+                Text(column ? t.player.queue : t.queue.upNext, style: title),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    count ?? '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: title
+                        .copyWith(
+                          fontWeight: FontWeight.w500,
+                          color: colors.label2,
+                        )
+                        .tabular,
+                  ),
+                ),
+                const PlayModeToggles(glass: false),
+              ],
+            ),
+          ),
+        ),
+        if (column)
+          if (ref.watch(temporaryPlayProvider)?.track ?? queue.current?.track
+              case final playing?)
+            _Row(track: playing, touch: touch, playing: true),
+      ],
     );
-    final head = Padding(
-      padding: column
-          ? const EdgeInsets.fromLTRB(12, 14, 12, 8)
-          : const EdgeInsets.fromLTRB(24, 6, 20, 8),
-      child: Row(
-        children: [
-          Text(column ? t.player.queue : t.queue.upNext, style: title),
-          if (!column) ...[
-            const SizedBox(width: 8),
-            Text(t.queue.tracks(count: upcoming.length), style: count),
-          ],
-          const Spacer(),
-          const PlayModeToggles(glass: false),
+    // 觸控的列一樣高，放大字體時跟著長高；滑鼠的列依標題一行或兩行。
+    final rowHeight = math.max(
+      72.0,
+      13 + MediaQuery.textScalerOf(context).scale(59),
+    );
+    return ShaderMask(
+      // 捲到底邊的列淡出，不在畫面中間硬切。
+      shaderCallback: (rect) => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: [math.max(0, 1 - 60 / rect.height), 1],
+        colors: const [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+      ).createShader(rect),
+      blendMode: BlendMode.dstIn,
+      child: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(child: header),
+          if (upcoming.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(column ? 10 : 24, 12, 12, 12),
+                child: Text(
+                  t.player.nothingNext,
+                  style: TextStyle(
+                    fontSize: touch ? 14 : 12,
+                    letterSpacing: 0,
+                    color: colors.label2,
+                  ),
+                ),
+              ),
+            )
+          else
+            SliverReorderableList(
+              itemCount: upcoming.length,
+              itemExtent: touch ? rowHeight : null,
+              proxyDecorator: (child, index, animation) =>
+                  queueLift(context, child),
+              onReorderItem: (from, to) {
+                if (from != to) controller.move(base + from, base + to);
+              },
+              itemBuilder: (context, i) => _Row(
+                key: ValueKey(upcoming[i].id),
+                track: upcoming[i].track,
+                touch: touch,
+                index: i,
+                inset: !column,
+                onTap: () => controller.playAt(base + i),
+              ),
+            ),
+          // 最後一首要能捲到淡出的上面。
+          const SliverToBoxAdapter(child: SizedBox(height: 60)),
         ],
       ),
-    );
-    final now = queue.current;
-    final header = !column
-        ? head
-        : Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              head,
-              if (ref.watch(temporaryPlayProvider) case final temporary?)
-                _Row(track: temporary.track, touch: touch, playing: true)
-              else if (now != null)
-                _Row(track: now.track, touch: touch, playing: true),
-              // `.qn`：上緣一條細線、「接下來 58 首 · 3 小時 58 分」。
-              Container(
-                margin: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-                padding: const EdgeInsets.only(top: 8),
-                decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: colors.sep, width: .5)),
-                ),
-                child: Row(
-                  children: [
-                    Text(t.queue.upNext, style: title),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        queueTotalText(t, upcoming.length, total),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: count,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          );
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(child: header),
-        if (upcoming.isEmpty)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(column ? 12 : 24, 12, 12, 12),
-              child: Text(
-                t.player.nothingNext,
-                style: TextStyle(
-                  fontSize: column ? 12 : 14,
-                  letterSpacing: 0,
-                  color: colors.label3,
-                ),
-              ),
-            ),
-          )
-        else
-          SliverReorderableList(
-            itemCount: upcoming.length,
-            itemExtent: touch ? 56 : 48,
-            proxyDecorator: (child, index, animation) =>
-                queueLift(context, child),
-            onReorderItem: (from, to) {
-              if (from != to) controller.move(base + from, base + to);
-            },
-            itemBuilder: (context, i) => _Row(
-              key: ValueKey(upcoming[i].id),
-              track: upcoming[i].track,
-              touch: touch,
-              index: i,
-              separator: !column && i > 0,
-              inset: !column,
-              onTap: () => controller.playAt(base + i),
-            ),
-          ),
-        if (note)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                t.player.queueNote,
-                style: TextStyle(
-                  fontSize: 12,
-                  letterSpacing: 0,
-                  color: colors.label3,
-                ),
-              ),
-            ),
-          ),
-        SliverToBoxAdapter(child: SizedBox(height: bottomPadding)),
-      ],
     );
   }
 }
 
-/// 一首（`FMP.trackRow`，`more: false, drag: true`）：封面、曲名、音源符號
-/// 與作者、時長、拖動把手。[playing] 是兩欄右欄頂端正在播放的那列（`.row.playing`：
-/// 填色底、副標接「正在播放」，不能拖）。
+/// 一首：封面、曲名（最多兩行）、音源符號與作者、時長、拖動把手。[playing] 是
+/// 正在播放的那列：填色底、曲名粗體、前面有等化器，不能拖。
 class _Row extends StatefulWidget {
   const _Row({
     super.key,
@@ -179,7 +152,6 @@ class _Row extends StatefulWidget {
     required this.touch,
     this.index,
     this.playing = false,
-    this.separator = false,
     this.inset = false,
     this.onTap,
   });
@@ -190,9 +162,8 @@ class _Row extends StatefulWidget {
   /// 在可拖動的列表裡的位置；正在播放那列是 null。
   final int? index;
   final bool playing;
-  final bool separator;
 
-  /// 左右滑那一頁的列（`.pl-pq .row`）：左 24、右 20，沒有圓角。
+  /// 左右滑那一頁的列：貼齊畫面兩側，沒有圓角。
   final bool inset;
   final VoidCallback? onTap;
 
@@ -212,27 +183,28 @@ class _RowState extends State<_Row> {
     final index = widget.index;
     final cover = touch ? 48.0 : 36.0;
     final t1 = TextStyle(
-      fontSize: touch ? 16 : 13,
-      height: touch ? 21 / 16 : 17 / 13,
+      fontSize: touch ? 15.5 : 13,
+      height: touch ? 20 / 15.5 : 17 / 13,
       letterSpacing: 0,
-      fontWeight: widget.playing ? FontWeight.w600 : FontWeight.w400,
+      fontWeight: widget.playing
+          ? FontWeight.w700
+          : touch
+          ? FontWeight.w400
+          : FontWeight.w500,
       color: colors.label,
     );
     final t2 = TextStyle(
       fontSize: touch ? 13 : 12,
-      height: touch ? 17 / 13 : 15 / 12,
+      height: touch ? 17 / 13 : 16 / 12,
       letterSpacing: 0,
       color: colors.label2,
     );
-    final author = widget.playing
-        ? '${track.author} · ${t.queue.nowPlaying}'
-        : track.author;
     Widget row = Row(
       children: [
         Cover(
           url: track.coverUrl,
           size: cover,
-          radius: context.fmpMetrics.radii.thumbnail,
+          radius: touch ? 7 : context.fmpMetrics.radii.thumbnail,
         ),
         SizedBox(width: touch ? 12 : 10),
         Expanded(
@@ -258,24 +230,24 @@ class _RowState extends State<_Row> {
                   Expanded(
                     child: Text(
                       track.title,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: t1,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 2),
+              SizedBox(height: touch ? 2 : 1),
               Row(
                 children: [
                   SourceMarkIcon(
                     pluginId: track.ref.pluginId,
                     size: touch ? 15 : 14,
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 5),
                   Expanded(
                     child: Text(
-                      author,
+                      track.author,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: t2,
@@ -290,14 +262,21 @@ class _RowState extends State<_Row> {
           SizedBox(width: touch ? 12 : 10),
           Text(formatDuration(duration), style: t2.copyWith(height: 1).tabular),
         ],
-        // 把手一直在（`player.html` 的 `drag: true`）。
+        // 把手一直在，觸控螢幕沒有滑過可以叫它出來；滑鼠移到那一列時變清楚。
+        // 正在播放的那列不能拖，桌面留著位置讓時長對齊。
         if (index != null)
           QueueDragHandle(
             flatIndex: index,
-            width: touch ? 36 : 28,
+            width: touch ? 36 : 30,
             iconSize: touch ? 20 : 16,
-            color: colors.label3,
-          ),
+            color: touch
+                ? colors.label3
+                : _hovered
+                ? colors.label2
+                : colors.label4,
+          )
+        else if (!touch)
+          const SizedBox(width: 30),
       ],
     );
     if (index != null && touch) {
@@ -321,16 +300,14 @@ class _RowState extends State<_Row> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: Container(
-            height: touch ? 56 : 48,
+            constraints: BoxConstraints(minHeight: touch ? 72 : 50),
+            // 標題兩行時上下也留一點。
             padding: widget.inset
                 ? const EdgeInsets.only(left: 24, right: 14)
-                : const EdgeInsets.only(left: 12, right: 6),
+                : const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
             decoration: BoxDecoration(
               color: background,
-              borderRadius: widget.inset ? null : BorderRadius.circular(8),
-              border: widget.separator
-                  ? Border(top: BorderSide(color: colors.sep, width: .5))
-                  : null,
+              borderRadius: widget.inset ? null : BorderRadius.circular(9),
             ),
             child: row,
           ),

@@ -41,7 +41,7 @@ enum GlassVariant {
     ),
   ),
 
-  /// 播放頁與封面上的按鈕；字固定白，底下要有暗層才讀得清。
+  /// 播放頁封面色場上的按鈕：填色薄，字跟著主題，底下的明暗由色場保證。
   clear(
     _VariantSpec(
       bezel: (.42, 18),
@@ -50,8 +50,6 @@ enum GlassVariant {
       saturation: 1.7,
       dispersion: 1.5,
       liteBlur: standardBlur,
-      ink: Color(0xFFFFFFFF),
-      minimalFill: Color.fromRGBO(22, 23, 24, .72),
     ),
   ),
 
@@ -85,8 +83,6 @@ class _VariantSpec {
     required this.liteBlur,
     this.adaptive = false,
     this.glow = const _GlowSpec(depth: 12, intensity: .13),
-    this.ink,
-    this.minimalFill,
   });
 
   /// false 時折射級也畫 lite glass。
@@ -108,12 +104,6 @@ class _VariantSpec {
   final bool adaptive;
 
   final _GlowSpec glow;
-
-  /// 固定的字色；null 用主題的玻璃字色。
-  final Color? ink;
-
-  /// minimal 的填色；null 用主題的玻璃實心色。
-  final Color? minimalFill;
 
   static double _of((double, double) spec, double shortSide) =>
       math.min(spec.$1 * shortSide, spec.$2);
@@ -239,7 +229,7 @@ class _GlassState extends ConsumerState<Glass> {
     final colors = onDark == null || onDark == 0
         ? base
         : base.lerp(FmpColors.of(Brightness.dark, base.accentChoice), onDark);
-    final ink = spec.ink ?? colors.glassInk;
+    final ink = colors.glassInk;
     final cornerRadius = widget.radius ?? double.infinity;
 
     Widget content = KeyedSubtree(
@@ -273,7 +263,7 @@ class _GlassState extends ConsumerState<Glass> {
               child: LayoutBuilder(
                 builder: (context, box) => _backdrop(
                   tier,
-                  spec.minimalFill ?? colors.glassSolid,
+                  colors.glassSolid,
                   palette,
                   onDark,
                   _clampRadius(cornerRadius, box.biggest),
@@ -515,7 +505,7 @@ class _Palette {
     liteOnDark: Color.fromRGBO(29, 30, 31, .66),
     liteOnLight: Color.fromRGBO(255, 255, 255, .72),
     sideFill: Color.fromRGBO(252, 253, 253, .66),
-    clearFill: Color.fromRGBO(255, 255, 255, .11),
+    clearFill: Color.fromRGBO(255, 255, 255, .42),
     thickFill: Color.fromRGBO(252, 253, 253, .74),
     rimLight: 1.25,
     rimWhite: .82,

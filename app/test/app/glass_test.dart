@@ -217,29 +217,39 @@ void main() {
     expect(solidFillOf(tester, a), colorsOf(Brightness.light).glassSolid);
   });
 
-  testWidgets('minimal clear glass is a dark translucent fill', (tester) async {
-    container.read(glassEffectProvider.notifier).set(GlassTier.minimal);
-    await pump(tester, glass(key: a, variant: GlassVariant.clear));
-    expect(solidFillOf(tester, a), const Color.fromRGBO(22, 23, 24, .72));
-  });
-
-  testWidgets('text on clear glass is white in light theme too', (
+  testWidgets('minimal clear glass is the solid colour of the theme', (
     tester,
   ) async {
-    await pump(
-      tester,
-      glass(key: a, variant: GlassVariant.clear),
-      brightness: Brightness.light,
-    );
-    final text = tester.widget<DefaultTextStyle>(
-      find
-          .ancestor(
-            of: find.text('glass'),
-            matching: find.byType(DefaultTextStyle),
-          )
-          .first,
-    );
-    expect(text.style.color, const Color(0xFFFFFFFF));
+    container.read(glassEffectProvider.notifier).set(GlassTier.minimal);
+    for (final brightness in Brightness.values) {
+      await pump(
+        tester,
+        glass(key: a, variant: GlassVariant.clear),
+        brightness: brightness,
+      );
+      await tester.pumpAndSettle();
+      expect(solidFillOf(tester, a), colorsOf(brightness).glassSolid);
+    }
+  });
+
+  testWidgets('text on clear glass follows the theme', (tester) async {
+    for (final brightness in Brightness.values) {
+      await pump(
+        tester,
+        glass(key: a, variant: GlassVariant.clear),
+        brightness: brightness,
+      );
+      await tester.pumpAndSettle();
+      final text = tester.widget<DefaultTextStyle>(
+        find
+            .ancestor(
+              of: find.text('glass'),
+              matching: find.byType(DefaultTextStyle),
+            )
+            .first,
+      );
+      expect(text.style.color, colorsOf(brightness).glassInk);
+    }
   });
 
   testWidgets('text on regular glass uses the glass ink', (tester) async {

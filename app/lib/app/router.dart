@@ -1,6 +1,7 @@
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/library/library_page.dart';
 import 'package:fmp/ui/player/player_page.dart';
+import 'package:fmp/ui/player/player_transition.dart';
 import 'package:fmp/ui/queue/queue_page.dart';
 import 'package:fmp/ui/search/search_page.dart';
 import 'package:fmp/ui/settings/settings_page.dart';
@@ -17,34 +18,27 @@ const playerPath = '/player';
 
 /// App 的路由：頁面都在外殼的 `ShellRoute` 裡，打開在首頁
 /// （`docs/design/DESIGN.md`〈手機〉）。換頁不做過場，像系統的分頁。播放頁
-/// 從底部升起（morph），系統開「減少動態效果」時改淡入淡出。
+/// 從播放列的膠囊長大，系統開「減少動態效果」時改淡入淡出。
 GoRouter buildRouter() => GoRouter(
   initialLocation: Destination.home.path,
   routes: [
     GoRoute(
       path: playerPath,
-      pageBuilder: (context, state) => _PreservedTransitionPage(
-        key: state.pageKey,
-        transitionDuration: FmpMotion.morph,
-        reverseTransitionDuration: FmpMotion.mid,
-        child: const PlayerPage(),
-        transitionsBuilder: (context, animation, _, child) {
-          if (FmpMotion.reduced(context)) {
-            return FadeTransition(opacity: animation, child: child);
-          }
-          return SlideTransition(
-            position: Tween(begin: const Offset(0, 1), end: Offset.zero)
-                .animate(
-                  CurvedAnimation(
-                    parent: animation,
-                    curve: FmpMotion.morphCurve,
-                    reverseCurve: FmpMotion.outCurve.flipped,
-                  ),
-                ),
-            child: child,
-          );
-        },
-      ),
+      pageBuilder: (context, state) {
+        final reduced = FmpMotion.reduced(context);
+        return _PreservedTransitionPage(
+          key: state.pageKey,
+          transitionDuration: reduced
+              ? FmpMotion.playerFade
+              : FmpMotion.playerOpen,
+          reverseTransitionDuration: reduced
+              ? FmpMotion.playerFade
+              : FmpMotion.playerClose,
+          child: const PlayerPage(),
+          transitionsBuilder: (context, animation, _, child) =>
+              PlayerReveal(animation: animation, child: child),
+        );
+      },
     ),
     ShellRoute(
       builder: (context, state, child) =>
