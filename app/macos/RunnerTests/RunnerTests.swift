@@ -400,6 +400,18 @@ class TitleBarDoubleClickTests: XCTestCase {
   /// 三顆燈連同中間的縫是一整塊，給系統，不當成 App 的空白處。系統自己把縫當標題列，雙擊
   /// 照系統設定做，所以這裡只看 App 的處理有沒有被叫到。
   func testTheGapsBetweenTheLightsBelongToTheSystem() {
+    checkGaps()
+    // 進出過全螢幕以後，系統把縫裡的點擊轉給 Flutter，也不能當成空白處。
+    for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+      let done = expectation(forNotification: name, object: window)
+      window.toggleFullScreen(nil)
+      wait(for: [done], timeout: 10)
+      pause(0.6)
+    }
+    checkGaps()
+  }
+
+  private func checkGaps() {
     let original = window.frame
     var handled = 0
     window.titleBarDoubleClickAction = {

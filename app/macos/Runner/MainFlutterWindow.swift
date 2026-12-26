@@ -86,6 +86,9 @@ class MainFlutterWindow: NSWindow {
   private static let resizeEdge: CGFloat = 5
   /// 正在轉給 Flutter 的那一下（按下到放開）。
   private var forwardingClick = false
+  /// 最近一次按在紅綠燈那一塊。進出過全螢幕以後，系統會把縫裡的點擊轉給 Flutter，靠它認出
+  /// 那不是頂端的空白處。
+  private var pressedOnLights = false
 
   /// 標題列範圍的點擊一律直接給 Flutter，不經過系統的標題列：哪裡是按鈕、哪裡是空白只有
   /// Flutter 知道，雙擊與拖動也由它認（`lib/platform/window_drag.dart`），整個頂端才只有
@@ -93,6 +96,7 @@ class MainFlutterWindow: NSWindow {
   override func sendEvent(_ event: NSEvent) {
     switch event.type {
     case .leftMouseDown:
+      pressedOnLights = lightsBlock?.contains(event.locationInWindow) ?? false
       forwardingClick = isTitleBarClick(event)
       guard forwardingClick else { break }
       if !isKeyWindow { makeKeyAndOrderFront(nil) }
@@ -130,12 +134,16 @@ class MainFlutterWindow: NSWindow {
     guard fromTop >= Self.resizeEdge, fromTop < Self.systemTitleBarHeight,
       point.x >= Self.resizeEdge, point.x < frame.width - Self.resizeEdge
     else { return false }
-    // 三顆燈連同中間的縫是一整塊。
+    return !pressedOnLights
+  }
+
+  /// 三顆燈連同中間的縫，一整塊；藏著的時候是 nil。
+  private var lightsBlock: NSRect? {
     let lights = Self.lightTypes.compactMap { standardWindowButton($0) }
       .filter { !$0.isHidden }
       .map { $0.convert($0.bounds, to: nil) }
-    guard let first = lights.first else { return true }
-    return !lights.reduce(first) { $0.union($1) }.insetBy(dx: -4, dy: -4).contains(point)
+    guard let first = lights.first else { return nil }
+    return lights.reduce(first) { $0.union($1) }.insetBy(dx: -4, dy: -4)
   }
 
   // MARK: - 雙擊頂端
@@ -155,7 +163,7 @@ class MainFlutterWindow: NSWindow {
   /// Flutter 認出頂端空白處的雙擊。填滿與縮放都是放到最大，再雙擊放回原本的框：系統
   /// 「填滿」過的視窗，`performZoom` 放不回去（事實 M18），所以自己記。
   func titleBarDoubleClicked() {
-    guard !isFullScreenOrChanging else { return }
+    guard !isFullScreenOrChanging, !pressedOnLights else { return }
     switch titleBarDoubleClickAction() {
     case "None": return
     case "Minimize": performMiniaturize(nil)
