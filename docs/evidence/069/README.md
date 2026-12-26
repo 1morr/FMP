@@ -1,0 +1,33 @@
+# 票 069 的證據
+
+2026-12-27。程式是 `0418d744`（之後只加了截圖情境與這個目錄）。畫面上的歌是假資料、封面是畫出來的色塊，沒有個人資訊。
+
+| 驗收例子 | 怎麼驗 | 結果 |
+| --- | --- | --- |
+| 和樣稿並排同一個樣子 | macOS 實跑 `look_run.dart`；樣稿 4 開在 1280×690 對照首頁、設定、播放頁（樣稿的圖有真的歌，不放進 repo） | 版面相同；少的是示範歌單、最近播放、每日推薦與「歌詞」那一格 |
+| 單擊就播、再點暫停、⌘／⇧ 點選取 | `up_next_test`、`home_page_test`、`search_page_test` | 過 |
+| 載入圈、0.15 秒內不閃 | `up_next_test`；圖上的 `temporary-loading` | 過 |
+| 臨時播放、隨機、循環、上下首、重開還原 | 快速閘門的播放與佇列測試；`queue_test`、`parts_test` 在 macOS、iPhone、Android 模擬器 | 過 |
+| 沒有假的東西 | 各頁截圖；`app/lib` 裡沒有樣稿的示範資料與切換鈕 | 過 |
+| 面板寬度重開還在、雙擊回預設 | `upgrade_2_new_run.dart` 拖寬 100，`upgrade_3_again_run.dart` 重開 | 420 還在，雙擊回 320 |
+| 封面不閃、紅綠燈不動、收起時不突然變色 | `cover_resize_test`、`player_page_test`（三種大小比送出的燈位；收起時每 8 毫秒看一次透明度）；`player-midway.jpg` | 過。沒有錄影 |
+| 三種語言 | `i18n_keys_test` | 過 |
+| 選過強調色的人升上來 | 改版前的程式（`bb4fe836`）存強調色、深色、倒退 30 秒、30 首佇列停在 1:23、一筆搜尋紀錄，新版打開同一份 | 都還在，沒有錯誤；`upgrade.jpg` |
+| 手機 | iPhone 18 Pro 與 Android 模擬器：截圖情境，加 `search_and_play`、`queue`、`parts`、`app` | 全過 |
+| 真的音源 | macOS `search_and_play_run.dart`：匿名搜尋一次、播一首 | 過 |
+
+## 圖
+
+- `macos-1280x800-*.jpg`、`macos-720x560-*.jpg`、`macos-390x844.jpg`：依序是首頁、滑過一列（手機寬沒有）、臨時播放載入中、臨時播放、搜尋、設定、音樂庫、播放頁。
+- `macos-2060x1149-*.jpg`：要的是 2560×1440，螢幕放不下，實際是這個大小。2560×1440 的排版只有測試量過（榜四欄、封面 560、面板 400）。
+- `iphone.jpg`、`android.jpg`：上排深色、下排淺色。
+- `player-midway.jpg`：放慢 30 倍，打開與收起播放頁的中途。
+
+## 重跑
+
+在 `app/`：`dart run tool/real_run.dart -d <macos|ios|android> --out build/real_run-look integration_test/real_run/look_run.dart`。三個 `upgrade_*_run.dart` 要複製到 `integration_test/real_run/`，第一個放進 `bb4fe836` 的程式，依序跑。
+
+## 沒過或沒做
+
+- `preload_test` 在 macOS 第一次紅：第二首照預載的串流播了，測試沒等到「正在播」。同一個 commit 重跑兩次都過，改版前的程式跑一次也過。原因沒有查到底，懷疑是視窗被蓋住、畫面停住。
+- 沒跑：Windows、iPad、系統媒體控制的實機操作、效能量測、改版前的截圖。
