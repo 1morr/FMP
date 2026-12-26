@@ -1,0 +1,6 @@
+MEASURE start: 1 s of sound after 1040 ms, from 0:00:00.000000
+MEASURE GO BACKGROUND
+MEASURE back; the app was frozen for 224 ms at most
+MEASURE resumed after the background: 1 s of sound after 1042 ms, from 5:00:00.000000
+MEASURE resumed after the listening socket died: 1 s of sound after 1037 ms, from 9:00:00.000000
+MEASURE log: INFO The local relay stopped listening; opening it again

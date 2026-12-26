@@ -8,6 +8,7 @@ import 'package:fmp/platform/audio_backend.dart';
 import 'package:fmp/playback/audio_backend.dart';
 import 'package:integration_test/integration_test.dart';
 
+import '../test/support/fake_cdn.dart';
 import '../test/support/fragmented_mp4.dart';
 import '../test/support/local_audio_server.dart';
 import '../test/support/no_network.dart';
@@ -161,6 +162,50 @@ void main() {
         timeout: const Duration(seconds: 30),
       );
       expect(backend.state.status, isNot(AudioBackendStatus.completed));
+    });
+  });
+
+  testWidgets('while the CDN gives nothing, the player says it is waiting and '
+      'the position stands still; then it goes on from there', (tester) async {
+    await tester.runAsync(() async {
+      // 60 秒，每段約 5 秒；第 4 段起先不給。
+      final file = FragmentedMp4(fragments: 12);
+      final cdn = await FakeCdn.start(file.bytes);
+      addTearDown(cdn.close);
+      final held = file.bytes.length ~/ 3;
+      var holding = true;
+      cdn.behave = (request) {
+        final range = request.headers.value('range')!;
+        final start = int.parse(RegExp(r'(\d+)-').firstMatch(range)![1]!);
+        if (!holding) return const CdnReply();
+        return start >= held
+            ? const CdnReply(hang: true)
+            : CdnReply(cutAfter: held - start);
+      };
+      await setUpBackend();
+      await backend.load(
+        AudioStream(url: cdn.url(), segmentBase: file.segmentBase),
+      );
+      await backend.play();
+      await until((s) => playingPast(s, const Duration(milliseconds: 500)));
+      // 拿得到的只有前 20 秒：跳到快沒有的地方。
+      await backend.seek(const Duration(seconds: 13));
+      await until((s) => s.status == AudioBackendStatus.buffering && s.playing);
+      final dry = backend.state.position;
+      expect(dry, lessThan(const Duration(seconds: 21)));
+      await Future<void>.delayed(const Duration(seconds: 2));
+      expect(backend.state.status, AudioBackendStatus.buffering);
+      expect(
+        backend.state.position - dry,
+        lessThan(const Duration(milliseconds: 300)),
+      );
+
+      holding = false;
+      await until((s) => playingPast(s, dry + const Duration(seconds: 2)));
+      expect(
+        backend.state.position,
+        lessThan(dry + const Duration(seconds: 5)),
+      );
     });
   });
 }

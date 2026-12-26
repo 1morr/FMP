@@ -31,29 +31,29 @@ class BackendStates {
     );
   }
 
-  /// 自己接到預載那條之後，原生還可能報上一條的位置（AVPlayer 2026-11-18
-  /// 實測：接過去後還報了一次上一條結尾再往後的位置）：大於或等於這個值的
-  /// 不收，直到報出比它小的（新那條從頭播）。
-  Duration? _staleFrom;
+  /// 自己接到預載那條多久了；之後收到第一個合理的位置就清掉。原生這時還可能
+  /// 報上一條的位置（AVPlayer 實測：比結尾早一點或晚一點的都有），新的那條
+  /// 從頭播，比播到現在的時間多出很多的就不是它的。
+  Stopwatch? _sinceAdvance;
 
   /// 跳到 [position] 了：從這裡報起，不必等原生下一次報。
   void seekedTo(Duration position) {
-    _staleFrom = null;
+    _sinceAdvance = null;
     this.position(position);
   }
 
   /// 原生報的播放位置。
   void position(Duration position) {
-    if (_staleFrom case final stale?) {
-      if (position >= stale) return;
-      _staleFrom = null;
+    if (_sinceAdvance case final since?) {
+      if (position > since.elapsed * 2 + const Duration(seconds: 1)) return;
+      _sinceAdvance = null;
     }
     update((s) => s.copyWith(position: position));
   }
 
   /// 開始載入 [stream]（或換到預載的它）：清掉上一條的位置、長度與錯誤。
   void reset(AudioStream stream) {
-    _staleFrom = null;
+    _sinceAdvance = null;
     _set(AudioBackendState(stream: stream, status: AudioBackendStatus.loading));
   }
 
@@ -62,7 +62,7 @@ class BackendStates {
   /// 由原生接著更新。
   void advancedTo(AudioStream next) {
     final playing = current.playing;
-    _staleFrom = current.position;
+    _sinceAdvance = Stopwatch()..start();
     _set(current.copyWith(status: AudioBackendStatus.completed));
     _set(
       AudioBackendState(

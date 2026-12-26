@@ -1,0 +1,4 @@
+[real run] playing: PlaybackState(bilibili/BV1cs8t6REjZ, playing, 0:00:02.989934 / 3:04:57.837553, null); 168ms resolving, 1365ms loading, 3011ms playing, 3042ms buffering, 3046ms playing
+[real run] resumed from 0:00:04.132499: PlaybackState(bilibili/BV1cs8t6REjZ, playing, 0:00:07.091845 / 3:04:57.837553, null); 7177ms paused, 2ms buffering, 4ms playing, 16ms buffering, 17ms playing
+[real run] next: PlaybackState(bilibili/BV1U1421r7SM, playing, 0:00:02.990371 / 0:46:09.680844, null); 4ms loading, 800ms playing
+00:21 +1: All tests passed!

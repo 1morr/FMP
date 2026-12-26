@@ -1,0 +1,7 @@
+MEASURE rss before: 323 MB, cdn sent 0 MB, at 0s idle
+MEASURE rss playing 8s: 335 MB, cdn sent 28 MB, at 7s ready
+MEASURE rss playing 16s: 291 MB, cdn sent 28 MB, at 15s ready
+MEASURE rss playing 24s: 192 MB, cdn sent 28 MB, at 23s ready
+MEASURE rss after seek to 3h: 259 MB, cdn sent 56 MB, at 10805s ready
+MEASURE rss after seek to 9h: 258 MB, cdn sent 85 MB, at 32405s ready
+MEASURE rss after seek to 13h: 270 MB, cdn sent 113 MB, at 46805s ready

@@ -268,13 +268,13 @@ class RelayedBackend implements AudioBackend {
     // 暫停很久、App 在背景被凍結過，轉送可能已經不在聽了（iOS）。
     final sameAddress = await relay.listen();
     if (turn != _playTurn) return;
-    if (!sameAddress) {
-      return _fail(
-        const AudioBackendError(NetworkError(), 'the local relay moved'),
-      );
-    }
+    if (!sameAddress) return _failMoved();
     await _player?.play();
   }
+
+  /// 給播放器的網址都不能用了：要重開。
+  void _failMoved() =>
+      _fail(const AudioBackendError(NetworkError(), 'the local relay moved'));
 
   @override
   Future<void> pause() async {
@@ -284,6 +284,10 @@ class RelayedBackend implements AudioBackend {
 
   @override
   Future<void> seek(Duration position) async {
+    final generation = _generation;
+    final sameAddress = await relay.listen();
+    if (generation != _generation) return;
+    if (!sameAddress) return _failMoved();
     // AVPlayer 跳到剛好結尾會一直等資料、不算播完；差一點的地方馬上播完。
     if (_current?.relayed.duration case final length?) {
       final last = length - const Duration(milliseconds: 250);

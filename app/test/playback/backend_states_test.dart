@@ -112,13 +112,27 @@ void main() {
 
     states
       ..advancedTo(next)
-      // AVPlayer 實測：接過去後還報了一次上一條結尾再往後的位置。
-      ..position(const Duration(minutes: 49, milliseconds: 84));
+      // AVPlayer 實測：接過去後還報了一次上一條的位置，比結尾晚一點（macOS）
+      // 或早一點（iOS）。
+      ..position(const Duration(minutes: 49, milliseconds: 84))
+      ..position(const Duration(minutes: 48, seconds: 59));
     expect(states.current.position, Duration.zero);
 
     states.position(const Duration(milliseconds: 4));
     expect(states.current.position, const Duration(milliseconds: 4));
     states.position(const Duration(seconds: 2));
     expect(states.current.position, const Duration(seconds: 2));
+  });
+
+  test('dragging right after moving on is not taken for a late report', () {
+    states
+      ..reset(first)
+      ..advancedTo(next)
+      ..seekedTo(const Duration(minutes: 5))
+      ..position(const Duration(minutes: 5, milliseconds: 200));
+    expect(
+      states.current.position,
+      const Duration(minutes: 5, milliseconds: 200),
+    );
   });
 }
