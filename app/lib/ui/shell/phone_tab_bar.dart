@@ -13,6 +13,8 @@ import 'package:fmp/ui/shell/destination.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
+typedef TabPillLens = ({double bend, double width});
+
 /// 拖動導覽的手感，全部在這裡調。
 abstract final class TabPillFeel {
   /// 按住多久算拿起膠囊（水平移動超過系統的門檻時不必等）。長：短按更不會
@@ -22,10 +24,18 @@ abstract final class TabPillFeel {
   /// 拿起時比平常寬、高多少（邏輯像素）。
   static const grow = Size(16, 14);
 
-  /// 折射：膠囊最外緣把底下的字與圖示移多遠（邏輯像素）。減少動態效果時膠囊
-  /// 不放大，邊緣離字近，要小一點，字才不會倒映在底邊。
-  static const bend = 10.0;
-  static const bendReduced = 5.0;
+  /// 折射：膠囊最外緣把底下移多遠（bend），與往裡多寬才淡完（width），
+  /// 邏輯像素。要換樣子就把 [lens] 換成 [strongLens]。
+  ///
+  /// 自己調時守兩條，字才不會碎：寬度至少 110（套件的位移在最外緣的斜率約是
+  /// 70 ÷ 寬度，超過 1 就會倒折，把白字拉成碎片；拉長時還會再陡一點）；位移別
+  /// 超過 5，再大膠囊中線兩側對不上，圖示的橫線會變成兩條。位移 3 也不行：
+  /// 導覽外框離膠囊邊緣正好那麼遠，會被拉成一道毛邊。
+  static const TabPillLens lens = clearLens;
+  static const TabPillLens clearLens = (bend: 4, width: 110);
+
+  /// 彎得明顯一點；代價是圖示的橫線在正中間隱約有兩條。
+  static const TabPillLens strongLens = (bend: 5, width: 120);
 
   /// 最多沿著方向拉長幾成（同時壓扁同樣的比例），與多容易拉長。
   static const maxStretch = .14;
@@ -277,7 +287,8 @@ class _PhoneTabBarState extends ConsumerState<PhoneTabBar>
         presence: _lift.value,
         restSize: rest,
         liftedSize: Size(rest.width + _grow.width, rest.height + _grow.height),
-        bend: _reduced ? TabPillFeel.bendReduced : TabPillFeel.bend,
+        bend: TabPillFeel.lens.bend,
+        bendWidth: TabPillFeel.lens.width,
         maxStretch: _reduced ? 0 : TabPillFeel.maxStretch,
         stretchGain: TabPillFeel.stretchGain,
       );

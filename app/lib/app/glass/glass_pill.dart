@@ -18,6 +18,7 @@ class GlassPill extends StatelessWidget {
     required this.restSize,
     required this.liftedSize,
     required this.bend,
+    required this.bendWidth,
     required this.maxStretch,
     required this.stretchGain,
   });
@@ -32,9 +33,10 @@ class GlassPill extends StatelessWidget {
   final Size restSize;
   final Size liftedSize;
 
-  /// 最外緣把底下的東西移多遠（邏輯像素）；大過邊緣到字的距離，字會倒映在
-  /// 邊上。
+  /// 最外緣把底下的東西移多遠，與往裡多寬才淡完（邏輯像素）。寬度比膠囊還
+  /// 大是故意的：窄了取樣會倒折，壓在邊上的字會碎。
   final double bend;
+  final double bendWidth;
 
   /// 最多拉長（同時壓扁）的比例，與加速度換成拉長的倍率。
   final double maxStretch;
@@ -61,17 +63,19 @@ class GlassPill extends StatelessWidget {
         style: lg.LiquidGlassStyle(
           // 兩端亮、上下緣中間淡，和 [Glass] 自己畫的邊光搭得起來。
           specular: lg.LiquidGlassLight.specular(
-            thickness: 4,
+            thickness: 2.5,
             sharpness: .9,
             spread: .5,
             angle: 62,
-            intensity: 1.5 * presence,
+            intensity: presence,
+            // 不給顏色時它提亮底下的，邊上的白字會更刺眼。
+            color: const Color.fromRGBO(255, 255, 255, .5),
           ),
           color: Color.fromRGBO(255, 255, 255, .08 * presence),
           // 有一點點模糊，正中間的字就糊了。
           blur: 0,
           refractionIndex: glassRefractionIndex(bend * presence),
-          refractionWidth: 22,
+          refractionWidth: bendWidth,
           // 再多，白字的邊會出現彩虹紋。
           dispersion: .3 * presence,
           shadow: lg.LiquidGlassShadow(blur: 9, opacity: .26 * presence),
