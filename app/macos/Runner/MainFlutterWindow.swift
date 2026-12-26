@@ -148,8 +148,8 @@ class MainFlutterWindow: NSWindow {
   var visibleFrame: (NSScreen) -> NSRect = { $0.visibleFrame }
   /// 最大以前的位置與大小；再雙擊時放回去。紅綠燈、系統選單放大的也算，所以平常就記著。
   private(set) var restorableFrame: NSRect?
-  /// 最大時的大小。螢幕可用範圍變了（Dock 出現或隱藏、拖到別的螢幕）而視窗沒改大小，
-  /// 還是算最大。
+  /// 上次最大時的大小，只用來不記錯 [restorableFrame]：最大以後被拖開、Dock 變了、換了
+  /// 螢幕，視窗還是這個大小，就不是使用者自己拉的框。
   private var maximizedSize: NSSize?
 
   /// Flutter 認出頂端空白處的雙擊。填滿與縮放都是放到最大，再雙擊放回原本的框：系統
@@ -161,15 +161,12 @@ class MainFlutterWindow: NSWindow {
     case "Minimize": performMiniaturize(nil)
     default:
       noteFrame()
-      if isMaximized, let frame = restorableFrame, let screen {
-        // 最大的時候可能被搬到別的螢幕，放回去時留在現在這一個。
-        let target = reachable(frame, on: [screen])
-        setFrame(target, display: true, animate: true)
-        // 動畫的終點會取整，Retina 上的半點要再對準。
-        if self.frame != target { setFrame(target, display: true) }
-      } else {
-        performZoom(nil)
-      }
+      guard isMaximized else { return performZoom(nil) }
+      // 放大前就這麼大（或一開 App 就最大）：沒有別的大小可以回去。
+      guard let restorableFrame, let screen, !restorableFrame.size.isClose(to: frame.size)
+      else { return }
+      // 最大的時候可能被搬到別的螢幕，放回去時留在現在這一個。
+      setFrame(reachable(restorableFrame, on: [screen]), display: true, animate: true)
     }
   }
 
@@ -187,12 +184,12 @@ class MainFlutterWindow: NSWindow {
   /// 40）就不算最大。
   private static let maximizedSlack: CGFloat = 24
 
-  /// 最大只看大小，不看位置：最大的視窗被拖到別處還是最大。
+  /// 最大只看現在的大小和現在這個螢幕的可用範圍差不多，不看位置，也不看以前記的。可用範圍
+  /// 比視窗的最小大小還小時，填到最小大小就是最大。
   private var isMaximized: Bool {
-    if let maximizedSize, frame.size.isClose(to: maximizedSize) { return true }
     guard let visible = screen.map(visibleFrame) else { return false }
-    return frame.width >= visible.width - Self.maximizedSlack
-      && frame.height >= visible.height - Self.maximizedSlack
+    return abs(frame.width - max(visible.width, contentMinSize.width)) <= Self.maximizedSlack
+      && abs(frame.height - max(visible.height, contentMinSize.height)) <= Self.maximizedSlack
   }
 
   /// 視窗停下來才記，放大動畫途中的大小不算。
@@ -210,12 +207,13 @@ class MainFlutterWindow: NSWindow {
     perform(note, with: nil, afterDelay: 0.3)
   }
 
-  /// 記下現在的框：最大時記大小，不是最大時記成雙擊要放回去的框。拉邊緣拉到一半停住不算。
+  /// 記下現在的框：最大時記大小，使用者自己拉的框記成雙擊要放回去的。拉邊緣拉到一半停住
+  /// 不算。
   @objc private func noteFrame() {
     guard !isFullScreenOrChanging, !inLiveResize else { return }
     if isMaximized {
       maximizedSize = frame.size
-    } else {
+    } else if maximizedSize.map({ frame.size.isClose(to: $0) }) != true {
       maximizedSize = nil
       restorableFrame = frame
     }
@@ -326,6 +324,11 @@ class MainFlutterWindow: NSWindow {
 extension MainFlutterWindow: NSWindowDelegate {
   func customWindowsToEnterFullScreen(for window: NSWindow) -> [NSWindow]? { [self] }
   func customWindowsToExitFullScreen(for window: NSWindow) -> [NSWindow]? { [self] }
+
+  /// 「縮放」放到多大：和 [isMaximized] 看同一個範圍。
+  func windowWillUseStandardFrame(_ window: NSWindow, defaultFrame newFrame: NSRect) -> NSRect {
+    screen.map(visibleFrame) ?? newFrame
+  }
 
   func windowDidEndLiveResize(_ notification: Notification) { frameChanged() }
 

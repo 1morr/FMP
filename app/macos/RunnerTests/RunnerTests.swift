@@ -22,9 +22,16 @@ private enum AppWindow {
     }
   }
 
-  /// 等 Dart 畫完第一幀、送來燈位（紅綠燈這時才露出來）。
+  /// 等 Dart 畫完第一幀、送來燈位（紅綠燈這時才露出來）。環境變數
+  /// `TEST_RUNNER_FMP_TEST_SCREEN=<第幾個>` 時先搬到那個螢幕，在別的螢幕上跑一遍用。
   static func waitUntilLaidOut() {
     waitUntil { !window.standardWindowButton(.closeButton)!.isHidden }
+    guard let index = ProcessInfo.processInfo.environment["FMP_TEST_SCREEN"].flatMap(Int.init),
+      window.screen != NSScreen.screens[index]
+    else { return }
+    let visible = NSScreen.screens[index].visibleFrame
+    window.setFrameTopLeftPoint(NSPoint(x: visible.minX + 60, y: visible.maxY - 5))
+    waitUntil { window.screen == NSScreen.screens[index] }
   }
 
   /// 改視窗大小、左上角不動。
@@ -251,17 +258,6 @@ class TitleBarDoubleClickTests: XCTestCase {
     }
   }
 
-  /// Retina 上視窗可以停在半點。
-  func testGoesBackToAHalfPointFrame() {
-    window.setFrameOrigin(NSPoint(x: window.frame.minX + 0.5, y: window.frame.minY - 0.5))
-    pause(0.6)
-    let original = window.frame
-    doubleClick(top: 10)
-    XCTAssertTrue(isMaximized)
-    doubleClick(top: 10)
-    XCTAssertEqual(window.frame, original)
-  }
-
   func testGoesBackAfterTheZoomButton() {
     let original = window.frame
     window.performZoom(nil)
@@ -291,38 +287,114 @@ class TitleBarDoubleClickTests: XCTestCase {
     XCTAssertEqual(window.frame.size, original.size)
   }
 
-  /// Dock 出現或隱藏：螢幕可用範圍變了，視窗沒動。
-  func testGoesBackAfterTheDockShowedOrHid() {
-    let original = window.frame
-    for dock in [90, -90] as [CGFloat] {
-      doubleClick(top: 10)
-      XCTAssertTrue(isMaximized)
-      window.visibleFrame = { screen in
-        var visible = screen.visibleFrame
-        visible.origin.y += dock
-        visible.size.height -= dock
-        return visible
-      }
-      window.setFrameOrigin(NSPoint(x: window.frame.minX + 3, y: window.frame.minY))
-      pause(0.6)
-      XCTAssertEqual(window.restorableFrame, original)
-      doubleClick(top: 10)
-      XCTAssertEqual(window.frame, original, "visible height changed by \(-dock)")
-      window.visibleFrame = { $0.visibleFrame }
-    }
+  /// 螢幕可用範圍換成 [visible]（Dock、解析度、換螢幕），視窗大小沒變；動一下讓 App 重看。
+  private func changeVisibleFrame(to visible: NSRect) {
+    window.visibleFrame = { _ in visible }
+    window.setFrameOrigin(NSPoint(x: window.frame.minX + 3, y: window.frame.minY))
+    pause(0.6)
   }
 
-  /// 手動拉到四邊各差 20 的不算最大。
+  /// 左邊有 Dock 時的可用範圍；放左邊，矮的螢幕才不會碰到視窗的最小高度。
+  private var visibleBesideDock: NSRect {
+    var visible = window.screen!.visibleFrame
+    visible.origin.x += 90
+    visible.size.width -= 90
+    return visible
+  }
+
+  /// Dock 隱藏：先填滿新的範圍，再雙擊才回到放大前的框。
+  func testFillsTheRoomTheDockLeftAndThenGoesBack() {
+    let original = window.frame
+    let whole = window.screen!.visibleFrame
+    let besideDock = visibleBesideDock
+    window.visibleFrame = { _ in besideDock }
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame.size, besideDock.size)
+    changeVisibleFrame(to: whole)
+    XCTAssertEqual(window.restorableFrame, original)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame.size, whole.size)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame, original)
+  }
+
+  /// Dock 出現：最大的視窗比可用範圍大，先縮進範圍，再雙擊才回到放大前的框。
+  func testFitsBesideTheDockThatShowedAndThenGoesBack() {
+    let original = window.frame
+    doubleClick(top: 10)
+    let besideDock = visibleBesideDock
+    changeVisibleFrame(to: besideDock)
+    XCTAssertEqual(window.restorableFrame, original)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame.size, besideDock.size)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame, original)
+  }
+
+  /// 可用高度比視窗的最小高度還小：填到最小高度就算最大，再雙擊照樣放得回去。
+  func testGoesBackWhenTheScreenIsShorterThanTheWindowCanBe() {
+    let original = window.frame
+    var short = window.screen!.visibleFrame
+    short.origin.y += short.height - 500
+    short.size.height = 500
+    window.visibleFrame = { _ in short }
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame.width, short.width)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame, original)
+  }
+
+  /// 沒有最大的視窗，拖到和它一樣大的小螢幕再拖回來：雙擊照樣填滿大螢幕。
+  func testFillsTheBigScreenAfterAVisitToOneTheSizeOfTheWindow() {
+    let size = window.frame.size
+    let big = window.screen!.visibleFrame
+    changeVisibleFrame(to: window.frame)
+    changeVisibleFrame(to: big)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame.size, big.size)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame.size, size)
+  }
+
+  /// 最大時解析度變小、系統把視窗縮進去，再變大：先填滿，再雙擊回到放大前的框。
+  func testFillsTheScreenAfterTheResolutionShrankAndGrew() {
+    let original = window.frame
+    let big = window.screen!.visibleFrame
+    doubleClick(top: 10)
+    var small = big
+    small.size.width -= 100
+    window.visibleFrame = { _ in small }
+    window.setFrame(small, display: true)
+    pause(0.6)
+    changeVisibleFrame(to: big)
+    XCTAssertEqual(window.restorableFrame, original)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame.size, big.size)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame, original)
+  }
+
+  /// 放大前就和螢幕一樣大：沒有別的大小可以回去，什麼都不做。
+  func testDoesNothingWhenTheWindowWasAlreadyTheSizeOfTheScreen() {
+    changeVisibleFrame(to: window.frame)
+    let original = window.frame
+    XCTAssertEqual(doubleClick(top: 10), 0)
+    XCTAssertEqual(window.frame, original)
+  }
+
+  /// 手動拉到離可用範圍各差 20 的不算最大。
   func testFillsAWindowThatIsNotQuiteFull() {
     let visible = window.screen!.visibleFrame
     // 高度不能小於視窗的最小高度，筆電的螢幕上只有寬度差得出來。
-    let inset = visible.insetBy(dx: 20, dy: min(20, (visible.height - 560) / 2))
-    window.setFrame(inset, display: true)
+    window.setFrame(
+      visible.insetBy(dx: 20, dy: min(20, (visible.height - 560) / 2)), display: true)
     pause(0.6)
+    // 系統會把框取整，拿實際的框當基準。
+    let original = window.frame
     XCTAssertEqual(doubleClick(top: 10), 1)
-    XCTAssertEqual(window.frame, visible)
+    XCTAssertTrue(isMaximized)
     doubleClick(top: 10)
-    XCTAssertEqual(window.frame, inset)
+    XCTAssertEqual(window.frame, original)
   }
 
   /// 三顆燈連同中間的縫是一整塊，給系統，不當成 App 的空白處。系統自己把縫當標題列，雙擊

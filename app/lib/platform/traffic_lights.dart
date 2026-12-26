@@ -12,7 +12,7 @@ import 'package:fmp/platform/window_chrome.dart';
 /// 版面是哪一級由 Dart 決定，原生端不重抄斷點。其他平台只放 [child]。
 ///
 /// 反方向也走同一個頻道：進出全螢幕時原生端送 `setFullScreen`，送燈位時也回現在是不是
-/// 全螢幕；留位的地方都讀 [insetOf]。
+/// 全螢幕（只用第一次）；留位的地方都讀 [insetOf]。
 class TrafficLights extends StatefulWidget {
   const TrafficLights({super.key, required this.child});
 
@@ -37,7 +37,9 @@ class _TrafficLightsState extends State<TrafficLights> {
 
   final _areas = <_TrafficLightsAreaState>{};
   bool _scheduled = false;
-  bool _fullScreen = false;
+
+  /// 現在是不是全螢幕；null 是原生端還沒說過。
+  bool? _fullScreen;
 
   /// 上一次送出的燈位（null 是沒有燈位）；沒變就不再送。
   Object? _sent = _unsent;
@@ -72,9 +74,10 @@ class _TrafficLightsState extends State<TrafficLights> {
       return;
     }
     _sent = spot;
-    // 回的是現在是不是全螢幕：開 App 時就在全螢幕、熱重啟，都靠它知道。
+    // 回的是現在是不是全螢幕：開 App 時就在全螢幕、熱重啟，都靠它知道。說過以後就只聽
+    // `setFullScreen`，晚到的回覆不蓋掉它。
     _channel.invokeMethod<bool>('setTrafficLights', spot).then((value) {
-      if (value != null) _setFullScreen(value);
+      if (value != null && _fullScreen == null) _setFullScreen(value);
     });
   }
 
@@ -85,7 +88,7 @@ class _TrafficLightsState extends State<TrafficLights> {
   @override
   Widget build(BuildContext context) => _TrafficLightsScope(
     state: this,
-    fullScreen: _fullScreen,
+    fullScreen: _fullScreen ?? false,
     child: widget.child,
   );
 }

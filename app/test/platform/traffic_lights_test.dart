@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,7 +13,7 @@ void main() {
   late List<Object?> sent;
 
   /// 原生端收到燈位時回的：現在是不是全螢幕。
-  bool? startsFullScreen;
+  FutureOr<bool?> startsFullScreen;
 
   setUp(() {
     sent = [];
@@ -132,6 +134,17 @@ void main() {
       'lights spot', (tester) async {
     startsFullScreen = true;
     await tester.pumpWidget(app(gap));
+    await tester.pumpAndSettle();
+    expect(height(tester), 8);
+  }, variant: macOS);
+
+  testWidgets('a late answer to a lights spot does not undo a newer '
+      'setFullScreen', (tester) async {
+    final answer = Completer<bool?>();
+    startsFullScreen = answer.future;
+    await tester.pumpWidget(app(gap));
+    await fullScreen(tester, true);
+    answer.complete(false);
     await tester.pumpAndSettle();
     expect(height(tester), 8);
   }, variant: macOS);
