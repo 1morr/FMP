@@ -38,6 +38,9 @@ class FakeAudioBackend implements AudioBackend {
   /// 設了就讓 [load] 等它完成才回來，用來測載入途中又點了別首。
   Completer<void>? holdLoad;
 
+  /// 設了就讓 [preload] 等它完成才算收下，用來測交給播放器途中又按了下一首。
+  Completer<void>? holdPreload;
+
   /// 設了就讓下一次 [play] 丟它（只丟一次）。
   AudioBackendError? failNextPlay;
 
@@ -116,6 +119,7 @@ class FakeAudioBackend implements AudioBackend {
   Future<void> preload(AudioStream? stream, {RenewStream? renew}) async {
     calls.add(stream == null ? 'preload null' : 'preload');
     preloads.add(stream);
+    if (holdPreload case final hold?) await hold.future;
     if (_current == null) return;
     preloaded = stream;
   }

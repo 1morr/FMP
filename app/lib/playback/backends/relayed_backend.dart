@@ -73,8 +73,14 @@ class RelayedBackend implements AudioBackend {
     final generation = ++_generation;
     ++_playTurn;
     final previous = _current;
-    final preloaded = !_suspect && identical(stream, _next?.original)
-        ? _next
+    // 播放器還沒收下的預載不能換過去：它手上沒有這一項，照常重開。
+    final next = _next;
+    final preloaded =
+        !_suspect &&
+            next != null &&
+            next.accepted &&
+            identical(stream, next.original)
+        ? next
         : null;
     if (preloaded == null) {
       _dropNext();
@@ -154,6 +160,7 @@ class RelayedBackend implements AudioBackend {
       }),
     );
     await player.preload(item.local);
+    item.accepted = true;
   }
 
   void _dropNext() {
@@ -330,4 +337,7 @@ class _Item {
 
   /// 給播放器的。
   final AudioStream local;
+
+  /// 當預載交給播放器、它已經收下。
+  bool accepted = false;
 }

@@ -157,8 +157,10 @@ class JustAudioBackend implements AudioBackend {
         if (next == null) return;
         await _player.addAudioSource(_source(next));
         if (!_items.appended(next, onTopOf: onTopOf) &&
-            _player.sequence.lastOrNull?.tag == next) {
-          // 加的期間清單被新的載入換掉、又接在它後面了：移掉。
+            _player.sequence.length > 1 &&
+            _player.sequence.last.tag == next) {
+          // 加的期間清單被新的載入換掉、又接在它後面了：移掉。只剩一項時那
+          // 一項就是新的載入自己開的（同一條串流），不能移。
           await _player.removeAudioSourceAt(_player.sequence.length - 1);
         }
       });

@@ -38,7 +38,7 @@ class StreamRelay {
   final _random = Random.secure();
   final _served = <String, RelayedStream>{};
   HttpServer? _server;
-  Future<void>? _starting;
+  Future<bool>? _listening;
   int _port = 0;
   HttpClient? _client;
   late final String _pingToken = _token();
@@ -100,11 +100,13 @@ class StreamRelay {
   /// socket，之後不報錯也不再收連線，所以要連一次才知道；死了就在同一個埠
   /// 重開，發出去的網址照樣能用。埠被別人拿走時換一個埠，回傳 false：之前
   /// 發出去的網址都不能用了。
-  Future<bool> listen() async {
-    if (_starting case final starting?) {
-      await starting;
-      return true;
-    }
+  ///
+  /// 探活到一半又有人叫時共用同一次：各查各的話，晚回來的那次會把剛重開好
+  /// 的當成死的換掉，原本的埠被沒人用的那個佔著。
+  Future<bool> listen() =>
+      _listening ??= _listen().whenComplete(() => _listening = null);
+
+  Future<bool> _listen() async {
     final server = _server;
     if (server == null) {
       await _start(0);
@@ -126,17 +128,15 @@ class StreamRelay {
     }
   }
 
-  Future<void> _start(int port) =>
-      _starting ??= HttpServer.bind(InternetAddress.loopbackIPv4, port)
-          .then((server) {
-            server.listen(
-              (request) => unawaited(_handle(request)),
-              onError: (Object _) {},
-            );
-            _server = server;
-            _port = server.port;
-          })
-          .whenComplete(() => _starting = null);
+  Future<void> _start(int port) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+    server.listen(
+      (request) => unawaited(_handle(request)),
+      onError: (Object _) {},
+    );
+    _server = server;
+    _port = server.port;
+  }
 
   /// 自己連一次。用 [Socket]，不受 `http_proxy` 影響。
   Future<bool> _answers(int port) async {
@@ -338,7 +338,8 @@ class StreamRelay {
       served.release();
     }
     _client?.close(force: true);
-    await _starting;
+    // 正在重開的話等它開完再關，不然關完它又開一個。
+    await _listening;
     await _server?.close(force: true);
     _server = null;
   }
