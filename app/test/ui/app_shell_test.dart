@@ -194,6 +194,28 @@ void main() {
       expect(labelColor(tester, '首頁'), colors.glassInk);
     });
 
+    for (final reduced in [false, true]) {
+      testWidgets('the selection pill keeps the same gap above and below, '
+          'and nothing cuts it off (reduced motion: $reduced)', (tester) async {
+        if (reduced) reduceMotion(tester);
+        await start(tester, phone);
+        final pill = find.byKey(
+          Key(reduced ? 'tab-indicator-home' : 'tab-indicator'),
+        );
+        final rect = tester.getRect(pill);
+        final bar = tester.getRect(
+          find.ancestor(of: pill, matching: find.byType(Glass)),
+        );
+        // 導覽高 62，選取膠囊 54，上下各 4。
+        expect(rect.top - bar.top, 4);
+        expect(bar.bottom - rect.bottom, 4);
+        final stack = tester.getRect(
+          find.ancestor(of: pill, matching: find.byType(Stack)).first,
+        );
+        expect(stack.bottom, greaterThanOrEqualTo(rect.bottom));
+      });
+    }
+
     testWidgets('with reduced motion the selection pill neither slides nor '
         'grows: the old one fades out where it was, the new one fades in', (
       tester,
