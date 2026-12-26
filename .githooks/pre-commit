@@ -13,7 +13,10 @@ if ! command -v gitleaks >/dev/null 2>&1; then
   echo "pre-commit: 找不到 gitleaks。安裝：brew install gitleaks（其他平台：https://github.com/gitleaks/gitleaks/releases）" >&2
   exit 1
 fi
-gitleaks git --pre-commit --staged --redact --verbose --no-banner --log-level=warn . || {
+# 輸出只有規則、檔案、行號（樣板在 repo 根目錄，hook 的工作目錄就是那裡）。
+# 不用 --verbose：它印的前後文會帶出同一行的其他憑證。
+gitleaks git --pre-commit --staged --redact --no-banner --log-level=warn \
+  --report-format=template --report-template=.gitleaks-report.tmpl --report-path=- . || {
   echo "pre-commit: gitleaks 沒過（上面列了檔案、行號、規則）。真的密鑰：拿掉它；誤報：在 .gitleaks.toml 加一條最小的排除" >&2
   exit 1
 }

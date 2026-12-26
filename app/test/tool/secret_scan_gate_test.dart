@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/src/secret_scan_gate.dart';
 import '../../tool/src/steps.dart';
+import 'support/fake_credentials.dart';
 
 /// 完整版閘門的密鑰掃描：掃工作樹裡會進 repo 的檔（追蹤中的，加沒被忽略的
 /// 新檔）。跑真的 git、gitleaks 與 `.gitleaks.toml`。
@@ -40,7 +42,9 @@ void main() {
       environment: env,
       includeParentEnvironment: false,
     );
-    write('.gitleaks.toml', File('../.gitleaks.toml').readAsStringSync());
+    for (final config in ['.gitleaks.toml', '.gitleaks-report.tmpl']) {
+      write(config, File('../$config').readAsStringSync());
+    }
     write('.gitignore', 'build/\n');
     write('lib/a b/設定.dart', 'void main() {}\n');
   });
@@ -72,78 +76,95 @@ void main() {
     expect(await runStep(), isTrue, reason: '$out');
   });
 
-  // 三個音源的登入憑證（`.gitleaks.toml` 的自訂規則）。值照真值的長度與
-  // 字元樣式在執行時接出來。
-  final hex32 = 'a1b2c3d4' * 4;
-  final credentials = [
-    (
-      rule: 'bilibili-sessdata',
-      header: 'SESSDATA',
-      constant: 'sessdata',
-      value: ['1a2b3c4d', '1790000000', 'e5f6a*b1CjAabc'].join('%2C'),
-    ),
-    (
-      rule: 'bilibili-sessdata',
-      header: 'SESSDATA',
-      constant: 'sessData',
-      value: ['1a2b3c4d', '1790000000', 'e5f6a*b1'].join(','),
-    ),
-    (
-      rule: 'bilibili-bili-jct',
-      header: 'bili_jct',
-      constant: 'biliJct',
-      value: hex32,
-    ),
-    (
-      rule: 'netease-music-u',
-      header: 'MUSIC_U',
-      constant: 'musicU',
-      value: '00$hex32$hex32',
-    ),
-    (rule: 'netease-csrf', header: '__csrf', constant: 'csrf', value: hex32),
-    (
-      rule: 'google-access-token',
-      header: 'token',
-      constant: 'accessToken',
-      value: ['ya29', 'a0Ab_${hex32 * 2}-x'].join('.'),
-    ),
-    (rule: 'bilibili-upsig', header: 'upsig', constant: 'upsig', value: hex32),
-  ];
-
-  for (final c in credentials) {
+  // 三個音源的登入憑證（`.gitleaks.toml` 的自訂規則）。
+  for (final c in fakeCredentials) {
     final forms = {
       'a Cookie header': 'Cookie: buvid3=x; ${c.header}=${c.value}; a=b\n',
       'JSON': '{"${c.header}": "${c.value}"}\n',
       'JSON inside a JSON string':
           '{"body": "{\\"${c.header}\\":\\"${c.value}\\"}"}\n',
       'a cookie export': '{"name": "${c.header}", "value": "${c.value}"}\n',
+      'a cookies.txt line':
+          '.example.invalid\tTRUE\t/\tTRUE\t1790000000\t${c.header}\t${c.value}\n',
+      'a DevTools table row': '${c.header}\t${c.value}\t.example.invalid\t/\n',
       'a Dart constant': "const ${c.constant} = '${c.value}';\n",
       'a wrapped constant': "const ${c.constant} =\n    '${c.value}';\n",
+      'a TypeScript constant': "const ${c.constant}: string = '${c.value}';\n",
+      'a TypeScript union type':
+          "const ${c.constant}: string | undefined = '${c.value}';\n",
+      'a suffixed name': "const ${c.constant}Cookie = '${c.value}';\n",
+      'a triple-quoted string': "const ${c.constant} = '''${c.value}''';\n",
+      'a multi-line string': 'const ${c.constant} = """\n${c.value}\n""";\n',
     };
     for (final MapEntry(key: form, value: content) in forms.entries) {
-      test('${c.rule} is found in $form, without printing it', () async {
+      // Google token 靠自己的前綴認，沒有名稱與寫法之分。
+      test('${c.rule} is found in $form, without printing any of it', () async {
         write('lib/leak.txt', content);
 
         final shell = _CleanGitShell(env);
         expect(await runStep(shell), isFalse);
-        expect(shell.printed, contains(c.rule));
-        expect(shell.printed, isNot(contains(c.value)));
+        expect(shell.printed, contains('${c.rule} lib/leak.txt:'));
+        expect(leakedFragments(shell.printed, [c.value]), isEmpty);
       });
     }
   }
 
-  test('a header with several credentials prints none of them', () async {
-    write(
-      'lib/leak.txt',
-      'Cookie: ${credentials.map((c) => '${c.header}=${c.value}').join('; ')}\n',
-    );
+  for (final name in ['__csrf_token', 'csrf_token', 'csrfToken']) {
+    for (final content in [
+      'Cookie: $name=${fakeCredentials[4].value}\n',
+      'https://example.invalid/weapi?$name=${fakeCredentials[4].value}\n',
+    ]) {
+      test('netease-csrf is found as ${content.split('=').first}', () async {
+        write('lib/leak.txt', content);
+
+        final shell = _CleanGitShell(env);
+        expect(await runStep(shell), isFalse);
+        expect(shell.printed, contains('netease-csrf'));
+      });
+    }
+  }
+
+  test('several credentials on one line print no fragment of any', () async {
+    final line = [
+      for (final c in fakeCredentials) '"${c.constant}":"${c.value}"',
+    ].join(',');
+    write('lib/leak.json', '{$line}\n');
 
     final shell = _CleanGitShell(env);
     expect(await runStep(shell), isFalse);
-    for (final c in credentials) {
-      expect(shell.printed, isNot(contains(c.value)), reason: c.rule);
-    }
+    expect(
+      leakedFragments(shell.printed, fakeCredentials.map((c) => c.value)),
+      isEmpty,
+    );
   });
+
+  // 只吃到前半段的話，剩下的尾段會留在別的工具的遮蔽輸出裡。
+  final wholeValues = {
+    'a dotted Google token': dottedGoogleTokens[0],
+    'a ya29.c. token': dottedGoogleTokens[1],
+    'an unencoded SESSDATA': fakeCredentials[1].value,
+  };
+  for (final MapEntry(key: name, value: secret) in wholeValues.entries) {
+    test('$name is matched as a whole', () {
+      write('lib/leak.txt', "const sessdata = '$secret';\n");
+
+      final result = Process.runSync(
+        'gitleaks',
+        ['dir', '--no-banner', '--report-format=json', '--report-path=-', '.'],
+        workingDirectory: repo.path,
+        environment: env,
+        includeParentEnvironment: false,
+      );
+      final secrets = [
+        for (final finding in jsonDecode('${result.stdout}') as List)
+          (finding as Map)['Secret'],
+      ];
+      expect(secrets, contains(secret));
+    });
+  }
+
+  // 假的公開簽名：值的樣式和真的一樣，但名稱不在規則裡。
+  final hex32 = 'a1b2c3d4' * 4;
 
   test('short fake values, masks and public signatures pass', () async {
     write(
@@ -156,7 +177,11 @@ void main() {
           'https://example.invalid/a.m4s?deadline=1790000000&upsig=0123abcdef'
           '&w_rid=$hex32\n'
           'https://example.invalid/a.m4s?deadline=1790000000&upsig=***\n'
-          '{"SESSDATA": "***", "access_token": "ya29.***"}\n',
+          '{"SESSDATA": "***", "access_token": "ya29.***"}\n'
+          'const sessdataCookie: string = "test";\n'
+          "const csrfToken = 'fake-csrf-token';\n"
+          'SESSDATA\ttoken\t.example.invalid\n'
+          'ya29.c.***\n',
     );
 
     expect(await runStep(), isTrue, reason: '$out');
@@ -170,7 +195,7 @@ void main() {
       1,
       2,
       0,
-      ...'\nSESSDATA=${credentials.first.value}\n'.codeUnits,
+      ...'\nSESSDATA=${fakeCredentials.first.value}\n'.codeUnits,
       0,
     ]);
 

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/fake_credentials.dart';
+
 /// `.githooks/pre-commit`：每次 commit 先用 gitleaks 掃 staged 的改動（真的
 /// gitleaks 加真的 `.gitleaks.toml`）；接著 staged 檔案含 `app/` 時跑
 /// `dart run tool/check.dart --quick`；沒有 `app/`、但有文件或票時跑
@@ -40,7 +42,9 @@ void main() {
     write('.githooks/pre-commit', hook.readAsStringSync());
     Process.runSync('chmod', ['+x', '${repo.path}/.githooks/pre-commit']);
     git(['config', 'core.hooksPath', '.githooks']);
-    write('.gitleaks.toml', File('../.gitleaks.toml').readAsStringSync());
+    for (final config in ['.gitleaks.toml', '.gitleaks-report.tmpl']) {
+      write(config, File('../$config').readAsStringSync());
+    }
     write('app/tool/check.dart', '''
 import 'dart:io';
 void main(List<String> args) {
@@ -176,6 +180,61 @@ sys.exit(1 if os.path.exists("DOCS_FAIL") else 0)
     expect(git(['commit', '-q', '-m', 'leak', 'lib/main.dart']).exitCode, 1);
     expect(git(['commit', '-q', '-a', '-m', 'leak']).exitCode, 1);
     expect(commits(), 2);
+  });
+
+  // 輸出只能有規則、檔案、行號：同一行的其他憑證不能從前後文露出來。子目錄、
+  // `-a` 與 linked worktree 都要找得到 `.gitleaks-report.tmpl`。
+  test('the hook prints rule, file and line only, from a subdirectory, with '
+      '-a and in a linked worktree', () {
+    final line = [
+      for (final c in fakeCredentials) '"${c.constant}":"${c.value}"',
+    ].join(',');
+    write('lib/leak.json', '{}\n');
+    write('lib/sub/keep.txt', 'x\n');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'add']);
+    final main = repo;
+    final linked = Directory('${main.path}-linked');
+    addTearDown(() {
+      if (linked.existsSync()) linked.deleteSync(recursive: true);
+    });
+    expect(git(['worktree', 'add', '-q', linked.path]).exitCode, 0);
+
+    ProcessResult commitFrom(Directory dir, List<String> args) =>
+        Process.runSync(
+          'git',
+          [
+            '-c',
+            'user.name=someone',
+            '-c',
+            'user.email=someone@example.invalid',
+            'commit',
+            '-m',
+            'leak',
+            ...args,
+          ],
+          workingDirectory: dir.path,
+          environment: env,
+          includeParentEnvironment: false,
+        );
+
+    for (final root in [main, linked]) {
+      File('${root.path}/lib/leak.json').writeAsStringSync('{$line}\n');
+      for (final (dir, args) in [
+        (root, ['-a']),
+        (Directory('${root.path}/lib/sub'), ['-a']),
+      ]) {
+        final result = commitFrom(dir, args);
+        final output = '${result.stdout}${result.stderr}';
+        expect(result.exitCode, 1, reason: output);
+        expect(output, contains('netease-music-u lib/leak.json:1'));
+        expect(
+          leakedFragments(output, fakeCredentials.map((c) => c.value)),
+          isEmpty,
+        );
+        expect(output, isNot(contains('example.invalid')));
+      }
+    }
   });
 
   // 音源的公開請求簽名與遮過的值要能提交（AGENTS.md〈公開 repo〉）。

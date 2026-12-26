@@ -146,12 +146,13 @@ log：`ssh winpc 'Get-Content "$env:APPDATA\com.personal.fmp\FMP Dev\logs\fmp.lo
 - `dart run tool/check.dart`（完整版）：quick 之後先掃密鑰（`secret scan (gitleaks)`，下面那一條），再依序做 macOS、iOS 模擬器、Android 模擬器、Windows（SSH 同步工作樹到 `winpc`、以排程工作執行，不靠 push）的建置，再跑 macOS 的原生測試（`native tests macos`）與四平台的 `integration_test`（指令見〈平台〉各平台的「閘門」），最後檢查插件打包產物是否最新（`plugin bundles (esbuild)`：在 `app/plugins/` 跑 `npm ci` 與 `npm run build -- --outdir <暫存目錄>`，含型別檢查，再和提交的各插件 `dist/` 逐位元組比對）。前面的步驟失敗也照跑完，最後列出每一步的結果；步驟名稱帶平台，失敗時印成 `FAIL build ios`、`FAIL integration_test windows: integration_test/<檔>`，退出碼非零。前置條件：在 Mac 上跑（iOS 建置要 Xcode），Android 模擬器先開好，`winpc` 的桌面有人登入；iOS 至少要有一台可用的 iPhone 模擬器，沒開著時閘門會開最近用過的那台（〈iOS 模擬器〉）。什麼時候要跑到哪些平台見 `docs/WORKFLOW.md`〈機器擋什麼〉。
 - `dart run tool/check.dart --skip-windows`：完整版，但不碰 `winpc`：Windows 的同步、建置與 `integration_test` 不跑，結果列成 `SKIP <步驟> (<原因>)`、不算失敗，其他步驟都綠就退出碼 0。2026-11-18 起 `winpc` 常藍屏（決定 0091），擁有者說它恢復前，每張票合併前都用這個旗標跑完整版；沒跑的 Windows 實跑在票的 Comments 記一行 `Windows 跳過：…`，等恢復後由 M1 驗收票一次補。
 - **密鑰掃描**（gitleaks，預設規則加 `.gitleaks.toml`）：
-  - 預設規則抓不到三個音源的登入憑證，`.gitleaks.toml` 的自訂規則補上：`SESSDATA`、`bili_jct`、`MUSIC_U`、`__csrf`（`csrf`）、`upsig`、Google 的 `ya29.` token。認 Cookie 標頭、JSON、程式裡的常數三種寫法；值要像真的（長度與字元樣式）才算，測試裡的短假值（`SESSDATA=token`）與 `***` 放行。
-  - 看不到的二進位檔：git 判定為二進位的檔，commit 時的差異沒有內容，只有完整閘門掃得到；認得出類型的（圖片、`.bin`、SQLite、zip 這類）完整閘門也不掃。
-  - 每次 commit（含只改舊版的）：`.githooks/pre-commit` 跑 `gitleaks git --pre-commit --staged --redact --verbose --no-banner --log-level=warn .`，只看 staged 的改動。
-  - 完整閘門：把追蹤中加上沒被忽略的檔照原路徑複製到暫存目錄，在那裡跑 `gitleaks dir --redact --verbose --no-banner .`（`app/tool/src/secret_scan_gate.dart`）。建置產物與被忽略的本機檔不掃。
+  - 每次 commit（含只改舊版的）：`.githooks/pre-commit` 跑 `gitleaks git --pre-commit --staged --redact --no-banner --log-level=warn --report-format=template --report-template=.gitleaks-report.tmpl --report-path=- .`，只看 staged 的改動。
+  - 完整閘門：把追蹤中加上沒被忽略的檔照原路徑複製到暫存目錄，在那裡跑 `gitleaks dir`（同樣的輸出參數；`app/tool/src/secret_scan_gate.dart`）。建置產物與被忽略的本機檔不掃。
   - 找不到 gitleaks 時兩邊都失敗並印安裝指令（`brew install gitleaks`）。
-  - 命中時只印規則、檔案、行號，值遮掉。真的密鑰就拿掉；誤報在 `.gitleaks.toml` 加一條「指定規則、路徑、值的樣式三者都符合」的排除，寫一句理由。
+  - 命中時只印規則、檔案、行號（樣板 `.gitleaks-report.tmpl`）。不要加 `--verbose`：它印的前後文只遮當筆命中的值，同一行的其他憑證會露出片段。真的密鑰就拿掉；誤報在 `.gitleaks.toml` 加一條「指定規則、路徑、值的樣式三者都符合」的排除，寫一句理由。
+  - 預設規則抓不到三個音源的登入憑證，`.gitleaks.toml` 的自訂規則補上：`SESSDATA`、`bili_jct`、`MUSIC_U`、`__csrf`（`csrf`）、`upsig`、Google 的 `ya29.` token。認 Cookie 標頭、JSON、程式裡的常數（含 TypeScript 型別註記、帶後綴的名稱如 `csrfToken`、`csrf_token`、三引號）與 Tab 分隔的匯出；值要像真的（長度與字元樣式）才算，測試裡的短假值（`SESSDATA=token`）與 `***` 放行。
+  - 已知抓不到：`name` 與 `value` 不相鄰或順序顛倒的 cookie 匯出、位置參數建構子（`Cookie('SESSDATA', …)`）、把值拆成兩段的字串。
+  - 看不到的二進位檔：git 判定為二進位的檔，commit 時的差異沒有內容，只有完整閘門掃得到；認得出類型的（圖片、`.bin`、SQLite、zip 這類）完整閘門也不掃。
   - 不掃的：commit 訊息；不跑 pre-commit 的提交（`git merge` 自動產生的合併、rebase、`--no-verify`）由完整閘門掃到的只有還留在工作樹裡的內容。
 - **共用裝置鎖**：完整版在 Mac 上的建置（三個平台與 macOS 的原生測試）之後、`build windows` 之前跑 `lock shared devices`，四平台的 `integration_test` 跑完後跑 `unlock shared devices`；中間的步驟（`winpc` 的同步、建置與 integration_test，macOS 的原生測試，模擬器與 macOS 的 integration_test）持有鎖時才跑，沒拿到就判失敗。同一時間只有一個 worktree 的完整版在碰共用裝置。
   - 位置：`git rev-parse --path-format=absolute --git-common-dir` 底下（所有 worktree 共用的 `.git`）的 `fmp-device.lock`，持有者資訊在同目錄的 `fmp-device.lock.holder`（JSON：`worktree`、`pid`、`started`）。實作在 `app/tool/src/device_lock.dart`。

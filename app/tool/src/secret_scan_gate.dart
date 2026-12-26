@@ -39,8 +39,12 @@ CheckStep secretScanStep({
       return await shell.run('gitleaks', [
             'dir',
             '--redact',
-            '--verbose',
             '--no-banner',
+            // 只印規則、檔案、行號。不用 --verbose：它印的前後文會帶出同一行
+            // 的其他憑證。
+            '--report-format=template',
+            '--report-template=${repo.absolute.path}/.gitleaks-report.tmpl',
+            '--report-path=-',
             '.',
           ], workingDirectory: temp) ==
           0;
