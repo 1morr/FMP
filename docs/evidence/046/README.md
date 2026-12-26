@@ -1,6 +1,6 @@
 # 046 密鑰掃描：證據
 
-驗在 `7a579588`（2026-12-26），macOS，gitleaks 8.30.1。假 token 只放在 `<暫存目錄>` 的 clone，沒進這條分支的歷史。
+除「登入憑證」一節外驗在 `7a579588`（2026-12-26），macOS，gitleaks 8.30.1。假 token 只放在 `<暫存目錄>` 的 clone，沒進這條分支的歷史。
 下面的 token 是執行時接出來的假值 `ghp_***`，輸出裡的值由 `--redact` 遮掉（終端色碼已去掉）。
 
 ## pre-commit（真的 `git commit`）
@@ -199,6 +199,39 @@ e6da725d exit=0
 | `test/core/logger/redaction_test.dart:18,19` | `generic-api-key` | log 遮蔽測試的假值 |
 
 `docs/`、插件 fixture 的影片 id、`w_rid`、`***` 在預設規則下沒有命中，沒有為它們加排除。
+
+## 三個音源的登入憑證（審查後補的驗收項）
+
+驗在 `e8355088`。預設規則抓不到這些（新測試在加規則前紅了 45 條），`.gitleaks.toml` 加了 6 條自訂規則。
+
+暫存 clone 裡把一行假值寫進 `lib/`，真的 `git commit`（值在執行時接出來）：
+
+```text
+SESSDATA (header): exit=1 bilibili-sessdata
+bili_jct (JSON): exit=1 bilibili-bili-jct
+MUSIC_U (constant): exit=1 netease-music-u
+__csrf (header): exit=1 netease-csrf
+ya29 (constant): exit=1 google-access-token
+upsig (URL): exit=1 bilibili-upsig
+short fakes + *** + w_rid (mixed): exit=0 
+```
+
+全部寫法（Cookie 標頭、JSON、JSON 字串裡的 JSON、瀏覽器匯出的 `name`／`value`、Dart 常數、換行的常數）、
+同一行多個憑證時輸出不帶出任何值、短假值放行：`app/test/tool/secret_scan_gate_test.dart`。
+staged 改動的掃描 5 次：29、28、26、26、26 ms。
+
+門檻依據的真值格式（2026-12-26 網路查證，沒有拿真帳號的值比對）：
+
+- `SESSDATA` 是「8 位 hex、10 位過期時間戳、token」以 `%2C` 或逗號相接：<https://chengjilai.github.io/posts/2026-05-10-self-dating-tokens.html>。
+- `MUSIC_U`、`__csrf` 是長串 hex：<https://github.com/exqlnet/ncm-cloud-copy>（範例是截斷的）。
+- `bili_jct`、`__csrf`、`upsig` 32 位、`MUSIC_U` 至少 64 字元是照經驗值定的，上面兩個來源沒有寫長度。
+
+repo 裡現有的假值最長 16 字元（`existing-music-u`、`bilibili-session`），`upsig` 的最長 10 字元。
+
+用新規則重掃（`e8355088` 前的工作樹內容、`origin/main..HEAD` 94 個提交、同一段的 commit 訊息）：都是 no leaks found。
+
+二進位檔：git 判定為二進位的檔（內容含 NUL），`gitleaks git --pre-commit --staged` 回 no leaks found；
+`gitleaks dir` 掃得到認不出類型的（`.dat`、沒有副檔名），跳過 `.png`、`.bin`（預設的路徑排除）與 SQLite（`-l debug` 看得到 `skipping binary file`），zip 也沒掃到。
 
 ## 快速閘門與沒跑的部分
 
