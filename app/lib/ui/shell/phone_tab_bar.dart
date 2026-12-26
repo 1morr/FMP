@@ -112,6 +112,9 @@ class _PhoneTabBarState extends ConsumerState<PhoneTabBar>
   /// [PhoneTabBar.current]）。
   int get _highlighted => _lifted ? _target.round() : _selected;
 
+  /// 拿起時大多少；減少動態效果時不放大。
+  Size get _grow => _reduced ? Size.zero : TabPillFeel.grow;
+
   bool get _reduced => FmpMotion.reduced(context);
 
   @override
@@ -268,12 +271,7 @@ class _PhoneTabBarState extends ConsumerState<PhoneTabBar>
         lifted: _lifted,
         presence: _lift.value,
         restSize: rest,
-        liftedSize: _reduced
-            ? rest
-            : Size(
-                rest.width + TabPillFeel.grow.width,
-                rest.height + TabPillFeel.grow.height,
-              ),
+        liftedSize: Size(rest.width + _grow.width, rest.height + _grow.height),
         maxStretch: _reduced ? 0 : TabPillFeel.maxStretch,
         stretchGain: TabPillFeel.stretchGain,
       );
@@ -329,7 +327,21 @@ class _PhoneTabBarState extends ConsumerState<PhoneTabBar>
       top: _pad,
       width: _tabWidth,
       height: _pillHeight,
-      child: Opacity(opacity: refracts ? 1 - _lift.value : 1, child: child),
+      child: refracts
+          ? Opacity(
+              opacity: 1 - _lift.value,
+              // 和玻璃膠囊一起放大縮小，交接時才不會看到兩圈框。
+              child: Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.diagonal3Values(
+                  1 + _grow.width / _tabWidth * _lift.value,
+                  1 + _grow.height / _pillHeight * _lift.value,
+                  1,
+                ),
+                child: child,
+              ),
+            )
+          : child!,
     ),
     child: TweenAnimationBuilder<double>(
       tween: Tween(
