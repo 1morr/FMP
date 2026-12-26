@@ -1,15 +1,20 @@
 ---
 status: todo
-phase: 3
+phase: 5
 feature: 開發閘門
 ---
 # 密鑰掃描
+
+現在：不小心把 token 或 cookie 提交進公開的 repo，沒有東西會擋。
+做完：提交的那一刻就被擋下。
 
 repo 是公開的，token、cookie、密碼一旦 commit 進去就等於外流。用 gitleaks 在每次 commit 前掃 staged 的改動（含只改舊版的 commit），完整閘門再掃一次整個工作樹。`.githooks/pre-commit` 現在只改舊版時會提早結束，掃描要放在那之前。fixture 裡照 `AGENTS.md`〈公開 repo〉遮成 `***` 的值、公開的請求簽名不該被當成密鑰；誤報用 gitleaks 的設定檔排除，不關掉整條規則。
 
 ## Request
 
-（舊流程沒有留下用戶的原話。）
+> 好，都照建議
+
+（2026-12-26 同意插到票 061 之前，做好之前不 push。）
 
 ## Done when
 

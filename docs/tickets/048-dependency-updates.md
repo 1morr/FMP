@@ -1,6 +1,6 @@
 ---
 status: todo
-phase: 3
+phase: 5
 feature: 開發閘門
 ---
 # 依賴更新

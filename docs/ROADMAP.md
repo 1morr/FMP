@@ -24,7 +24,7 @@
 
 ## Phase 3: 閘門補齊
 
-新版補上密鑰掃描、依賴漏洞與依賴更新三道閘門。範圍在 [`docs/specs/gates.md`](specs/gates.md)。
+新版補上密鑰掃描、依賴漏洞與依賴更新三道閘門。2026-12-26 起三張票移到 Phase 5。範圍在 [`docs/specs/gates.md`](specs/gates.md)。
 
 ## Phase 4: D2 UI 重新設計
 
