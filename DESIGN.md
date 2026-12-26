@@ -254,4 +254,6 @@
 - 封面下 32 是標題（桌面 17/22 Bold，手機 20/25 Bold），再下 16 是一顆反白的「建立歌單」。整組水平置中。
 - 聽過的歌不到三首：換成三張灰色的卡片，深色主題中間那張 `#26282A`、放音樂庫圖示 44，兩側 `#18191A`（[`empty-library-no-history.jpg`](docs/evidence/064/empty-library-no-history.jpg)）。
 - 這疊卡片只用在歌單，搜尋與佇列不用。
-- 沒有說明文字。
+- **搜尋找不到**：置中一句「找不到『搜尋的字』」（桌面 17/22 Bold，手機 20/25 Bold），下面 16 一顆填色的膠囊「清除，重新搜尋」，按了清空搜尋欄並把游標放回去。沒有圖示（[`empty-search.jpg`](docs/evidence/065/empty-search.jpg)）。
+- **佇列沒有下一首**：「接下來」底下一行次要色的「沒有接下來的歌」，靠左，不放別的（[`empty-queue.jpg`](docs/evidence/062/empty-queue.jpg)）。
+- 都沒有說明文字。
