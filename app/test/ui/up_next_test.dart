@@ -14,6 +14,7 @@ import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
+import 'package:fmp/ui/common/equalizer.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/track_row.dart';
@@ -95,7 +96,7 @@ void main() {
         duration: track.duration,
       );
 
-  /// 放進 [count] 首、第 [current] 首（從 1 數）停在 1:36；[detoured] 時接著
+  /// 放進 [count] 首、第 [current] 首（從 1 數）停在 1:36；[songs] 換掉這份清單（同一首可以有好幾次）。[detoured] 時接著
   /// 臨時播放 [detour]。桌面的面板一直開著，手機打開播放頁滑到佇列。
   Future<void> start(
     WidgetTester tester, {
@@ -103,6 +104,7 @@ void main() {
     int count = 30,
     int current = 21,
     bool detoured = false,
+    List<int>? songs,
   }) async {
     debugDefaultTargetPlatformOverride = size == phone
         ? TargetPlatform.iOS
@@ -126,10 +128,15 @@ void main() {
     );
     final queue = container.read(queueProvider.notifier);
     if (count > 0) {
-      await queue.add([for (var i = 1; i <= count; i++) song(i)]);
+      await queue.add([
+        for (final i in songs ?? [for (var i = 1; i <= count; i++) i]) song(i),
+      ]);
       await queue.playAt(current - 1);
       playback.set(
-        paused(song(current), const Duration(minutes: 1, seconds: 36)),
+        paused(
+          container.read(queueProvider).current!.track,
+          const Duration(minutes: 1, seconds: 36),
+        ),
       );
     }
     if (detoured) {
@@ -271,6 +278,143 @@ void main() {
       await tester.pumpAndSettle();
       expect(playback.played, isEmpty);
       expect(tester.widget<TrackRow>(rowOf('Song 23')).selected, isTrue);
+    });
+  });
+
+  /// 佇列是 1、2、1，正在播第一個；「接下來」裡的那個 1 是另一個位置。
+  group('the same track twice in the queue', () {
+    const twice = [1, 2, 1];
+
+    Future<void> startTwice(WidgetTester tester, {Size size = desktop}) async {
+      await start(tester, size: size, songs: twice, current: 1);
+      playback.set(
+        PlaybackState(track: song(1), status: PlaybackStatus.playing),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(rowOf('Song 1'), findsOneWidget);
+    }
+
+    void expectPlaysTheThird() {
+      expect(container.read(queueProvider).currentIndex, 2);
+      expect(playback.played, [song(1)]);
+      expect(playback.playPauses, 0);
+    }
+
+    queueTest('the one still to come does not look like the one playing', (
+      tester,
+    ) async {
+      await startTwice(tester);
+      expect(inQueue(find.byType(Equalizer)), findsNothing);
+      expect(
+        tester.widget<Text>(inQueue(find.text('Song 1'))).style!.fontWeight,
+        tester.widget<Text>(inQueue(find.text('Song 2'))).style!.fontWeight,
+      );
+    });
+
+    for (final (name, size) in [('mouse', desktop), ('touch', phone)]) {
+      queueTest('$name: a tap plays from that place instead of pausing', (
+        tester,
+      ) async {
+        await startTwice(tester, size: size);
+        await tester.tap(inQueue(find.text('Song 1')));
+        await tester.pump(const Duration(milliseconds: 300));
+        expectPlaysTheThird();
+      });
+    }
+
+    queueTest('keyboard: ↩ plays from that place', (tester) async {
+      await startTwice(tester);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.tap(inQueue(find.text('Song 1')));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump(const Duration(milliseconds: 300));
+      expectPlaysTheThird();
+    });
+
+    queueTest('menu: 從這首開始播放 plays from that place', (tester) async {
+      await startTwice(tester);
+      await tester.tap(inQueue(find.text('Song 1')), buttons: kSecondaryButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('從這首開始播放'));
+      await tester.pump(const Duration(milliseconds: 600));
+      expectPlaysTheThird();
+    });
+  });
+
+  group('removing the track that is playing', () {
+    final panelMore = find.descendant(
+      of: find.byType(NowBlock),
+      matching: find.byTooltip('更多'),
+    );
+    final playerMore = find.byKey(const Key('player-more'));
+
+    for (final (name, size, more) in [
+      ('desktop panel', desktop, panelMore),
+      ('desktop player', desktop, playerMore),
+      ('phone player', phone, playerMore),
+    ]) {
+      Future<void> openMenu(WidgetTester tester) async {
+        if (name == 'desktop player') {
+          await tester.tap(find.byKey(const Key('transport-open')));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+      }
+
+      queueTest('$name: ⋮ removes it and the next one plays', (tester) async {
+        await start(tester, size: size);
+        await openMenu(tester);
+        await tester.tap(find.text('從佇列移除'));
+        await tester.pumpAndSettle();
+        expect(order(), isNot(contains('Song 21')));
+        expect(current(), 'Song 22');
+        expect(playback.played, [song(22)]);
+      });
+
+      queueTest('$name: a temporary track is not in the queue, so ⋮ cannot '
+          'remove it', (tester) async {
+        await start(tester, size: size, detoured: true);
+        await openMenu(tester);
+        expect(find.text('曲目資訊'), findsOneWidget);
+        expect(find.text('從佇列移除'), findsNothing);
+      });
+    }
+
+    queueTest('the last one: the panel, the bar and the played tracks stay, '
+        'stopped at the one before it', (tester) async {
+      await start(tester, count: 3, current: 3);
+      await tester.tap(panelMore);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('從佇列移除'));
+      await tester.pumpAndSettle();
+      expect(current(), 'Song 2');
+      expect(playback.played, isEmpty);
+      expect(playback.parked, [song(2)]);
+      expect(find.byType(QueuePanel), findsOneWidget);
+      expect(find.byKey(const Key('queue-button')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(NowBlock),
+          matching: find.text('Song 2'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    queueTest('with the same track twice, the one playing is removed', (
+      tester,
+    ) async {
+      await start(tester, songs: [1, 2, 1, 3], current: 3);
+      await tester.tap(panelMore);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('從佇列移除'));
+      await tester.pumpAndSettle();
+      expect(order(), ['Song 1', 'Song 2', 'Song 3']);
+      expect(current(), 'Song 3');
     });
   });
 
@@ -684,17 +828,16 @@ void main() {
     });
   });
 
-  queueTest('while a track loads, its row and the play button show a ring, '
+  queueTest('while a track loads, the play button shows a ring, '
       'but not within the first 150 ms', (tester) async {
     await start(tester);
-    // 臨時播放一首佇列裡也有的：那一列跟著標成目前的。
     await container.read(queueProvider.notifier).playTemporarily(song(23));
     playback.set(
       PlaybackState(track: song(23), status: PlaybackStatus.loading),
     );
     await tester.pump();
     final rings = find.byType(LoadingRing);
-    expect(rings, findsNWidgets(2));
+    expect(rings, findsOneWidget);
     double opacity() => tester
         .widget<FadeTransition>(
           find
@@ -725,6 +868,8 @@ class _FakePlayback extends Playback {
   final played = <Track>[];
   Duration? from;
   int stops = 0;
+  final parked = <Track>[];
+  int playPauses = 0;
 
   @override
   PlaybackState? build() => null;
@@ -736,6 +881,15 @@ class _FakePlayback extends Playback {
     played.add(track);
     this.from = from;
   }
+
+  @override
+  Future<void> stopAt(Track track) async {
+    parked.add(track);
+    state = PlaybackState(track: track, status: PlaybackStatus.paused);
+  }
+
+  @override
+  Future<void> playPause() async => playPauses++;
 
   @override
   Future<void> stop() async => stops++;

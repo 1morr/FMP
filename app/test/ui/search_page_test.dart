@@ -14,6 +14,7 @@ import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/web_links.dart';
+import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/search/search.dart';
@@ -102,6 +103,7 @@ void main() {
           logProvider.overrideWithValue(log),
           pluginHostProvider.overrideWith((_) => host),
           queueProvider.overrideWith(() => queue),
+          playbackProvider.overrideWith(_FakePlayback.new),
           searchProvider.overrideWith(() => search),
           webLinksProvider.overrideWithValue(links),
           partsProvider.overrideWith((ref, track) => listParts(track)),
@@ -1143,6 +1145,35 @@ void main() {
       done();
     });
 
+    testWidgets('hovering the row that is playing names its button 暫停; the '
+        'others say 播放', (tester) async {
+      await start(tester, desktop, state: _results(), mouse: true);
+      final semantics = tester.ensureSemantics();
+      (container(tester).read(playbackProvider.notifier) as _FakePlayback).show(
+        PlaybackState(
+          track: _results().tracks.first,
+          status: PlaybackStatus.playing,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      final results = find.byType(SearchTableRow);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(results.first));
+      await tester.pump(const Duration(milliseconds: 300));
+      Finder inRow(Finder row, String name) =>
+          find.descendant(of: row, matching: find.byTooltip(name));
+      expect(inRow(results.first, '暫停'), findsOneWidget);
+      expect(inRow(results.first, '播放'), findsNothing);
+      expect(find.bySemanticsLabel('暫停'), findsWidgets);
+
+      await mouse.moveTo(tester.getCenter(results.at(1)));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(inRow(results.at(1), '播放'), findsOneWidget);
+      semantics.dispose();
+      done();
+    });
+
     testWidgets('⌘ click picks several and the action bar acts on them; Esc '
         'clears the selection', (tester) async {
       await start(tester, desktop, state: _results(), mouse: true);
@@ -1362,6 +1393,16 @@ class _FakeSearch extends Search {
   void retry(String pluginId) => calls.add('retry $pluginId');
 
   void set(SearchState next) => state = next;
+}
+
+class _FakePlayback extends Playback {
+  @override
+  PlaybackState? build() => null;
+
+  void show(PlaybackState value) => state = value;
+
+  @override
+  void preloadNext(Track? track) {}
 }
 
 class _FakeQueue extends QueueController {

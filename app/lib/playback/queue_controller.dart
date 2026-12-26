@@ -145,6 +145,10 @@ class QueueController extends Notifier<Queue> {
   /// 連續幾首播不了；有一首開始播就歸零。
   int _failures = 0;
 
+  /// 臨時播放中移除了要回去的那首、退到前一首（[Queue.stepsBackOnRemove]）時，
+  /// 前一首的 [QueueEntry.id]：播完臨時的那首回到它時停著，不出聲。
+  int? _stopsAt;
+
   @override
   Queue build() {
     ref.listen(playbackProvider, (previous, next) {
@@ -225,6 +229,8 @@ class QueueController extends Notifier<Queue> {
     final current = state.current;
     if (_temporary?.next case final part?) return part.track;
     if (current == null) return null;
+    // 回到它時停著，不必預載。
+    if (_temporary != null && current.id == _stopsAt) return null;
     if (_temporary != null || state.repeat == Repeat.one) return current.track;
     return state.upcoming?.track;
   }
@@ -243,8 +249,7 @@ class QueueController extends Notifier<Queue> {
   /// 循環依序切到下一個：不循環 → 列表 → 單曲 → 不循環。
   void cycleRepeat() => state = state.withRepeat(state.repeat.cycled);
 
-  /// 加入佇列：排在最後。沒有目前那首（佇列是空的，或移除了正在播的最後
-  /// 一首）就開始播加入的第一首；有目前那首時（播放中、暫停、播完、重啟後
+  /// 加入佇列：排在最後。佇列是空的就開始播加入的第一首；有目前那首時（播放中、暫停、播完、重啟後
   /// 還原）不換、不自動播。
   Future<void> add(List<Track> tracks) => _insert((queue) => queue.add(tracks));
 
@@ -290,9 +295,21 @@ class QueueController extends Notifier<Queue> {
     return _playback.play(part.track);
   }
 
+  /// 臨時播放走完了（播完、播不了、按上一首或下一首）：回到佇列。要回去的那首
+  /// 被移除、退到播過的前一首時停在它的開頭，否則 [returnToQueue]。
+  Future<void> _backToQueue() async {
+    final entry = state.current;
+    if (_temporary == null || entry == null || entry.id != _stopsAt) {
+      return returnToQueue();
+    }
+    _temporary = null;
+    await _playback.stopAt(entry.track);
+  }
+
   /// 結束臨時播放、回到佇列的目前那首，倒退後接著播。佇列沒有目前那首時
   /// 回不去，照舊臨時播放。
   Future<void> returnToQueue() async {
+    _stopsAt = null;
     final temporary = _temporary;
     final entry = state.current;
     if (temporary == null || entry == null) return;
@@ -323,7 +340,7 @@ class QueueController extends Notifier<Queue> {
   Future<void> _advance() async {
     if (_temporary case final temporary?) {
       if (temporary.next case final part?) return _playPart(part);
-      return returnToQueue();
+      return _backToQueue();
     }
     if (state.next(_random) case final queue?) {
       state = queue;
@@ -337,7 +354,7 @@ class QueueController extends Notifier<Queue> {
     _failures = 0;
     if (_temporary case final temporary?) {
       if (temporary.previous case final part?) return _playPart(part);
-      return returnToQueue();
+      return _backToQueue();
     }
     if (state.previous() case final queue?) {
       state = queue;
@@ -351,18 +368,26 @@ class QueueController extends Notifier<Queue> {
   /// 把 [index] 那首移到目前那首後面，不打斷播放。
   void moveToNext(int index) => state = state.moveToNext(index);
 
-  /// 移除 [index] 那首。移除的是正在播的那首時接著播下一首；它已是最後
-  /// 一首（列表循環時沒有這回事）就停止。臨時播放時不動播放，回去的地方
-  /// 變成換上來的目前那首。
+  /// 移除 [index] 那首。移除的是正在播的那首時接著播下一首；後面沒有歌時停在
+  /// 前一首的開頭（[Queue.stepsBackOnRemove]），整個空了就停止。臨時播放時不動
+  /// 播放，回去的地方變成換上來的目前那首。
   Future<void> remove(int index) async {
     final wasCurrent = index == state.currentIndex;
+    final stepsBack = state.stepsBackOnRemove(index);
+    if (stepsBack) _stopsAt = state.entries[index - 1].id;
     state = state.remove(index, _random);
     if (!wasCurrent || _temporary != null) return;
-    if (state.current != null) {
-      await _playCurrent();
+    if (state.current case final entry?) {
+      await (stepsBack ? _playback.stopAt(entry.track) : _playCurrent());
     } else {
       await _playback.stop();
     }
+  }
+
+  /// 移除 [QueueEntry.id] 是 [id] 的那首；已經不在了就什麼都不做。
+  Future<void> removeEntry(int id) async {
+    final index = state.entries.indexWhere((entry) => entry.id == id);
+    if (index >= 0) await remove(index);
   }
 
   /// 清空佇列並停止播放，臨時播放也一起停。
@@ -388,7 +413,7 @@ class QueueController extends Notifier<Queue> {
       _temporary = null;
       return;
     }
-    await returnToQueue();
+    await _backToQueue();
   }
 
   /// [failed] 播不了：決定跳下一首、回佇列或停下，記進
@@ -450,6 +475,7 @@ class QueueController extends Notifier<Queue> {
       positionJumped(previous.position, next.position);
 
   Future<void> _playCurrent() async {
+    _stopsAt = null;
     if (state.current case final entry?) await _playback.play(entry.track);
   }
 }

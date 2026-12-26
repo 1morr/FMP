@@ -499,6 +499,15 @@ class Playback extends Notifier<PlaybackState?> {
     await _backendOrNull?.pause();
   }
 
+  /// 停在 [track] 的開頭、不出聲，也不載入：和重啟後還原的一樣，按播放才解析
+  /// 並開始。
+  Future<void> stopAt(Track track) async {
+    final stopped = stop();
+    _resumeFrom = (track: track, position: Duration.zero);
+    state = PlaybackState(track: track, status: PlaybackStatus.paused);
+    await stopped;
+  }
+
   /// 暫停；還在解析、載入時，載入完也不播。沒在播也不是要播時什麼都不做。
   Future<void> pause() async {
     if (state?.playing != true) return;

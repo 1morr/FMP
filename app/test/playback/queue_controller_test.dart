@@ -213,31 +213,110 @@ void main() {
       expect(playing(), 'a');
       expect(loaded(), ['a.m4a']);
     });
-
-    test('removing the current last track stops playback', () async {
-      await queue().add([track('a'), track('b')]);
-      await queue().next();
-
-      await queue().remove(1);
-
-      expect(container.read(playbackProvider), isNull);
-      expect(backend.calls.last, 'pause');
-      expect(currentInQueue(), isNull);
-    });
   });
 
-  test('after the playing last track is removed, adding plays the added '
-      'track', () async {
-    await queue().add([track('a'), track('b')]);
-    await queue().next();
-    await queue().remove(1);
-    expect(container.read(queueProvider).current, isNull);
-    expect(container.read(playbackProvider), isNull);
+  /// 停在 [id]：是它、暫停、位置 0，沒有載入也沒有出聲。
+  void expectParkedAt(String id, {required List<String> loads}) {
+    final now = container.read(playbackProvider)!;
+    expect(currentInQueue(), id);
+    expect(now.track.ref.trackId, id);
+    expect(now.status, PlaybackStatus.paused);
+    expect(now.position, Duration.zero);
+    expect(loaded(), loads);
+    expect(backend.calls.last, isNot('play'));
+  }
 
-    await queue().add([track('c')]);
+  group('移除正在播的、後面沒有歌', () {
+    test('stops at the one before it: paused, at 0, silent; play starts it '
+        'from the beginning', () async {
+      await queue().add([track('a'), track('b')]);
+      await queue().next();
+      backend.emit(
+        backend.state.copyWith(position: const Duration(seconds: 90)),
+      );
 
-    expect(currentInQueue(), 'c');
-    expect(playing(), 'c');
+      await queue().remove(1);
+      expectParkedAt('a', loads: ['a.m4a', 'b.m4a']);
+
+      await container.read(playbackProvider.notifier).playPause();
+      await settle();
+      expect(playing(), 'a');
+      expect(container.read(playbackProvider)!.status, PlaybackStatus.playing);
+      expect(backend.calls.where((c) => c.startsWith('seek')), isEmpty);
+    });
+
+    test(
+      'removing the only track empties the queue and stops playback',
+      () async {
+        await queue().add([track('a')]);
+        await queue().remove(0);
+        expect(container.read(playbackProvider), isNull);
+        expect(container.read(queueProvider).isEmpty, isTrue);
+        expect(backend.calls.last, 'pause');
+      },
+    );
+
+    test('adding a track then only queues it', () async {
+      await queue().add([track('a'), track('b')]);
+      await queue().next();
+      await queue().remove(1);
+
+      await queue().add([track('c')]);
+      expectParkedAt('a', loads: ['a.m4a', 'b.m4a']);
+
+      await queue().next();
+      expect(playing(), 'c');
+    });
+
+    for (final (how, back) in <(String, Future<void> Function())>[
+      (
+        'the temporary track finishes',
+        () async {
+          finishCurrent();
+          await settle();
+        },
+      ),
+      ('next', () => queue().next()),
+      ('previous', () => queue().previous()),
+    ]) {
+      test(
+        'during temporary play, going back by $how also stops there',
+        () async {
+          await queue().add([track('a'), track('b')]);
+          await queue().next();
+          await queue().playTemporarily(track('x'));
+          await settle();
+
+          await queue().remove(1);
+          expect(playing(), 'x');
+          await back();
+
+          expectParkedAt('a', loads: ['a.m4a', 'b.m4a', 'x.m4a']);
+          expect(container.read(temporaryPlayProvider), isNull);
+        },
+      );
+    }
+
+    test('during temporary play, choosing that track plays it', () async {
+      await queue().add([track('a'), track('b')]);
+      await queue().next();
+      await queue().playTemporarily(track('x'));
+      await settle();
+      await queue().remove(1);
+
+      await queue().returnToQueue();
+      await settle();
+      expect(playing(), 'a');
+      expect(container.read(playbackProvider)!.status, PlaybackStatus.playing);
+
+      // 播過它以後再臨時播放，就照平常回來接著播。
+      await queue().playTemporarily(track('x'));
+      await settle();
+      await queue().next();
+      await settle();
+      expect(playing(), 'a');
+      expect(container.read(playbackProvider)!.status, PlaybackStatus.playing);
+    });
   });
 
   test('with a current track that is paused, adding neither moves nor starts '

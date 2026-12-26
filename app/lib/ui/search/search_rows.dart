@@ -407,12 +407,14 @@ class _SearchTableRowState extends ConsumerState<SearchTableRow> {
     } else if (widget.isCurrent && !_hovered) {
       number = Equalizer(playing: widget.playing, label: t.queue.nowPlaying);
     } else if (_hovered) {
+      final pauses = widget.isCurrent && widget.playing;
+      final label = pauses ? t.nowPlaying.pause : t.search.actions.play;
       number = ShellButton(
         onTap: widget.onPlay,
-        tooltip: t.search.actions.play,
-        label: t.search.actions.play,
+        tooltip: label,
+        label: label,
         builder: (context, _) => FmpIcon(
-          widget.isCurrent && widget.playing ? FmpIcons.pause : FmpIcons.play,
+          pauses ? FmpIcons.pause : FmpIcons.play,
           size: 15,
           color: colors.label,
         ),

@@ -11,6 +11,7 @@ import 'package:fmp/charts/charts.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/track.dart';
+import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
@@ -30,7 +31,8 @@ import 'driver.dart';
 
 /// 每一頁的樣子（docs/WORKFLOW.md〈看畫面的清單〉）：不聯網，榜、搜尋結果、
 /// 播放與封面是假的（長短不一的標題、有顏色的封面），佇列是真的規則。macOS
-/// 截 2560×1440、1280×800、720×560 與手機寬 390×844，手機截自己的大小；深淺
+/// 截 2560×1440、1280×800、720×560 與手機寬 390×844（螢幕放不下時系統給多大
+/// 就截多大），手機截自己的大小；深淺
 /// 色各一次。每個大小依序是首頁（正在播）、滑過一列、臨時播放、載入中、搜尋、
 /// 設定、音樂庫、播放頁，1280×800 另截打開與收起播放頁的中途：
 ///
@@ -205,7 +207,11 @@ void main() {
         () => tester.tap(find.byKey(const Key('player-collapse'))),
         after: const Duration(milliseconds: 600),
       );
-      expect(find.byType(UpNext), findsOneWidget);
+      // 常駐面板只有寬級才有；螢幕小的 Mac 給不了 1280 寬。
+      final wide =
+          FormFactor.of(tester.element(find.byType(HomePage))).widthClass ==
+          WidthClass.wide;
+      expect(find.byType(UpNext), wide ? findsOneWidget : findsNothing);
     } else {
       await both('phone', mouse: false);
     }

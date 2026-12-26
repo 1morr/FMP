@@ -744,14 +744,17 @@ void main() {
     test('a start that takes longer than the start threshold fails like a '
         'broken stream', () async {
       backend.holdLoad = Completer<void>();
-      unawaited(playback().play(playable));
+      final playing = playback().play(playable);
 
       await _until(() => backend.loaded.length == 2);
+      // 第二次載入也有看門狗：先放行、停下播放，它才不會在 log 關掉之後醒來。
+      backend.holdLoad!.complete();
+      await playback().stop();
+      await playing;
       expect(
         await closeAndReadLog(),
         contains('WARNING Playback stalled: starting for over 300 ms'),
       );
-      backend.holdLoad!.complete();
     });
 
     test('a paused stream that buffers is left alone', () async {

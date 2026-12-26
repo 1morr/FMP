@@ -18,6 +18,7 @@ import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
+import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/track_row.dart';
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:material_ui/material_ui.dart';
@@ -467,6 +468,24 @@ void main() {
       expect(find.text('加入佇列'), findsOneWidget);
       expect(queue.calls, isEmpty);
     });
+  });
+
+  testMac('the row that is loading shows a ring', (tester) async {
+    await start(
+      tester,
+      desktop,
+      playback: PlaybackState(
+        track: track('demo2'),
+        status: PlaybackStatus.loading,
+      ),
+    );
+    expect(
+      find.descendant(
+        of: rowTitled('Song demo2'),
+        matching: find.byType(LoadingRing),
+      ),
+      findsOneWidget,
+    );
   });
 
   group('keyboard', () {

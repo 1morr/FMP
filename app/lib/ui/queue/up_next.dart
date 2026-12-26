@@ -158,8 +158,7 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
   /// 「接下來」從佇列的第幾首開始。
   int _base(Queue queue) {
     final current = queue.currentIndex;
-    // 沒有目前那首時（移除了正在播的最後一首）全部都是播過的。
-    if (current == null) return queue.entries.length;
+    if (current == null) return 0; // 佇列是空的。
     return _interrupted(queue) ? current : current + 1;
   }
 
@@ -576,6 +575,7 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
     final anchor = ghost == null && id == _selection.anchor;
     Widget row = TrackRow(
       track: entry.track,
+      placeInQueue: true,
       height: height,
       titleLines: touch ? 1 : 2,
       inset: widget.inset,

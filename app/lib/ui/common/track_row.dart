@@ -43,6 +43,7 @@ class TrackRow extends ConsumerStatefulWidget {
     this.rank,
     this.dim = false,
     this.pausedAt,
+    this.placeInQueue = false,
     this.actions = const [],
     this.height = height66,
     this.titleLines = 2,
@@ -87,6 +88,10 @@ class TrackRow extends ConsumerStatefulWidget {
   /// 被打斷、等一下接著播的那首停在哪裡。
   final Duration? pausedAt;
 
+  /// 這一列是佇列裡的一個位置，不是一首歌：正在播的是另一個位置，曲目相同也
+  /// 不標成正在播，點了一律 [onPlay]。
+  final bool placeInQueue;
+
   /// 滑鼠移上去時在右邊的按鈕，每顆 [actionSize] 寬。
   final List<Widget> actions;
   static const actionSize = 28.0;
@@ -106,8 +111,7 @@ class _TrackRowState extends ConsumerState<TrackRow> {
 
   Future<void> _play() {
     final row = widget;
-    // 被打斷的那首和正在播的可能是同一首：點它一律是接回去。
-    if (row.pausedAt != null) return row.onPlay!();
+    if (row.placeInQueue) return row.onPlay!();
     return tapTrack(context, ref, row.track, play: row.onPlay);
   }
 
@@ -130,9 +134,9 @@ class _TrackRowState extends ConsumerState<TrackRow> {
   Widget build(BuildContext context) {
     final colors = context.fmpColors;
     final touch = FormFactor.of(context).density == Density.touch;
-    final now = widget.pausedAt == null
-        ? ref.watch(nowStateFor(widget.track.ref))
-        : null;
+    final now = widget.placeInQueue
+        ? null
+        : ref.watch(nowStateFor(widget.track.ref));
     final row = AnimatedContainer(
       duration: FmpMotion.fast,
       height: widget.height,
