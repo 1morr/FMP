@@ -2,7 +2,7 @@
 status: todo
 phase: 5
 feature: 手機
-needs: 065
+needs: [064, 065]
 ---
 # iPhone 和 Android 換成新樣子
 
@@ -27,6 +27,10 @@ needs: 065
 - 首頁、歌單、搜尋、設定照定稿，標題最多兩行，封面從底部的玻璃下面流過，字看得清楚，深淺色都是。
 - iPhone 與 Android 模擬器各走一遍搜尋、播放、臨時播放、建歌單，並各截一套圖；直向與橫向的 iPad 沒有破版。
 - 同一段捲動不比改之前掉更多格，兩種模擬器各量一次。
+- 首頁的榜列高 76、封面 48；封面架是一排 168 的正方形，可以左右滑。
+- 切換底部的分頁：選取的膠囊滑過去。按住底部列與圓鈕會微微變形，放開彈回來，捲動時不變形。
+- 直向 iPad mini（744 寬）打開佇列面板：播放列看得到曲名。
+- 往下拉收起播放頁：縮回去的途中，頂端不露出一條空白底色。
 
 ## Approach
 1. 底部列拿掉佇列；播放頁改成佇列、封面兩頁左右滑，歌詞之後加在另一邊。
@@ -36,11 +40,13 @@ needs: 065
 ## References
 - [`DESIGN.md`](../../DESIGN.md) 第 3–6、8–11 節。
 - [決定 0138](../decisions/0138-queue-lives-in-side-panel.md)、[0139](../decisions/0139-phone-queue-in-player.md)。
-- 票 [053](053-menus-sheets-toasts.md)、[054](054-phone-home-dock.md) 併進這張的手機部分。
+- `docs/evidence/049/README.md`：玻璃的參數在 Flutter 上怎麼換算。
 
 ## Notes
 - 樣稿的圖與程式碼在 repo 外，任務書給路徑。
 - 建 Android 之後刪掉建置檔（約 16 GB）。
 - 真機的鎖屏、來電、滑動手感由擁有者在票 067 試。
+- 底部列與搜尋圓鈕共用一個底下亮暗的判斷，一起變深或變淺。這是第一次在手機看新玻璃，和桌面不同的實際參數放在回報，由大腦寫進 `DESIGN.md` 6.7。
+- 面板開到一半反轉會跳一格：`motion.dart` 的 `showBottomSheetRoute` 在 build 裡建立 `CurvedAnimation` 又不釋放。下拉收起的空白在 `player_swipe.dart`。
 
 ## Evidence

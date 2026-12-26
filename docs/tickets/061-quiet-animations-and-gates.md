@@ -26,6 +26,7 @@ needs: 068
 - 進度條看不出一格一格；3 小時的長片播放中，畫面一秒重畫不到兩次。
 - 故意讓等化器回到每個畫面更新都重畫：這個檢查會失敗。
 - 視窗被別的視窗蓋住、沒有畫面時，檢查說「這次不算」，不會當成通過。
+- 開著「減少動態效果」時，等化器與播放頁背景照舊完全不動。
 
 ## Approach
 1. 裝飾性動畫共用一個每秒 12–15 格的時鐘，視窗不在前面時停下。
@@ -37,11 +38,12 @@ needs: 068
 - [`docs/evidence/061/start/README.md`](../evidence/061/start/README.md)：量測腳本、一版實驗與量到的數字。
 - [決定 0134](../decisions/0134-performance-gates.md)、[0144](../decisions/0144-measure-at-full-screen.md)：門檻，與玻璃在哪些地方不用算。
 - [`docs/evidence/061/start/fullscreen.md`](../evidence/061/start/fullscreen.md)：全螢幕怎麼量、量到什麼。
-- 票 059（併進這張）：背景的速度與顏色不改。
+- 改之前的量測（2026-12-26，Profile 版，三輪平均）：播放頁播放中靜置 59.3 fps、CPU 40.4%；暫停 55.2 fps、40.3%；開「減少動態效果」後不更新、CPU 0.5% 以下。原因是 `player_background.dart` 的 `_ticker` 每格重繪，上面五顆玻璃按鈕跟著重算折射。
 
 ## Notes
 - 範圍：`app/lib/app/glass/`、`app/lib/ui/now_playing/`、`app/lib/ui/common/equalizer.dart`、`app/lib/ui/player/player_background.dart`、`app/tool/`、`app/test/architecture/`。
 - 這台機器通常還有別的工作在跑：門檻用中位數，5 次之間差太多時要說量不準，不能重跑到過為止。
 - 每一輪約一分鐘；檢查只在碰到播放或畫面的票合併前跑，不放進每次 commit。
+- 播放頁背景的顏色與漂移速度（28 秒與 36 秒）不改；先量背景與等化器各佔多少，確定省的是對的地方。
 
 ## Evidence
