@@ -12,6 +12,8 @@ needs: 060
 ## Request
 > 是否應該要有性能、內存閘門之類的，怎樣才能夠優秀地持續開發？
 
+> 感覺整個程序的幀率比較低，很多動畫都卡卡的，比如鼠標從卡片封面移出時的播放按鈕消失動畫、下方的播放進度條等等更多
+
 > 好，都照建議
 
 （同意 2026-12-26 階段 1 的八張票單。）
@@ -20,6 +22,8 @@ needs: 060
 - macOS 正式優化的版本，首頁播放中 CPU 不超過 12%，播放頁播放中不超過 18%，暫停時不超過 12%，各量 5 次取中位數，寫下改前改後。
 - 等化器和播放頁背景看起來仍然順，換歌的漸變不跳；切到別的 App 時停下，切回來從停下的地方接著動。
 - 一句指令跑完性能檢查：播放中的 CPU、佇列 1,200 首捲動（0 格超過 16.7 毫秒）、連換 300 首歌（記憶體增加不超過 30 MB），不合標準就失敗並說是哪一項。
+- 2560×1440 @2x 全螢幕：首頁捲動的 GPU 用量不超過 12%，播放頁播放中不超過 10%，寫下改前改後。
+- 進度條看不出一格一格；3 小時的長片播放中，畫面一秒重畫不到兩次。
 - 故意讓等化器回到每個畫面更新都重畫：這個檢查會失敗。
 - 視窗被別的視窗蓋住、沒有畫面時，檢查說「這次不算」，不會當成通過。
 
@@ -31,11 +35,12 @@ needs: 060
 
 ## References
 - [`docs/evidence/061/start/README.md`](../evidence/061/start/README.md)：量測腳本、一版實驗與量到的數字。
-- [決定 0134](../decisions/0134-performance-gates.md)。
+- [決定 0134](../decisions/0134-performance-gates.md)、[0144](../decisions/0144-measure-at-full-screen.md)：門檻，與玻璃在哪些地方不用算。
+- [`docs/evidence/061/start/fullscreen.md`](../evidence/061/start/fullscreen.md)：全螢幕怎麼量、量到什麼。
 - 票 059（併進這張）：背景的速度與顏色不改。
 
 ## Notes
-- 範圍：`app/lib/ui/common/equalizer.dart`、`app/lib/ui/player/player_background.dart`、`app/tool/`、`app/test/architecture/`。
+- 範圍：`app/lib/app/glass/`、`app/lib/ui/now_playing/`、`app/lib/ui/common/equalizer.dart`、`app/lib/ui/player/player_background.dart`、`app/tool/`、`app/test/architecture/`。
 - 這台機器通常還有別的工作在跑：門檻用中位數，5 次之間差太多時要說量不準，不能重跑到過為止。
 - 每一輪約一分鐘；檢查只在碰到播放或畫面的票合併前跑，不放進每次 commit。
 
