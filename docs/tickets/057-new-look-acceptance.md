@@ -2,7 +2,7 @@
 status: todo
 phase: 4
 feature: UI 重新設計
-needs: 056
+needs: 059
 ---
 # 新樣子的總驗收
 

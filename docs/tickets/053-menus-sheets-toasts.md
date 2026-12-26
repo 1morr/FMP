@@ -20,6 +20,8 @@ needs: 058
 - 按住播放列、手機底部列與圓鈕：放大一點、朝手指的方向微微移動，放開彈回來；捲動時不會變形。
 - 設定的「玻璃效果」三個選項對選單、面板、提示、確認框都有作用。
 - 快速連點、選單開到一半就關掉、同時跳出提示：不會卡住或留下殘影。
+- 播放頁和手機的面板開到一半就收起：從當下的大小平順地退回去，不會先跳到很小。
+- 手機往下拉收起播放頁：縮回播放列的途中，頂端不露出一條空白底色。
 
 ## Approach
 1. 把玻璃元件的 `thick` 這一種改成會折射，參數照 `DESIGN.md` 6.1。
@@ -35,5 +37,7 @@ needs: 058
 ## Notes
 - 範圍：`app/lib/app/glass/`、`app/lib/ui/common/glass_menu.dart`、`confirm_dialog.dart`、`app/lib/ui/toast/`、手機的 sheet。內容與項目不變。
 - 每個會變化的狀態都有過渡（`docs/WORKFLOW.md`〈畫面怎麼定〉）。
+
+- 從票 052 的審查併進來：`PlayerReveal`（`app/lib/ui/player/player_transition.dart`）與 `showBottomSheetRoute`（`app/lib/ui/common/motion.dart`）在 build 裡建立 `CurvedAnimation` 又不釋放，開到一半反轉時曲線會換掉，畫面跳一格；`app_shell.dart` 已有正確的寫法。下拉收起的空白在 `player_swipe.dart`。
 
 ## Evidence
