@@ -124,8 +124,13 @@ class _SearchFieldState extends ConsumerState<SearchField> {
       style: TextStyle(fontSize: fontSize, color: ink),
       cursorColor: colors.accent,
       textAlignVertical: TextAlignVertical.center,
-      decoration: InputDecoration.collapsed(
-        constraints: BoxConstraints(minHeight: hit),
+      decoration: InputDecoration(
+        isCollapsed: true,
+        border: InputBorder.none,
+        // 撐出點擊區的高度，字才會垂直置中：只給 `constraints` 的 minHeight 時
+        // 裝飾框照字高排版，字貼在點擊區的上緣。
+        prefixIcon: SizedBox(height: hit),
+        prefixIconConstraints: const BoxConstraints(),
         hintText: t.shell.search.hint,
         hintStyle: TextStyle(
           fontSize: fontSize,
@@ -156,7 +161,8 @@ class _SearchFieldState extends ConsumerState<SearchField> {
     final row = Row(
       children: [
         FmpIcon(FmpIcons.search, size: iconSize, color: ink2),
-        SizedBox(width: gap),
+        // 輸入框有 `prefixIcon` 時自己在字前面留 4。
+        SizedBox(width: gap - 4),
         Expanded(child: field),
         trailing,
       ],

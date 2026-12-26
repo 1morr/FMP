@@ -323,6 +323,8 @@ class _TabBarState extends State<_TabBar> {
           const pad = 4.0;
           final tabWidth = (box.maxWidth - pad * 2) / Destination.tabs.length;
           return Stack(
+            // 撐滿玻璃的高度：只有字與圖示那麼高時，選取膠囊會往下偏、被裁掉。
+            fit: StackFit.expand,
             children: [
               // 減少動態效果：膠囊不滑、不放大，舊的在原地淡出、新的淡入。
               if (reduced)
