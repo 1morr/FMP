@@ -257,12 +257,28 @@ def short():
     print("例外：", c("/errors"))
 
 
-CASES = dict(covers=covers, wide=wide, short=short, motion=motion, tab=tab, menu=menu, mobile=mobile)
+def before():
+    """改前那一版也跑得動的幾張：紫色、藍底紅、矮視窗。"""
+    size(1280, 690)
+    for theme in ("dark", "light"):
+        c("/theme", m=theme)
+        for name in ("purple", "bluered"):
+            demo(name)
+            open_player()
+            time.sleep(1.2)
+            shot(f"{name}-{theme}")
+    size(1280, 560)
+    time.sleep(0.5)
+    shot("short")
+    print("例外：", c("/errors"))
+
+
+CASES = dict(before=before, covers=covers, wide=wide, short=short, motion=motion, tab=tab, menu=menu, mobile=mobile)
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("app")
-    parser.add_argument("cases", nargs="?", default=",".join(k for k in CASES if k != "mobile"))
+    parser.add_argument("cases", nargs="?", default=",".join(k for k in CASES if k not in ("mobile", "before")))
     parser.add_argument("--out", default="build/t052/shots")
     parser.add_argument("--at", default="0,30")
     args = parser.parse_args()
