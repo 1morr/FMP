@@ -1,5 +1,5 @@
 ---
-status: review
+status: todo
 phase: 5
 feature: 開發閘門
 ---
@@ -22,6 +22,7 @@ repo 是公開的，token、cookie、密碼一旦 commit 進去就等於外流�
 - [ ] `dart run tool/check.dart` 完整版多一步密鑰掃描，現在的 repo 上是綠的。
 - [ ] 還沒 push 的提交（`origin/main..main`）逐個掃過一次，結果寫進證據；掃到真的密鑰就停下來說，不自己改歷史。
 - [ ] 找不到 gitleaks 時，hook 與閘門都失敗並印出安裝指令。
+- [ ] 三個音源的登入憑證也擋得住：`SESSDATA`、`bili_jct`、`MUSIC_U`、`__csrf`（`Cookie:` 標頭、JSON、程式裡的常數三種寫法）、Google 的 `ya29.` token、B 站簽名串流網址的 `upsig`。repo 裡現有的假值與 `***` 照樣放行。
 - [ ] `docs/development.md`〈閘門〉的「密鑰掃描」換成指令或設定檔，「環境」記 gitleaks 版本。
 - [ ] 全部檢查綠燈（`dart run tool/check.dart` 完整版）。
 
@@ -29,3 +30,4 @@ repo 是公開的，token、cookie、密碼一旦 commit 進去就等於外流�
 
 - 舊編號：gates 票 01
 - 舊票要先讀的：spec〈共同規則〉；docs/development.md〈閘門〉〈開發環境與閘門〉
+- 2026-12-26 審查量到：gitleaks 的預設規則抓不到 B 站與網易的登入 cookie，而它們正是這個項目最可能外流的東西，所以 Done when 補一項，用 `.gitleaks.toml` 的自訂規則做。
