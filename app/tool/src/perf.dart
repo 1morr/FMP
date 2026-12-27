@@ -28,14 +28,28 @@ typedef PerfSample = Map<String, Object?>;
 /// 該暫停著量的段落；其他的都要一直在播。
 const pausedSegments = {'player_paused', 'home_paused', 'away', 'back'};
 
+const _older = 'the app was built by an older perf tool';
+
+/// 用 `--app` 量舊版建的 App 時，送回來的少了現在判斷要的欄位。
+bool _isOlder(PerfSample sample) => [
+  'states',
+  'tracks',
+  'moved',
+  if (sample['name'] case 'queue_scroll' || 'home_scroll') ...[
+    'wheel',
+    'scrolled',
+  ],
+].any((field) => sample[field] == null);
+
 /// 量這一筆時沒有做到該做的事就說哪裡不對，對的是 null。沒在播、沒在捲時格數與
 /// CPU 都變低，光看數字反而最漂亮。
 ///
 /// `states` 是整段依序經過的播放狀態，`tracks` 是經過幾首，`moved` 是位置往前幾
 /// 毫秒。捲動的再加 `wheel`（滾輪要它捲多遠）與 `scrolled`（清單真的走了多遠）。
 String? sampleProblem(PerfSample sample) {
-  final states = [...?sample['states'] as List?];
-  final moved = (sample['moved'] as num?)?.toDouble();
+  if (_isOlder(sample)) return _older;
+  final states = sample['states']! as List;
+  final moved = sample['moved']! as num;
   final paused = pausedSegments.contains(sample['name']);
   final wanted = paused ? 'paused' : 'playing';
   if (states.length != 1 || states.single != wanted) {
@@ -44,15 +58,14 @@ String? sampleProblem(PerfSample sample) {
   if (sample['tracks'] != 1) return 'playback went to another track';
   final millis = (sample['seconds']! as num) * 1000;
   // 位置一秒回報 5 次，頭尾各可能差一次。
-  final ok =
-      moved != null && (paused ? moved.abs() < 100 : moved >= millis - 400);
+  final ok = paused ? moved.abs() < 100 : moved >= millis - 400;
   if (!ok) {
-    return 'the position moved ${moved?.round()} ms in ${millis.round()} ms '
+    return 'the position moved ${moved.round()} ms in ${millis.round()} ms '
         'while $wanted';
   }
   if (sample['name'] case 'queue_scroll' || 'home_scroll') {
-    final wheel = (sample['wheel'] as num?) ?? 0;
-    final scrolled = (sample['scrolled'] as num?) ?? 0;
+    final wheel = sample['wheel']! as num;
+    final scrolled = sample['scrolled']! as num;
     if (wheel <= 0 || scrolled < wheel / 2) {
       return 'the list moved ${scrolled.round()} of ${wheel.round()} pixels';
     }
@@ -173,16 +186,6 @@ PerfResult _judge(
   required String unit,
   required bool below,
 }) {
-  // 音源是本機的：播不下去是播放壞了，不是環境，所以是不過，不是不算；也比視窗
-  // 有沒有畫面先看。
-  final problems = [for (final s in samples) ?sampleProblem(s)];
-  if (problems.isNotEmpty) {
-    return PerfResult(
-      title,
-      PerfVerdict.fail,
-      '${problems.first} (${problems.length} of ${samples.length})',
-    );
-  }
   final hidden = samples.where((s) => s['drawn'] != true).length;
   if (hidden > 0) {
     return PerfResult(
@@ -203,6 +206,18 @@ PerfResult _judge(
   final shown =
       '${_n(middle)}$unit (${_n(low)}–${_n(high)}, n=${values.length}), '
       '$limit ${_n(max)}$unit';
+  if (samples.any(_isOlder)) {
+    return PerfResult(title, PerfVerdict.void_, '$_older: $shown');
+  }
+  // 音源是本機的：播不下去是播放壞了，不是環境，所以是不過，不是不算。
+  final problems = [for (final s in samples) ?sampleProblem(s)];
+  if (problems.isNotEmpty) {
+    return PerfResult(
+      title,
+      PerfVerdict.fail,
+      '${problems.first} (${problems.length} of ${samples.length})',
+    );
+  }
   // 有的過、有的不過，而且差到門檻的一半以上：中位數落在哪邊是運氣。
   if (low <= max && high > max && high - low > max / 2 && values.length > 1) {
     return PerfResult(
@@ -219,20 +234,32 @@ PerfResult _judge(
 /// 不會左右結果。
 PerfResult _judgeMemory(PerfSample memory) {
   final songs = memory['songs']! as int;
-  final played = memory['played']! as int;
   final title = '$songs songs in a row: memory growth';
-  if (played < songs) {
-    return PerfResult(
-      title,
-      PerfVerdict.fail,
-      'song ${played + 1} of $songs never played',
-    );
-  }
   if (memory['drawn'] != true) {
     return PerfResult(
       title,
       PerfVerdict.void_,
       'the window was not being drawn (covered, or the display is off)',
+    );
+  }
+  if (['played', 'start', 'end'].any((field) => memory[field] == null)) {
+    final seen = [
+      for (final v in [...?memory['megabytes'] as List?]) (v as num).toDouble(),
+    ];
+    return PerfResult(
+      title,
+      PerfVerdict.void_,
+      seen.isEmpty
+          ? _older
+          : '$_older: ${_n(seen.first)} → ${_n(seen.last)} MB',
+    );
+  }
+  final played = memory['played']! as int;
+  if (played < songs) {
+    return PerfResult(
+      title,
+      PerfVerdict.fail,
+      'song ${played + 1} of $songs never played',
     );
   }
   double at(String key) =>

@@ -162,12 +162,6 @@ void main() {
         fails(name, low(name, moved: 0), 'moved 0 ms');
         fails(name, low(name, moved: 1000), 'moved 1000 ms');
         fails(name, low(name, tracks: 2), 'another track');
-        // 又被蓋住：播放壞了比「這次不算」重要。
-        fails(
-          name,
-          low(name, states: ['playing', 'paused'], drawn: false),
-          'playing → paused',
-        );
       });
     }
 
@@ -186,13 +180,49 @@ void main() {
         fails(name, low(name, moved: 1500), 'moved 1500 ms');
       });
     }
+  });
 
-    test('a sample that does not say', () {
-      final silent = sample('home_playing')
-        ..remove('states')
-        ..remove('moved');
-      expect(judge([silent]).map((r) => r.verdict).toSet(), {PerfVerdict.fail});
-    });
+  test('a window that is not drawn does not count, whatever else is wrong', () {
+    final results = judge([
+      sample('queue_scroll', scrolled: 0, drawn: false),
+      sample('home_playing', states: ['playing', 'paused'], drawn: false),
+    ], changed: memory([400], [400], played: 3, drawn: false));
+    expect(results, hasLength(4));
+    for (final result in results) {
+      expect(result.verdict, PerfVerdict.void_, reason: '$result');
+      expect(result.detail, contains('not being drawn'));
+    }
+    expect(perfExitCode(results), 2);
+  });
+
+  test('numbers from an app built by an older tool are shown, not judged', () {
+    const older = 'the app was built by an older perf tool';
+    for (final field in ['states', 'tracks', 'moved']) {
+      final results = judge([sample('home_playing', cpu: 9)..remove(field)]);
+      expect(results, hasLength(2));
+      for (final result in results) {
+        expect(result.verdict, PerfVerdict.void_, reason: '$result');
+        expect(result.detail, contains(older));
+      }
+      expect(results.first.detail, contains('9%'));
+    }
+    for (final field in ['wheel', 'scrolled']) {
+      final result = judge([sample('queue_scroll')..remove(field)]).single;
+      expect(result.verdict, PerfVerdict.void_);
+      expect(result.detail, contains(older));
+    }
+    final result = judge(
+      [],
+      changed: {
+        'songs': 300,
+        'silent': 0,
+        'drawn': true,
+        'megabytes': [398.1, 420.0, 376.9],
+      },
+    ).single;
+    expect(result.verdict, PerfVerdict.void_);
+    expect(result.detail, allOf(contains(older), contains('398.1 → 376.9 MB')));
+    expect(perfExitCode([result]), 2);
   });
 
   test('a report that comes a little late is still playing', () {
@@ -257,9 +287,6 @@ void main() {
     }
     final home = judge([sample('home_scroll', scrolled: 0)], fullScreen: true);
     expect(home.single.verdict, PerfVerdict.fail);
-    // 沒說捲了多少也不能過。
-    final unknown = judge([sample('queue_scroll')..remove('scrolled')]);
-    expect(unknown.single.verdict, PerfVerdict.fail);
   });
 
   test('GPU limits only count at full screen, and only they do there', () {
