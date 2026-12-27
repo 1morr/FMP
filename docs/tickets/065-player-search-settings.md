@@ -2,7 +2,7 @@
 status: todo
 phase: 5
 feature: UI 重新設計
-needs: 062
+needs: [062, 073]
 ---
 # 播放頁、搜尋、設定換成定稿的樣子
 
