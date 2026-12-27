@@ -20,8 +20,8 @@ class PlayerBackground extends StatefulWidget {
 }
 
 class _PlayerBackgroundState extends State<PlayerBackground> {
-  /// 漂移一秒 15 格：最快的色團每格移不到 1 個像素，看不出一格一格。
-  final _time = PacedClock(hz: 15);
+  /// 漂移跟著共用的拍子：色團邊緣是柔的、一格約 1 個像素，看不出一格一格。
+  final _time = PacedClock();
 
   @override
   void didChangeDependencies() {

@@ -241,7 +241,15 @@ class _MiniSlot extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(playbackProvider);
+    // 秒數變了才重建；進度條自己照像素走。
+    ref.watch(
+      playbackProvider.select(
+        (s) => s == null
+            ? null
+            : (s.track, s.status, s.effectiveDuration, s.position.inSeconds),
+      ),
+    );
+    final state = ref.read(playbackProvider);
     return AppearSwitcher(
       child: state == null
           ? null

@@ -18,7 +18,7 @@ class Equalizer extends StatefulWidget {
 
 class _EqualizerState extends State<Equalizer> {
   /// 一輪 900ms，一秒 12 格：跳動本來就短促，夠順。
-  final _clock = PacedClock(hz: 12);
+  final _clock = PacedClock();
 
   void _sync() => _clock.running =
       widget.playing &&
