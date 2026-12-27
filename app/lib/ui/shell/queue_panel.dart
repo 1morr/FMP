@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/theme/theme.dart';
@@ -102,29 +104,36 @@ class QueuePanel extends StatelessWidget {
 class _Content extends StatelessWidget {
   const _Content();
 
-  /// 大封面底下至少要放得下曲名與四列。
-  static const _belowCover = 360.0;
+  /// 大封面底下留給曲名、「接下來」與大約兩列；其他的往下捲。預設寬度時，視窗
+  /// 縮到最矮（560）也放得下整張大封面，所以加歌、改高度都不會換版面。
+  static const _belowCover = 256.0;
 
-  /// 封面再大就不清楚，也佔掉清單。
+  /// 面板更寬時不用大封面：再大就不清楚，也佔掉清單。
   static const _largestCover = 400.0;
+
+  /// 面板寬、視窗又矮時，大封面最多縮到這麼小。
+  static const _smallestLarge = 160.0;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final full = box.maxWidth - 2 * FmpSpace.s4;
-      // 放得下大封面才放；矮的或拉得很寬時改成小封面在左邊，位置留給清單。
-      final large =
-          full <= _largestCover && box.maxHeight >= full + _belowCover;
+      final room = box.maxHeight - _belowCover;
+      final large = full <= _largestCover && room >= _smallestLarge;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // 小封面旁邊就是曲名，貼著頂會太近；大封面四邊一樣寬，不用再讓。
+          if (!large) const SizedBox(height: FmpSpace.s6),
           Padding(
             padding: const EdgeInsets.only(
               left: FmpSpace.s4,
               right: FmpSpace.s2,
             ),
             child: NowBlock(
-              cover: large ? full : (box.maxHeight < 700 ? 72 : 96),
+              cover: large
+                  ? math.min(full, room)
+                  : (box.maxHeight < 700 ? 72 : 96),
               beside: !large,
             ),
           ),

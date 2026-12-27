@@ -160,7 +160,7 @@
     "collapse": "收起",
     "collapseShortcut": "收起（$key）",
     "queue": "队列",
-    "nothingNext": "没有接下来的曲目",
+    "nothingNext": "没有接下来的歌",
     "progress": "播放进度",
     "source": "音源：$name",
     "pages": {

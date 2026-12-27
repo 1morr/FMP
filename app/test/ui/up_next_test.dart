@@ -246,7 +246,7 @@ void main() {
 
     queueTest('says so when nothing comes next', (tester) async {
       await start(tester, current: 30);
-      expect(find.text('沒有接下來的曲目'), findsOneWidget);
+      expect(find.text('沒有接下來的歌'), findsOneWidget);
     });
 
     queueTest('there is no panel and no queue button without a track', (
@@ -884,14 +884,40 @@ void main() {
       expect(width(tester), 1200 - 256 - 480);
     });
 
-    queueTest('a short panel puts a small cover beside the title', (
-      tester,
-    ) async {
-      await start(tester, size: const Size(1280, 560));
-      expect(tester.widget<NowBlock>(find.byType(NowBlock)).beside, isTrue);
-      tester.view.physicalSize = const Size(1280, 800);
+    // 擁有者 2026-12-27：矮視窗、沒有歌時下面空一大片，歌貼著頂端。
+    for (final count in [1, 2, 11]) {
+      queueTest('a short window keeps the large cover with '
+          '${count - 1} tracks up next', (tester) async {
+        await start(
+          tester,
+          size: const Size(1280, 560),
+          count: count,
+          current: 1,
+        );
+        final block = tester.widget<NowBlock>(find.byType(NowBlock));
+        expect(block.beside, isFalse);
+        expect(block.cover, 288);
+        if (count < 3) return;
+        // 下面看得到第一首的整列與第二首的曲名。
+        final bottom = tester.getBottomLeft(find.byType(QueuePanel)).dy;
+        final row = tester.getRect(find.byType(TrackRow).first);
+        expect(row.bottom, lessThan(bottom));
+        expect(row.bottom + row.height / 2, lessThan(bottom));
+      });
+    }
+
+    queueTest('a panel too wide for the large cover puts a small one beside '
+        'the title, away from the top', (tester) async {
+      await start(tester, size: const Size(1600, 700));
+      await container.read(queuePanelWidthProvider.notifier).set(500);
       await tester.pumpAndSettle();
-      expect(tester.widget<NowBlock>(find.byType(NowBlock)).beside, isFalse);
+      final block = find.byType(NowBlock);
+      expect(tester.widget<NowBlock>(block).beside, isTrue);
+      expect(
+        tester.getTopLeft(block).dy -
+            tester.getTopLeft(find.byType(QueuePanel)).dy,
+        40,
+      );
     });
   });
 
