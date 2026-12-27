@@ -9,6 +9,7 @@ import 'package:fmp/playback/playback.dart';
 import 'package:fmp/ui/now_playing/mini_player.dart';
 import 'package:fmp/ui/search/search_field.dart';
 import 'package:fmp/ui/shell/destination.dart';
+import 'package:fmp/ui/shell/phone_tab_bar.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:fmp/ui/common/motion.dart';
@@ -179,14 +180,16 @@ class _PhoneDockState extends State<PhoneDock> {
                     label: t.shell.nav.backTo(tab: widget.lastTab.label(t)),
                     onTap: widget.onLeaveSearch,
                   )
-                : Glass(
-                    child: _FixedWidth(
-                      width: wideWidth,
-                      child: _TabBar(
-                        current: widget.current,
-                        onTab: widget.onTab,
-                      ),
-                    ),
+                : PhoneTabBar(
+                    width: wideWidth,
+                    current: widget.current,
+                    // 減少動態效果時舊的導覽還在淡出，手指可能還拿著它；搜尋
+                    // 已經打開，放開不能再換頁。
+                    onTab: (tab) {
+                      if (widget.current != Destination.search) {
+                        widget.onTab(tab);
+                      }
+                    },
                   ),
           ),
         ),
@@ -283,168 +286,4 @@ class _BackOrb extends StatelessWidget {
       child: Center(child: FmpIcon(tab.icon, size: 25, strokeWidth: 1.7)),
     ),
   );
-}
-
-/// 導覽膠囊：四項平分，選取的那項有一顆內嵌膠囊（`.tab-ind`），換項目時用
-/// spring 滑過去，按下時放大一點。
-class _TabBar extends StatefulWidget {
-  const _TabBar({required this.current, required this.onTab});
-
-  final Destination current;
-  final ValueChanged<Destination> onTab;
-
-  @override
-  State<_TabBar> createState() => _TabBarState();
-}
-
-class _TabBarState extends State<_TabBar> {
-  bool _pressing = false;
-
-  void _press(Destination tab) {
-    setState(() => _pressing = true);
-    Future<void>.delayed(const Duration(milliseconds: 240), () {
-      if (mounted) setState(() => _pressing = false);
-    });
-    widget.onTab(tab);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.t;
-    final colors = context.fmpColors;
-    final selected = Destination.tabs.indexOf(widget.current);
-    final reduced = FmpMotion.reduced(context);
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: t.shell.nav.label,
-      child: LayoutBuilder(
-        builder: (context, box) {
-          const pad = 4.0;
-          final tabWidth = (box.maxWidth - pad * 2) / Destination.tabs.length;
-          return Stack(
-            // 撐滿玻璃的高度：只有字與圖示那麼高時，選取膠囊會往下偏、被裁掉。
-            fit: StackFit.expand,
-            children: [
-              // 減少動態效果：膠囊不滑、不放大，舊的在原地淡出、新的淡入。
-              if (reduced)
-                for (final (i, tab) in Destination.tabs.indexed)
-                  Positioned(
-                    left: pad + tabWidth * i,
-                    top: 4,
-                    width: tabWidth,
-                    height: 54,
-                    child: PreservedFade(
-                      opacity: i == selected ? 1 : 0,
-                      child: _Indicator(key: Key('tab-indicator-${tab.name}')),
-                    ),
-                  )
-              else if (selected >= 0)
-                AnimatedPositioned(
-                  duration: FmpMotion.spring,
-                  curve: FmpMotion.springCurve,
-                  left: pad + tabWidth * selected,
-                  top: 4,
-                  width: tabWidth,
-                  height: 54,
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(end: _pressing ? 1 : 0),
-                    duration: const Duration(milliseconds: 220),
-                    curve: FmpMotion.outCurve,
-                    builder: (context, p, child) => Transform(
-                      alignment: Alignment.center,
-                      transform: Matrix4.diagonal3Values(
-                        1 + .12 * p,
-                        1 + .18 * p,
-                        1,
-                      ),
-                      child: child,
-                    ),
-                    child: const _Indicator(key: Key('tab-indicator')),
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: pad),
-                child: Row(
-                  children: [
-                    for (final tab in Destination.tabs)
-                      Expanded(
-                        child: ShellButton(
-                          onTap: () => _press(tab),
-                          selected: tab == widget.current,
-                          // 同選取膠囊（`.tab-ind`）的圓角。
-                          focusRadius: 27,
-                          // 選取的字色 out 280（`.tab` 的 color 過渡）。
-                          builder: (context, _) => PreservedTweenBuilder<Color>(
-                            value: tab == widget.current
-                                ? colors.accent
-                                : colors.glassInk,
-                            lerp: (a, b, t) => Color.lerp(a, b, t)!,
-                            builder: (context, color, _) => _Tab(
-                              icon: tab.icon,
-                              label: tab.label(t),
-                              color: color,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _Indicator extends StatelessWidget {
-  const _Indicator({super.key});
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: context.fmpColors.glassPress,
-      borderRadius: BorderRadius.circular(27),
-      border: Border.all(
-        color: const Color.fromRGBO(255, 255, 255, .25),
-        width: .5,
-      ),
-    ),
-  );
-}
-
-class _Tab extends StatelessWidget {
-  const _Tab({required this.icon, required this.label, required this.color});
-
-  final FmpIcons icon;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 54,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          FmpIcon(icon, size: 25, strokeWidth: 1.7, color: color),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.clip,
-            style: TextStyle(
-              fontSize: 10.5,
-              height: 1.2,
-              fontWeight: FontWeight.w600,
-              letterSpacing: .105,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
