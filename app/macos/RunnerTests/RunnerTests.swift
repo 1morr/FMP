@@ -142,11 +142,13 @@ class TitleBarDoubleClickTests: XCTestCase {
     let visible = window.screen!.visibleFrame
     // 筆電的可用高度可能不到 600；560 是視窗的最小高度。
     let height = max(560, min(Self.size.height, visible.height - 20))
-    window.setFrame(
-      NSRect(
-        x: visible.minX + 60, y: visible.maxY - height - 5, width: Self.size.width,
-        height: height), display: true)
-    pause(0.6)
+    // 當成使用者拉出來的框；先拉到別的大小，才不會因為和上一條測試留下的一樣大而沒記。
+    for width in [Self.size.width - 20, Self.size.width] {
+      dragEdge(
+        to: NSRect(
+          x: visible.minX + 60, y: visible.maxY - height - 5, width: width, height: height))
+    }
+    XCTAssertEqual(window.restorableFrame, window.frame)
   }
 
   override func tearDown() {
@@ -165,6 +167,13 @@ class TitleBarDoubleClickTests: XCTestCase {
     while let event = NSApp.nextEvent(matching: .any, until: end, inMode: .default, dequeue: true) {
       NSApp.sendEvent(event)
     }
+  }
+
+  /// 使用者拉邊緣拉到 [frame]。
+  private func dragEdge(to frame: NSRect) {
+    window.setFrame(frame, display: true)
+    NotificationCenter.default.post(name: NSWindow.didEndLiveResizeNotification, object: window)
+    pause(0.5)
   }
 
   private var isMaximized: Bool {
@@ -349,13 +358,9 @@ class TitleBarDoubleClickTests: XCTestCase {
     guard let tall = screens.first, let short = screens.last,
       tall.visibleFrame.height - short.visibleFrame.height > 24
     else { throw XCTSkip("needs two screens of different heights") }
-    let start = window.frame
-    defer { window.setFrame(start, display: true) }
-    window.setFrame(
-      NSRect(
-        x: tall.visibleFrame.minX + 60, y: tall.visibleFrame.minY + 40, width: 900, height: 560),
-      display: true)
-    pause(0.6)
+    dragEdge(
+      to: NSRect(
+        x: tall.visibleFrame.minX + 60, y: tall.visibleFrame.minY + 40, width: 900, height: 560))
     let original = window.frame
     doubleClick(top: 10)
     window.setFrameOrigin(short.visibleFrame.origin)
@@ -376,9 +381,7 @@ class TitleBarDoubleClickTests: XCTestCase {
     window.visibleFrame = { _ in besideDock }
     var dragged = window.frame
     dragged.size.width -= 200
-    window.setFrame(dragged, display: true)
-    NotificationCenter.default.post(name: NSWindow.didEndLiveResizeNotification, object: window)
-    pause(0.6)
+    dragEdge(to: dragged)
     XCTAssertEqual(window.restorableFrame, dragged)
     doubleClick(top: 10)
     XCTAssertEqual(window.frame.size, besideDock.size)
@@ -389,9 +392,7 @@ class TitleBarDoubleClickTests: XCTestCase {
   /// 手動拉到最大：再雙擊回到拉之前的框。
   func testGoesBackAfterTheUserDraggedTheWindowToFull() {
     let original = window.frame
-    window.setFrame(window.screen!.visibleFrame, display: true)
-    NotificationCenter.default.post(name: NSWindow.didEndLiveResizeNotification, object: window)
-    pause(0.6)
+    dragEdge(to: window.screen!.visibleFrame)
     doubleClick(top: 10)
     XCTAssertEqual(window.frame, original)
   }
