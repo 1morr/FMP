@@ -1,5 +1,5 @@
 ---
-status: todo
+status: review
 phase: 5
 feature: 開發閘門
 needs: 069
@@ -47,3 +47,5 @@ needs: 069
 - 播放頁背景的顏色與漂移速度（28 秒與 36 秒）不改；先量背景與等化器各佔多少，確定省的是對的地方。
 
 ## Evidence
+
+索引在 [`docs/evidence/061/README.md`](../evidence/061/README.md)，程式是 `e05daa04`；回報在 [`report.md`](../evidence/061/report.md)。
