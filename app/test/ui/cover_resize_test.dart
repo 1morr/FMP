@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/theme/theme.dart';
@@ -65,4 +67,72 @@ void main() {
       },
     );
   }
+
+  testWidgets('a big cover shows the small one already on screen until it has '
+      'loaded, never the bare background', (tester) async {
+    Widget app({required bool panel}) => ProviderScope(
+      overrides: [
+        coverImageLoaderProvider.overrideWithValue(
+          (url) => url.endsWith('/large') ? _NeverLoads() : MemoryImage(_png),
+        ),
+      ],
+      child: MaterialApp(
+        theme: buildTheme(
+          brightness: Brightness.dark,
+          density: Density.pointer,
+        ),
+        home: Row(
+          children: [
+            const Cover(url: 'https://example.com/a', size: 44, radius: 10),
+            if (panel)
+              const Cover(
+                url: 'https://example.com/a/large',
+                previewUrl: 'https://example.com/a',
+                size: 300,
+                radius: 12,
+                crossFade: true,
+              ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpWidget(app(panel: false));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(app(panel: true));
+    final shown = tester
+        .widgetList<RawImage>(
+          find.descendant(
+            of: find.byType(Cover).last,
+            matching: find.byType(RawImage),
+          ),
+        )
+        .where((image) => image.image != null);
+    expect(shown, hasLength(1));
+    expect(
+      find.descendant(
+        of: find.byType(Cover).last,
+        matching: find.byWidgetPredicate(
+          (w) => w is Image && !w.excludeFromSemantics,
+        ),
+      ),
+      findsNothing,
+    );
+  });
+}
+
+/// 一直載入中的圖。
+class _NeverLoads extends ImageProvider<_NeverLoads> {
+  @override
+  Future<_NeverLoads> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    _NeverLoads key,
+    ImageDecoderCallback decode,
+  ) => OneFrameImageStreamCompleter(Completer<ImageInfo>().future);
 }

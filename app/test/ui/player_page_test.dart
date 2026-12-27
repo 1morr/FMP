@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'dart:convert';
@@ -140,6 +141,7 @@ void main() {
     bool semantics = false,
     ThemeMode theme = ThemeMode.dark,
     List<Oklch>? cover,
+    ImageProvider Function(String url)? covers,
   }) {
     testWidgets(name, (tester) async {
       debugDefaultTargetPlatformOverride = platform;
@@ -187,7 +189,7 @@ void main() {
               ),
               coverImageLoaderProvider.overrideWithValue((url) {
                 requestedCovers.add(url);
-                return MemoryImage(_transparentPng);
+                return covers?.call(url) ?? MemoryImage(_transparentPng);
               }),
             ],
           ),
@@ -308,6 +310,53 @@ void main() {
         size: size,
         platform: platform,
       );
+    }
+
+    /// 封面是純紅的，畫面上每一格都數得到一整塊紅色：飛到一半不能露出底色，
+    /// 兩端交接時也不能有一格兩邊都不在。
+    for (final (name, size, platform, capsule) in [
+      ('phone', phone, TargetPlatform.iOS, 'mini-player'),
+      ('desktop', const Size(800, 600), TargetPlatform.macOS, 'transport-open'),
+    ]) {
+      for (final loaded in [true, false]) {
+        playerTest(
+          '$name: the cover is on screen in every frame while the page opens '
+          'and closes, with the large one ${loaded ? 'loaded' : 'still loading'}',
+          (tester) async {
+            Future<void> frames(String key, int count) async {
+              await tester.tap(find.byKey(Key(key)));
+              for (var i = 0; i < count; i++) {
+                await tester.pump(const Duration(milliseconds: 16));
+                expect(
+                  await redPixels(tester),
+                  greaterThan(1100),
+                  reason: '$key, frame $i',
+                );
+              }
+            }
+
+            for (var i = 0; i < 5; i++) {
+              await tester.runAsync(
+                () => Future<void>.delayed(const Duration(milliseconds: 20)),
+              );
+              await tester.pump(const Duration(milliseconds: 100));
+            }
+            expect(await redPixels(tester), greaterThan(1100));
+            await frames(capsule, 36);
+            expect(find.byType(PlayerPage), findsOneWidget);
+            await frames('player-collapse', 32);
+            await settle(tester);
+            expect(find.byType(PlayerPage), findsNothing);
+          },
+          size: size,
+          platform: platform,
+          initial: playing(song(6, covers: true)),
+          cover: neutralCover,
+          covers: (url) => !loaded && url.endsWith('/large')
+              ? _NeverLoads()
+              : MemoryImage(_redPng),
+        );
+      }
     }
 
     playerTest('phone: the mini player opens the player on the cover pane, '
@@ -1288,6 +1337,45 @@ class _FakeQueue extends QueueController {
 final _transparentPng = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==',
 );
+
+/// 1×1 純紅的 PNG。
+final _redPng = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
+);
+
+/// 一直載入中的圖。
+class _NeverLoads extends ImageProvider<_NeverLoads> {
+  @override
+  Future<_NeverLoads> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    _NeverLoads key,
+    ImageDecoderCallback decode,
+  ) => OneFrameImageStreamCompleter(Completer<ImageInfo>().future);
+}
+
+/// 畫面上純紅的像素有幾個。
+Future<int> redPixels(WidgetTester tester) async {
+  final layer = tester.binding.renderViews.single.debugLayer! as OffsetLayer;
+  final bytes = await tester.runAsync(() async {
+    final view = tester.view;
+    final image = await layer.toImage(Offset.zero & view.physicalSize);
+    final data = await image.toByteData();
+    image.dispose();
+    return data!;
+  });
+  var red = 0;
+  for (var i = 0; i < bytes!.lengthInBytes; i += 4) {
+    if (bytes.getUint8(i) > 230 &&
+        bytes.getUint8(i + 1) < 40 &&
+        bytes.getUint8(i + 2) < 40) {
+      red++;
+    }
+  }
+  return red;
+}
 
 /// 臨時播放由測試給定。
 class _FixedTemporary extends TemporaryPlayHolder {

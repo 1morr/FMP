@@ -31,6 +31,7 @@ class NowBlock extends ConsumerWidget {
     final button = touch ? 44.0 : 32.0;
     final art = Cover(
       url: track.largestCoverUrl,
+      previewUrl: track.coverUrl,
       size: cover,
       radius: beside ? 10 : context.fmpMetrics.radii.coverLarge,
       crossFade: true,
