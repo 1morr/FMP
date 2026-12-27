@@ -449,10 +449,10 @@ class _AppShellState extends ConsumerState<AppShell>
     final top0 = touch ? media.viewPadding.top : 0.0;
     // 平板的細欄與浮動面板離底 20（讓出 home indicator）。
     final bottom = touch ? math.max(20.0, media.viewPadding.bottom) : 8.0;
-    final side = NavRail.widthOf(touch: touch) + 8;
+    const side = NavRail.width + 8;
     final panelWidth = QueuePanel.floatingWidth(touch: touch);
     final opened = _floating;
-    // 播放膠囊：離細欄 24（left 104，平板 112），叫出面板時右端讓到面板
+    // 播放膠囊：離細欄 24（left 112），叫出面板時右端讓到面板
     // 左邊 24，跟著面板的過場。
     final transportRight = _panelLerp(
       t,
@@ -491,7 +491,7 @@ class _AppShellState extends ConsumerState<AppShell>
               left: 8,
               top: top0 + 8,
               bottom: bottom,
-              width: NavRail.widthOf(touch: touch),
+              width: NavRail.width,
               child: NavRail(
                 current: _current,
                 touch: touch,

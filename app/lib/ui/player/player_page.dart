@@ -183,12 +183,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                       ),
                     ),
                   ),
-                  if (WindowChrome.insetTrafficLights && !swipe)
-                    _TrafficLightsSpot(
-                      form.widthClass == WidthClass.wide
-                          ? sideBarLights
-                          : navRailLights,
-                    ),
                   if (WindowChrome.captionButtons)
                     const Positioned(top: 0, right: 0, child: CaptionButtons()),
                 ],
@@ -205,26 +199,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
 
   PlayerTopButtons _topBar(Track track, {required bool touch}) =>
       PlayerTopButtons(track: track, touch: touch, onClose: _close);
-}
-
-/// 紅綠燈留在外殼裡的那個位置：打開與收起播放頁時一格
-/// 都不動。
-class _TrafficLightsSpot extends StatelessWidget {
-  const _TrafficLightsSpot(this.place);
-
-  final TrafficLightsPlace place;
-
-  @override
-  Widget build(BuildContext context) => Positioned(
-    left: place.left,
-    top: place.top,
-    width: place.width,
-    height: 40,
-    child: TrafficLightsArea(
-      spot: place.spot,
-      child: const IgnorePointer(child: SizedBox.expand()),
-    ),
-  );
 }
 
 /// 頂列兩端的玻璃圓鈕（`.pl-top`／`.pl-dtop`）：左邊收起、右邊 ⋮；排法由

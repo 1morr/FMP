@@ -58,14 +58,8 @@ class SideBar extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 紅綠燈的位置（`.side .lights`：上內距 14、左內縮 8，加高 40），
-            // 也是拖動視窗的地方。
-            TrafficLightsArea(
-              spot: sideBarLights.spot,
-              child: const WindowDragArea(
-                child: TrafficLightsGap(shown: 54, hidden: 8),
-              ),
-            ),
+            // 紅綠燈的位置，也是拖動視窗的地方。
+            const WindowDragArea(child: TrafficLightsGap(shown: 54, hidden: 8)),
             Padding(
               // 觸控時欄位的點擊區 44 高，上下各吃掉 6、8 的間距（欄位看得到
               // 的 30 高位置不變）。

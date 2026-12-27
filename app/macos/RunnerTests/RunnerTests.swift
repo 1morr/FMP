@@ -43,43 +43,27 @@ private enum AppWindow {
   }
 }
 
-/// 測試跑在 FMP Dev 裡（TEST_HOST），讀的是 App 真的那個視窗；燈位由 Dart 排完版面後
-/// 經 `fmp/window` 送來，所以動了視窗寬度要等它。
+/// 三顆燈在每種寬度都是同一個位置，從視窗左上量（`lib/platform/traffic_lights.dart`）。
 class TrafficLightsTests: XCTestCase {
-  /// 燈的上緣離視窗頂 22：側欄與細欄頂 8 加上燈的上內距 14（docs/design/assets/fmp.css
-  /// 的 `.side .lights`、`.rail .lights`）。
-  private static let lightsTop: CGFloat = 22
-  /// 側欄與細欄的內框，從視窗左緣量（docs/design/DESIGN.md：側欄 left 8、外框寬 248、
-  /// 內距 8；細欄 left 8、外框寬 72、內距 6）。
-  private static let sidebarBox: ClosedRange<CGFloat> = 16...248
-  private static let railBox: ClosedRange<CGFloat> = 14...74
-  /// 寬級照稿：第一顆離視窗左 24（側欄內框 16 加 `.side .lights` 的內縮 8）。
-  private static let sidebarLightsX: CGFloat = 24
+  private static let origins = [18, 41, 64].map { NSPoint(x: $0, y: 22) }
 
-  /// App 啟動後、還沒有測試動過視窗時的按鈕位置（啟動時是 800 寬的細欄）。
-  private static var framesAtLaunch: [NSRect] = []
+  /// App 啟動後、還沒有測試動過視窗時的按鈕位置。
+  private static var originsAtLaunch: [NSPoint] = []
 
   override class func setUp() {
     super.setUp()
     AppWindow.waitUntilLaidOut()
-    framesAtLaunch = buttonFrames()
+    originsAtLaunch = lights()
   }
 
   private static var window: NSWindow { AppWindow.window }
 
-  /// 三顆按鈕的框，y 從視窗頂往下量。
-  private static func buttonFrames() -> [NSRect] {
-    return [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map { type in
+  /// 三顆按鈕的左上角，y 從視窗頂往下量。
+  private static func lights() -> [NSPoint] {
+    [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map { type in
       let button = window.standardWindowButton(type)!
       let rect = button.convert(button.bounds, to: nil)
-      return NSRect(
-        x: rect.minX, y: window.frame.height - rect.maxY, width: rect.width, height: rect.height)
-    }
-  }
-
-  private static func isInside(_ box: ClosedRange<CGFloat>) -> Bool {
-    buttonFrames().allSatisfy {
-      box.contains($0.minX) && box.contains($0.maxX) && $0.minY == lightsTop
+      return NSPoint(x: rect.minX, y: window.frame.height - rect.maxY)
     }
   }
 
@@ -88,43 +72,35 @@ class TrafficLightsTests: XCTestCase {
     RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
   }
 
-  private func assertInside(
-    _ box: ClosedRange<CGFloat>, _ frames: [NSRect] = buttonFrames(),
-    file: StaticString = #filePath, line: UInt = #line
-  ) {
-    for frame in frames {
-      XCTAssertEqual(frame.minY, Self.lightsTop, "top of the row", file: file, line: line)
-      XCTAssertTrue(
-        box.contains(frame.minX) && box.contains(frame.maxX),
-        "\(frame) inside \(box)", file: file, line: line)
-    }
-  }
-
-  /// 每個測試從細欄的燈位開始。
   override func setUp() {
     super.setUp()
     AppWindow.resize(to: AppWindow.railSize)
-    AppWindow.waitUntil { Self.isInside(Self.railBox) }
+    Self.settle()
   }
 
-  func testLightsSitInTheRailAfterLaunch() {
-    assertInside(Self.railBox, Self.framesAtLaunch)
+  func testLightsAreInPlaceAfterLaunch() {
+    XCTAssertEqual(Self.originsAtLaunch, Self.origins)
   }
 
-  func testLightsFollowTheDesignInTheWideLayout() {
-    AppWindow.resize(to: AppWindow.wideSize)
-    AppWindow.waitUntil { Self.buttonFrames()[0].minX == Self.sidebarLightsX }
-    assertInside(Self.sidebarBox)
-    XCTAssertEqual(
-      Self.buttonFrames()[0].origin, NSPoint(x: Self.sidebarLightsX, y: Self.lightsTop))
+  /// 從手機寬拉到寬級再拉回來，每一步改完大小就量，不等 run loop：拖動途中畫面送出去的
+  /// 就是這一刻的位置。
+  func testLightsNeverMoveWhileTheWindowIsResized() {
+    let widths = Array(stride(from: 360 as CGFloat, through: 1400, by: 65))
+    for width in widths + widths.reversed() {
+      AppWindow.resize(
+        to: NSSize(width: width, height: 560 + width.truncatingRemainder(dividingBy: 40)))
+      XCTAssertEqual(Self.lights(), Self.origins, "right after resizing to \(width)")
+    }
+    Self.settle()
+    XCTAssertEqual(Self.lights(), Self.origins)
   }
 
-  func testLightsFitInTheRailAfterTheWideLayout() {
-    AppWindow.resize(to: AppWindow.wideSize)
-    AppWindow.waitUntil { Self.buttonFrames()[0].minX == Self.sidebarLightsX }
-    AppWindow.resize(to: AppWindow.railSize)
-    AppWindow.waitUntil { Self.isInside(Self.railBox) }
-    assertInside(Self.railBox)
+  func testLightsStayAfterEachLayoutSettles() {
+    for width in [390, 960, 1280] as [CGFloat] {
+      AppWindow.resize(to: NSSize(width: width, height: 640))
+      RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.6))
+      XCTAssertEqual(Self.lights(), Self.origins, "at \(width)")
+    }
   }
 
   func testLightsStayAfterTitleChange() {
@@ -133,7 +109,7 @@ class TrafficLightsTests: XCTestCase {
     defer { window.title = title }
     window.title = "Another title"
     Self.settle()
-    assertInside(Self.railBox)
+    XCTAssertEqual(Self.lights(), Self.origins)
   }
 
   func testLightsStayAfterAppearanceChange() {
@@ -142,22 +118,8 @@ class TrafficLightsTests: XCTestCase {
     for name in [NSAppearance.Name.darkAqua, .aqua] {
       window.appearance = NSAppearance(named: name)
       Self.settle()
-      assertInside(Self.railBox)
+      XCTAssertEqual(Self.lights(), Self.origins)
     }
-  }
-
-  /// 沒有側欄或細欄的畫面，Dart 送「沒有燈位」：三顆看得到，回到系統原位（macOS 27 是
-  /// (9,9)，事實 M13）。
-  func testLightsShowInTheSystemSpotWithoutASidebarOrRail() {
-    let window = Self.window as! MainFlutterWindow
-    let spot = window.trafficLightsSpot
-    defer { window.setTrafficLights(spot) }
-    window.setTrafficLights(nil)
-    Self.settle()
-    for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-      XCTAssertFalse(window.standardWindowButton(type)!.isHidden, "\(type) visible")
-    }
-    XCTAssertEqual(Self.buttonFrames()[0].origin, NSPoint(x: 9, y: 9))
   }
 }
 

@@ -2,19 +2,9 @@ import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
-  /// Dart 給的燈位（lib/platform/traffic_lights.dart）：第一顆按鈕照稿的左上角，從視窗
-  /// 左上量，以及燈所在那一列的左右緣。版面是寬級還是細欄由 Dart 決定，這裡不重抄斷點。
-  struct TrafficLightsSpot {
-    let origin: NSPoint
-    let minX: CGFloat
-    let maxX: CGFloat
-  }
-  /// 目前的燈位；nil 是畫面上沒有側欄或細欄，紅綠燈在系統原位。
-  private(set) var trafficLightsSpot: TrafficLightsSpot?
-  /// Dart 送過燈位了沒（null 也算）；還沒送之前三顆藏著。
-  private var trafficLightsTold = false
-  /// 系統原位（標題列高度與三顆按鈕的 origin），第一次排之前量下來，沒有燈位時放回去。
-  private var systemTrafficLights: (barHeight: CGFloat, origins: [NSPoint])?
+  /// Dart 給的燈位（lib/platform/traffic_lights.dart）：第一顆按鈕的左上角，從視窗左上量。
+  /// 每種寬度與每一頁都是同一個位置。還沒送來之前是 nil，三顆藏著。
+  private(set) var trafficLightsOrigin: NSPoint?
 
   override func awakeFromNib() {
     // 視窗快速來回縮放時引擎會拿錯尺寸的畫布而閃退，建 Flutter 視圖前先補上檢查（事實 M17）。
@@ -47,14 +37,9 @@ class MainFlutterWindow: NSWindow {
         self?.titleBarDoubleClicked()
         result(nil)
       case "setTrafficLights":
-        let args = call.arguments as? [String: Double]
-        if let args, let x = args["x"], let y = args["y"], let minX = args["minX"],
-          let maxX = args["maxX"]
-        {
-          self?.setTrafficLights(
-            TrafficLightsSpot(origin: NSPoint(x: x, y: y), minX: minX, maxX: maxX))
-        } else {
-          self?.setTrafficLights(nil)
+        if let args = call.arguments as? [String: Double], let x = args["x"], let y = args["y"] {
+          self?.trafficLightsOrigin = NSPoint(x: x, y: y)
+          self?.layoutTrafficLights()
         }
         // 順便回現在是不是全螢幕：Dart 起來以前送的它可能沒收到。
         result(self?.isFullScreen)
@@ -275,7 +260,7 @@ class MainFlutterWindow: NSWindow {
 
   /// 系統排標題列（`NSThemeFrame` 的 `_tileTitlebarAndRedisplay:`）時會把標題列容器
   /// 與三顆按鈕放回原位：改標題（Flutter 在 applicationWillFinishLaunching 設一次）、
-  /// 縮放、切深淺色……都會走到這裡。與其像 Electron 一個個事件追，直接看著它們的
+  /// 切深淺色……都會走到這裡（改大小另外在 `windowDidResize` 排）。與其像 Electron 一個個事件追，直接看著它們的
   /// frame，一被移動就排回去（事實 M13）。
   private func observeTitlebarFrames(_ views: [NSView]) {
     guard !views.elementsEqual(observedTitlebarViews, by: ===) else { return }
@@ -302,48 +287,29 @@ class MainFlutterWindow: NSWindow {
     }
   }
 
-  /// 收到 Dart 的燈位；nil 是這個畫面沒有側欄或細欄，三顆放回系統原位。
-  func setTrafficLights(_ spot: TrafficLightsSpot?) {
-    trafficLightsSpot = spot
-    trafficLightsTold = true
-    layoutTrafficLights()
-  }
-
-  /// 排紅綠燈：有燈位時先把裝按鈕的標題列加高到放得下，再排三顆按鈕（Electron 的
-  /// trafficLightPosition 也是這樣做）；原生按鈕比稿上的燈大，照稿放會比在那一列裡
-  /// 置中還靠右（右邊放不下）時改成置中。沒有燈位時放回系統原位。已經在位置上的不再
-  /// 設（容許系統對齊像素的誤差），自己發出的 frame 通知才不會一直排下去。
+  /// 排紅綠燈：先把裝按鈕的標題列加高到放得下，再排三顆按鈕（Electron 的
+  /// trafficLightPosition 也是這樣做）。已經在位置上的不再設（容許系統對齊像素的誤差），
+  /// 自己發出的 frame 通知才不會一直排下去。
   private func layoutTrafficLights() {
     // 全螢幕時按鈕在系統的工具列視窗裡，不動；離開時系統重排標題列，frame 監看會排回來。
-    guard trafficLightsTold, !isFullScreenOrChanging,
+    guard let origin = trafficLightsOrigin, !isFullScreenOrChanging,
       let close = standardWindowButton(.closeButton),
       let mini = standardWindowButton(.miniaturizeButton),
       let zoom = standardWindowButton(.zoomButton),
       let container = close.superview?.superview
     else { return }
     let buttons = [close, mini, zoom]
-    if systemTrafficLights == nil {
-      systemTrafficLights = (container.frame.height, buttons.map { $0.frame.origin })
-    }
     observeTitlebarFrames([container] + buttons)
-    let (barHeight, origins) = trafficLightsSpot.map { spot in
-      let size = close.frame.size
-      let barHeight = size.height + spot.origin.y * 2
-      let spacing = mini.frame.minX - close.frame.minX
-      let left = min(spot.origin.x, (spot.minX + spot.maxX - spacing * 2 - size.width) / 2)
-      return (
-        barHeight,
-        (0..<3).map { i in
-          NSPoint(x: left + CGFloat(i) * spacing, y: (barHeight - size.height) / 2)
-        }
-      )
-    } ?? systemTrafficLights!
+    let height = close.frame.height
+    let spacing = mini.frame.minX - close.frame.minX
     var frame = container.frame
-    frame.size.height = barHeight
-    frame.origin.y = self.frame.height - barHeight
+    frame.size.height = height + origin.y * 2
+    frame.origin.y = self.frame.height - frame.height
     if !container.frame.isClose(to: frame) { container.frame = frame }
-    for (button, origin) in zip(buttons, origins) {
-      if !button.frame.origin.isClose(to: origin) { button.setFrameOrigin(origin) }
+    for (i, button) in buttons.enumerated() {
+      let spot = NSPoint(
+        x: origin.x + CGFloat(i) * spacing, y: (frame.height - height) / 2)
+      if !button.frame.origin.isClose(to: spot) { button.setFrameOrigin(spot) }
       if button.isHidden { button.isHidden = false }
     }
   }
@@ -365,6 +331,10 @@ extension MainFlutterWindow: NSWindowDelegate {
     noteFrame()
     return true
   }
+
+  /// 改大小的每一步，系統都先把燈放回原位再改內容的大小。這裡在那之後、畫面送出之前，
+  /// 直接排回去；等下一輪 run loop 的話，拖動途中看到的都是原位。
+  func windowDidResize(_ notification: Notification) { layoutTrafficLights() }
 
   /// 拉邊緣改的大小一定是使用者的，就算可用範圍剛好也變了。
   func windowDidEndLiveResize(_ notification: Notification) {

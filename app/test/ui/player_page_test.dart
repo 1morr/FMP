@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fmp/platform/traffic_lights.dart';
 import 'package:fmp/app/app.dart';
 import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
@@ -1100,36 +1101,38 @@ void main() {
     platform: TargetPlatform.macOS,
   );
 
-  group('macOS traffic lights', () {
-    Map<Object?, Object?>? lastSpot() =>
-        windowCalls
-                .lastWhere((call) => call.method == 'setTrafficLights')
-                .arguments
-            as Map<Object?, Object?>?;
-
-    for (final size in const [desktop, Size(800, 600), Size(2560, 1440)]) {
-      playerTest(
-        'the lights stay put when the player opens and closes at $size',
-        (tester) async {
-          final shell = lastSpot();
-          expect(shell, isNotNull);
-          windowCalls.clear();
-
-          await openPlayer(tester, desktop: true);
-          await closeByButton(tester);
-          final moved = [
+  for (final size in const [
+    phone,
+    Size(720, 720),
+    Size(800, 600),
+    desktop,
+    Size(2560, 1440),
+  ]) {
+    playerTest(
+      'the macOS window buttons stay put and clear of the top bar at $size',
+      (tester) async {
+        final phone = size.width < 600;
+        await openPlayer(tester, desktop: !phone);
+        expect(
+          tester
+              .getRect(find.byKey(const Key('player-collapse')))
+              .overlaps(trafficLightsOrigin & const Size(60, 14)),
+          isFalse,
+        );
+        expect(
+          [
             for (final call in windowCalls)
-              if (call.method == 'setTrafficLights' &&
-                  !mapEquals(call.arguments as Map?, shell))
-                call.arguments,
-          ];
-          expect(moved, isEmpty);
-        },
-        size: size,
-        platform: TargetPlatform.macOS,
-      );
-    }
-  });
+              if (call.method == 'setTrafficLights') call.arguments,
+          ],
+          [
+            {'x': 18.0, 'y': 22.0},
+          ],
+        );
+      },
+      size: size,
+      platform: TargetPlatform.macOS,
+    );
+  }
 
   playerTest(
     'in full screen the collapse button sits as far from its edge as the '
