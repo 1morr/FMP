@@ -15,6 +15,7 @@ import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/playback/queue_saver.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/home/home_page.dart';
+import 'package:fmp/ui/now_playing/transport_bar.dart';
 import 'package:fmp/ui/settings/settings_controls.dart';
 import 'package:fmp/ui/settings/settings_page.dart';
 import 'package:fmp/ui/shell/destination.dart';
@@ -398,6 +399,26 @@ void main() {
           expect(rect.left, greaterThanOrEqualTo(0));
           expect(rect.right, lessThanOrEqualTo(size.width));
         }
+      });
+    }
+
+    // 擁有者 2026-12-27：最大化時設定比播放列偏左。
+    for (final size in const [Size(1700, 900), Size(2560, 1320)]) {
+      testWidgets('in a large window the settings sit on the same centre line '
+          'as the playback bar at $size', (tester) async {
+        await start(tester, size, playing: true);
+        final page = find.byType(SettingsPage);
+        final title = tester.getRect(
+          find.descendant(of: page, matching: find.text('設定')).first,
+        );
+        final group = tester.getRect(
+          find.descendant(of: page, matching: find.byType(SettingsGroup)).first,
+        );
+        final bar = tester.getRect(find.byType(TransportBar));
+        expect(
+          (title.left + group.right) / 2,
+          moreOrLessEquals(bar.center.dx, epsilon: 1),
+        );
       });
     }
 

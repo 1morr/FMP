@@ -91,7 +91,11 @@ class SettingsSection extends StatelessWidget {
   /// 內容區至少這麼寬才分兩欄。
   static const twoColumnWidth = 840.0;
   static const _headWidth = 176.0;
+  static const _headGap = 24.0;
   static const _maxContentWidth = 768.0;
+
+  /// 兩欄加起來最寬：整頁用這個寬度置中，左右才會一樣空。
+  static const maxWidth = _headWidth + _headGap + _maxContentWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -121,7 +125,7 @@ class SettingsSection extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(width: _headWidth, child: head),
-                const SizedBox(width: 24),
+                const SizedBox(width: _headGap),
                 Expanded(
                   child: Align(alignment: Alignment.topLeft, child: content),
                 ),

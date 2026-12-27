@@ -54,13 +54,14 @@ class _SettingsPageState extends State<SettingsPage> {
       padding: EdgeInsets.fromLTRB(
         phone ? 20 : insets.left,
         insets.top,
-        phone ? 20 : insets.right,
+        // 播放列左右各留 24；這裡一樣，兩個才在同一條中線上。
+        phone ? 20 : FmpSpace.s6,
         insets.bottom + 8,
       ),
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1000),
+          constraints: const BoxConstraints(maxWidth: SettingsSection.maxWidth),
           child: LayoutBuilder(
             builder: (context, constraints) {
               final twoColumns =
