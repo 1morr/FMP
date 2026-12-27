@@ -51,4 +51,4 @@
 | M1 票 20 | [045](../tickets/045-m1-acceptance.md) |
 | gates 票 01 | [046](../tickets/046-secret-scan.md) |
 | gates 票 02 | [047](../tickets/047-dependency-audit.md) |
-| gates 票 03 | [048](../tickets/048-dependency-updates.md) |
+| gates 票 03 | [048](../tickets/048-dependency-updates.md)（併進 047） |

@@ -1,9 +1,11 @@
 ---
-status: todo
+status: dropped
 phase: 5
 feature: 開發閘門
 ---
 # 依賴更新
+
+2026-12-27 併進票 [047](047-dependency-audit.md)，擁有者同意。
 
 `.github/dependabot.yml` 現在只管舊版的根目錄與 GitHub Actions，新版的依賴沒人提醒更新。加兩個條目：`/app`（pub）與 `/app/plugins`（npm），每週一次。分組照舊版條目已經踩過的坑：0.x 的直接依賴不併進 minor-and-patch 群組（Dependabot 把 0.9 → 0.10 當 minor，pub 當破壞性變更）。push 之後 Dependabot 會在 repo 開 PR，push 前照 `AGENTS.md`〈擁有者確認〉先問擁有者。
 

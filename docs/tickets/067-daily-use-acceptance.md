@@ -2,7 +2,7 @@
 status: todo
 phase: 5
 feature: 驗收
-needs: [066, 047, 048]
+needs: [066, 047]
 ---
 # 你實際聽幾天，說可以才算完成
 

@@ -181,7 +181,7 @@ log：`ssh winpc 'Get-Content "$env:APPDATA\com.personal.fmp\FMP Dev\logs\fmp.lo
 | 原生測試 | macOS 的 `macos/RunnerTests`（XCTest；`dart run tool/check.dart` 完整版的 `native tests macos`） | Dart 看不到的原生行為退化，例如紅綠燈跑回原位、快速縮放視窗閃退（事實 M17） |
 | 密鑰掃描 | `gitleaks`（`.gitleaks.toml`；每次 commit 由 `.githooks/pre-commit` 掃 staged，完整版的 `secret scan (gitleaks)` 掃工作樹） | token、密碼被 commit 進公開 repo |
 | 依賴漏洞 | 待定，由 `docs/tickets/047-dependency-audit.md` 補 | 用到有已知漏洞的套件 |
-| 依賴更新 | 待定，由 `docs/tickets/048-dependency-updates.md` 補 | 依賴長期沒更新 |
+| 依賴更新 | 待定，由 `docs/tickets/047-dependency-audit.md` 補 | 依賴長期沒更新 |
 
 ## Commit message
 
