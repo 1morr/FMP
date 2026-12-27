@@ -124,10 +124,13 @@ class _GlassMenu<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.fmpColors;
-    // 第一個可選的項目先拿到焦點：鍵盤直接上下選；桌面稿也標亮它（`.hl`）。
-    final focused = entries.indexWhere(
-      (e) => e is GlassMenuItem<T> && e.enabled,
+    // 打開時先拿到焦點的：單選清單是目前選到的那項，其他是第一個可選的。鍵盤直接
+    // 上下選。
+    bool usable(GlassMenuEntry<T> e) => e is GlassMenuItem<T> && e.enabled;
+    final chosen = entries.indexWhere(
+      (e) => usable(e) && (e as GlassMenuItem<T>).checked == true,
     );
+    final focused = chosen >= 0 ? chosen : entries.indexWhere(usable);
     return Semantics(
       scopesRoute: true,
       namesRoute: true,
@@ -321,14 +324,16 @@ class _ItemState<T> extends State<_Item<T>> {
             onTap: item.enabled ? _choose : null,
             child: Container(
               constraints: BoxConstraints(minHeight: touch ? 44 : 28),
-              padding: EdgeInsets.symmetric(horizontal: touch ? 16 : 9),
+              // 觸控的選單上下留 6、圓角 22：亮起來的那塊左右也留 6，圓角同心。
+              margin: EdgeInsets.symmetric(horizontal: touch ? 6 : 0),
+              padding: EdgeInsets.symmetric(horizontal: touch ? 10 : 9),
               decoration: BoxDecoration(
                 color: !lit
                     ? null
                     : touch
                     ? colors.glassPress
                     : colors.accentFill,
-                borderRadius: BorderRadius.circular(touch ? 0 : 8),
+                borderRadius: BorderRadius.circular(touch ? 16 : 8),
               ),
               alignment: Alignment.centerLeft,
               child: row,

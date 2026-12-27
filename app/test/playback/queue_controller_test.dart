@@ -848,6 +848,21 @@ void main() {
       expect(sinceLastLoad(), ['load', 'seek 85000', 'play']);
     });
 
+    test('從頭播：不管離開時播到哪裡', () async {
+      container
+          .read(temporaryPlayRewindProvider.notifier)
+          .set(TemporaryPlayRewind.fromStart);
+      await queue().add([track('a')]);
+      at(const Duration(hours: 13, minutes: 59));
+      await queue().playTemporarily(track('x'));
+      await settle();
+
+      await finishTemporary();
+
+      expect(playing(), 'a');
+      expect(sinceLastLoad(), ['load', 'play']);
+    });
+
     test('rewinding past the start plays from the start', () async {
       await queue().add([track('a')]);
       at(const Duration(seconds: 4));

@@ -35,13 +35,17 @@ class TemporaryPlayHolder extends Notifier<TemporaryPlay?> {
 }
 
 /// 臨時播放結束、回到佇列時倒退多少（brief〈播放〉，預設 10 秒），設定
-/// 「播放 › 臨時播放結束後倒退」。
+/// 「播放 › 臨時播放結束後」。
 final temporaryPlayRewindProvider =
     NotifierProvider<TemporaryPlayRewind, Duration>(TemporaryPlayRewind.new);
 
 class TemporaryPlayRewind extends SavedSetting<Duration> {
-  /// 可選的秒數，由小到大，照舊版。
+  /// 從頭播：倒退得比任何一首都長。佇列裡被打斷的那首也不寫停在哪裡。
+  static const fromStart = Duration(days: 365);
+
+  /// 可選的：從頭播，再來是秒數由小到大，照舊版。
   static const options = [
+    fromStart,
     Duration.zero,
     Duration(seconds: 3),
     Duration(seconds: 5),
@@ -60,7 +64,8 @@ class TemporaryPlayRewind extends SavedSetting<Duration> {
   ({Duration value})? decode(String raw) => decodeAmong(options, raw);
 
   @override
-  String encode(Duration value) => '${value.inSeconds}';
+  String encode(Duration value) =>
+      value == fromStart ? 'start' : '${value.inSeconds}';
 }
 
 /// 連續幾首播不了就停止（brief〈播放〉）。

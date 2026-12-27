@@ -43,9 +43,11 @@ String glassHint(Translations t, GlassTier tier) => switch (tier) {
   GlassTier.minimal => t.settings.glassOffHint,
 };
 
-String rewindLabel(Translations t, Duration rewind) => rewind == Duration.zero
-    ? t.settings.rewindNone
-    : t.settings.rewindSeconds(seconds: rewind.inSeconds);
+String rewindLabel(Translations t, Duration rewind) => switch (rewind) {
+  TemporaryPlayRewind.fromStart => t.settings.rewindStart,
+  Duration.zero => t.settings.rewindNone,
+  _ => t.settings.rewindSeconds(seconds: rewind.inSeconds),
+};
 
 // ---------------------------------------------------------------- 選單
 
@@ -236,7 +238,7 @@ class GlassSection extends ConsumerWidget {
   }
 }
 
-/// 播放：臨時播放結束後倒退。
+/// 播放：臨時播放結束後從哪裡接著播。
 class PlaybackSection extends ConsumerWidget {
   const PlaybackSection({
     super.key,

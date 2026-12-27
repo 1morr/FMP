@@ -257,6 +257,22 @@ void main() {
       expect(find.byKey(const Key('queue-button')), findsNothing);
     });
 
+    queueTest('the interrupted track hides where it stopped when it will '
+        'start over', (tester) async {
+      await start(tester, detoured: true);
+      expect(tester.widget<TrackRow>(rowOf('Song 21')).pausedAt, isNotNull);
+      final tall = tester.getSize(rowOf('Song 21')).height;
+
+      await container
+          .read(temporaryPlayRewindProvider.notifier)
+          .set(TemporaryPlayRewind.fromStart);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TrackRow>(rowOf('Song 21')).pausedAt, isNull);
+      expect(tester.getSize(rowOf('Song 21')).height, TrackRow.height66);
+      expect(tall, greaterThan(TrackRow.height66));
+      expect(shown(tester).first, 'Song 21');
+    });
+
     queueTest('only builds the rows near the ones on screen', (tester) async {
       await start(tester, count: 1200, current: 600);
       expect(

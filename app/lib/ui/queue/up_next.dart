@@ -198,6 +198,10 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
   int _indexOf(int id) =>
       ref.read(queueProvider).entries.indexWhere((entry) => entry.id == id);
 
+  /// 被打斷的那首會接著播，要寫停在哪裡；設成從頭播時和一般的列一樣。
+  bool get _resumes =>
+      ref.read(temporaryPlayRewindProvider) != TemporaryPlayRewind.fromStart;
+
   double _extent(_Item item, {required bool interrupted}) {
     final reduced = FmpMotion.reduced(context);
     final height = UpNext.rowHeight(touch: _touch);
@@ -205,7 +209,7 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
       return reduced ? height : height * (1 - ghost.curve.value);
     }
     if (!interrupted) return height;
-    return (height + UpNext._interruptedExtra) *
+    return (height + (_resumes ? UpNext._interruptedExtra : 0)) *
         (reduced ? 1 : _slotCurve.value);
   }
 
@@ -570,7 +574,8 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
     final id = entry.id;
     final touch = _touch;
     final height =
-        UpNext.rowHeight(touch: touch) + (slot ? UpNext._interruptedExtra : 0);
+        UpNext.rowHeight(touch: touch) +
+        (slot && _resumes ? UpNext._interruptedExtra : 0);
     final ghost = item.ghost;
     final anchor = ghost == null && id == _selection.anchor;
     Widget row = TrackRow(
@@ -580,7 +585,7 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
       titleLines: touch ? 1 : 2,
       inset: widget.inset,
       dim: played,
-      pausedAt: slot
+      pausedAt: slot && _resumes
           ? ref
                 .read(temporaryPlayProvider)!
                 .resumeAt(entry, ref.read(temporaryPlayRewindProvider))

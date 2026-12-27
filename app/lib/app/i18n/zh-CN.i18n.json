@@ -232,10 +232,11 @@
     "glassLiteHint": "只有模糊，没有折射",
     "glassOff": "关闭",
     "glassOffHint": "实心背景",
-    "rewind": "临时播放结束后倒退",
-    "rewindHint": "回到队列时，从离开前几秒接着播",
-    "rewindSeconds": "$seconds 秒",
-    "rewindNone": "不倒退"
+    "rewind": "临时播放结束后",
+    "rewindHint": "回到队列原本那首时，从哪里接着播",
+    "rewindSeconds": "倒退 $seconds 秒",
+    "rewindNone": "不倒退",
+    "rewindStart": "从头播"
   },
   "shelf": {
     "back": "向前翻",

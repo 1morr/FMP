@@ -232,10 +232,11 @@
     "glassLiteHint": "Blur only, no refraction",
     "glassOff": "Off",
     "glassOffHint": "Solid background",
-    "rewind": "Rewind after temporary play",
-    "rewindHint": "The queue resumes a few seconds before you left it",
-    "rewindSeconds": "$seconds s",
-    "rewindNone": "None"
+    "rewind": "After temporary play",
+    "rewindHint": "Where the queue picks up again",
+    "rewindSeconds": "Back $seconds s",
+    "rewindNone": "Where you left off",
+    "rewindStart": "From the start"
   },
   "shelf": {
     "back": "Previous",

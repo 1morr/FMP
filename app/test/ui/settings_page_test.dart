@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -124,7 +126,7 @@ void main() {
     testWidgets('lists only appearance and playback', (tester) async {
       await start(tester, phone);
 
-      for (final text in ['外觀', '語言', '玻璃效果', '播放', '臨時播放結束後倒退']) {
+      for (final text in ['外觀', '語言', '玻璃效果', '播放', '臨時播放結束後']) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
       for (final text in ['強調色', '帳號', '插件', '音質', '歌詞', '儲存空間', '關於']) {
@@ -133,7 +135,7 @@ void main() {
       // 列尾是目前的值。
       expect(find.textContaining('跟隨系統（'), findsOneWidget);
       expect(find.text('完整'), findsOneWidget);
-      expect(find.text('10 秒'), findsOneWidget);
+      expect(find.text('倒退 10 秒'), findsOneWidget);
     });
 
     testWidgets('the language menu switches every string at once', (
@@ -199,21 +201,72 @@ void main() {
       expect(find.text('關閉'), findsOneWidget);
     });
 
+    testWidgets('the lit menu item on a phone is inset with round corners', (
+      tester,
+    ) async {
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(
+        () => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic,
+      );
+      await start(tester, phone);
+      await tap(tester, find.text('臨時播放結束後'));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(menuItem('不倒退')));
+      await tester.pumpAndSettle();
+
+      Finder litAround(String text) => find.ancestor(
+        of: menuItem(text),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is DecoratedBox &&
+              w.decoration is BoxDecoration &&
+              (w.decoration as BoxDecoration).color != null &&
+              (w.decoration as BoxDecoration).borderRadius != null,
+        ),
+      );
+      // 一打開亮的是目前選到的那項，不是第一項。
+      expect(litAround('倒退 10 秒'), findsWidgets);
+      expect(litAround('從頭播'), findsNothing);
+      final lit = litAround('不倒退');
+      final box = tester.getRect(lit.first);
+      final menu = tester.getRect(
+        find.ancestor(of: lit.first, matching: find.byType(Glass)).first,
+      );
+      expect(box.left - menu.left, 6);
+      expect(menu.right - box.right, 6);
+      final decoration =
+          tester.widget<DecoratedBox>(lit.first).decoration as BoxDecoration;
+      expect(decoration.borderRadius, BorderRadius.circular(16));
+      // 字的位置不變。
+      expect(tester.getTopLeft(find.text('不倒退')).dx - menu.left, 16);
+    });
+
     testWidgets('the rewind menu offers the old choices and sets the '
         'temporary play rewind', (tester) async {
       await start(tester, phone);
 
-      await tap(tester, find.text('臨時播放結束後倒退'));
-      for (final option in ['不倒退', '3 秒', '5 秒', '15 秒', '30 秒']) {
+      await tap(tester, find.text('臨時播放結束後'));
+      for (final option in [
+        '從頭播',
+        '不倒退',
+        '倒退 3 秒',
+        '倒退 5 秒',
+        '倒退 15 秒',
+        '倒退 30 秒',
+      ]) {
         expect(find.text(option), findsOneWidget, reason: option);
       }
-      await tap(tester, menuItem('30 秒'));
+      await tap(tester, menuItem('倒退 30 秒'));
 
       expect(
         containerOf(tester).read(temporaryPlayRewindProvider),
         const Duration(seconds: 30),
       );
-      expect(find.text('30 秒'), findsOneWidget);
+      expect(find.text('倒退 30 秒'), findsOneWidget);
     });
 
     testWidgets('opens with the saved settings', (tester) async {
@@ -235,7 +288,7 @@ void main() {
         const Color(0xFFFFFFFF),
       );
       expect(glassTiers(tester), {GlassTier.standard});
-      expect(find.text('5 秒'), findsOneWidget);
+      expect(find.text('倒退 5 秒'), findsOneWidget);
     });
   });
 
@@ -243,7 +296,7 @@ void main() {
     testMac('shows every setting on one page', (tester) async {
       await start(tester, desktop);
 
-      for (final text in ['外觀', '語言', '玻璃效果', '播放', '臨時播放結束後倒退']) {
+      for (final text in ['外觀', '語言', '玻璃效果', '播放', '臨時播放結束後']) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
       for (final text in ['強調色', '帳號', '插件', '歌詞', '匯入歌單', '儲存空間', '關於']) {
@@ -433,7 +486,7 @@ void main() {
           '完整',
           '輕量',
           '關閉',
-          '臨時播放結束後倒退',
+          '臨時播放結束後',
         });
         expect(visits.values, everyElement(greaterThanOrEqualTo(2)));
       });
@@ -481,16 +534,16 @@ void main() {
 
   testMac('a new value cross-fades with the old one', (tester) async {
     await start(tester, desktop);
-    await tap(tester, find.text('10 秒'));
-    await tester.tap(menuItem('15 秒'));
+    await tap(tester, find.text('倒退 10 秒'));
+    await tester.tap(menuItem('倒退 15 秒'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('10 秒'), findsWidgets);
-    expect(find.text('15 秒'), findsWidgets);
+    expect(find.text('倒退 10 秒'), findsWidgets);
+    expect(find.text('倒退 15 秒'), findsWidgets);
 
     await settle(tester);
-    expect(find.text('10 秒'), findsNothing);
-    expect(find.text('15 秒'), findsOneWidget);
+    expect(find.text('倒退 10 秒'), findsNothing);
+    expect(find.text('倒退 15 秒'), findsOneWidget);
   });
 }
 

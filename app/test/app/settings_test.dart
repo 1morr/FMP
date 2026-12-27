@@ -170,6 +170,14 @@ void main() {
         (GlassTier.refract, 'full'),
       ])
         (() => stored(glassEffectProvider, 'appearance.glass', tier), raw),
+      (
+        () => stored(
+          temporaryPlayRewindProvider,
+          'playback.temporaryPlayRewindSeconds',
+          TemporaryPlayRewind.fromStart,
+        ),
+        'start',
+      ),
       for (final (seconds, raw) in [
         (0, '0'),
         (3, '3'),
