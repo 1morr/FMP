@@ -1,6 +1,7 @@
 ---
 status: accepted
 decided-by: agent
+ratified: yes
 ticket: 069
 feature: 佇列
 ---

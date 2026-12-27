@@ -365,6 +365,7 @@ class PlayerCover extends StatelessWidget {
               inPlayer: true,
               child: Cover(
                 url: track.largestCoverUrl,
+                previewUrl: track.coverUrl,
                 size: size,
                 radius: radius,
                 crossFade: true,

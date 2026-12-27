@@ -147,9 +147,23 @@ class _PlayerRevealState extends State<PlayerReveal> {
   );
 
   @override
+  void initState() {
+    super.initState();
+    widget.animation.addStatusListener(_land);
+  }
+
+  /// 過場走完的那一格，飛的封面不畫了，原本的要在同一格出現；等到下一格才放
+  /// 出來會閃一下。動畫在排版之前更新，這裡可以直接換。
+  void _land(AnimationStatus status) {
+    if (!status.isAnimating) FlyingCover._flying.value = false;
+  }
+
+  @override
   void didUpdateWidget(PlayerReveal old) {
     super.didUpdateWidget(old);
     if (old.animation == widget.animation) return;
+    old.animation.removeStatusListener(_land);
+    widget.animation.addStatusListener(_land);
     _progress.dispose();
     _progress = _curved();
   }
@@ -182,13 +196,17 @@ class _PlayerRevealState extends State<PlayerReveal> {
             borderRadius: BorderRadius.circular(10 + 4 * t),
             child: FittedBox(
               child: Consumer(
-                builder: (context, ref, _) => Cover(
-                  url: ref.watch(
-                    playbackProvider.select((s) => s?.track.largestCoverUrl),
-                  ),
-                  size: to.width,
-                  radius: 0,
-                ),
+                builder: (context, ref, _) {
+                  final track = ref.watch(
+                    playbackProvider.select((s) => s?.track),
+                  );
+                  return Cover(
+                    url: track?.largestCoverUrl,
+                    previewUrl: track?.coverUrl,
+                    size: to.width,
+                    radius: 0,
+                  );
+                },
               ),
             ),
           ),
@@ -199,6 +217,7 @@ class _PlayerRevealState extends State<PlayerReveal> {
 
   @override
   void dispose() {
+    widget.animation.removeStatusListener(_land);
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => FlyingCover._flying.value = false,
     );
