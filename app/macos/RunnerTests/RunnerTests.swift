@@ -331,7 +331,151 @@ class TitleBarDoubleClickTests: XCTestCase {
     XCTAssertEqual(window.frame, original)
   }
 
-  /// 可用高度比視窗的最小高度還小：填到最小高度就算最大，再雙擊照樣放得回去。
+  /// 小螢幕上最大的視窗搬到大螢幕：先填滿，再雙擊回到放大前的大小。
+  func testFillsABiggerScreenAndThenGoesBack() {
+    let original = window.frame
+    let big = window.screen!.visibleFrame
+    var small = big
+    small.size.width -= 100
+    window.visibleFrame = { _ in small }
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame.size, small.size)
+    changeVisibleFrame(to: big)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame.size, big.size)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame, original)
+  }
+
+  /// 最大的視窗搬到一樣大的螢幕：還是最大，雙擊直接回到放大前的大小。
+  func testGoesBackOnAnotherScreenOfTheSameSize() {
+    let original = window.frame
+    doubleClick(top: 10)
+    changeVisibleFrame(to: window.screen!.visibleFrame.offsetBy(dx: 3, dy: 0))
+    XCTAssertTrue(isMaximized)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame, original)
+  }
+
+  /// 大螢幕上最大的視窗到了小螢幕，系統把它夾短：那不是使用者的框。
+  func testGoesBackAfterTheSystemShortenedTheMaximizedWindow() {
+    let original = window.frame
+    doubleClick(top: 10)
+    var small = window.screen!.visibleFrame
+    small.size.width -= 160
+    small.origin.y += small.height - 560
+    small.size.height = 560
+    window.visibleFrame = { _ in small }
+    window.setFrame(
+      NSRect(x: small.minX, y: small.minY, width: window.frame.width, height: small.height),
+      display: true)
+    pause(0.6)
+    XCTAssertEqual(window.restorableFrame, original)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame.size, small.size)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame, original)
+  }
+
+  /// 同一件事，真的從高的螢幕搬到矮的。
+  func testGoesBackAfterMovingFromATallScreenToAShortOne() throws {
+    let screens = NSScreen.screens.sorted { $0.visibleFrame.height > $1.visibleFrame.height }
+    guard let tall = screens.first, let short = screens.last,
+      tall.visibleFrame.height - short.visibleFrame.height > 24
+    else { throw XCTSkip("needs two screens of different heights") }
+    let start = window.frame
+    defer { window.setFrame(start, display: true) }
+    window.setFrame(
+      NSRect(
+        x: tall.visibleFrame.minX + 60, y: tall.visibleFrame.minY + 40, width: 900, height: 560),
+      display: true)
+    pause(0.6)
+    let original = window.frame
+    doubleClick(top: 10)
+    window.setFrameOrigin(short.visibleFrame.origin)
+    pause(0.6)
+    XCTAssertEqual(window.screen, short)
+    XCTAssertEqual(window.restorableFrame, original)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame.size, short.visibleFrame.size)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame.size, original.size)
+    XCTAssertEqual(window.screen, short)
+  }
+
+  /// 拉邊緣：新的框才是要放回去的，就算可用範圍剛好也變了。
+  func testRemembersTheFrameTheUserDraggedTo() {
+    doubleClick(top: 10)
+    let besideDock = visibleBesideDock
+    window.visibleFrame = { _ in besideDock }
+    var dragged = window.frame
+    dragged.size.width -= 200
+    window.setFrame(dragged, display: true)
+    NotificationCenter.default.post(name: NSWindow.didEndLiveResizeNotification, object: window)
+    pause(0.6)
+    XCTAssertEqual(window.restorableFrame, dragged)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame.size, besideDock.size)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame, dragged)
+  }
+
+  /// 手動拉到最大：再雙擊回到拉之前的框。
+  func testGoesBackAfterTheUserDraggedTheWindowToFull() {
+    let original = window.frame
+    window.setFrame(window.screen!.visibleFrame, display: true)
+    NotificationCenter.default.post(name: NSWindow.didEndLiveResizeNotification, object: window)
+    pause(0.6)
+    doubleClick(top: 10)
+    XCTAssertEqual(window.frame, original)
+  }
+
+  /// 左右分割與輔助使用直接改框，沒有拉邊緣：照樣是要放回去的框。Dock 早就變過、視窗
+  /// 當時沒動，也不會被當成系統改的。
+  func testRemembersATiledWindow() {
+    let whole = window.screen!.visibleFrame
+    for dockChanged in [false, true] {
+      doubleClick(top: 10)
+      if dockChanged {
+        let besideDock = visibleBesideDock
+        window.visibleFrame = { _ in besideDock }
+        NotificationCenter.default.post(
+          name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+        pause(0.6)
+      }
+      window.setFrame(
+        NSRect(x: whole.minX, y: whole.minY, width: whole.width / 2, height: whole.height),
+        display: true, animate: true)
+      pause(0.6)
+      let tiled = window.frame
+      XCTAssertEqual(window.restorableFrame, tiled)
+      doubleClick(top: 10)
+      XCTAssertGreaterThan(window.frame.width, tiled.width)
+      doubleClick(top: 10)
+      XCTAssertEqual(window.frame, tiled)
+    }
+  }
+
+  /// 一開 App 就最大：沒有別的大小可以回去，什麼都不做。
+  func testDoesNothingWhenTheAppOpenedMaximized() {
+    let fresh = MainFlutterWindow(
+      contentRect: window.screen!.visibleFrame,
+      styleMask: [.titled, .resizable, .fullSizeContentView],
+      backing: .buffered, defer: false)
+    fresh.isReleasedWhenClosed = false
+    fresh.alphaValue = 0
+    fresh.titleBarDoubleClickAction = { "Fill" }
+    fresh.setFrame(window.screen!.visibleFrame, display: false)
+    fresh.orderFront(nil)
+    defer { fresh.close() }
+    let original = fresh.frame
+    fresh.titleBarDoubleClicked()
+    pause(0.6)
+    XCTAssertEqual(fresh.frame, original)
+    XCTAssertNil(fresh.restorableFrame)
+  }
+
+  /// 可用高度比視窗的最小高度還小：填到最小高度就算最大，拖開以後再雙擊照樣放得回去。
   func testGoesBackWhenTheScreenIsShorterThanTheWindowCanBe() {
     let original = window.frame
     var short = window.screen!.visibleFrame
@@ -339,7 +483,10 @@ class TitleBarDoubleClickTests: XCTestCase {
     short.size.height = 500
     window.visibleFrame = { _ in short }
     doubleClick(top: 10)
-    XCTAssertEqual(window.frame.width, short.width)
+    XCTAssertEqual(window.frame.size, NSSize(width: short.width, height: 560))
+    window.setFrameOrigin(NSPoint(x: window.frame.minX + 50, y: window.frame.minY))
+    pause(0.6)
+    XCTAssertEqual(window.restorableFrame, original)
     doubleClick(top: 10)
     XCTAssertEqual(window.frame, original)
   }
@@ -401,6 +548,9 @@ class TitleBarDoubleClickTests: XCTestCase {
   /// 照系統設定做，所以這裡只看 App 的處理有沒有被叫到。
   func testTheGapsBetweenTheLightsBelongToTheSystem() {
     checkGaps()
+  }
+
+  func testTheGapsStillBelongToTheSystemAfterFullScreen() {
     // 進出過全螢幕以後，系統把縫裡的點擊轉給 Flutter，也不能當成空白處。
     for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
       let done = expectation(forNotification: name, object: window)

@@ -156,9 +156,8 @@ class MainFlutterWindow: NSWindow {
   var visibleFrame: (NSScreen) -> NSRect = { $0.visibleFrame }
   /// 最大以前的位置與大小；再雙擊時放回去。紅綠燈、系統選單放大的也算，所以平常就記著。
   private(set) var restorableFrame: NSRect?
-  /// 上次最大時的大小，只用來不記錯 [restorableFrame]：最大以後被拖開、Dock 變了、換了
-  /// 螢幕，視窗還是這個大小，就不是使用者自己拉的框。
-  private var maximizedSize: NSSize?
+  /// 上次停下來時的大小，和那時的可用範圍（[noteFrame]）。
+  private var settled: (size: NSSize, visible: NSRect)?
 
   /// Flutter 認出頂端空白處的雙擊。填滿與縮放都是放到最大，再雙擊放回原本的框：系統
   /// 「填滿」過的視窗，`performZoom` 放不回去（事實 M18），所以自己記。
@@ -192,37 +191,60 @@ class MainFlutterWindow: NSWindow {
   /// 40）就不算最大。
   private static let maximizedSlack: CGFloat = 24
 
-  /// 最大只看現在的大小和現在這個螢幕的可用範圍差不多，不看位置，也不看以前記的。可用範圍
-  /// 比視窗的最小大小還小時，填到最小大小就是最大。
-  private var isMaximized: Bool {
-    guard let visible = screen.map(visibleFrame) else { return false }
-    return abs(frame.width - max(visible.width, contentMinSize.width)) <= Self.maximizedSlack
-      && abs(frame.height - max(visible.height, contentMinSize.height)) <= Self.maximizedSlack
+  /// 放到最大是多大：[screen] 的可用範圍；比視窗的最小大小還小時留著最小大小，貼齊上緣。
+  private func fullFrame(on screen: NSScreen) -> NSRect {
+    var full = visibleFrame(screen)
+    let top = full.maxY
+    full.size.width = max(full.width, contentMinSize.width)
+    full.size.height = max(full.height, contentMinSize.height)
+    full.origin.y = top - full.height
+    return full
   }
 
-  /// 視窗停下來才記，放大動畫途中的大小不算。
+  /// 最大只看現在的大小和現在這個螢幕放到最大差不多，不看位置，也不看以前記的。
+  private var isMaximized: Bool {
+    guard let full = screen.map(fullFrame) else { return false }
+    return abs(frame.width - full.width) <= Self.maximizedSlack
+      && abs(frame.height - full.height) <= Self.maximizedSlack
+  }
+
   private func observeFrame() {
-    for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
+    for (name, object) in [
+      (NSWindow.didResizeNotification, self), (NSWindow.didMoveNotification, self),
+      // Dock 或解析度變了，視窗不一定會動。
+      (NSApplication.didChangeScreenParametersNotification, nil),
+    ] as [(NSNotification.Name, AnyObject?)] {
       NotificationCenter.default.addObserver(
-        self, selector: #selector(frameChanged), name: name, object: self)
+        self, selector: #selector(frameChanged), name: name, object: object)
     }
     noteFrame()
   }
 
+  /// 視窗停下來才記，放大動畫途中的大小不算。
   @objc private func frameChanged() {
-    let note = #selector(noteFrame)
-    NSObject.cancelPreviousPerformRequests(withTarget: self, selector: note, object: nil)
-    perform(note, with: nil, afterDelay: 0.3)
+    let settle = #selector(frameSettled)
+    NSObject.cancelPreviousPerformRequests(withTarget: self, selector: settle, object: nil)
+    perform(settle, with: nil, afterDelay: 0.3)
   }
 
-  /// 記下現在的框：最大時記大小，使用者自己拉的框記成雙擊要放回去的。拉邊緣拉到一半停住
-  /// 不算。
+  /// 按著滑鼠停住（拖到一半、拉到一半）不算停下來。
+  @objc private func frameSettled() {
+    if NSEvent.pressedMouseButtons & 1 != 0 { frameChanged() } else { noteFrame() }
+  }
+
+  /// 視窗停下來時記 [restorableFrame]：只記有人改的大小與位置。系統因為換螢幕、Dock、
+  /// 解析度而改的大小不算，看得出來是因為可用範圍和上次停下來時不一樣。左右分割與輔助使用
+  /// 改大小時可用範圍沒變，照樣記；只有一個動作同時換螢幕又改大小（直接拖到另一個螢幕的
+  /// 邊緣分割）和系統夾短分不開，不記，再雙擊回到分割前的框。
   @objc private func noteFrame() {
-    guard !isFullScreenOrChanging, !inLiveResize else { return }
-    if isMaximized {
-      maximizedSize = frame.size
-    } else if maximizedSize.map({ frame.size.isClose(to: $0) }) != true {
-      maximizedSize = nil
+    guard !isFullScreenOrChanging, let visible = screen.map(visibleFrame) else { return }
+    let last = settled
+    settled = (frame.size, visible)
+    if isMaximized { return }
+    if let last, frame.size.isClose(to: last.size) {
+      // 只有移動：使用者的框跟著走；最大過、還沒改大小的不是使用者的框。
+      if restorableFrame?.size.isClose(to: frame.size) == true { restorableFrame = frame }
+    } else if last == nil || last?.visible == visible {
       restorableFrame = frame
     }
   }
@@ -333,12 +355,22 @@ extension MainFlutterWindow: NSWindowDelegate {
   func customWindowsToEnterFullScreen(for window: NSWindow) -> [NSWindow]? { [self] }
   func customWindowsToExitFullScreen(for window: NSWindow) -> [NSWindow]? { [self] }
 
-  /// 「縮放」放到多大：和 [isMaximized] 看同一個範圍。
+  /// 「縮放」放到多大。
   func windowWillUseStandardFrame(_ window: NSWindow, defaultFrame newFrame: NSRect) -> NSRect {
-    screen.map(visibleFrame) ?? newFrame
+    screen.map(fullFrame) ?? newFrame
   }
 
-  func windowDidEndLiveResize(_ notification: Notification) { frameChanged() }
+  /// 選單與綠燈的縮放：剛改完大小就按，也先記下放大前的框。
+  func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool {
+    noteFrame()
+    return true
+  }
+
+  /// 拉邊緣改的大小一定是使用者的，就算可用範圍剛好也變了。
+  func windowDidEndLiveResize(_ notification: Notification) {
+    if let visible = screen.map(visibleFrame) { settled?.visible = visible }
+    frameChanged()
+  }
 
   func windowDidResignKey(_ notification: Notification) { if forwardingClick { endPress() } }
 
