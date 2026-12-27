@@ -152,6 +152,10 @@ class TitleBarDoubleClickTests: XCTestCase {
   override func tearDown() {
     window.titleBarDoubleClickAction = systemAction
     window.visibleFrame = { $0.visibleFrame }
+    // 可用範圍換回來也要說一聲，像真的 Dock 變了那樣；不然 App 會以為下一次改大小時才變。
+    NotificationCenter.default.post(
+      name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+    pause(0.4)
     super.tearDown()
   }
 
