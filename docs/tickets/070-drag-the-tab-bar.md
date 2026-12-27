@@ -1,5 +1,6 @@
 ---
-status: todo
+status: done
+reviewed: 4cfa1139
 phase: 5
 feature: 手機
 needs: 069
@@ -30,9 +31,10 @@ needs: 069
 - 擁有者試過手感，說可以。
 
 ## Approach
-1. 導覽的外框照用自己的 `Glass`，只把選取膠囊換成 `liquid_glass_easy` 的 `LiquidGlassMotionPill`：它負責放大、拉長與折射，位置和手勢由我們給。
-2. 不用整組的 `LiquidGlassTabBar`：它自帶外框與邊光，會撐滿整個畫面自己擺位置，和現在導覽縮成返回圓鈕的變形、自己畫的邊光對不起來。真的做不到再回來問。
-3. 先做到能拖，錄一段給擁有者試，手感定了再補齊其他條件。
+1. 導覽的外框照用自己的 `Glass`；拿起膠囊時換成 `liquid_glass_easy` 的 `LiquidGlassMotionPill`，它負責放大、拉長與折射。沒在按時還是平的膠囊，所以靜止畫面和之前逐像素相同。
+2. 手勢自己寫一個辨識器：按住 160 毫秒或水平移過門檻才算拖。Flutter 內建的水平拖動在被系統收走時會回報成放開，會誤換頁。
+3. 膠囊用彈簧追手指，途中只改目標、不重新開始；放開後落到最近的一項，這時才換頁一次。
+4. 折射調到字不會折碎：位移 2、寬 110。
 
 ## References
 - [`DESIGN.md`](../../DESIGN.md) 第 6、8、9 節；[決定 0144](../decisions/0144-measure-at-full-screen.md)。
@@ -42,7 +44,16 @@ needs: 069
 ## Notes
 - 套件的膠囊在 Skia（不能折射的機器）會多擷取一次畫面，README 建議那裡別用折射；跟著 `drawnGlassTierProvider` 走就會避開。
 - 套件的 `continuousGlassColor` 會閃，不能用（決定 0144）。
-- `DESIGN.md` 第 8 節「導覽選取膠囊」那一列，等擁有者說可以之後由大腦改寫。
 - 2026-12-27 已經先修了選取膠囊偏下、底邊被裁掉（d94d88ed），`app_shell_test.dart` 有測試守著，這張不能弄壞。
 
 ## Evidence
+
+索引在 [`docs/evidence/070/README.md`](../evidence/070/README.md)，程式是 `2e0d43f7`；手感參數的說明在 [`report.md`](../evidence/070/report.md)。
+
+- 擁有者 2026-12-27 在 macOS 的 Release 版（`4cfa1139`）縮到手機寬試過：「手感可以」。
+- 沒驗的：真的 Android 手機的幀時間（模擬器用 CPU 畫圖，改之前就幾乎每格超時，拖動時再多約兩成）、真的 iPhone、VoiceOver 與 TalkBack。
+- 合併後的平台閘門：macOS（原生測試與 `integration_test` 全部 8 個檔）與 iPhone 模擬器（同樣 8 個檔）全過，在合併後的程式上跑（2026-12-27）。
+
+## Review
+
+沒參與實作的 session（Gemini 4 Neon，兩輪各是新的）。第一輪核准 `da4bfcba`，提到膠囊邊緣的字會折碎、減少動態效果時拖動中進搜尋會被蓋掉。修的時候又發現手指一直動時膠囊不跟，三項一起修好後補審，核准 `4cfa1139`。

@@ -115,7 +115,7 @@ class _VariantSpec {
 /// 最外緣的位移（邏輯像素）換成套件的 `refractionIndex`。套件的 shader 在
 /// 最外緣把底下移 `70 × √(1 − 1/n²)`（`liquid_glass_common.glsl` 的
 /// `computeRefractedPosition`，深度固定 70），這裡反過來解。
-double _refractionIndex(double displacement) {
+double glassRefractionIndex(double displacement) {
   final bent = (displacement / 70).clamp(0.0, .95);
   return 1 / math.sqrt(1 - bent * bent);
 }
@@ -351,7 +351,7 @@ class _GlassState extends ConsumerState<Glass> {
           thickness: 0,
           intensity: 0,
         ),
-        refractionIndex: _refractionIndex(spec.bendOf(shortSide)),
+        refractionIndex: glassRefractionIndex(spec.bendOf(shortSide)),
         refractionWidth: spec.bezelOf(shortSide),
         dispersion: spec.dispersion,
         blur: spec.blur,

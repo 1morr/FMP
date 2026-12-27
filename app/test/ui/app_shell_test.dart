@@ -256,6 +256,26 @@ void main() {
     });
   });
 
+  testWidgets('with reduced motion, letting go of a dragged tab after search '
+      'opened does not leave search', (tester) async {
+    reduceMotion(tester);
+    await start(tester, phone);
+    final drag = await tester.startGesture(tester.getCenter(inDock('首頁')));
+    await tester.pump(const Duration(milliseconds: 200));
+    await drag.moveTo(tester.getCenter(inDock('設定')));
+    await tester.pump();
+
+    // 另一根手指打開搜尋；舊的導覽還在淡出時放開。
+    await tester.tap(find.byTooltip('搜尋'), pointer: 9);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(inDock('設定'), findsOneWidget, reason: 'still fading out');
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(SearchPage), findsOneWidget);
+    expect(find.byType(SettingsPage), findsNothing);
+  });
+
   group('medium', () {
     testWidgets('the rail reaches search and the three tabs', (tester) async {
       await start(tester, tablet);
