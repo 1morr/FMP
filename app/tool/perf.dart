@@ -61,11 +61,11 @@ Future<void> main(List<String> args) async {
   if (!held) await lock.acquire(stderr);
   int code;
   try {
-    final other = await Process.run('pgrep', ['-fl', 'MacOS/FMP Dev']);
-    if (other.exitCode == 0) {
+    final other = _openApps();
+    if (other.isNotEmpty) {
       stderr.writeln(
         'Another FMP Dev is open; close it first, it was not measured:\n'
-        '${other.stdout}',
+        '${other.join('\n')}',
       );
       code = 2;
     } else {
@@ -76,6 +76,14 @@ Future<void> main(List<String> args) async {
   }
   exit(code);
 }
+
+/// 開著的 FMP Dev。只看執行檔：命令列裡剛好寫到這個名字的 shell 不算。
+List<String> _openApps() => [
+  for (final line in LineSplitter.split(
+    '${Process.runSync('ps', ['-Axo', 'pid=,comm=']).stdout}',
+  ))
+    if (line.endsWith('/MacOS/FMP Dev')) line.trim(),
+];
 
 typedef _Options = ({Set<String> flags, Map<String, String> values});
 

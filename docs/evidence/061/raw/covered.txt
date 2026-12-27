@@ -1,0 +1,28 @@
+$ perf --cover --only home,scroll,memory --windows 2 --songs 20
+Load before: 5.66
+  home_playing    cpu 19.1%  gpu 3.7%  28.6 fps  slow 0  worst 4.4 ms  load 5.53  (not drawn)
+  home_playing    cpu 8.4%  gpu 3.7%  13.3 fps  slow 0  worst 5.5 ms  load 5.53  (not drawn)
+  queue_scroll    cpu 52.5%  gpu 8.4%  59.9 fps  slow 0  worst 5.5 ms  load 5.56  (not drawn)
+Load after: 5.17
+
+Window 800×580 @2.0x, 60 Hz
+VOID home, playing: CPU: the window was not being drawn in 2 of 2 (covered, or the display is off)
+VOID home, playing: frames per second: the window was not being drawn in 2 of 2 (covered, or the display is off)
+VOID scrolling a queue of 1,200: frames over 16.7 ms: the window was not being drawn in 1 of 1 (covered, or the display is off)
+VOID 20 songs in a row: memory growth: the window was not being drawn (covered, or the display is off)
+exit 2
+$ perf --only home,scroll
+Load before: 5.17
+  home_playing    cpu 9.4%  gpu 2.3%  14.6 fps  slow 0  worst 3.8 ms  load 5.28
+  home_playing    cpu 7.8%  gpu 2.3%  12.7 fps  slow 0  worst 3.5 ms  load 5.28
+  home_playing    cpu 10.4%  gpu 2.3%  14.6 fps  slow 0  worst 3.9 ms  load 5.28
+  home_playing    cpu 7.9%  gpu 2.3%  12.0 fps  slow 0  worst 3.9 ms  load 5.28
+  home_playing    cpu 9.7%  gpu 2.3%  14.0 fps  slow 0  worst 3.9 ms  load 5.28
+  queue_scroll    cpu 40.5%  gpu 6.5%  59.9 fps  slow 0  worst 5.7 ms  load 5.39
+Load after: 5.39
+
+Window 800×580 @2.0x, 60 Hz
+ok   home, playing: CPU: 9.4% (7.8–10.4, n=5), limit 12%
+ok   home, playing: frames per second: 14.0 (12.0–14.6, n=5), limit 30
+ok   scrolling a queue of 1,200: frames over 16.7 ms: 0 (0–0, n=1), limit 0
+exit 0

@@ -172,6 +172,13 @@ class _Run {
     return (double.parse(w), double.parse(h));
   }();
 
+  /// 比主螢幕寬時往左伸出去：往右可能露在第二個螢幕上，就不是整個被蓋住了。
+  void _resize(double width, double height) {
+    final display = _binding.platformDispatcher.views.first.display;
+    final room = display.size.width / display.devicePixelRatio;
+    _window.resize(math.min(0, room - width), width, height);
+  }
+
   Element? _find(bool Function(Widget widget) test) {
     Element? found;
     void visit(Element element) {
@@ -195,7 +202,7 @@ class _Run {
   Future<void> start() async {
     _binding.addTimingsCallback(_frames.addAll);
     await _openApp();
-    _window.resize(_size.$1, _size.$2);
+    _resize(_size.$1, _size.$2);
     _window.floatUnseen();
     await _wait(500);
     final view = _binding.platformDispatcher.views.first;
@@ -421,7 +428,7 @@ class _Run {
 
   /// 佇列面板要 1200 寬才常駐；量完換回原來的大小。
   Future<void> _queueScroll() async {
-    if (_size.$1 < 1200) _window.resize(1200, 700);
+    if (_size.$1 < 1200) _resize(1200, 700);
     await _wait(1500);
     final list = _find((w) => w is UpNext);
     if (list == null) throw StateError('the queue panel is not on screen');
@@ -429,7 +436,7 @@ class _Run {
     // 先捲一趟：第一次出現的封面要解碼，那是載入，不是捲動。
     await _scroll(1000, at);
     await _measure('queue_scroll', () => _scroll(4000, at));
-    _window.resize(_size.$1, _size.$2);
+    _resize(_size.$1, _size.$2);
     await _wait(800);
   }
 

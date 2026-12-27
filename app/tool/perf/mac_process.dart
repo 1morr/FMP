@@ -100,8 +100,8 @@ class MacWindow {
     -2147483629, // kCGDesktopWindowLevel - 1
   );
 
-  /// 換成 [width]×[height]，左下角在主螢幕的左下角。
-  void resize(double width, double height) => _msgSend
+  /// 換成 [width]×[height]，左下角在主螢幕的 ([x], 0)。
+  void resize(double x, double width, double height) => _msgSend
       .cast<
         NativeFunction<
           Void Function(_Id, _Id, Double, Double, Double, Double, Bool)
@@ -109,7 +109,7 @@ class MacWindow {
       >()
       .asFunction<
         void Function(_Id, _Id, double, double, double, double, bool)
-      >()(_window, _sel('setFrame:display:'), 0, 0, width, height, true);
+      >()(_window, _sel('setFrame:display:'), x, 0, width, height, true);
 
   /// 系統認為這個視窗看得到（沒有整個被蓋住）。
   bool get visible => _integer(_window, 'occlusionState') & 2 != 0;
