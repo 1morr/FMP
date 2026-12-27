@@ -1,0 +1,69 @@
+commit 31c4a943
+✓ Built build/macos/Build/Products/Profile/FMP Dev.app (98.1MB)
+$ perf 
+Load before: 7.15
+  away            cpu 0.4%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 6.59
+  back            cpu 6.1%  gpu 1.8%  12.0 fps  slow 0  worst 3.4 ms  load 6.59
+  home_playing    cpu 7.8%  gpu 2.2%  12.6 fps  slow 0  worst 3.7 ms  load 6.11
+  home_playing    cpu 8.9%  gpu 2.2%  14.6 fps  slow 0  worst 3.7 ms  load 6.11
+  home_playing    cpu 5.9%  gpu 2.2%  12.6 fps  slow 0  worst 3.0 ms  load 6.11
+  home_playing    cpu 6.2%  gpu 2.2%  14.0 fps  slow 0  worst 3.1 ms  load 6.11
+  home_playing    cpu 5.4%  gpu 2.2%  13.3 fps  slow 0  worst 2.1 ms  load 6.11
+  player_playing  cpu 6.6%  gpu 1.9%  12.6 fps  slow 0  worst 3.4 ms  load 5.41
+  player_playing  cpu 8.0%  gpu 1.9%  13.3 fps  slow 0  worst 4.0 ms  load 5.41
+  player_playing  cpu 7.3%  gpu 1.9%  13.3 fps  slow 0  worst 3.2 ms  load 5.41
+  player_playing  cpu 8.2%  gpu 1.9%  13.3 fps  slow 0  worst 4.4 ms  load 5.41
+  player_playing  cpu 8.3%  gpu 1.9%  13.3 fps  slow 0  worst 4.1 ms  load 5.41
+  player_paused   cpu 8.7%  gpu 2.6%  12.0 fps  slow 0  worst 4.8 ms  load 5.38
+  player_paused   cpu 9.8%  gpu 2.6%  12.6 fps  slow 0  worst 5.0 ms  load 5.38
+  player_paused   cpu 9.5%  gpu 2.6%  12.0 fps  slow 0  worst 4.9 ms  load 5.38
+  player_paused   cpu 8.7%  gpu 2.6%  12.0 fps  slow 0  worst 4.6 ms  load 5.38
+  player_paused   cpu 10.8%  gpu 2.6%  12.0 fps  slow 0  worst 5.3 ms  load 5.38
+  home_paused     cpu 0.2%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 4.86
+  home_paused     cpu 0.0%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 4.86
+  home_paused     cpu 0.1%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 4.86
+  home_paused     cpu 0.0%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 4.86
+  home_paused     cpu 0.0%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 4.86
+  long_track      cpu 1.8%  gpu 0.2%  1.0 fps  slow 0  worst 4.7 ms  load 4.42
+  queue_scroll    cpu 53.2%  gpu 11.3%  98.1 fps  slow 0  worst 4.9 ms  load 4.15
+Load after: 4.39
+
+Window 800×600 @2.0x, 160 Hz
+ok   home, playing: CPU: 6.2% (5.4–8.9, n=5), limit 12%
+ok   home, playing: frames per second: 13.3 (12.6–14.6, n=5), limit 30
+ok   player page, playing: CPU: 8.0% (6.6–8.3, n=5), limit 18%
+ok   player page, paused: CPU: 9.5% (8.7–10.8, n=5), limit 12%
+ok   home, paused: CPU: 0.0% (0.0–0.2, n=5), limit 12%
+ok   another app in front: frames per second: 0 (0–0, n=1), limit 0
+ok   3-hour track: frames per second: 1.0 (1.0–1.0, n=1), under 2
+ok   scrolling a queue of 1,200: frames over 16.7 ms: 0 (0–0, n=1), limit 0
+ok   300 songs in a row: memory growth: 4.6 MB (367.7 → 372.3), limit 30 MB
+exit 0
+
+$ perf --fullscreen
+Load before: 4.68
+  player_playing  cpu 13.0%  gpu 7.1%  13.3 fps  slow 0  worst 12.6 ms  load 4.42
+  player_playing  cpu 18.2%  gpu 7.1%  14.0 fps  slow 1  worst 16.7 ms  load 4.42
+  player_playing  cpu 20.8%  gpu 7.1%  13.3 fps  slow 1  worst 17.6 ms  load 4.42
+  player_playing  cpu 21.2%  gpu 7.1%  12.7 fps  slow 0  worst 16.6 ms  load 4.42
+  player_playing  cpu 24.8%  gpu 7.1%  14.0 fps  slow 1  worst 17.5 ms  load 4.42
+  home_scroll     cpu 62.0%  gpu 24.1%  112.5 fps  slow 0  worst 14.1 ms  load 4.46
+Load after: 4.46
+
+Window 2560×1320 @2.0x, 160 Hz
+FAIL full screen, scrolling home: GPU: 24.1% (24.1–24.1, n=1), limit 12%
+ok   full screen, player page playing: GPU: 7.1% (7.1–7.1, n=5), limit 10%
+exit 1
+
+== no scrolling and no song changes (temporary change, not committed)
+✓ Built build/macos/Build/Products/Profile/FMP Dev.app (98.1MB)
+$ perf --only scroll,memory
+Load before: 4.29
+  queue_scroll    cpu 7.6%  gpu 2.0%  13.5 fps  slow 0  worst 3.6 ms  load 3.95  (the list moved 0 of 10752 pixels)
+Load after: 3.57
+
+Window 800×600 @2.0x, 160 Hz
+FAIL scrolling a queue of 1,200: frames over 16.7 ms: the list moved 0 of 10752 pixels (1 of 1)
+FAIL 300 songs in a row: memory growth: song 1 of 300 never played
+exit 1
+

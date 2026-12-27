@@ -456,7 +456,8 @@ void main() {
         tester,
         state(PlaybackStatus.playing, position: const Duration(seconds: 63)),
       );
-      expect(played(tester, mini), closeTo(.25, .001));
+      // 進度停在整數個像素上：最多差一個像素（這裡的膠囊約 360 像素寬）。
+      expect(played(tester, mini), closeTo(.25, .003));
 
       await set(
         tester,

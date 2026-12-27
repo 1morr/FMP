@@ -607,9 +607,9 @@ class _SearchPageState extends ConsumerState<SearchPage>
       ];
     }
     final loading = search.starting || visible.any((s) => s.loading);
-    final playback = ref.watch(playbackProvider);
-    final current = playback?.track.ref;
-    final playing = playback?.playing ?? false;
+    final (current, playing) = ref.watch(
+      playbackProvider.select((s) => (s?.track.ref, s?.playing ?? false)),
+    );
     final narrowTable = FormFactor.of(context).widthClass == WidthClass.medium;
     final allLoaded =
         !loading && tracks.isNotEmpty && visible.every((s) => s.isEnd);

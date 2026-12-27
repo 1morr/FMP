@@ -1,0 +1,127 @@
+commit f6e0b605
+✓ Built build/macos/Build/Products/Profile/FMP Dev.app (98.1MB)
+
+$ perf --out <暫存目錄>/final.jsonl
+Load before: 7.59
+  away            cpu 0.4%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 7.12
+  back            cpu 6.7%  gpu 1.7%  12.0 fps  slow 0  worst 3.1 ms  load 7.12
+  home_playing    cpu 7.5%  gpu 1.6%  12.6 fps  slow 0  worst 3.8 ms  load 6.56
+  home_playing    cpu 8.0%  gpu 1.6%  14.0 fps  slow 0  worst 3.4 ms  load 6.56
+  home_playing    cpu 7.0%  gpu 1.6%  12.6 fps  slow 0  worst 3.7 ms  load 6.56
+  home_playing    cpu 7.9%  gpu 1.6%  13.3 fps  slow 0  worst 3.6 ms  load 6.56
+  home_playing    cpu 7.2%  gpu 1.6%  12.6 fps  slow 0  worst 3.4 ms  load 6.56
+  player_playing  cpu 7.7%  gpu 2.3%  12.6 fps  slow 0  worst 3.5 ms  load 5.85
+  player_playing  cpu 8.1%  gpu 2.3%  13.3 fps  slow 0  worst 3.9 ms  load 5.85
+  player_playing  cpu 10.0%  gpu 2.3%  13.3 fps  slow 0  worst 5.6 ms  load 5.85
+  player_playing  cpu 10.3%  gpu 2.3%  14.0 fps  slow 0  worst 5.7 ms  load 5.85
+  player_playing  cpu 11.3%  gpu 2.3%  12.6 fps  slow 0  worst 5.7 ms  load 5.85
+  player_paused   cpu 11.1%  gpu 2.6%  12.0 fps  slow 0  worst 5.3 ms  load 5.41
+  player_paused   cpu 9.6%  gpu 2.6%  12.0 fps  slow 0  worst 5.1 ms  load 5.41
+  player_paused   cpu 10.7%  gpu 2.6%  12.0 fps  slow 0  worst 5.2 ms  load 5.41
+  player_paused   cpu 9.6%  gpu 2.6%  12.6 fps  slow 0  worst 5.5 ms  load 5.41
+  player_paused   cpu 8.1%  gpu 2.6%  12.0 fps  slow 0  worst 5.0 ms  load 5.41
+  home_paused     cpu 0.2%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 5.12
+  home_paused     cpu 0.0%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 5.12
+  home_paused     cpu 0.0%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 5.12
+  home_paused     cpu 0.0%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 5.12
+  home_paused     cpu 0.0%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 5.12
+  long_track      cpu 2.0%  gpu 0.2%  1.0 fps  slow 0  worst 5.3 ms  load 5.03
+  queue_scroll    cpu 42.8%  gpu 9.5%  60.0 fps  slow 0  worst 4.6 ms  load 4.64
+Load after: 4.29
+
+Window 800×580 @2.0x, 60 Hz
+ok   home, playing: CPU: 7.5% (7.0–8.0, n=5), limit 12%
+ok   home, playing: frames per second: 12.6 (12.6–14.0, n=5), limit 30
+ok   player page, playing: CPU: 10.0% (7.7–11.3, n=5), limit 18%
+ok   player page, paused: CPU: 9.6% (8.1–11.1, n=5), limit 12%
+ok   home, paused: CPU: 0.0% (0.0–0.2, n=5), limit 12%
+ok   another app in front: frames per second: 0 (0–0, n=1), limit 0
+ok   3-hour track: frames per second: 1.0 (1.0–1.0, n=1), under 2
+ok   scrolling a queue of 1,200: frames over 16.7 ms: 0 (0–0, n=1), limit 0
+ok   300 songs in a row: memory growth: -4.1 MB (346.5 → 354.7), limit 30 MB
+real 90.46
+
+$ perf --cover --only home,scroll,memory --windows 2 --songs 20
+Load before: 4.29
+  home_playing    cpu 19.2%  gpu 3.5%  29.9 fps  slow 0  worst 4.6 ms  load 4.46  (not drawn)
+  home_playing    cpu 7.8%  gpu 3.5%  12.6 fps  slow 0  worst 3.6 ms  load 4.46  (not drawn)
+  queue_scroll    cpu 48.4%  gpu 6.7%  60.1 fps  slow 0  worst 5.3 ms  load 4.50
+Load after: 4.62
+
+Window 800×580 @2.0x, 60 Hz
+VOID home, playing: CPU: the window was not being drawn in 2 of 2 (covered, or the display is off)
+VOID home, playing: frames per second: the window was not being drawn in 2 of 2 (covered, or the display is off)
+ok   scrolling a queue of 1,200: frames over 16.7 ms: 0 (0–0, n=1), limit 0
+VOID 20 songs in a row: memory growth: the window was not being drawn (covered, or the display is off)
+real 21.62
+
+$ perf --fullscreen
+Load before: 4.65
+  player_playing  cpu 7.1%  gpu 3.7%  12.7 fps  slow 0  worst 7.5 ms  load 4.78
+  player_playing  cpu 12.0%  gpu 3.7%  13.3 fps  slow 0  worst 13.4 ms  load 4.78
+  player_playing  cpu 11.7%  gpu 3.7%  13.3 fps  slow 0  worst 8.9 ms  load 4.78
+  player_playing  cpu 15.2%  gpu 3.7%  12.0 fps  slow 0  worst 11.0 ms  load 4.78
+  player_playing  cpu 14.6%  gpu 3.7%  12.0 fps  slow 0  worst 8.9 ms  load 4.78
+  home_scroll     cpu 18.1%  gpu 5.5%  28.2 fps  slow 0  worst 5.2 ms  load 4.74
+Load after: 4.74
+
+Window 2560×580 @2.0x, 60 Hz
+VOID full screen: needs 2560×1440 @2x, this display cannot hold it
+real 21.25
+
+$ perf --theme light --only home,player,paused,scroll
+Load before: 4.74
+  home_playing    cpu 10.3%  gpu 2.6%  14.0 fps  slow 0  worst 3.7 ms  load 5.52
+  home_playing    cpu 10.6%  gpu 2.6%  14.0 fps  slow 0  worst 3.5 ms  load 5.52
+  home_playing    cpu 10.9%  gpu 2.6%  14.0 fps  slow 0  worst 3.7 ms  load 5.52
+  home_playing    cpu 10.2%  gpu 2.6%  14.0 fps  slow 0  worst 3.9 ms  load 5.52
+  home_playing    cpu 10.6%  gpu 2.6%  14.6 fps  slow 0  worst 3.8 ms  load 5.52
+  player_playing  cpu 9.7%  gpu 2.7%  12.7 fps  slow 0  worst 3.4 ms  load 5.05
+  player_playing  cpu 13.4%  gpu 2.7%  14.7 fps  slow 0  worst 4.4 ms  load 5.05
+  player_playing  cpu 11.3%  gpu 2.7%  12.7 fps  slow 0  worst 5.4 ms  load 5.05
+  player_playing  cpu 13.0%  gpu 2.7%  14.6 fps  slow 0  worst 4.7 ms  load 5.05
+  player_playing  cpu 10.7%  gpu 2.7%  12.6 fps  slow 0  worst 5.4 ms  load 5.05
+  player_paused   cpu 11.7%  gpu 2.7%  12.6 fps  slow 0  worst 8.4 ms  load 4.81
+  player_paused   cpu 11.2%  gpu 2.7%  12.0 fps  slow 0  worst 5.2 ms  load 4.81
+  player_paused   cpu 11.8%  gpu 2.7%  12.0 fps  slow 0  worst 4.7 ms  load 4.81
+  player_paused   cpu 11.5%  gpu 2.7%  12.0 fps  slow 0  worst 5.1 ms  load 4.81
+  player_paused   cpu 12.1%  gpu 2.7%  12.0 fps  slow 0  worst 5.1 ms  load 4.81
+  home_paused     cpu 0.4%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 4.63
+  home_paused     cpu 0.3%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 4.63
+  home_paused     cpu 0.2%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 4.63
+  home_paused     cpu 0.2%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 4.63
+  home_paused     cpu 0.2%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 4.63
+  queue_scroll    cpu 46.1%  gpu 8.8%  60.0 fps  slow 0  worst 7.4 ms  load 4.66
+Load after: 4.66
+
+Window 800×580 @2.0x, 60 Hz
+ok   home, playing: CPU: 10.6% (10.2–10.9, n=5), limit 12%
+ok   home, playing: frames per second: 14.0 (14.0–14.6, n=5), limit 30
+ok   player page, playing: CPU: 11.3% (9.7–13.4, n=5), limit 18%
+ok   player page, paused: CPU: 11.7% (11.2–12.1, n=5), limit 12%
+ok   home, paused: CPU: 0.2% (0.2–0.4, n=5), limit 12%
+ok   scrolling a queue of 1,200: frames over 16.7 ms: 0 (0–0, n=1), limit 0
+real 48.32
+
+== equalizer repainting on every frame
+ app/lib/ui/common/equalizer.dart | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
+✓ Built build/macos/Build/Products/Profile/FMP Dev.app (98.1MB)
+
+$ perf --only home
+Load before: 5.55
+  home_playing    cpu 24.8%  gpu 9.7%  59.9 fps  slow 0  worst 3.6 ms  load 6.42
+  home_playing    cpu 27.1%  gpu 9.7%  59.9 fps  slow 0  worst 3.1 ms  load 6.42
+  home_playing    cpu 27.7%  gpu 9.7%  60.6 fps  slow 0  worst 3.2 ms  load 6.42
+  home_playing    cpu 28.0%  gpu 9.7%  59.9 fps  slow 0  worst 3.0 ms  load 6.42
+  home_playing    cpu 28.2%  gpu 9.7%  59.9 fps  slow 0  worst 3.2 ms  load 6.42
+Load after: 6.42
+
+Window 800×580 @2.0x, 60 Hz
+FAIL home, playing: CPU: 27.7% (24.8–28.2, n=5), limit 12%
+FAIL home, playing: frames per second: 59.9 (59.9–60.6, n=5), limit 30
+real 13.75
+== guard test with a repeating controller in the equalizer
+  Expected: empty
+    Actual: ['lib/ui/common/equalizer.dart:23 repeat()']
+00:00 +22 -1: Some tests failed.

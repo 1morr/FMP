@@ -1,0 +1,534 @@
+// 性能檢查的 App 端：真的畫面與真的播放器，音源的回應是假的，封面與無聲的音訊由
+// `tool/perf.dart` 在本機給。只由它建置與啟動，不是產品的一部分。
+//
+// 量的時候視窗浮在最上面、幾乎透明，不搶前景（決定 0144 的量法），所以自己告訴
+// Flutter「在前景」，裝飾性動畫才會照平常的樣子跑。
+import 'dart:async';
+import 'dart:convert';
+import 'dart:developer' show Timeline;
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:dio/dio.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fmp/app/app.dart';
+import 'package:fmp/app/audio_backend_lifecycle.dart';
+import 'package:fmp/app/router.dart';
+import 'package:fmp/app/storage.dart';
+import 'package:fmp/app/storage_notice.dart';
+import 'package:fmp/core/log/log.dart';
+import 'package:fmp/data/database.dart';
+import 'package:fmp/data/settings_store.dart';
+import 'package:fmp/domain/track.dart';
+import 'package:fmp/platform/app_data_directory.dart';
+import 'package:fmp/platform/audio_backend.dart';
+import 'package:fmp/platform/audio_session.dart';
+import 'package:fmp/platform/cover_image.dart';
+import 'package:fmp/platform/database_file.dart';
+import 'package:fmp/platform/log_directory.dart';
+import 'package:fmp/platform/media_controls.dart';
+import 'package:fmp/playback/media_controls.dart';
+import 'package:fmp/playback/playback.dart';
+import 'package:fmp/playback/queue_controller.dart';
+import 'package:fmp/playback/queue_saver.dart';
+import 'package:fmp/plugins/plugins.dart';
+import 'package:fmp/ui/home/home_page.dart';
+import 'package:fmp/ui/queue/up_next.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../test/support/scratch_data.dart';
+import 'mac_process.dart';
+
+final _env = Platform.environment;
+final _host = 'http://127.0.0.1:${_env['PERF_PORT']}';
+final _http = HttpClient();
+
+/// 告訴 `tool/perf.dart` 一件事，等它記完才往下。
+Future<void> _tell(String kind, [Map<String, Object?> data = const {}]) async {
+  final request = await _http.postUrl(Uri.parse('$_host/event'));
+  request.write(jsonEncode({'kind': kind, ...data}));
+  await (await request.close()).drain<void>();
+}
+
+Future<void> _wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
+
+String _id(int i) => 'BV1${i.toString().padLeft(9, 'x')}';
+String _cover(int i) => '$_host/cover/${i % 24}.png';
+
+const _songLength = Duration(seconds: 200);
+
+Track _track(int i, {Duration length = _songLength}) => Track(
+  ref: TrackRef(pluginId: 'bilibili', trackId: _id(i)),
+  title: '佇列第 $i 首 很長的測試曲名 with English title $i',
+  author: '作者 $i',
+  duration: length,
+  coverUrl: _cover(i),
+  coverLargeUrl: _cover(i),
+);
+
+/// B 站的假回應：排行榜 100 首、每首一 P、音訊是本機的無聲檔。
+class _FakeBilibili implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? body,
+    Future<void>? cancelled,
+  ) async {
+    final path = options.uri.path;
+    final Object? data;
+    if (path.contains('ranking')) {
+      data = {
+        'list': [
+          for (var i = 0; i < 100; i++)
+            {
+              'bvid': _id(i),
+              'title': '排行榜第 $i 首 測試曲名 Song Title $i',
+              'owner': {'name': '作者 $i'},
+              'duration': _songLength.inSeconds,
+              'videos': 1,
+              'pic': _cover(i),
+              'stat': {'view': 123456 * (100 - i)},
+            },
+        ],
+      };
+    } else if (path.contains('pagelist')) {
+      data = [
+        {'cid': 1, 'page': 1, 'part': 'p', 'duration': _songLength.inSeconds},
+      ];
+    } else if (path.contains('playurl')) {
+      data = {
+        'dash': {
+          'audio': [
+            {
+              'baseUrl':
+                  '$_host/audio/${options.uri.queryParameters['bvid']}.m4s'
+                  '?deadline=4102444800',
+              'bandwidth': 134695,
+              'codecs': 'mp4a.40.2',
+              'SegmentBase': {
+                'Initialization': _env['PERF_INIT'],
+                'indexRange': _env['PERF_INDEX'],
+              },
+            },
+          ],
+        },
+      };
+    } else {
+      data = null;
+    }
+    return ResponseBody.fromString(
+      jsonEncode({
+        'code': data == null ? -404 : 0,
+        'message': '0',
+        'data': data,
+      }),
+      200,
+      headers: {
+        'content-type': ['application/json'],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+Future<void> main() async {
+  var (kind, data) = ('done', <String, Object?>{});
+  try {
+    await _Run().start();
+  } on Object catch (error, stack) {
+    (kind, data) = ('failed', {'error': '$error\n$stack'});
+  }
+  try {
+    await _tell(kind, data).timeout(const Duration(seconds: 2));
+  } on Object {
+    // 那一端收到就關了伺服器，不一定等得到回應。
+  }
+  exit(0);
+}
+
+class _Run {
+  final _binding = WidgetsFlutterBinding.ensureInitialized();
+  final _frames = <ui.FrameTiming>[];
+  late final _window = MacWindow.main();
+  late final ProviderContainer _container;
+
+  final _only = {
+    for (final name in (_env['PERF_ONLY'] ?? '').split(','))
+      if (name.isNotEmpty) name,
+  };
+  bool _wants(String name) => _only.isEmpty || _only.contains(name);
+
+  final int _windows = int.parse(_env['PERF_WINDOWS'] ?? '5');
+  final int _songs = int.parse(_env['PERF_SONGS'] ?? '300');
+
+  /// `800x600` 這種；沒給就是平常的視窗大小。
+  late final (double, double) _size = () {
+    final [w, h] = (_env['PERF_SIZE'] ?? '800x600').split('x');
+    return (double.parse(w), double.parse(h));
+  }();
+
+  /// 比主螢幕寬時往左伸出去：往右可能露在第二個螢幕上，就不是整個被蓋住了。
+  void _resize(double width, double height) {
+    final display = _binding.platformDispatcher.views.first.display;
+    final room = display.size.width / display.devicePixelRatio;
+    _window.resize(math.min(0, room - width), width, height);
+  }
+
+  Element? _find(bool Function(Widget widget) test, {Element? within}) {
+    Element? found;
+    void visit(Element element) {
+      if (found != null) return;
+      if (test(element.widget)) {
+        found = element;
+      } else {
+        element.visitChildren(visit);
+      }
+    }
+
+    (within ?? _binding.rootElement!).visitChildren(visit);
+    return found;
+  }
+
+  GoRouter get _router =>
+      GoRouter.of(_find((w) => w is Navigator && w.key != null)!);
+  QueueController get _queue => _container.read(queueProvider.notifier);
+  PlaybackState? get _playing => _container.read(playbackProvider);
+
+  Future<void> start() async {
+    _binding.addTimingsCallback(_frames.addAll);
+    await _openApp();
+    _resize(_size.$1, _size.$2);
+    _window.floatUnseen();
+    await _wait(500);
+    final view = _binding.platformDispatcher.views.first;
+    final size = view.physicalSize / view.devicePixelRatio;
+    await _tell('hello', {
+      'pid': pid,
+      'width': size.width,
+      'height': size.height,
+      'scale': view.devicePixelRatio,
+      'hz': view.display.refreshRate,
+    });
+    if (_env['PERF_COVER'] == '1') _window.sinkBelowDesktop();
+    await _wait(1500);
+
+    await _queue.add([for (var i = 0; i < 1200; i++) _track(i)]);
+    if (!await _sounding(_id(0), 8000)) {
+      throw StateError('the first track never played: $_playing');
+    }
+    await _wait(1000);
+
+    if (_wants('away')) await _away();
+    if (_wants('home')) await _repeat('home_playing');
+    if (_wants('player') || _wants('paused')) {
+      unawaited(_router.push(playerPath));
+      await _wait(1200);
+      if (_wants('player')) await _repeat('player_playing');
+      await _container.read(playbackProvider.notifier).pause();
+      await _wait(600);
+      if (_wants('paused')) await _repeat('player_paused');
+      _router.pop();
+      await _wait(1000);
+      if (_wants('paused')) await _repeat('home_paused');
+      await _container.read(playbackProvider.notifier).resume();
+      await _wait(500);
+    }
+    if (_wants('long')) await _longTrack();
+    if (_wants('home_scroll')) {
+      final home = _find((w) => w is HomePage)!;
+      await _measure('home_scroll', () => _scroll(4000, home));
+    }
+    if (_wants('scroll')) await _queueScroll();
+    if (_wants('memory')) await _changeSongs();
+  }
+
+  Future<void> _openApp() async {
+    await useScratchData(howToRun: 'run it with dart run tool/perf.dart');
+    final data = await appDataDirectory();
+    keepCoverCacheIn(data);
+    final log = await Log.open(logDirectory(data), minimumLevel: LogLevel.info);
+    await configureAudioSession(log);
+    final storage = await openStorage(await databaseFile(data), log);
+    final media = await createMediaControls(
+      log,
+      notificationChannelName: 'perf',
+    );
+    runApp(
+      buildRoot(
+        overrides: [
+          logProvider.overrideWithValue(log),
+          appDatabaseProvider.overrideWithValue(storage.database),
+          savedQueueProvider.overrideWithValue(null),
+          savedSettingsProvider.overrideWithValue({
+            'appearance.theme': _env['PERF_THEME'] ?? 'dark',
+          }),
+          storageNoticeProvider.overrideWithValue(null),
+          mediaControlsProvider.overrideWithValue(media),
+          pluginHostProvider.overrideWith(
+            (ref) async => PluginHost(
+              bundles: await _bundles(),
+              log: log,
+              httpAdapter: _FakeBilibili(),
+            ),
+          ),
+          audioBackendOverride(() => createAudioBackend(log)),
+        ],
+      ),
+    );
+    await _binding.waitUntilFirstFrameRasterized;
+    _container = ProviderScope.containerOf(_find((w) => w is FmpApp)!);
+  }
+
+  /// 量首頁捲動時多放幾個一樣的音源：一張排行榜在 5K 全螢幕填不滿一頁，沒得捲。
+  Future<List<PluginBundle>> _bundles() async {
+    final bundles = await loadBundledPlugins(rootBundle);
+    if (!_only.contains('home_scroll')) return bundles;
+    final manifest = jsonDecode(bundles.first.manifest) as Map<String, Object?>;
+    return [
+      ...bundles,
+      for (var i = 2; i <= 8; i++)
+        PluginBundle(
+          manifest: jsonEncode({...manifest, 'id': '${manifest['id']}$i'}),
+          code: bundles.first.code,
+        ),
+    ];
+  }
+
+  /// 等 [id] 出聲；[ms] 內沒有就是 false。
+  Future<bool> _sounding(String id, int ms) async {
+    final watch = Stopwatch()..start();
+    while (watch.elapsedMilliseconds < ms) {
+      final now = _playing;
+      if (now?.track.ref.trackId == id &&
+          now!.status == PlaybackStatus.playing) {
+        return true;
+      }
+      await _wait(4);
+    }
+    return false;
+  }
+
+  /// 切到別的 App 時：這個 App 是在背景開的，還沒有自己說「在前景」以前，系統給
+  /// 的就是不在前面的狀態。播放頁暫停著，只剩裝飾性動畫會動，應該一格都不畫。
+  Future<void> _away() async {
+    unawaited(_router.push(playerPath));
+    await _wait(1200);
+    await _container.read(playbackProvider.notifier).pause();
+    await _wait(800);
+    final state = _binding.lifecycleState;
+    await _measure('away', () => _wait(1500), inFront: false);
+    if (state == AppLifecycleState.resumed) {
+      throw StateError('the app was opened in front, nothing to measure');
+    }
+    await _measure('back', () => _wait(1500));
+    _router.pop();
+    await _container.read(playbackProvider.notifier).resume();
+    await _wait(1000);
+  }
+
+  /// 系統還要這個視窗的畫面：看得到，而且排一格就真的畫出來。[inFront] 是假時
+  /// 不說自己在前景。
+  Future<bool> _drawing({bool inFront = true}) async {
+    if (inFront) {
+      _binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+    if (!_window.visible) return false;
+    _frames.clear();
+    _binding.scheduleForcedFrame();
+    for (var i = 0; i < 40; i++) {
+      await _wait(25);
+      if (_frames.isNotEmpty) return true;
+    }
+    return false;
+  }
+
+  /// 做 [times] 次 [body]，每次一筆：CPU、畫了幾格、有幾格太慢。GPU 由另一端在
+  /// 頭尾各讀一次，算整組的。播放的狀態與位置也記下來，由 `sampleProblem` 看對不對。
+  Future<void> _measure(
+    String name,
+    Future<void> Function() body, {
+    int times = 1,
+    bool inFront = true,
+  }) async {
+    final samples = <Map<String, Object?>>[];
+    final before = await _drawing(inFront: inFront);
+    await _tell('begin', {'name': name});
+    for (var i = 0; i < times; i++) {
+      final start = _playing;
+      final states = <String>[];
+      final tracks = <TrackRef>{};
+      final heard = _container.listen(playbackProvider, (_, now) {
+        final state = now?.status.name ?? 'none';
+        if (states.lastOrNull != state) states.add(state);
+        if (now != null) tracks.add(now.track.ref);
+      }, fireImmediately: true);
+      _scrolled = null;
+      final from = Timeline.now;
+      final cpu = cpuNanoseconds();
+      await body();
+      final used = cpuNanoseconds() - cpu;
+      final to = Timeline.now;
+      heard.close();
+      final end = _playing;
+      samples.add({
+        'name': name,
+        'states': states,
+        'tracks': tracks.length,
+        'moved':
+            ((end?.position ?? Duration.zero) -
+                    (start?.position ?? Duration.zero))
+                .inMilliseconds,
+        if (_scrolled case (final wheel, final scrolled)) ...{
+          'wheel': wheel,
+          'scrolled': scrolled,
+        },
+        'cpu': used / 10 / (to - from),
+        'from': from,
+        'to': to,
+      });
+    }
+    await _tell('end', {'name': name});
+    await _wait(150); // FrameTiming 每 100 毫秒送一批
+    final frames = [..._frames];
+    final resumed = _binding.lifecycleState == AppLifecycleState.resumed;
+    final drawn =
+        before && resumed == inFront && await _drawing(inFront: inFront);
+    for (final sample in samples) {
+      final from = sample.remove('from')! as int;
+      final to = sample.remove('to')! as int;
+      final own = [
+        for (final f in frames)
+          if (f.timestampInMicroseconds(ui.FramePhase.buildStart) case final at
+              when at >= from && at < to)
+            math.max(
+              f.buildDuration.inMicroseconds,
+              f.rasterDuration.inMicroseconds,
+            ),
+      ];
+      await _tell('sample', {
+        ...sample,
+        'drawn': drawn,
+        'seconds': (to - from) / 1e6,
+        'frames': own.length,
+        'fps': own.length * 1e6 / (to - from),
+        'slow': own.where((micros) => micros > 16700).length,
+        'worst': own.fold(0, math.max) / 1000,
+      });
+    }
+  }
+
+  /// 同一件事量 [_windows] 次，每次 1.5 秒。
+  Future<void> _repeat(String name) =>
+      _measure(name, () => _wait(1500), times: _windows);
+
+  /// 3 小時的長片，畫面上沒有等化器：只剩進度條在動。
+  Future<void> _longTrack() async {
+    final long = _track(9000, length: const Duration(hours: 3));
+    unawaited(_queue.playTemporarily(long));
+    if (!await _sounding(long.ref.trackId, 8000)) {
+      throw StateError('the long track never played: $_playing');
+    }
+    await _wait(1500);
+    await _measure('long_track', () => _wait(5000));
+    await _queue.returnToQueue();
+    await _wait(500);
+  }
+
+  /// 上一次 [_scroll] 用滾輪要捲多遠，與清單真的走了多遠（邏輯像素）。
+  (double, double)? _scrolled;
+
+  /// 滑鼠滾輪在 [list] 中間捲它的清單 [ms] 毫秒，每兩秒或捲到頭時換方向。
+  Future<void> _scroll(int ms, Element list) async {
+    final viewId = _binding.platformDispatcher.views.first.viewId;
+    final box = list.renderObject! as RenderBox;
+    final at = box.localToGlobal(box.size.center(Offset.zero));
+    final scrollable = _find((w) => w is Scrollable, within: list)!;
+    final position =
+        ((scrollable as StatefulElement).state as ScrollableState).position;
+    var (wheel, moved) = (0.0, 0.0);
+    var last = position.pixels;
+    void track() {
+      moved += (position.pixels - last).abs();
+      last = position.pixels;
+    }
+
+    position.addListener(track);
+    final watch = Stopwatch()..start();
+    var (down, turned) = (true, 0);
+    while (watch.elapsedMilliseconds < ms) {
+      final now = watch.elapsedMilliseconds;
+      final atEnd = (down ? position.extentAfter : position.extentBefore) == 0;
+      if (atEnd || now - turned >= 2000) (down, turned) = (!down, now);
+      _binding.handlePointerEvent(
+        PointerScrollEvent(
+          viewId: viewId,
+          position: at,
+          scrollDelta: Offset(0, down ? 28 : -28),
+        ),
+      );
+      wheel += 28;
+      await _wait(8);
+    }
+    position.removeListener(track);
+    _scrolled = (wheel, moved);
+  }
+
+  /// 佇列面板要 1200 寬才常駐；量完換回原來的大小。
+  Future<void> _queueScroll() async {
+    if (_size.$1 < 1200) _resize(1200, 700);
+    await _wait(1500);
+    final list = _find((w) => w is UpNext);
+    if (list == null) throw StateError('the queue panel is not on screen');
+    // 先捲一趟：第一次出現的封面要解碼，那是載入，不是捲動。
+    await _scroll(1000, list);
+    await _measure('queue_scroll', () => _scroll(4000, list));
+    _resize(_size.$1, _size.$2);
+    await _wait(800);
+  }
+
+  /// 連換歌：每次都要換到佇列的下一首並出聲，才換再下一首；有一首沒有就停下。前
+  /// [_warmUp] 首填滿圖片快取，不算。記憶體在換之前與換完各量一次。
+  Future<void> _changeSongs() async {
+    await _queue.playAt(0);
+    var at = 0;
+    Future<int> change(int count) async {
+      for (var i = 0; i < count; i++) {
+        unawaited(_queue.next());
+        if (!await _sounding(_id(++at), 3000)) return i;
+      }
+      return count;
+    }
+
+    Future<List<double>> footprints() async {
+      await _wait(1000);
+      return [
+        for (var i = 0; i < 9; i++)
+          await _wait(100).then((_) => footprintMegabytes(pid)),
+      ];
+    }
+
+    final drawn = await _drawing();
+    final warm =
+        await _sounding(_id(0), 3000) && await change(_warmUp) == _warmUp;
+    final start = await footprints();
+    final watch = Stopwatch()..start();
+    final played = warm ? await change(_songs) : 0;
+    final seconds = watch.elapsedMilliseconds / 1000;
+    await _tell('memory', {
+      'start': start,
+      'end': await footprints(),
+      'drawn': drawn && await _drawing(),
+      'songs': _songs,
+      'played': played,
+      'seconds': seconds,
+    });
+  }
+
+  static const _warmUp = 50;
+}

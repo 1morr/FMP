@@ -82,7 +82,8 @@ app/
                 共用的 host.d.ts、build.mjs、package.json
   test/
   integration_test/
-  tool/check.dart
+  tool/check.dart   閘門
+  tool/perf.dart    性能檢查；量測用的 App 在 `tool/perf/`
 ```
 
 ## 依賴規則
@@ -93,6 +94,7 @@ app/
 - `domain/` 是純 Dart，不得 import Flutter（`dart:ui` 與依賴 Flutter 的套件），經其他模組間接帶進來也不行：從 `domain/` 沿 `package:fmp/` 的 import 往下走，整條鏈上不得出現 Flutter；鏈上都是純 Dart 的檔（例如 `core/` 的錯誤分類）可以 import。哪裡都能用的套件在依賴規則測試裡分成純 Dart 與依賴 Flutter 兩類。
 - 不用 Flutter 內建的 `package:flutter/material.dart`、`cupertino.dart`，改用 `material_ui`（事實 T1）。
 - 鍵盤焦點的捲動只走一條路：外殼在使用者按 Tab 或方向鍵後發 `FocusMovedNotification`，頁面用 `revealInPage` 捲（`ui/shell/shell_page.dart`）；桌面表格用 `TableFocus` 與 `SelectedRow`（`ui/common/table_focus.dart`），不自己寫捲動與開選單。
+- 會一直動的裝飾性動畫（等化器、播放頁背景、進度條）走共用的拍子 `SharedBeat`、`PacedClock`（`ui/common/paced_clock.dart`），不用 `Ticker` 或 `repeat()`：視窗裡有玻璃時，多畫一格就是整個視窗重新合成一次。`test/architecture/repeating_animation_guard_test.dart` 擋，例外只有載入中的圈。
 - 只有玻璃元件 `app/glass/` 能 import `liquid_glass_easy`，畫面一律用 `Glass`（brief §11）。
 - 音源專屬的邏輯只能在 `app/plugins/` 裡；Dart 端不得出現音源識別碼的字面值分支（ADR 0038）。
 - 由一支掃 `app/lib/` 的 import（含條件式 import）與識別碼的 Dart 測試強制，並在測試檔內做雙向變異驗證；不自寫 analyzer lint 套件（flutter/flutter#187999）。已接上。
