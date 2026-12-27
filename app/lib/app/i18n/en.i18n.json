@@ -50,7 +50,7 @@
       "region": "“${title}” isn’t available in your region.",
       "copyright": "“${title}” was taken down for copyright.",
       "membership": "“${title}” needs a membership to play.",
-      "trialOnly": "Only a preview of “${title}” is available.",
+      "trialOnly": "The full version of “${title}” needs a payment on ${source}.",
       "notFound": "Couldn’t find “${title}”. It may have been deleted.",
       "parseFailure": "“${title}” can’t play: ${source} sent a response FMP doesn’t understand.",
       "sourceUnsupported": "${source} doesn’t support playback, so “${title}” can’t play.",

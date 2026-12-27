@@ -50,7 +50,7 @@
       "region": "「${title}」在目前的地區無法播放。",
       "copyright": "「${title}」因版權已下架。",
       "membership": "「${title}」需要會員才能播放。",
-      "trialOnly": "「${title}」只能試聽。",
+      "trialOnly": "「${title}」要在${source}付費才能聽完整版。",
       "notFound": "找不到「${title}」，可能已被刪除。",
       "parseFailure": "「${title}」無法播放：讀不懂${source}的回應。",
       "sourceUnsupported": "${source}不支援播放，「${title}」無法播放。",

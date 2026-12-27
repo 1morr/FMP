@@ -163,6 +163,9 @@ async function resolveStream({
   const data = await apiGet(
     `${PLAYURL_URL}?bvid=${bvid}&cid=${cid}&fnval=${FNVAL_DASH}`
   );
+  if (isPreview(data)) {
+    throw new PluginError("unavailable_trial_only", "playurl with only a preview");
+  }
   const audio = bestAudio(data?.dash?.audio);
   return {
     url: audio.url,
@@ -172,6 +175,16 @@ async function resolveStream({
     bitrate: audio.bandwidth,
     segmentBase: audio.segmentBase
   };
+}
+var PREVIEW_MARGIN_MS = 3e3;
+function isPreview(data) {
+  if (data?.dash || !Array.isArray(data?.durl)) return false;
+  let given = 0;
+  for (const part of data.durl) {
+    if (typeof part?.length !== "number") return false;
+    given += part.length;
+  }
+  return given > 0 && typeof data.timelength === "number" && given + PREVIEW_MARGIN_MS < data.timelength;
 }
 async function partCid(bvid, page) {
   const data = await apiGet(`${PAGELIST_URL}?bvid=${bvid}`);

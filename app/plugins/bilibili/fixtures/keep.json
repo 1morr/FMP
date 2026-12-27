@@ -25,7 +25,9 @@
     "data.dash.audio.SegmentBase.Initialization",
     "data.dash.audio.SegmentBase.indexRange",
     "data.dash.audio.segment_base.initialization",
-    "data.dash.audio.segment_base.index_range"
+    "data.dash.audio.segment_base.index_range",
+    "data.durl.length",
+    "data.timelength"
   ],
   "listParts": [
     "code",

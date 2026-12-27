@@ -1,5 +1,5 @@
 // Bilibili 插件。插件能力：search（brief 事實 F20、F26、F27）、resolveStream
-// （事實 F1、F4、F5、F6、F21、F24）、listParts（事實 F1、F21、F27）、
+// （事實 F1、F4、F5、F6、F21、F24、F29）、listParts（事實 F1、F21、F27）、
 // trackInfo（事實 F1）、charts（事實 F28）。
 //
 // 曲目 id 照 B 站影片頁網址的慣例（`/video/<bvid>?p=<分 P>`）：`<bvid>` 是
@@ -259,7 +259,10 @@ export async function resolveStream({
   const cid = await partCid(bvid, page);
   const data = (await apiGet(
     `${PLAYURL_URL}?bvid=${bvid}&cid=${cid}&fnval=${FNVAL_DASH}`,
-  )) as { dash?: { audio?: unknown } } | undefined;
+  )) as Playurl | undefined;
+  if (isPreview(data)) {
+    throw new PluginError('unavailable_trial_only', 'playurl with only a preview');
+  }
   const audio = bestAudio(data?.dash?.audio);
   return {
     url: audio.url,
@@ -269,6 +272,33 @@ export async function resolveStream({
     bitrate: audio.bandwidth,
     segmentBase: audio.segmentBase,
   };
+}
+
+interface Playurl {
+  dash?: { audio?: unknown };
+  durl?: unknown;
+  timelength?: unknown;
+}
+
+/** 片段比全片短這麼多毫秒以上才算試看；整支影片的兩個長度本來就會差一點。 */
+const PREVIEW_MARGIN_MS = 3000;
+
+/**
+ * 只給試看片段（事實 F29）：充電專屬的影片，沒付費時沒有 DASH，`durl` 是一段
+ * MP4，加起來比全片（`timelength`）短。
+ */
+function isPreview(data: Playurl | undefined): boolean {
+  if (data?.dash || !Array.isArray(data?.durl)) return false;
+  let given = 0;
+  for (const part of data.durl as ({ length?: unknown } | null)[]) {
+    if (typeof part?.length !== 'number') return false;
+    given += part.length;
+  }
+  return (
+    given > 0 &&
+    typeof data.timelength === 'number' &&
+    given + PREVIEW_MARGIN_MS < data.timelength
+  );
 }
 
 /** 第 [page] 個分 P 的 cid；匿名查 cid 走 pagelist（brief 事實 F1）。 */

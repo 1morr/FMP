@@ -75,7 +75,7 @@ ToastMessage _reasonToast(
       UnavailableReason.region => s.region(title: title),
       UnavailableReason.copyright => s.copyright(title: title),
       UnavailableReason.membershipRequired => s.membership(title: title),
-      UnavailableReason.trialOnly => s.trialOnly(title: title),
+      UnavailableReason.trialOnly => s.trialOnly(title: title, source: source),
     }, icon: FmpIcons.warn),
     NotFound() => ToastMessage(s.notFound(title: title), icon: FmpIcons.warn),
     ParseFailure() => ToastMessage(

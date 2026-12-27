@@ -92,7 +92,7 @@ void main() {
     (
       'trial only',
       failed(const Unavailable(UnavailableReason.trialOnly)),
-      '「晴天」只能試聽。',
+      '「晴天」要在Demo付費才能聽完整版。',
       FmpIcons.warn,
       false,
     ),

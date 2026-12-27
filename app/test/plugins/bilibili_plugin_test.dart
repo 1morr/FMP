@@ -909,6 +909,39 @@ void main() {
         await expectError('BV1xx411c7mD', isA<RateLimited>());
       });
 
+      // 充電專屬的影片（事實 F29）：沒有 DASH，只給一段比全片短的 MP4。
+      test('a playurl response with only a preview is trial only', () async {
+        respond = (url) => url.path == '/x/player/playurl'
+            ? FakeResponse.json(
+                ok({
+                  'timelength': 280984,
+                  'durl': [
+                    {'length': 94993, 'url': 'https://example.com/a.mp4'},
+                  ],
+                }),
+              )
+            : video(url);
+        await expectError(
+          'BV1xx411c7mD',
+          unavailable(UnavailableReason.trialOnly),
+        );
+      });
+
+      test('a whole video without DASH audio is a ParseFailure', () async {
+        respond = (url) => url.path == '/x/player/playurl'
+            ? FakeResponse.json(
+                ok({
+                  'timelength': 280984,
+                  'durl': [
+                    {'length': 140000, 'url': 'https://example.com/a.flv'},
+                    {'length': 140900, 'url': 'https://example.com/b.flv'},
+                  ],
+                }),
+              )
+            : video(url);
+        await expectError('BV1xx411c7mD', isA<ParseFailure>());
+      });
+
       test('a playurl response without DASH audio is a ParseFailure', () async {
         respond = (url) => url.path == '/x/player/playurl'
             ? FakeResponse.json(
