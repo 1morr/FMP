@@ -17,17 +17,16 @@ import 'package:material_ui/material_ui.dart';
 import '../../test/support/shell.dart';
 import 'driver.dart';
 
-/// 票 19c 的空狀態並排截圖（和 `docs/design/library.html`、`queue.html`、
-/// `search.html` 的空狀態比對，看三頁圖示同高）：搜尋換成假的「找不到」，不
-/// 打插件（App 打包的 bilibili 插件只用來畫音源標識；首頁照常抓一次榜），深淺
-/// 色用測試綁定切。
+/// 空的頁面的截圖（和根目錄 `DESIGN.md` 第 12 節比對）：音樂庫沒有歌單、搜尋
+/// 找不到。搜尋換成假的「找不到」，不打插件（App 打包的 bilibili 插件只用來畫
+/// 音源標識；首頁照常抓一次榜），深淺色用測試綁定切。
 /// macOS 截寬版（1280×800）與中寬度（960×720），手機平台截窄版：
 ///
 ///     dart run tool/real_run.dart -d macos --out build/real_run-empty integration_test/real_run/empty_states_run.dart
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('library, queue and search empty states line up', (tester) async {
+  testWidgets('library and search show their empty pages', (tester) async {
     final run = RealRun.attach(tester);
     final logDir = Directory.systemTemp.createTempSync('fmp_empty_states_');
     final log = await tester.runAsync(

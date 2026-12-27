@@ -38,6 +38,12 @@ void searchFor(WidgetRef ref, String query) {
   ref.read(searchProvider.notifier).search(query);
 }
 
+/// 清空搜尋欄，把游標放回去（找不到時的按鈕）。
+void startSearchOver(WidgetRef ref) {
+  ref.read(searchQueryProvider).clear();
+  ref.read(searchFocusRequestProvider.notifier).request();
+}
+
 /// 音源篩選：只看哪個插件的結果，null 是全部。換搜尋時留著（設計稿：篩選
 /// 記住上一次的選擇），App 重開回到全部。
 final searchFilterProvider = NotifierProvider<SearchFilter, String?>(

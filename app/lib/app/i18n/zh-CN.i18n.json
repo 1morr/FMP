@@ -125,7 +125,7 @@
     },
     "empty": {
       "title": "找不到「$query」",
-      "body": "没有相符的曲目。试试少一点关键词，或检查有没有错字。"
+      "startOver": "清除，重新搜索"
     },
     "allLoaded": "已加载全部",
     "actions": {

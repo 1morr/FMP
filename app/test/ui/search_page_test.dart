@@ -24,11 +24,10 @@ import 'package:fmp/ui/common/format.dart';
 import 'package:fmp/ui/search/search_field.dart';
 import 'package:fmp/ui/search/search_page.dart';
 import 'package:fmp/ui/search/search_rows.dart';
-import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/ui/common/empty_state.dart';
 import 'package:fmp/ui/search/search_parts.dart';
-import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:fmp/ui/shell/phone_dock.dart';
+import 'package:fmp/ui/common/fmp_button.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
@@ -567,68 +566,91 @@ void main() {
       expect(find.text('連不上網路。'), findsOneWidget);
     });
 
-    testWidgets('nothing found when every source came back empty', (
-      tester,
-    ) async {
-      await start(
-        tester,
-        phone,
-        state: SearchState(
-          query: '夜',
-          sources: [
-            SourceResults(
-              manifest: _songsManifest,
-              pages: const [[]],
-              isEnd: true,
-            ),
-          ],
-        ),
-      );
-      expect(find.text('找不到「夜」'), findsOneWidget);
-      expect(find.text('線上結果'), findsNothing);
-    });
+    SearchState nothing(String query) => SearchState(
+      query: query,
+      sources: [
+        SourceResults(manifest: _songsManifest, pages: const [[]], isEnd: true),
+      ],
+    );
+    final searchAgain = find.widgetWithText(FmpButton, '清除，重新搜尋');
 
-    // 空狀態的圖示和音樂庫、佇列在同一個高度（`EmptyState.topOf`），取的是
-    // 搜尋頁放得下頁首與篩選列、再留 120 的位置。
-    for (final (name, size, mouse) in [
-      ('phone', phone, false),
-      ('tablet', tablet, false),
-      ('13-inch iPad', const Size(1376, 1032), false),
-      ('medium window', const Size(960, 720), true),
-      ('desktop', desktop, true),
+    // 找不到（根目錄 `DESIGN.md` 第 12 節）：一句話和一顆按鈕，沒有圖示與說明。
+    for (final (name, size, mouse, titleSize) in [
+      ('phone', phone, false, 20.0),
+      ('tablet', tablet, false, 20.0),
+      ('medium window', const Size(960, 720), true, 17.0),
+      ('desktop', desktop, true, 17.0),
     ]) {
-      testWidgets('$name: nothing found puts the icon at the shared empty '
-          'state height, 120 clear of the filter bar', (tester) async {
-        await start(
-          tester,
-          size,
-          mouse: mouse,
-          state: SearchState(
-            query: '夜',
-            sources: [
-              SourceResults(
-                manifest: _songsManifest,
-                pages: const [[]],
-                isEnd: true,
-              ),
-            ],
+      testWidgets('$name: nothing found shows one line and a way to start '
+          'over', (tester) async {
+        await start(tester, size, mouse: mouse, state: nothing('夜'));
+        final title = find.text('找不到「夜」');
+        expect(tester.widget<Text>(title).style!.fontSize, titleSize);
+        expect(find.text('線上結果'), findsNothing);
+        expect(
+          tester.getRect(title).top -
+              tester.getRect(find.byType(SearchFilterBar)).bottom,
+          128,
+        );
+        expect(
+          tester.getRect(searchAgain).top - tester.getRect(title).bottom,
+          16,
+        );
+        expect(
+          tester.getCenter(searchAgain).dx,
+          moreOrLessEquals(tester.getCenter(title).dx, epsilon: .5),
+        );
+        expect(find.byType(EmptyState), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(EmptyState),
+            matching: find.byType(FmpIcon),
           ),
+          findsNothing,
         );
-        final box = find.byKey(EmptyState.iconKey);
-        final context = tester.element(box);
-        final icon = tester.getRect(box);
-        expect(
-          icon.top,
-          ShellInsets.of(context).top +
-              EmptyState.topOf(FormFactor.of(context)),
-        );
-        expect(
-          icon.top - tester.getRect(find.byType(SearchFilterBar)).bottom,
-          moreOrLessEquals(120, epsilon: 2),
-        );
+
+        await tester.tap(searchAgain);
+        await tester.pumpAndSettle();
+        final field = tester.widget<TextField>(find.byType(TextField));
+        expect(field.controller!.text, isEmpty);
+        expect(field.focusNode!.hasFocus, isTrue);
+        expect(title, findsNothing);
         done();
       });
     }
+
+    testWidgets('desktop: Tab reaches the button that starts over and Enter '
+        'presses it', (tester) async {
+      await start(tester, desktop, mouse: true, state: nothing('夜'));
+      bool focused() => tester
+          .widgetList<FocusRing>(
+            find.descendant(of: searchAgain, matching: find.byType(FocusRing)),
+          )
+          .single
+          .visible;
+      for (var i = 0; i < 20 && !focused(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+      }
+      expect(focused(), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller!.text, isEmpty);
+      expect(field.focusNode!.hasFocus, isTrue);
+      done();
+    });
+
+    testWidgets('phone: a very long query takes two lines at most', (
+      tester,
+    ) async {
+      final query = '夜行列車' * 20;
+      await start(tester, phone, state: nothing(query));
+      final title = tester.getRect(find.text('找不到「$query」'));
+      expect(title.height, 50);
+      expect(title.left, greaterThanOrEqualTo(20));
+      expect(title.right, lessThanOrEqualTo(370));
+    });
 
     testWidgets('skeleton rows hold the place while sources are loading', (
       tester,

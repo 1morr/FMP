@@ -125,7 +125,7 @@
     },
     "empty": {
       "title": "No results for “$query”",
-      "body": "No matching tracks. Try fewer keywords, or check the spelling."
+      "startOver": "Clear and search again"
     },
     "allLoaded": "That's everything",
     "actions": {
