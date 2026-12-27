@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/platform/phone_sized_window.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,7 +26,8 @@ void main() {
   testWidgets(
     'leaves room for the window buttons only at phone width',
     (tester) async {
-      expect(await topInsetAt(tester, 390), 32);
+      final macOS = defaultTargetPlatform == TargetPlatform.macOS;
+      expect(await topInsetAt(tester, 390), macOS ? 40 : 32);
       expect(await topInsetAt(tester, 720), 0);
     },
     variant: const TargetPlatformVariant({

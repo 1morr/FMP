@@ -185,6 +185,7 @@ M0 留下的（票 12 歸屬）：
 驗收與回顧時留下、沒有排進任何里程碑的項目，每條一行、附出處。有 repro 或使用者要求再開票。
 
 - 播放的兩個極少見情況（票 069 第三輪審查）：臨時播放連續播不了、又剛好移除了最後一首，停下來後連續失敗的次數沒有歸零，下一首播不了時會提早停住；暫停時拖過進度、再清空佇列、又加回同一首，會從剛才拖到的地方開始。
+- macOS 螢幕的可用高度小於 560（視窗最小高度）時，雙擊放大、移開、再雙擊，回不到原本的大小：系統把放大的框夾到可用範圍，比 App 算的矮（票 071 第四輪審查；要 1280×720 的螢幕加很大的 Dock 才會遇到）。位置在 `app/macos/Runner/MainFlutterWindow.swift` 的 `fullFrame` 與夾框，之後改到再修。
 - `osascript -e 'quit app "FMP Dev"'` 回 -128，原因沒查（M0 票 12 的觀察）；只影響 macOS 實跑指令的收尾。
 - 把 `ADB_MDNS=0` 放進擁有者的登入環境（含 Orca）：擁有者機器的設定，不是 repo 的事（M0 票 02b；docs/development.md〈其他已知怪癖〉）。
 - Flutter 從 3.47.5 升到 3.50（2026-11-11 發佈，內建 Material 從這版起 deprecated，事實 T1）：升級前照 ARCHITECTURE〈風險與回寫點〉用 inappwebview 的實驗重建 iOS、macOS，四平台重驗；M1 開工時決定不在設計系統的票裡升。升級時查 macOS 縮放閃退的上游修正 flutter/flutter#192522 收錄了沒，收錄就刪 `app/macos/Runner/BackBufferCacheSizeCheck.swift` 與 `RunnerTests` 的 `WindowResizeTests`（事實 M17，M1 票 16b）；3.50 不含它。

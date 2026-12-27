@@ -2,7 +2,6 @@ import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
-import 'package:fmp/platform/window_chrome.dart';
 import 'package:fmp/platform/traffic_lights.dart';
 import 'package:fmp/platform/window_drag.dart';
 import 'package:fmp/ui/shell/destination.dart';
@@ -11,7 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// 中寬度的玻璃細欄（`FMP.rail`，`docs/design/DESIGN.md`〈中寬度〉）：搜尋、首頁、
 /// 音樂庫，底部設定。搜尋是項目不是欄位。歌單在 M3 才有，所以沒有
-/// 分隔線、歌單封面與新建鈕。外框寬 72（觸控 80）。
+/// 分隔線、歌單封面與新建鈕。外框寬 [width]。
 class NavRail extends StatelessWidget {
   const NavRail({
     super.key,
@@ -21,7 +20,7 @@ class NavRail extends StatelessWidget {
   });
 
   /// 外框寬度。
-  static double widthOf({required bool touch}) => touch ? 80 : 72;
+  static const double width = 80;
 
   final Destination current;
   final bool touch;
@@ -40,7 +39,6 @@ class NavRail extends StatelessWidget {
         onTap: () => onSelect(d),
       ),
     );
-    final lights = !touch && WindowChrome.insetTrafficLights;
     return Glass(
       variant: GlassVariant.side,
       radius: touch ? 22 : 16,
@@ -55,14 +53,10 @@ class NavRail extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 紅綠燈的位置（`.rail .lights`：上內距 14、左內縮 7，加高 38），
-              // 也是拖動視窗的地方。
+              // 紅綠燈的位置，也是拖動視窗的地方。
               if (!touch)
-                TrafficLightsArea(
-                  spot: navRailLights.spot,
-                  child: WindowDragArea(
-                    child: SizedBox(height: lights ? 52 : 6),
-                  ),
+                const WindowDragArea(
+                  child: TrafficLightsGap(shown: 52, hidden: 6),
                 ),
               item(Destination.search),
               item(Destination.home),

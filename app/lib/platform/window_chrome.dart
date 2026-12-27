@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 /// 判斷平台（architecture〈依賴規則〉）。
 abstract final class WindowChrome {
   /// macOS 的標題列透明、疊在內容上（`macos/Runner/MainFlutterWindow.swift`），
-  /// 側欄與細欄頂端要讓出紅綠燈的位置，燈位由 `TrafficLightsArea` 告訴原生端。
+  /// 內容頂端要讓出紅綠燈的位置，燈位由 `TrafficLights` 告訴原生端。
   static bool get insetTrafficLights =>
       defaultTargetPlatform == TargetPlatform.macOS;
 
@@ -28,8 +28,10 @@ abstract final class WindowChrome {
       captionButtons ? captionButtonSize.height : 0;
 
   /// 視窗縮到手機寬時，頂端讓給紅綠燈或視窗鈕的高度（`PhoneSizedWindow`）。
-  static double get phoneTopInset => insetTrafficLights
-      ? 32
+  /// [trafficLights] 是紅綠燈現在在不在視窗裡（全螢幕分割畫面也會是手機寬）。
+  /// 紅綠燈的下緣離頂 36，再空 4；頂列的按鈕自己上下還各留 4。
+  static double phoneTopInset({required bool trafficLights}) => trafficLights
+      ? 40
       : captionButtons
       ? captionButtonSize.height
       : 0;

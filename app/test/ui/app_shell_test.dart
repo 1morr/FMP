@@ -1,6 +1,8 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:fmp/ui/shell/shell_controls.dart';
+import 'package:fmp/platform/traffic_lights.dart';
 import 'package:fmp/ui/shell/caption_buttons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/app.dart';
@@ -573,35 +575,51 @@ void main() {
         if (call.method == 'setTrafficLights') call.arguments,
     ];
 
-    // 燈位照稿（docs/design/assets/fmp.css）：側欄 `.side .lights` 離側欄內容
-    // 左緣 8、細欄 `.rail .lights` 離細欄內容左緣 7，上內距都是 14；框是側欄
-    // 與細欄的內容寬（側欄 8＋內距 8 到 256−8、細欄 8＋內距 6 到 80−6）。
-    for (final (size, spot) in [
-      (desktop, {'x': 24.0, 'y': 22.0, 'minX': 16.0, 'maxX': 248.0}),
-      (
-        const Size(960, 720),
-        {'x': 21.0, 'y': 22.0, 'minX': 14.0, 'maxX': 74.0},
-      ),
-    ]) {
-      testWidgets('tells macOS where the lights go in the ${size.width} wide '
-          'layout', (tester) async {
-        debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-        addTearDown(() => debugDefaultTargetPlatformOverride = null);
-        await start(tester, size);
-        expect(sent().last, spot);
-        debugDefaultTargetPlatformOverride = null;
-      });
-    }
-
-    testWidgets('moves the lights when the layout changes width', (
-      tester,
-    ) async {
+    testWidgets('stay in one place from phone width to the sidebar, clear of '
+        'everything on the page', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      await start(tester, desktop);
-      tester.view.physicalSize = const Size(960, 720);
-      await tester.pumpAndSettle();
-      expect(sent().last, {'x': 21.0, 'y': 22.0, 'minX': 14.0, 'maxX': 74.0});
+      await start(tester, const Size(360, 720));
+      final lights = trafficLightsOrigin & const Size(60, 14);
+      for (final width in [
+        360.0,
+        599.0,
+        600.0,
+        860.0,
+        1199.0,
+        1200.0,
+        1400.0,
+      ]) {
+        tester.view.physicalSize = Size(width, 720);
+        await tester.pumpAndSettle();
+        for (final element
+            in find
+                .byWidgetPredicate((w) => w is RichText || w is ShellButton)
+                .hitTestable()
+                .evaluate()) {
+          final box = element.renderObject! as RenderBox;
+          final rect = box.localToGlobal(Offset.zero) & box.size;
+          expect(
+            rect.overlaps(lights),
+            isFalse,
+            reason: 'at $width: ${element.widget} $rect',
+          );
+        }
+      }
+      expect(sent(), [
+        {'x': 18.0, 'y': 22.0},
+      ]);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('sit in the middle of the rail', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      await start(tester, const Size(960, 720));
+      expect(
+        (trafficLightsOrigin & const Size(60, 14)).center.dx,
+        tester.getCenter(find.byType(NavRail)).dx,
+      );
       debugDefaultTargetPlatformOverride = null;
     });
 

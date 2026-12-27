@@ -4,7 +4,6 @@ import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
-import 'package:fmp/platform/window_chrome.dart';
 import 'package:fmp/platform/traffic_lights.dart';
 import 'package:fmp/platform/window_drag.dart';
 import 'package:fmp/ui/search/search_field.dart';
@@ -59,16 +58,8 @@ class SideBar extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 紅綠燈的位置（`.side .lights`：上內距 14、左內縮 8，加高 40），
-            // 也是拖動視窗的地方。
-            TrafficLightsArea(
-              spot: sideBarLights.spot,
-              child: WindowDragArea(
-                child: SizedBox(
-                  height: WindowChrome.insetTrafficLights ? 54 : 8,
-                ),
-              ),
-            ),
+            // 紅綠燈的位置，也是拖動視窗的地方。
+            const WindowDragArea(child: TrafficLightsGap(shown: 54, hidden: 8)),
             Padding(
               // 觸控時欄位的點擊區 44 高，上下各吃掉 6、8 的間距（欄位看得到
               // 的 30 高位置不變）。
