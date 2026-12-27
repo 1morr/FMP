@@ -254,7 +254,8 @@ String _line(PerfSample s) {
   String n(String key) => (s[key]! as num).toStringAsFixed(1);
   return '  ${'${s['name']}'.padRight(15)} cpu ${n('cpu')}%  gpu ${n('gpu')}%  '
       '${n('fps')} fps  slow ${s['slow']}  worst ${n('worst')} ms  '
-      'load ${s['load']}${s['drawn'] == true ? '' : '  (not drawn)'}';
+      'load ${s['load']}${s['drawn'] == true ? '' : '  (not drawn)'}'
+      '${playbackProblem(s) == null ? '' : '  (wrong playback)'}';
 }
 
 /// 一分鐘的系統負載。

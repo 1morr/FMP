@@ -332,7 +332,7 @@ class _Run {
   }
 
   /// 做 [times] 次 [body]，每次一筆：CPU、畫了幾格、有幾格太慢。GPU 由另一端在
-  /// 頭尾各讀一次，算整組的。
+  /// 頭尾各讀一次，算整組的。播放的狀態與位置也記下來，由 `playbackProblem` 看對不對。
   Future<void> _measure(
     String name,
     Future<void> Function() body, {
@@ -343,13 +343,22 @@ class _Run {
     final before = await _drawing(inFront: inFront);
     await _tell('begin', {'name': name});
     for (var i = 0; i < times; i++) {
+      final start = _playing;
       final from = Timeline.now;
       final cpu = cpuNanoseconds();
       await body();
       final used = cpuNanoseconds() - cpu;
       final to = Timeline.now;
+      final end = _playing;
       samples.add({
         'name': name,
+        'before': start?.status.name ?? 'none',
+        'after': end?.status.name ?? 'none',
+        'sameTrack': start?.track.ref == end?.track.ref,
+        'moved':
+            ((end?.position ?? Duration.zero) -
+                    (start?.position ?? Duration.zero))
+                .inMilliseconds,
         'cpu': used / 10 / (to - from),
         'from': from,
         'to': to,

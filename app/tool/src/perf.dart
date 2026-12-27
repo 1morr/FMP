@@ -27,6 +27,34 @@ class PerfResult {
 /// App 端（`tool/perf/main.dart`）送回來的一段；`gpu` 由量的這一端補上。
 typedef PerfSample = Map<String, Object?>;
 
+/// 該暫停著量的段落；其他的都要一直在播。
+const pausedSegments = {'player_paused', 'home_paused', 'away', 'back'};
+
+/// 量這一筆時播放不是該有的樣子就說哪裡不對，對的是 null。沒在播時格數與 CPU 都
+/// 變低，光看數字反而最漂亮。
+///
+/// `before`、`after` 是頭尾的播放狀態，`moved` 是位置往前幾毫秒，`sameTrack` 是
+/// 頭尾同一首。
+String? playbackProblem(PerfSample sample) {
+  final before = sample['before'];
+  final after = sample['after'];
+  final moved = (sample['moved'] as num?)?.toDouble();
+  final paused = pausedSegments.contains(sample['name']);
+  final wanted = paused ? 'paused' : 'playing';
+  if (before != wanted || after != wanted) {
+    return 'playback went $before → $after, it has to stay $wanted';
+  }
+  if (sample['sameTrack'] != true) return 'playback went to another track';
+  final millis = (sample['seconds']! as num) * 1000;
+  // 位置一秒回報 5 次，頭尾各可能差一次；走不到一半就是中間停過。
+  final ok =
+      moved != null && (paused ? moved.abs() < 100 : moved >= millis / 2);
+  return ok
+      ? null
+      : 'the position moved ${moved?.round()} ms in ${millis.round()} ms '
+            'while $wanted';
+}
+
 /// 決定 0134 與 0144 的門檻。CPU 與 GPU 是百分比，一個 CPU 核心算 100。
 abstract final class PerfLimits {
   static const homeCpu = 12.0;
@@ -138,6 +166,16 @@ PerfResult _judge(
   required String unit,
   required bool below,
 }) {
+  // 音源是本機的：播不下去是播放壞了，不是環境，所以是不過，不是不算；也比視窗
+  // 有沒有畫面先看。
+  final problems = [for (final s in samples) ?playbackProblem(s)];
+  if (problems.isNotEmpty) {
+    return PerfResult(
+      title,
+      PerfVerdict.fail,
+      '${problems.first} (${problems.length} of ${samples.length})',
+    );
+  }
   final hidden = samples.where((s) => s['drawn'] != true).length;
   if (hidden > 0) {
     return PerfResult(
@@ -178,18 +216,18 @@ PerfResult _judgeMemory(PerfSample memory) {
   final songs = memory['songs']! as int;
   final silent = memory['silent']! as int;
   final title = '$songs songs in a row: memory growth';
+  if (silent > 0) {
+    return PerfResult(
+      title,
+      PerfVerdict.fail,
+      '$silent of $songs songs never played',
+    );
+  }
   if (memory['drawn'] != true) {
     return PerfResult(
       title,
       PerfVerdict.void_,
       'the window was not being drawn (covered, or the display is off)',
-    );
-  }
-  if (silent > songs ~/ 20) {
-    return PerfResult(
-      title,
-      PerfVerdict.void_,
-      '$silent songs never played, so they were not really changed',
     );
   }
   final values = [

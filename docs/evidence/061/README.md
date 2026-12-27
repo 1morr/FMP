@@ -33,6 +33,7 @@
 | 等化器改回每格重畫 | 改了重建再跑：27.7%、59.9 格 | 兩項 `FAIL` |
 | 靜態檢查抓得到 | 在等化器加 `..repeat()` | 紅，指出 `equalizer.dart:23` |
 | 視窗被蓋住 | `--cover` 排到桌布底下：`raw/covered.txt` | 四項都 `VOID`、退出碼 2 |
+| 沒有在播（審查後補） | `perf_test`：暫停、失敗、停住、換了一首、該暫停卻在播、有歌沒出聲，先紅後綠 | 都 `FAIL`、退出碼 1。實跑還沒做 |
 | 減少動態效果 | `quiet_playback_test`、`ambient_colors_test` | 一格都不畫 |
 
 `raw/covered.txt` 是在 `f6e0b605` 之後的修正上跑的（視窗往左伸出螢幕、只看執行檔判斷 App 開著沒有），就是這份證據的那個 commit。
