@@ -402,6 +402,31 @@ void main() {
       });
     }
 
+    // 擁有者 2026-12-27：選單開著時拖視窗，那一列移走了，選單留在原地。
+    testWidgets('resizing the window closes an open menu and keeps the '
+        'setting', (tester) async {
+      await start(tester, const Size(1280, 800));
+      await tap(tester, find.text('臨時播放結束後'));
+      expect(menuItem('從頭播'), findsOneWidget);
+
+      tester.view.physicalSize = const Size(1279, 800);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('從頭播'), findsNothing);
+      expect(
+        containerOf(tester).read(temporaryPlayRewindProvider),
+        const Duration(seconds: 10),
+      );
+
+      // 關掉之後還能再打開。
+      await tap(tester, find.text('臨時播放結束後'));
+      await tap(tester, menuItem('不倒退'));
+      expect(
+        containerOf(tester).read(temporaryPlayRewindProvider),
+        Duration.zero,
+      );
+    });
+
     // 擁有者 2026-12-27：最大化時設定比播放列偏左。
     for (final size in const [Size(1700, 900), Size(2560, 1320)]) {
       testWidgets('in a large window the settings sit on the same centre line '

@@ -81,10 +81,45 @@ Future<T?> showGlassMenu<T>({
       ),
       pageBuilder: (context, _, _) => CustomSingleChildLayout(
         delegate: _MenuPosition(at),
-        child: _GlassMenu<T>(entries: entries, touch: touch, header: header),
+        child: _CloseOnResize(
+          child: _GlassMenu<T>(entries: entries, touch: touch, header: header),
+        ),
       ),
     ),
   );
+}
+
+/// 視窗大小一變就關掉選單，什麼都不選（和 macOS 原生的選單一樣）：選單照打開
+/// 那一刻的位置放，底下的列移走之後就對不上了。
+class _CloseOnResize extends StatefulWidget {
+  const _CloseOnResize({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_CloseOnResize> createState() => _CloseOnResizeState();
+}
+
+class _CloseOnResizeState extends State<_CloseOnResize> {
+  Size? _opened;
+  bool _closing = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final size = MediaQuery.sizeOf(context);
+    _opened ??= size;
+    if (size == _opened || _closing) return;
+    _closing = true;
+    final route = ModalRoute.of(context)!;
+    // 正在排版，不能當場換路由。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route.isActive) route.navigator!.removeRoute(route);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// 選單左上角放在 [at]，超出畫面時往左、往上翻，離邊緣至少 8。
