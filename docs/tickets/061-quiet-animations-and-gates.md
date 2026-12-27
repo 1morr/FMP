@@ -53,7 +53,7 @@ needs: 069
 索引在 [`docs/evidence/061/README.md`](../evidence/061/README.md)，程式是 `e05daa04`；回報在 [`report.md`](../evidence/061/report.md)。
 
 - 5K 全螢幕（`62eb20df`）：播放頁 GPU 7.1%，過；首頁捲動 24.1%，**沒過** 12% 的門檻。擁有者 2026-12-27 同意不擋這張，另開票 072 查。
-- 合併後（含票 071）：iPhone 模擬器的 8 個 `integration_test` 檔全過，2026-12-27。
+- 合併後（含票 071）：iPhone 模擬器的 8 個 `integration_test` 檔全過（`7cc1d72b`）；加上播放列拿掉墊色後（`e7269129`），macOS 的原生測試與同樣 8 個檔全過，`dart run tool/perf.dart` 九項全過：首頁 CPU 7.4%、播放頁 8.9%、播放頁暫停 8.6%、換 300 首記憶體 +10.3 MB（160 Hz，2026-12-27）。
 
 ## Review
 
