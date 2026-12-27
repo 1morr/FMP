@@ -16,6 +16,7 @@ import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/common/equalizer.dart';
 import 'package:fmp/ui/common/paced_clock.dart';
+import 'package:fmp/ui/common/smooth_progress.dart';
 import 'package:fmp/ui/now_playing/spine.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -147,7 +148,11 @@ void main() {
     late PluginHost host;
     late _FakePlayback playback;
 
+    /// 系統時間被調整了多少；真的過了多久不受影響。
+    var clockChange = Duration.zero;
+
     setUp(() async {
+      clockChange = Duration.zero;
       logDir = Directory.systemTemp.createTempSync('fmp_quiet_playback_');
       log = await Log.open(logDir, minimumLevel: LogLevel.debug);
       host = PluginHost(
@@ -211,8 +216,11 @@ void main() {
                 queueProvider.overrideWith(
                   () => _FakeQueue(Queue.empty.add([track])),
                 ),
+                progressStopwatchProvider.overrideWithValue(
+                  tester.binding.clock.stopwatch,
+                ),
                 playbackClockProvider.overrideWithValue(
-                  () => tester.binding.clock.now(),
+                  () => tester.binding.clock.now().add(clockChange),
                 ),
               ],
             ),
@@ -263,6 +271,23 @@ void main() {
         expect(await run(const Duration(seconds: 10)), lessThan(20));
       },
     );
+
+    for (final change in const [Duration(hours: 1), Duration(hours: -1)]) {
+      playing(
+        'the progress does not jump when the system time changes by '
+        '${change.inHours} h',
+        const Duration(seconds: 30),
+        (tester, run) async {
+          final progress = tester.widget<Spine>(find.byType(Spine)).progress;
+          final before = progress.value;
+          clockChange = change;
+          // 下一次回報之前。
+          await tester.binding.delayed(const Duration(milliseconds: 100));
+          expect(progress.value, greaterThan(before));
+          expect(progress.value, closeTo(before + .1 / 30, .003));
+        },
+      );
+    }
 
     playing(
       'the progress moves one physical pixel at a time between the '

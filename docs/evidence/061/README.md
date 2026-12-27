@@ -37,4 +37,18 @@
 | 沒有在播，實跑（`47899b9e`，160 Hz、800×600） | `raw/playback.txt`：正常一輪；另一輪用沒提交的臨時修改，在首頁第三次取樣途中暫停 | 正常：九項全過、退出碼 0。暫停：兩項 `FAIL`、退出碼 1，只看 CPU 中位數（7.5%）會過 |
 | 減少動態效果 | `quiet_playback_test`、`ambient_colors_test` | 一格都不畫 |
 
+## 第二次審查打回後
+
+審查打回的是 `8387a8c5`。上面的 300 首記憶體是用舊的算法（第 20 首比第 280 首）。
+
+| 問題 | 改成 | 先紅後綠的測試 |
+| --- | --- | --- |
+| 系統時間被調整時進度條會跳 | 用碼錶，不用時鐘 | `quiet_playback_test`：往前、往後各調一小時，改前是 100% 與 0% |
+| 5K 首頁一張榜填不滿、沒得捲，仍判過 | 量首頁捲動時放 8 個音源；走不到滾輪要求的一半就 `FAIL` | `perf_test`〈a list that does not scroll fails〉 |
+| 不捲、不換歌也過 | 記下清單走了多遠；每次要換到佇列的下一首並出聲，少一首就 `FAIL` | 同上，與〈a song that never played fails〉 |
+| 記憶體比的是第 20 與第 280 首 | 第 0 首與第 300 首，各量 9 次取中位數 | 〈memory compares song 0 with the last song〉 |
+| 取樣中途停過又接著播，仍判過 | 聽整段的播放狀態與曲目 | 〈paused, failed, stuck or on another track〉 |
+| GPU 讀不到時當成 0 | `VOID` | 〈a GPU number that could not be read does not count〉 |
+| 5K 時也判 CPU | 只判 GPU，CPU 照印 | 〈only they do there〉 |
+
 `raw/covered.txt` 是在 `f6e0b605` 之後的修正上跑的（視窗往左伸出螢幕、只看執行檔判斷 App 開著沒有），就是這份證據的那個 commit。

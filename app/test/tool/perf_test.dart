@@ -8,22 +8,22 @@ void main() {
   PerfSample sample(
     String name, {
     double cpu = 5,
-    double gpu = 5,
+    double? gpu = 5,
     double fps = 20,
     int slow = 0,
     bool drawn = true,
-    String? before,
-    String? after,
+    List<String>? states,
     int? moved,
-    bool sameTrack = true,
+    int tracks = 1,
+    double scrolled = 12000,
   }) => {
     'name': name,
     'seconds': 1.5,
     // 沒特別說時，播放的狀態就是那一段該有的樣子。
-    'before': before ?? (pausedSegments.contains(name) ? 'paused' : 'playing'),
-    'after': after ?? (pausedSegments.contains(name) ? 'paused' : 'playing'),
+    'states': states ?? [pausedSegments.contains(name) ? 'paused' : 'playing'],
     'moved': moved ?? (pausedSegments.contains(name) ? 0 : 1500),
-    'sameTrack': sameTrack,
+    'tracks': tracks,
+    if (name.endsWith('scroll')) ...{'wheel': 12000, 'scrolled': scrolled},
     'cpu': cpu,
     'gpu': gpu,
     'fps': fps,
@@ -46,14 +46,16 @@ void main() {
   ];
 
   PerfSample memory(
-    List<double> megabytes, {
-    int silent = 0,
+    List<double> start,
+    List<double> end, {
+    int played = 300,
     bool drawn = true,
   }) => {
     'songs': 300,
-    'silent': silent,
+    'played': played,
     'drawn': drawn,
-    'megabytes': megabytes,
+    'start': start,
+    'end': end,
   };
 
   List<PerfResult> judge(
@@ -89,7 +91,7 @@ void main() {
       sample('home_playing', cpu: .5, fps: 0, drawn: false),
       sample('queue_scroll', fps: 0, drawn: false),
       sample('long_track', fps: 0, drawn: false),
-    ], changed: memory([400, 400], drawn: false));
+    ], changed: memory([400], [400], drawn: false));
     expect(results, hasLength(5));
     expect(results.map((r) => r.verdict).toSet(), {PerfVerdict.void_});
     expect(perfExitCode(results), 2);
@@ -111,19 +113,17 @@ void main() {
 
     PerfSample low(
       String name, {
-      String? before,
-      String? after,
+      List<String>? states,
       int? moved,
-      bool sameTrack = true,
+      int tracks = 1,
       bool drawn = true,
     }) => sample(
       name,
       cpu: .5,
       fps: 0,
-      before: before,
-      after: after,
+      states: states,
       moved: moved,
-      sameTrack: sameTrack,
+      tracks: tracks,
       drawn: drawn,
     );
 
@@ -131,19 +131,41 @@ void main() {
       (n) => !pausedSegments.contains(n),
     )) {
       test('$name: paused, failed, stuck or on another track', () {
-        fails(name, low(name, after: 'paused'), 'playing → paused');
-        fails(name, low(name, before: 'paused'), 'paused → playing');
-        fails(name, low(name, after: 'failed'), 'playing → failed');
-        fails(name, low(name, after: 'none'), 'playing → none');
+        fails(
+          name,
+          low(name, states: ['playing', 'paused']),
+          'playing → paused',
+        );
+        fails(
+          name,
+          low(name, states: ['paused', 'playing']),
+          'paused → playing',
+        );
+        fails(
+          name,
+          low(name, states: ['playing', 'failed']),
+          'playing → failed',
+        );
+        fails(name, low(name, states: ['none']), 'none');
+        // 頭尾都在播，中間停過。
+        fails(
+          name,
+          low(name, states: ['playing', 'paused', 'playing']),
+          'playing → paused → playing',
+        );
+        fails(
+          name,
+          low(name, states: ['playing', 'buffering', 'playing']),
+          'playing → buffering → playing',
+        );
+        // 說在播，位置卻停過。
         fails(name, low(name, moved: 0), 'moved 0 ms');
-        // 停了一大半才又動。
-        fails(name, low(name, moved: 700), 'moved 700 ms');
-        fails(name, low(name, moved: -4000), 'moved -4000 ms');
-        fails(name, low(name, sameTrack: false), 'another track');
+        fails(name, low(name, moved: 1000), 'moved 1000 ms');
+        fails(name, low(name, tracks: 2), 'another track');
         // 又被蓋住：播放壞了比「這次不算」重要。
         fails(
           name,
-          low(name, after: 'paused', drawn: false),
+          low(name, states: ['playing', 'paused'], drawn: false),
           'playing → paused',
         );
       });
@@ -151,16 +173,23 @@ void main() {
 
     for (final name in pausedSegments.where(segments.containsKey)) {
       test('$name: still playing', () {
-        fails(name, low(name, before: 'playing'), 'playing → paused');
-        fails(name, low(name, after: 'playing'), 'paused → playing');
+        fails(
+          name,
+          low(name, states: ['playing', 'paused']),
+          'playing → paused',
+        );
+        fails(
+          name,
+          low(name, states: ['paused', 'playing', 'paused']),
+          'paused → playing → paused',
+        );
         fails(name, low(name, moved: 1500), 'moved 1500 ms');
       });
     }
 
     test('a sample that does not say', () {
       final silent = sample('home_playing')
-        ..remove('before')
-        ..remove('after')
+        ..remove('states')
         ..remove('moved');
       expect(judge([silent]).map((r) => r.verdict).toSet(), {PerfVerdict.fail});
     });
@@ -196,39 +225,63 @@ void main() {
     expect(at(1), PerfVerdict.fail);
   });
 
-  test('memory compares the two ends, not one sample', () {
-    PerfResult of(List<double> mb, {int silent = 0}) =>
-        judge([], changed: memory(mb, silent: silent)).single;
-    final steady = [for (var i = 0; i < 31; i++) 430.0 + i % 3];
-    expect(of(steady).verdict, PerfVerdict.pass);
-    expect(of([...steady]..[30] = 520).verdict, PerfVerdict.pass);
-    final leaking = [for (var i = 0; i < 31; i++) 430.0 + i * 2];
-    expect(of(leaking).verdict, PerfVerdict.fail);
-    expect(of(leaking).detail, contains('52 MB'));
-    for (final silent in [1, 15, 100]) {
-      final result = of(steady, silent: silent);
-      expect(result.verdict, PerfVerdict.fail, reason: '$silent silent');
-      expect(result.detail, contains('$silent of 300 songs never played'));
+  test('memory compares song 0 with the last song', () {
+    PerfResult of(List<double> start, List<double> end, {int played = 300}) =>
+        judge([], changed: memory(start, end, played: played)).single;
+    // 其中一次剛好碰上垃圾回收，不左右結果。
+    expect(of([430, 431, 432], [433, 520, 434]).verdict, PerfVerdict.pass);
+    expect(of([400, 400, 400], [430, 430, 430]).verdict, PerfVerdict.pass);
+    final leaking = of([400, 400, 400], [433, 433, 433]);
+    expect(leaking.verdict, PerfVerdict.fail);
+    expect(leaking.detail, contains('33 MB (400 → 433)'));
+  });
+
+  test('a song that never played fails, whatever the memory', () {
+    for (final played in [0, 150, 299]) {
+      final result = judge(
+        [],
+        changed: memory([400], [400], played: played),
+      ).single;
+      expect(result.verdict, PerfVerdict.fail);
+      expect(result.detail, contains('song ${played + 1} of 300 never played'));
     }
   });
 
-  test('GPU limits only count at full screen', () {
+  test('a list that does not scroll fails', () {
+    PerfResult of(double scrolled) =>
+        judge([sample('queue_scroll', scrolled: scrolled)]).single;
+    expect(of(11000).verdict, PerfVerdict.pass);
+    for (final scrolled in [0.0, 500.0, 5900.0]) {
+      expect(of(scrolled).verdict, PerfVerdict.fail);
+      expect(of(scrolled).detail, contains('the list moved'));
+    }
+    final home = judge([sample('home_scroll', scrolled: 0)], fullScreen: true);
+    expect(home.single.verdict, PerfVerdict.fail);
+    // 沒說捲了多少也不能過。
+    final unknown = judge([sample('queue_scroll')..remove('scrolled')]);
+    expect(unknown.single.verdict, PerfVerdict.fail);
+  });
+
+  test('GPU limits only count at full screen, and only they do there', () {
     final samples = [
       sample('home_scroll', gpu: 13),
-      sample('player_playing', gpu: 9),
+      // 決定 0134 的 CPU 門檻是一般視窗的。
+      sample('player_playing', gpu: 9, cpu: 40),
+      sample('home_playing', cpu: 40, fps: 60),
     ];
     expect(judge(samples).map((r) => r.name).join(), isNot(contains('GPU')));
     final results = judge(samples, fullScreen: true);
-    expect(
-      [
-        for (final r in results)
-          if (r.name.endsWith('GPU')) r.verdict,
-      ],
-      [PerfVerdict.fail, PerfVerdict.pass],
-    );
+    expect(results.map((r) => r.name), everyElement(endsWith('GPU')));
+    expect(results.map((r) => r.verdict), [PerfVerdict.fail, PerfVerdict.pass]);
     expect(isFullScreen5K(2560, 1320, 2), isTrue);
     expect(isFullScreen5K(2560, 1440, 1), isFalse);
     expect(isFullScreen5K(1280, 720, 2), isFalse);
+  });
+
+  test('a GPU number that could not be read does not count', () {
+    final results = judge([sample('home_scroll', gpu: null)], fullScreen: true);
+    expect(results.single.verdict, PerfVerdict.void_);
+    expect(results.single.detail, contains('could not be read'));
   });
 
   test('exit codes', () {
@@ -260,6 +313,8 @@ void main() {
     }
 ''';
     expect(gpuNanoseconds(ioreg, 42), 123);
-    expect(gpuNanoseconds(ioreg, 7), 0);
+    // 讀不到不是 0。
+    expect(gpuNanoseconds(ioreg, 7), isNull);
+    expect(gpuNanoseconds('', 42), isNull);
   });
 }

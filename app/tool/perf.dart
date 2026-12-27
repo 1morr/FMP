@@ -23,7 +23,7 @@ import 'src/perf.dart';
 ///   改後用。
 /// - `--only away,home,player,paused,long,scroll,home_scroll,memory`：只量這幾項
 ///   （`home_scroll` 只在全螢幕有門檻，平常不量）。
-/// - `--fullscreen`：把視窗開到 2560×1440 @2x 量 GPU；螢幕不夠大就說不算。
+/// - `--fullscreen`：把視窗開到 2560×1440 @2x，只判 GPU；螢幕不夠大就說不算。
 /// - `--theme light`：淺色主題；預設深色。
 /// - `--windows <n>`：CPU 每項量幾次（預設 5）。`--songs <n>`：換幾首（預設 300）。
 /// - `--out <檔>`：每一段的原始數字接在這個檔後面，一行一筆 JSON。
@@ -121,13 +121,13 @@ Future<int> _measure(Directory bundle, _Options options) async {
   final samples = <PerfSample>[];
   PerfSample? hello;
   PerfSample? memory;
-  (int, DateTime)? gpuBefore;
+  (int?, DateTime)? gpuBefore;
   double? gpu;
   final out = options.values['out'] == null
       ? null
       : File(options.values['out']!);
 
-  Future<(int, DateTime)> gpuNow() async {
+  Future<(int?, DateTime)> gpuNow() async {
     final ioreg = await Process.run('ioreg', [
       '-r', '-c', 'AGXDeviceUserClient', '-l', '-w0', //
     ]);
@@ -146,7 +146,9 @@ Future<int> _measure(Directory bundle, _Options options) async {
       case 'end':
         final (used, at) = await gpuNow();
         final (before, since) = gpuBefore!;
-        gpu = (used - before) / 10 / at.difference(since).inMicroseconds;
+        gpu = used == null || before == null
+            ? null
+            : (used - before) / 10 / at.difference(since).inMicroseconds;
       case 'sample':
         e['gpu'] = gpu;
         samples.add(e);
@@ -251,11 +253,11 @@ Future<void> _closeApp(int pid) async {
 }
 
 String _line(PerfSample s) {
-  String n(String key) => (s[key]! as num).toStringAsFixed(1);
+  String n(String key) => (s[key] as num?)?.toStringAsFixed(1) ?? '?';
   return '  ${'${s['name']}'.padRight(15)} cpu ${n('cpu')}%  gpu ${n('gpu')}%  '
       '${n('fps')} fps  slow ${s['slow']}  worst ${n('worst')} ms  '
       'load ${s['load']}${s['drawn'] == true ? '' : '  (not drawn)'}'
-      '${playbackProblem(s) == null ? '' : '  (wrong playback)'}';
+      '${sampleProblem(s) == null ? '' : '  (${sampleProblem(s)})'}';
 }
 
 /// 一分鐘的系統負載。

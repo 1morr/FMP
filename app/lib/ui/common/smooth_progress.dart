@@ -7,6 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/ui/common/paced_clock.dart';
 
+/// 進度條量過了多久用的碼錶。不用時鐘：系統時間被調整時進度會跳。測試換成假的。
+final progressStopwatchProvider = Provider<Stopwatch Function()>(
+  (ref) => Stopwatch.new,
+);
+
 /// 播放器一秒只回報五次位置，直接畫就是一格一格跳。這裡在兩次回報之間照時間
 /// 往前推，值停在整數個實體像素上，走到下一個像素才通知重畫一次：長歌好幾秒才
 /// 一次，短歌一秒最多 30 次。播放器的回報只用來對時，不會多畫；走得比 [SharedBeat]
@@ -26,8 +31,8 @@ class SmoothProgress extends ConsumerStatefulWidget {
 class _SmoothProgressState extends ConsumerState<SmoothProgress> {
   final _value = ValueNotifier<double>(0);
 
-  /// 從 [_anchor] 開始照時間往前推的時刻；沒在播是 null。
-  DateTime? _since;
+  /// 從 [_anchor] 開始過了多久；沒在播是 null。
+  Stopwatch? _since;
   Duration _anchor = Duration.zero;
   PlaybackState? _state;
 
@@ -37,12 +42,7 @@ class _SmoothProgressState extends ConsumerState<SmoothProgress> {
 
   bool _listening = false;
 
-  DateTime _clock() => ref.read(playbackClockProvider)();
-
-  Duration get _now => switch (_since) {
-    final since? => _anchor + _clock().difference(since),
-    null => _anchor,
-  };
+  Duration get _now => _anchor + (_since?.elapsed ?? Duration.zero);
 
   double get _pixels =>
       math.max(1, widget.width * MediaQuery.devicePixelRatioOf(context));
@@ -57,7 +57,9 @@ class _SmoothProgressState extends ConsumerState<SmoothProgress> {
         (_now - s.position).inMilliseconds.abs() > 300;
     if (jumped || !running || _since == null) {
       _anchor = s.position;
-      _since = running ? _clock() : null;
+      _since = running
+          ? (ref.read(progressStopwatchProvider)()..start())
+          : null;
     }
     _show();
     _schedule();

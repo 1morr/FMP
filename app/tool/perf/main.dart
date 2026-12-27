@@ -36,6 +36,7 @@ import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/playback/queue_saver.dart';
 import 'package:fmp/plugins/plugins.dart';
+import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/queue/up_next.dart';
 import 'package:go_router/go_router.dart';
 
@@ -179,7 +180,7 @@ class _Run {
     _window.resize(math.min(0, room - width), width, height);
   }
 
-  Element? _find(bool Function(Widget widget) test) {
+  Element? _find(bool Function(Widget widget) test, {Element? within}) {
     Element? found;
     void visit(Element element) {
       if (found != null) return;
@@ -190,7 +191,7 @@ class _Run {
       }
     }
 
-    _binding.rootElement!.visitChildren(visit);
+    (within ?? _binding.rootElement!).visitChildren(visit);
     return found;
   }
 
@@ -240,7 +241,8 @@ class _Run {
     }
     if (_wants('long')) await _longTrack();
     if (_wants('home_scroll')) {
-      await _measure('home_scroll', () => _scroll(4000, _center(null)));
+      final home = _find((w) => w is HomePage)!;
+      await _measure('home_scroll', () => _scroll(4000, home));
     }
     if (_wants('scroll')) await _queueScroll();
     if (_wants('memory')) await _changeSongs();
@@ -270,7 +272,7 @@ class _Run {
           mediaControlsProvider.overrideWithValue(media),
           pluginHostProvider.overrideWith(
             (ref) async => PluginHost(
-              bundles: await loadBundledPlugins(rootBundle),
+              bundles: await _bundles(),
               log: log,
               httpAdapter: _FakeBilibili(),
             ),
@@ -281,6 +283,21 @@ class _Run {
     );
     await _binding.waitUntilFirstFrameRasterized;
     _container = ProviderScope.containerOf(_find((w) => w is FmpApp)!);
+  }
+
+  /// 量首頁捲動時多放幾個一樣的音源：一張排行榜在 5K 全螢幕填不滿一頁，沒得捲。
+  Future<List<PluginBundle>> _bundles() async {
+    final bundles = await loadBundledPlugins(rootBundle);
+    if (!_only.contains('home_scroll')) return bundles;
+    final manifest = jsonDecode(bundles.first.manifest) as Map<String, Object?>;
+    return [
+      ...bundles,
+      for (var i = 2; i <= 8; i++)
+        PluginBundle(
+          manifest: jsonEncode({...manifest, 'id': '${manifest['id']}$i'}),
+          code: bundles.first.code,
+        ),
+    ];
   }
 
   /// 等 [id] 出聲；[ms] 內沒有就是 false。
@@ -332,7 +349,7 @@ class _Run {
   }
 
   /// 做 [times] 次 [body]，每次一筆：CPU、畫了幾格、有幾格太慢。GPU 由另一端在
-  /// 頭尾各讀一次，算整組的。播放的狀態與位置也記下來，由 `playbackProblem` 看對不對。
+  /// 頭尾各讀一次，算整組的。播放的狀態與位置也記下來，由 `sampleProblem` 看對不對。
   Future<void> _measure(
     String name,
     Future<void> Function() body, {
@@ -344,21 +361,33 @@ class _Run {
     await _tell('begin', {'name': name});
     for (var i = 0; i < times; i++) {
       final start = _playing;
+      final states = <String>[];
+      final tracks = <TrackRef>{};
+      final heard = _container.listen(playbackProvider, (_, now) {
+        final state = now?.status.name ?? 'none';
+        if (states.lastOrNull != state) states.add(state);
+        if (now != null) tracks.add(now.track.ref);
+      }, fireImmediately: true);
+      _scrolled = null;
       final from = Timeline.now;
       final cpu = cpuNanoseconds();
       await body();
       final used = cpuNanoseconds() - cpu;
       final to = Timeline.now;
+      heard.close();
       final end = _playing;
       samples.add({
         'name': name,
-        'before': start?.status.name ?? 'none',
-        'after': end?.status.name ?? 'none',
-        'sameTrack': start?.track.ref == end?.track.ref,
+        'states': states,
+        'tracks': tracks.length,
         'moved':
             ((end?.position ?? Duration.zero) -
                     (start?.position ?? Duration.zero))
                 .inMilliseconds,
+        if (_scrolled case (final wheel, final scrolled)) ...{
+          'wheel': wheel,
+          'scrolled': scrolled,
+        },
         'cpu': used / 10 / (to - from),
         'from': from,
         'to': to,
@@ -411,19 +440,31 @@ class _Run {
     await _wait(500);
   }
 
-  Offset _center(Element? element) {
-    final box = element?.renderObject as RenderBox?;
-    if (box != null) return box.localToGlobal(box.size.center(Offset.zero));
-    final view = _binding.platformDispatcher.views.first;
-    return (view.physicalSize / view.devicePixelRatio).center(Offset.zero);
-  }
+  /// 上一次 [_scroll] 用滾輪要捲多遠，與清單真的走了多遠（邏輯像素）。
+  (double, double)? _scrolled;
 
-  /// 滑鼠滾輪在 [at] 往下捲 [ms] 毫秒，每兩秒換方向。
-  Future<void> _scroll(int ms, Offset at) async {
+  /// 滑鼠滾輪在 [list] 中間捲它的清單 [ms] 毫秒，每兩秒或捲到頭時換方向。
+  Future<void> _scroll(int ms, Element list) async {
     final viewId = _binding.platformDispatcher.views.first.viewId;
+    final box = list.renderObject! as RenderBox;
+    final at = box.localToGlobal(box.size.center(Offset.zero));
+    final scrollable = _find((w) => w is Scrollable, within: list)!;
+    final position =
+        ((scrollable as StatefulElement).state as ScrollableState).position;
+    var (wheel, moved) = (0.0, 0.0);
+    var last = position.pixels;
+    void track() {
+      moved += (position.pixels - last).abs();
+      last = position.pixels;
+    }
+
+    position.addListener(track);
     final watch = Stopwatch()..start();
+    var (down, turned) = (true, 0);
     while (watch.elapsedMilliseconds < ms) {
-      final down = (watch.elapsedMilliseconds ~/ 2000).isEven;
+      final now = watch.elapsedMilliseconds;
+      final atEnd = (down ? position.extentAfter : position.extentBefore) == 0;
+      if (atEnd || now - turned >= 2000) (down, turned) = (!down, now);
       _binding.handlePointerEvent(
         PointerScrollEvent(
           viewId: viewId,
@@ -431,8 +472,11 @@ class _Run {
           scrollDelta: Offset(0, down ? 28 : -28),
         ),
       );
+      wheel += 28;
       await _wait(8);
     }
+    position.removeListener(track);
+    _scrolled = (wheel, moved);
   }
 
   /// 佇列面板要 1200 寬才常駐；量完換回原來的大小。
@@ -441,40 +485,48 @@ class _Run {
     await _wait(1500);
     final list = _find((w) => w is UpNext);
     if (list == null) throw StateError('the queue panel is not on screen');
-    final at = _center(list);
     // 先捲一趟：第一次出現的封面要解碼，那是載入，不是捲動。
-    await _scroll(1000, at);
-    await _measure('queue_scroll', () => _scroll(4000, at));
+    await _scroll(1000, list);
+    await _measure('queue_scroll', () => _scroll(4000, list));
     _resize(_size.$1, _size.$2);
     await _wait(800);
   }
 
-  /// 連換歌：每首等到出聲才換下一首。前 [_warmUp] 首填滿圖片快取，不算。
+  /// 連換歌：每次都要換到佇列的下一首並出聲，才換再下一首；有一首沒有就停下。前
+  /// [_warmUp] 首填滿圖片快取，不算。記憶體在換之前與換完各量一次。
   Future<void> _changeSongs() async {
     await _queue.playAt(0);
-    var silent = 0;
-    Future<void> change(int count, List<double>? samples) async {
-      for (var i = 1; i <= count; i++) {
+    var at = 0;
+    Future<int> change(int count) async {
+      for (var i = 0; i < count; i++) {
         unawaited(_queue.next());
-        final next = _container.read(queueProvider).current!.track;
-        if (!await _sounding(next.ref.trackId, 3000)) silent++;
-        if (samples != null && i % 10 == 0) {
-          samples.add(footprintMegabytes(pid));
-        }
+        if (!await _sounding(_id(++at), 3000)) return i;
       }
+      return count;
+    }
+
+    Future<List<double>> footprints() async {
+      await _wait(1000);
+      return [
+        for (var i = 0; i < 9; i++)
+          await _wait(100).then((_) => footprintMegabytes(pid)),
+      ];
     }
 
     final drawn = await _drawing();
-    await change(_warmUp, null);
-    final samples = <double>[footprintMegabytes(pid)];
+    final warm =
+        await _sounding(_id(0), 3000) && await change(_warmUp) == _warmUp;
+    final start = await footprints();
     final watch = Stopwatch()..start();
-    await change(_songs, samples);
+    final played = warm ? await change(_songs) : 0;
+    final seconds = watch.elapsedMilliseconds / 1000;
     await _tell('memory', {
+      'start': start,
+      'end': await footprints(),
       'drawn': drawn && await _drawing(),
       'songs': _songs,
-      'silent': silent,
-      'seconds': watch.elapsedMilliseconds / 1000,
-      'megabytes': samples,
+      'played': played,
+      'seconds': seconds,
     });
   }
 
