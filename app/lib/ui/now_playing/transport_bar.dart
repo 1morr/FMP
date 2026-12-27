@@ -141,38 +141,36 @@ class _TransportBarState extends ConsumerState<TransportBar> {
                 ),
                 const SizedBox(width: 12),
                 Flexible(
-                  child: GlassPad(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          track.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: title,
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SourceMarkIcon(
-                              pluginId: track.ref.pluginId,
-                              size: touch ? 15 : 14,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        track.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: title,
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SourceMarkIcon(
+                            pluginId: track.ref.pluginId,
+                            size: touch ? 15 : 14,
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              track.author,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: sub,
                             ),
-                            const SizedBox(width: 5),
-                            Flexible(
-                              child: Text(
-                                track.author,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: sub,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -295,64 +293,57 @@ class _TransportBarState extends ConsumerState<TransportBar> {
                                 ),
                               ),
                               const SizedBox(width: _gap),
-                              GlassPad(
-                                opacity: .24,
-                                inset: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 9,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (modes > 0)
-                                      _Shrinking(
-                                        shown: modes,
-                                        child: Padding(
-                                          padding: const EdgeInsets.only(
-                                            right: _buttonGap,
-                                          ),
-                                          child: PlayModeIconButton.shuffle(
-                                            touch: touch,
-                                          ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (modes > 0)
+                                    _Shrinking(
+                                      shown: modes,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                          right: _buttonGap,
+                                        ),
+                                        child: PlayModeIconButton.shuffle(
+                                          touch: touch,
                                         ),
                                       ),
-                                    // 很窄時（中寬度叫出面板）留位置給曲名。
-                                    if (previous) ...[
-                                      SkipButton(
-                                        forward: false,
-                                        size: touch ? 44 : 32,
-                                        iconSize: 20,
-                                      ),
-                                      const SizedBox(width: _buttonGap),
-                                    ],
-                                    PlayPauseButton(
-                                      playing: state.playing,
-                                      loading:
-                                          nowStateOf(state.status) ==
-                                          NowState.loading,
-                                      size: touch ? 50 : 38,
-                                      iconSize: 24,
                                     ),
-                                    const SizedBox(width: _buttonGap),
+                                  // 很窄時（中寬度叫出面板）留位置給曲名。
+                                  if (previous) ...[
                                     SkipButton(
-                                      forward: true,
+                                      forward: false,
                                       size: touch ? 44 : 32,
                                       iconSize: 20,
                                     ),
-                                    if (modes > 0)
-                                      _Shrinking(
-                                        shown: modes,
-                                        child: Padding(
-                                          padding: const EdgeInsets.only(
-                                            left: _buttonGap,
-                                          ),
-                                          child: PlayModeIconButton.repeat(
-                                            touch: touch,
-                                          ),
+                                    const SizedBox(width: _buttonGap),
+                                  ],
+                                  PlayPauseButton(
+                                    playing: state.playing,
+                                    loading:
+                                        nowStateOf(state.status) ==
+                                        NowState.loading,
+                                    size: touch ? 50 : 38,
+                                    iconSize: 24,
+                                  ),
+                                  const SizedBox(width: _buttonGap),
+                                  SkipButton(
+                                    forward: true,
+                                    size: touch ? 44 : 32,
+                                    iconSize: 20,
+                                  ),
+                                  if (modes > 0)
+                                    _Shrinking(
+                                      shown: modes,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                          left: _buttonGap,
+                                        ),
+                                        child: PlayModeIconButton.repeat(
+                                          touch: touch,
                                         ),
                                       ),
-                                  ],
-                                ),
+                                    ),
+                                ],
                               ),
                               Expanded(
                                 child: _End(
@@ -445,7 +436,7 @@ class _End extends StatelessWidget {
             IgnorePointer(
               child: Padding(
                 padding: const EdgeInsets.only(left: _left, right: _right),
-                child: GlassPad(child: Text(time, maxLines: 1, style: style)),
+                child: Text(time, maxLines: 1, style: style),
               ),
             ),
           // 面板的過場途中膠囊還在變窄，擠不下就先不畫。
@@ -503,18 +494,15 @@ class _TimeBubble extends StatelessWidget {
                 // 字色在玻璃裡面取，才會跟著底下的亮暗換。
                 child: Builder(
                   builder: (context) => Center(
-                    child: GlassPad(
-                      opacity: .3,
-                      child: Text(
-                        time,
-                        maxLines: 1,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0,
-                          color: context.fmpColors.glassInk,
-                        ).tabular,
-                      ),
+                    child: Text(
+                      time,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0,
+                        color: context.fmpColors.glassInk,
+                      ).tabular,
                     ),
                   ),
                 ),

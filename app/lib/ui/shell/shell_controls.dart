@@ -198,11 +198,7 @@ class GlassIconButton extends StatelessWidget {
           variant: variant,
           child: SizedBox.square(
             dimension: side,
-            child: Center(
-              child: variant == GlassVariant.regular
-                  ? GlassPad(opacity: .3, circle: true, child: glyph)
-                  : glyph,
-            ),
+            child: Center(child: glyph),
           ),
         ),
       ),

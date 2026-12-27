@@ -363,58 +363,6 @@ class _GlassState extends ConsumerState<Glass> {
   }
 }
 
-/// 字後面的墊色（根目錄 `DESIGN.md` 6.3）：深色主題的玻璃填色薄，墊一塊柔邊
-/// 的深色保住字，外圈不墊才看得到折射。只有折射級需要；其他級和淺色主題
-/// 不畫。底下本來就暗的地方看不出來，所以濃度固定。
-class GlassPad extends ConsumerWidget {
-  const GlassPad({
-    super.key,
-    this.opacity = .4,
-    this.inset = EdgeInsets.zero,
-    this.circle = false,
-    required this.child,
-  });
-
-  final double opacity;
-
-  /// 從 [child] 的框往裡縮多少；柔邊再往外散 7。
-  final EdgeInsets inset;
-  final bool circle;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final shown =
-        Theme.of(context).brightness == Brightness.dark &&
-        ref.watch(drawnGlassTierProvider) == GlassTier.refract;
-    final color = Color.fromRGBO(12, 13, 14, opacity);
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        if (shown)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Padding(
-                padding: inset,
-                // Flutter 的陰影在框裡面也畫，中間就是整塊的底，不另外填色。
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: circle ? BoxShape.circle : BoxShape.rectangle,
-                    borderRadius: circle ? null : BorderRadius.circular(14),
-                    boxShadow: [
-                      BoxShadow(color: color, blurRadius: 9, spreadRadius: 7),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        child,
-      ],
-    );
-  }
-}
-
 /// 玻璃自己的色值（根目錄 `DESIGN.md` 6.2、6.4、6.6）；實心底與字色在主題的
 /// [FmpColors]。
 class _Palette {
