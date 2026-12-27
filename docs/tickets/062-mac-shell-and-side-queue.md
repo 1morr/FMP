@@ -2,7 +2,7 @@
 status: todo
 phase: 5
 feature: 佇列
-needs: [061, 074]
+needs: [061, 075]
 ---
 # Mac 外殼收尾：音量與選單的玻璃
 
