@@ -97,6 +97,18 @@ void main() {
   /// 選單裡的項目（選單疊在頁面上面，同樣的字可能也在列尾）。
   Finder menuItem(String text) => find.text(text).last;
 
+  /// 選單裡 [text] 那一項亮起來的底；沒亮就找不到。
+  Finder litAround(String text) => find.ancestor(
+    of: menuItem(text),
+    matching: find.byWidgetPredicate(
+      (w) =>
+          w is DecoratedBox &&
+          w.decoration is BoxDecoration &&
+          (w.decoration as BoxDecoration).color != null &&
+          (w.decoration as BoxDecoration).borderRadius != null,
+    ),
+  );
+
   Brightness brightness(WidgetTester tester) =>
       Theme.of(tester.element(find.byType(SettingsPage))).brightness;
 
@@ -219,19 +231,6 @@ void main() {
       await mouse.moveTo(tester.getCenter(menuItem('不倒退')));
       await tester.pumpAndSettle();
 
-      Finder litAround(String text) => find.ancestor(
-        of: menuItem(text),
-        matching: find.byWidgetPredicate(
-          (w) =>
-              w is DecoratedBox &&
-              w.decoration is BoxDecoration &&
-              (w.decoration as BoxDecoration).color != null &&
-              (w.decoration as BoxDecoration).borderRadius != null,
-        ),
-      );
-      // 一打開亮的是目前選到的那項，不是第一項。
-      expect(litAround('倒退 10 秒'), findsWidgets);
-      expect(litAround('從頭播'), findsNothing);
       final lit = litAround('不倒退');
       final box = tester.getRect(lit.first);
       final menu = tester.getRect(
@@ -537,6 +536,83 @@ void main() {
         expect(visits.values, everyElement(greaterThanOrEqualTo(2)));
       });
     }
+
+    const rewinds = [
+      '從頭播',
+      '不倒退',
+      '倒退 3 秒',
+      '倒退 5 秒',
+      '倒退 10 秒',
+      '倒退 15 秒',
+      '倒退 30 秒',
+    ];
+    List<String> litItems() => [
+      for (final text in rewinds)
+        if (litAround(text).evaluate().isNotEmpty) text,
+    ];
+
+    // 和 macOS 原生的選單一樣：點開時什麼都不亮，亮的跟著滑鼠走，移開就沒有。
+    testMac('a menu opened with the mouse lights only what the pointer is on', (
+      tester,
+    ) async {
+      await start(tester, desktop);
+      useKeyboard();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(find.text('臨時播放結束後')));
+      await mouse.down(tester.getCenter(find.text('臨時播放結束後')));
+      await mouse.up();
+      await settle(tester);
+      expect(menuItem('不倒退'), findsOneWidget);
+      expect(litItems(), isEmpty);
+
+      await mouse.moveTo(tester.getCenter(menuItem('倒退 3 秒')));
+      await settle(tester);
+      expect(litItems(), ['倒退 3 秒']);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(tester);
+      expect(litItems(), ['倒退 5 秒']);
+
+      // 移開之後沒有東西亮著，↩ 也不會選到什麼。
+      await mouse.moveTo(tester.getCenter(menuItem('倒退 15 秒')));
+      await settle(tester);
+      expect(litItems(), ['倒退 15 秒']);
+      await mouse.moveTo(Offset.zero);
+      await settle(tester);
+      expect(litItems(), isEmpty);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(menuItem('不倒退'), findsOneWidget);
+
+      // 方向鍵從目前選到的那項開始；Esc 不管亮不亮都關得掉。
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(tester);
+      expect(litItems(), ['倒退 10 秒']);
+      await mouse.moveTo(tester.getCenter(menuItem('不倒退')));
+      await mouse.moveTo(Offset.zero);
+      await settle(tester);
+      expect(litItems(), isEmpty);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(find.text('不倒退'), findsNothing);
+    });
+
+    testMac('a menu opened with the keyboard lights the chosen item', (
+      tester,
+    ) async {
+      await start(tester, desktop);
+      useKeyboard();
+      final row = find
+          .ancestor(of: find.text('臨時播放結束後'), matching: find.byType(FocusRing))
+          .first;
+      for (var i = 0; i < 40 && !tester.widget<FocusRing>(row).visible; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(litItems(), ['倒退 10 秒']);
+    });
 
     testMac('Enter chooses the focused theme', (tester) async {
       await start(tester, desktop);

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
@@ -58,7 +59,8 @@ double glassMenuWidth({required bool touch}) => touch ? 252 : 236;
 
 /// 在 [at]（全域座標）打開玻璃選單（`.gmenu`，`docs/design/DESIGN.md`
 /// 〈選單〉）：厚玻璃、跟主題走；觸控與滑鼠兩種密度照 `platform/` 的密度。
-/// 選了回傳那個項目的值，點外面或按 Esc 回傳 null。方向鍵移動、↩ 選取。
+/// 選了回傳那個項目的值，點外面或按 Esc 回傳 null。方向鍵移動、↩ 選取。用鍵盤
+/// 打開時先亮一項；用滑鼠或手指打開時什麼都不亮（和 macOS 原生的選單一樣）。
 /// [header] 是頂端的摘要（`.mh`：動作作用在哪首曲目），下面接一條細分隔。
 Future<T?> showGlassMenu<T>({
   required BuildContext context,
@@ -67,6 +69,7 @@ Future<T?> showGlassMenu<T>({
   Widget? header,
 }) {
   final touch = FormFactor.of(context).density == Density.touch;
+  final byKeyboard = _openingKeyPressed();
   // 減少動態效果時淡入照原本的時長（DESIGN.md〈狀態變化對照〉）。
   return Navigator.of(context, rootNavigator: true).push(
     PreservedDialogRoute<T>(
@@ -82,12 +85,36 @@ Future<T?> showGlassMenu<T>({
       pageBuilder: (context, _, _) => CustomSingleChildLayout(
         delegate: _MenuPosition(at),
         child: _CloseOnResize(
-          child: _GlassMenu<T>(entries: entries, touch: touch, header: header),
+          child: _GlassMenu<T>(
+            entries: entries,
+            touch: touch,
+            header: header,
+            byKeyboard: byKeyboard,
+          ),
         ),
       ),
     ),
   );
 }
+
+/// 打開選單的那一下是不是按鍵：這時還有鍵按著。⌘、⌃ 這類修飾鍵不算，按著它們
+/// 點滑鼠也會打開選單。
+bool _openingKeyPressed() {
+  final keys = HardwareKeyboard.instance;
+  return keys.logicalKeysPressed.any((key) => !_modifiers.contains(key));
+}
+
+final _modifiers = {
+  for (final key in [
+    LogicalKeyboardKey.shift,
+    LogicalKeyboardKey.control,
+    LogicalKeyboardKey.alt,
+    LogicalKeyboardKey.meta,
+  ])
+    ...LogicalKeyboardKey.expandSynonyms({key}),
+  LogicalKeyboardKey.capsLock,
+  LogicalKeyboardKey.fn,
+};
 
 /// 視窗大小一變就關掉選單，什麼都不選（和 macOS 原生的選單一樣）：選單照打開
 /// 那一刻的位置放，底下的列移走之後就對不上了。
@@ -149,23 +176,67 @@ class _MenuPosition extends SingleChildLayoutDelegate {
   bool shouldRelayout(_MenuPosition old) => old.at != at;
 }
 
-class _GlassMenu<T> extends StatelessWidget {
-  const _GlassMenu({required this.entries, required this.touch, this.header});
+class _GlassMenu<T> extends StatefulWidget {
+  const _GlassMenu({
+    required this.entries,
+    required this.touch,
+    required this.byKeyboard,
+    this.header,
+  });
 
   final List<GlassMenuEntry<T>> entries;
   final bool touch;
+  final bool byKeyboard;
   final Widget? header;
+
+  @override
+  State<_GlassMenu<T>> createState() => _GlassMenuState<T>();
+}
+
+class _GlassMenuState<T> extends State<_GlassMenu<T>> {
+  /// 選單本身的焦點：沒有一項亮著時停在這裡，Esc 與方向鍵才進得來。
+  final _menu = FocusNode(debugLabel: 'glass menu', skipTraversal: true);
+  late final _items = [for (final _ in widget.entries) FocusNode()];
+
+  /// 鍵盤從哪一項開始：單選清單是目前選到的那項，其他是第一個可選的。
+  late final int _start = () {
+    bool usable(GlassMenuEntry<T> e) => e is GlassMenuItem<T> && e.enabled;
+    final chosen = widget.entries.indexWhere(
+      (e) => usable(e) && (e as GlassMenuItem<T>).checked == true,
+    );
+    return chosen >= 0 ? chosen : widget.entries.indexWhere(usable);
+  }();
+
+  static final _entering = {
+    LogicalKeyboardKey.arrowDown,
+    LogicalKeyboardKey.arrowUp,
+    LogicalKeyboardKey.tab,
+  };
+
+  @override
+  void dispose() {
+    _menu.dispose();
+    for (final node in _items) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (!node.hasPrimaryFocus ||
+        event is! KeyDownEvent ||
+        _start < 0 ||
+        !_entering.contains(event.logicalKey)) {
+      return KeyEventResult.ignored;
+    }
+    _items[_start].requestFocus();
+    return KeyEventResult.handled;
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.fmpColors;
-    // 打開時先拿到焦點的：單選清單是目前選到的那項，其他是第一個可選的。鍵盤直接
-    // 上下選。
-    bool usable(GlassMenuEntry<T> e) => e is GlassMenuItem<T> && e.enabled;
-    final chosen = entries.indexWhere(
-      (e) => usable(e) && (e as GlassMenuItem<T>).checked == true,
-    );
-    final focused = chosen >= 0 ? chosen : entries.indexWhere(usable);
+    final _GlassMenu(:entries, :touch, :header, :byKeyboard) = widget;
     return Semantics(
       scopesRoute: true,
       namesRoute: true,
@@ -182,49 +253,57 @@ class _GlassMenu<T> extends StatelessWidget {
               padding: touch
                   ? const EdgeInsets.symmetric(vertical: 6)
                   : const EdgeInsets.all(5),
-              child: FocusTraversalGroup(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (header case final header?) ...[
-                      Padding(
-                        padding: touch
-                            ? const EdgeInsets.fromLTRB(14, 6, 14, 10)
-                            : const EdgeInsets.fromLTRB(8, 5, 8, 8),
-                        child: header,
-                      ),
-                      Container(
-                        height: 0.5,
-                        margin: EdgeInsets.only(
-                          bottom: touch ? 5 : 4,
-                          left: touch ? 0 : 8,
-                          right: touch ? 0 : 8,
+              child: Focus(
+                focusNode: _menu,
+                autofocus: !byKeyboard || _start < 0,
+                includeSemantics: false,
+                onKeyEvent: _onKey,
+                child: FocusTraversalGroup(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (header case final header?) ...[
+                        Padding(
+                          padding: touch
+                              ? const EdgeInsets.fromLTRB(14, 6, 14, 10)
+                              : const EdgeInsets.fromLTRB(8, 5, 8, 8),
+                          child: header,
                         ),
-                        color: colors.glassInk.withValues(alpha: 0.14),
-                      ),
-                    ],
-                    for (final (i, entry) in entries.indexed)
-                      switch (entry) {
-                        GlassMenuItem<T>() => _Item<T>(
-                          item: entry,
-                          touch: touch,
-                          autofocus: i == focused,
-                        ),
-                        GlassMenuDivider<T>(:final thick) => Container(
-                          height: thick ? 7 : 0.5,
-                          margin: thick
-                              ? const EdgeInsets.symmetric(vertical: 4)
-                              : EdgeInsets.symmetric(
-                                  vertical: touch ? 5 : 4,
-                                  horizontal: touch ? 0 : 8,
-                                ),
-                          color: colors.glassInk.withValues(
-                            alpha: thick ? 0.06 : 0.14,
+                        Container(
+                          height: 0.5,
+                          margin: EdgeInsets.only(
+                            bottom: touch ? 5 : 4,
+                            left: touch ? 0 : 8,
+                            right: touch ? 0 : 8,
                           ),
+                          color: colors.glassInk.withValues(alpha: 0.14),
                         ),
-                      },
-                  ],
+                      ],
+                      for (final (i, entry) in entries.indexed)
+                        switch (entry) {
+                          GlassMenuItem<T>() => _Item<T>(
+                            item: entry,
+                            touch: touch,
+                            focusNode: _items[i],
+                            onLeave: _menu.requestFocus,
+                            autofocus: byKeyboard && i == _start,
+                          ),
+                          GlassMenuDivider<T>(:final thick) => Container(
+                            height: thick ? 7 : 0.5,
+                            margin: thick
+                                ? const EdgeInsets.symmetric(vertical: 4)
+                                : EdgeInsets.symmetric(
+                                    vertical: touch ? 5 : 4,
+                                    horizontal: touch ? 0 : 8,
+                                  ),
+                            color: colors.glassInk.withValues(
+                              alpha: thick ? 0.06 : 0.14,
+                            ),
+                          ),
+                        },
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -239,11 +318,17 @@ class _Item<T> extends StatefulWidget {
   const _Item({
     required this.item,
     required this.touch,
+    required this.focusNode,
+    required this.onLeave,
     required this.autofocus,
   });
 
   final GlassMenuItem<T> item;
   final bool touch;
+  final FocusNode focusNode;
+
+  /// 滑鼠離開有焦點的這一項：把焦點還給選單。
+  final VoidCallback onLeave;
   final bool autofocus;
 
   @override
@@ -252,6 +337,17 @@ class _Item<T> extends StatefulWidget {
 
 class _ItemState<T> extends State<_Item<T>> {
   bool _highlighted = false;
+
+  /// 亮的只有一項，就是有焦點的那項：滑鼠移上去焦點跟著來，移開就放掉，
+  /// 不會亮兩項，也不會按 ↩ 選到沒亮的。
+  void _hover(bool over) {
+    setState(() => _highlighted = over);
+    if (over) {
+      widget.focusNode.requestFocus();
+    } else if (widget.focusNode.hasFocus) {
+      widget.onLeave();
+    }
+  }
 
   void _choose() => Navigator.of(context).pop(widget.item.value);
 
@@ -337,11 +433,12 @@ class _ItemState<T> extends State<_Item<T>> {
       opacity: item.enabled ? 1 : 0.4,
       child: FocusableActionDetector(
         enabled: item.enabled,
+        focusNode: widget.focusNode,
         autofocus: widget.autofocus,
         mouseCursor: item.enabled
             ? SystemMouseCursors.click
             : MouseCursor.defer,
-        onShowHoverHighlight: (value) => setState(() => _highlighted = value),
+        onShowHoverHighlight: _hover,
         onShowFocusHighlight: (value) => setState(() => _highlighted = value),
         actions: {
           ActivateIntent: CallbackAction<ActivateIntent>(
