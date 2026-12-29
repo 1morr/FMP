@@ -137,8 +137,8 @@ class MediaKitBackend implements AudioBackend {
     if (generation != _generation) return;
     var plan = _items.planLoad(stream);
     if (plan is AlreadyCurrent) return;
-    // 已經停在最後才加的下一條：mpv 不會自己接，media_kit 也還記著播完，
-    // 重開才乾淨。
+    // 播完停在最後才加的下一條：mpv 會自己接過去，這裡是搶在它接之前；
+    // media_kit 還記著播完，重開才乾淨。
     if (plan is SwitchTo && _player.state.completed) plan = const Reopen();
     if (_loaded case final previous? when !previous.isCompleted) {
       previous.complete(false);

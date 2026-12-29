@@ -8,11 +8,25 @@
 # A real run also asks Windows to keep the display and system on while it runs
 # (SetThreadExecutionState on this thread, restored afterwards; no mouse or keyboard input):
 # with the display asleep PrintWindow captures a blank window (ticket 06b).
+# Before the run it removes what crashed or closed debug builds left behind for media_kit:
+# %TEMP%\com.alexmercerind.media_kit.NativeReferenceHolder.<pid> holds a memory address, and a
+# new process that gets the same pid reads that address and crashes (docs/development.md, quirks).
 param([string]$File, [string]$RealRunDir = '', [string]$ScratchData = '', [switch]$Fake)
 $wt = 'C:\fmp-wt\app'
 $log = 'C:\fmp-wt\test.log'
 Set-Location $wt
 "=== start $(Get-Date -Format s) file=$File" | Out-File $log -Encoding ascii
+$prefix = 'com.alexmercerind.media_kit.NativeReferenceHolder.'
+$removed = 0
+foreach ($f in @(Get-ChildItem -LiteralPath $env:TEMP -File -Filter "$prefix*" -ErrorAction SilentlyContinue)) {
+  $id = 0
+  if ($f.Name -cnotmatch ('^' + [regex]::Escape($prefix) + '([0-9]+)$')) { continue }
+  if (-not [int]::TryParse($Matches[1], [ref]$id)) { continue }
+  if (Get-Process -Id $id -ErrorAction SilentlyContinue) { continue }
+  Remove-Item -LiteralPath $f.FullName -ErrorAction SilentlyContinue
+  if (-not (Test-Path -LiteralPath $f.FullName)) { $removed++ }
+}
+"stale media_kit files removed=$removed" | Out-File $log -Append -Encoding ascii
 $defines = ''
 if ($ScratchData -ne '') { $defines = "--dart-define=FMP_SCRATCH_DATA=$ScratchData" }
 if ($Fake) { $defines = "$defines --dart-define=FMP_REAL_RUN_FAKE=true" }
