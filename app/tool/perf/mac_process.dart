@@ -165,7 +165,7 @@ class MacWindow {
         void Function(_Id, _Id, double, double, double, double, bool)
       >()(_window, _sel('setFrame:display:'), x, 0, width, height, true);
 
-  /// Flutter 替這個視窗留著幾張畫布：畫面上的，加上輪流用的。一直在畫時是 2 到 4
+  /// Flutter 替這個視窗留著幾張畫布：畫面上的，加上輪流用的。一直在畫時是 2 到 6
   /// 張，停畫 1 秒後引擎清到只剩畫面上那張。引擎沒有公開這個數字；升級後若拿掉，會
   /// 丟錯，量測就不會過。
   int get canvases {

@@ -93,7 +93,8 @@ abstract final class PerfLimits {
   static const memoryGrowth = 30.0;
 
   /// 實體記憶體最多多幾 MB：寬的後備，抓直接向系統要頁、不經過上面三塊的。它本來
-  /// 就會跳，所以比正常的跳動寬（docs/evidence/issue-18）。
+  /// 就會跳（量到最多 26），所以比正常的跳動寬；剛好往下跳時，60 MB 的漏也可能放過
+  /// （docs/evidence/issue-18）。
   static const physicalGrowth = 50.0;
   static const fullScreenScrollGpu = 30.0;
 
