@@ -81,6 +81,46 @@ def main():
     check('the × clears the selection, the volume stays', 'bar' not in call('frames') and 'Volume(0.6)' in call('state'), call('state'))
 
 
+def reselect():
+    """第二輪：清掉多選後按住 ⌘ 選下一批，第 1 首不能自己被選取。"""
+    call('hover', x=700, y=600)
+    call('lang', v='zh-TW')
+    call('size', w=1280, h=800)
+    call('add', ids='a')
+    time.sleep(1)
+
+    def bar():
+        f = [l.split() for l in call('frames').split(';') if l.startswith('bar')]
+        return list(map(float, f[0][1:])) if f else None
+
+    for name in ('add to the queue', 'the ×', 'Esc'):
+        pick('Demo Song 3', '示範歌曲 4')
+        time.sleep(.6)
+        if name == 'the ×':
+            b = bar()
+            call('click', x=b[0] + b[2] - 22, y=b[1] + 22)
+        elif name == 'Esc':
+            call('key', k='escape')
+        else:
+            call('click', text='加入佇列', last=1)
+        time.sleep(.6)
+        check(f'{name}: cleared', call('picked') == '', repr(call('picked')))
+        call('hold', k='meta', down=1)
+        time.sleep(.3)
+        check(f'{name}: holding ⌘ picks nothing', call('picked') == '', repr(call('picked')))
+        call('hold', k='meta', down=0)
+        pick('Demo Song 6', '示範歌曲 7')
+        time.sleep(.6)
+        check(f'{name}: only the two clicked', call('picked') == 'Demo Song 6,示範歌曲 7', call('picked'))
+        if name == 'add to the queue':
+            shot('second-batch')
+        before = int(call('count').split()[0])
+        call('click', text='加入佇列', last=1)
+        time.sleep(.8)
+        after = call('count')
+        check(f'{name}: two more in the queue', int(after.split()[0]) == before + 2, after)
+
+
 signal.signal(signal.SIGALRM, lambda *_: sys.exit('timed out'))
 signal.alarm(80)
 for _ in range(20):
@@ -99,6 +139,7 @@ try:
             time.sleep(.3)
     time.sleep(1.5)
     main()
+    reselect()
 finally:
     for pid in mine():
         os.kill(pid, signal.SIGTERM)

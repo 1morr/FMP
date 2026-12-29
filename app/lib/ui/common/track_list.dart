@@ -49,7 +49,8 @@ class TrackListController<K extends Object> extends ChangeNotifier {
 
   /// 整張清單是一個 Tab 停點，焦點在這裡。
   final FocusNode focus;
-  late final _keyboard = KeyboardFocus(focus)..addListener(_onKeyboardFocus);
+  late final _keyboard = KeyboardFocus(focus, onEnter: _onEnter)
+    ..addListener(notifyListeners);
   late final selectedRow = SelectedRow(focus);
 
   final _selection = RowSelection<K>();
@@ -97,14 +98,17 @@ class TrackListController<K extends Object> extends ChangeNotifier {
   /// 開始聽鍵盤焦點；[TrackList] 掛上時叫。
   void _attach() => _keyboard;
 
-  void _onKeyboardFocus() {
-    if (_keyboard.value && anchor == null) {
-      if (start?.call() ?? _order.firstOrNull case final first?) {
-        _selection.only(first);
-      }
+  /// 用鍵盤走進清單、還沒有選取時選一列，外框才有地方畫：上次焦點所在的，沒有就
+  /// 是 [start]。
+  void _onEnter() {
+    if (!_selection.isEmpty) return;
+    if (anchor ?? _firstRow case final row?) {
+      _selection.only(row);
+      notifyListeners();
     }
-    notifyListeners();
   }
+
+  K? get _firstRow => start?.call() ?? _order.firstOrNull;
 
   TrackListRowState stateOf(K key) {
     final here = key == anchor;
@@ -161,9 +165,15 @@ class TrackListController<K extends Object> extends ChangeNotifier {
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowUp || LogicalKeyboardKey.arrowDown
           when _order.isNotEmpty:
-        final at = anchor == null ? -1 : _order.indexOf(anchor);
         final by = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
-        _selection.only(_order[(at + by).clamp(0, _order.length - 1)]);
+        _selection.only(
+          anchor == null
+              ? _firstRow!
+              : _order[(_order.indexOf(anchor) + by).clamp(
+                  0,
+                  _order.length - 1,
+                )],
+        );
         notifyListeners();
         unawaited(selectedRow.reveal());
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter

@@ -39,6 +39,7 @@ import '../support/focus.dart';
 import '../support/motion.dart';
 
 import '../support/shell.dart';
+import '../support/reselect.dart';
 
 import 'package:fmp/app/theme/theme.dart';
 
@@ -958,6 +959,113 @@ void main() {
       });
     }
   });
+
+  for (final range in [false, true]) {
+    testWidgets('however the focus comes back to the results, '
+        '${range ? '⇧' : '⌘'} picks only what is clicked', (tester) async {
+      final tracks = [
+        for (var i = 1; i <= 7; i++) _track('$i', title: 'Song $i'),
+      ];
+      Finder row(String title) =>
+          searchResultAt(tracks.indexWhere((track) => track.title == title));
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> pick(List<String> titles) async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        for (final title in titles) {
+          await tester.tap(row(title), kind: PointerDeviceKind.mouse);
+        }
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+        await tester.pump(kDoubleTapTimeout);
+        await tester.pumpAndSettle();
+      }
+
+      Finder inBar(Finder what) =>
+          find.descendant(of: find.byType(SelectionActionBar), matching: what);
+      final ways = <WayBack>[
+        (
+          name: 'the × of the action bar',
+          go: () async {
+            await pick(['Song 3', 'Song 4']);
+            await tester.tap(inBar(find.byTooltip('取消選取（Esc）')));
+          },
+          left: {},
+          from: null,
+        ),
+        (
+          name: 'an action of the bar',
+          go: () async {
+            await pick(['Song 3', 'Song 4']);
+            await tester.tap(inBar(find.text('加入佇列')));
+          },
+          left: {},
+          from: null,
+        ),
+        for (final away in [false, true])
+          (
+            name: 'Esc${away ? ', another app and back' : ''}',
+            go: () async {
+              await pick(['Song 3']);
+              await press(LogicalKeyboardKey.escape);
+              if (away) await switchApps(tester);
+            },
+            left: {},
+            from: null,
+          ),
+        (
+          name: 'a menu closed with Esc',
+          go: () async {
+            await tester.tap(
+              row('Song 3'),
+              buttons: kSecondaryButton,
+              kind: PointerDeviceKind.mouse,
+            );
+            await tester.pumpAndSettle();
+            await press(LogicalKeyboardKey.escape);
+          },
+          left: {'Song 3'},
+          from: 'Song 3',
+        ),
+      ];
+      for (final way in ways) {
+        await start(
+          tester,
+          desktop,
+          mouse: true,
+          state: SearchState(
+            query: '夜',
+            sources: [
+              SourceResults(
+                manifest: _songsManifest,
+                isEnd: true,
+                pages: [tracks],
+              ),
+            ],
+          ),
+        );
+        await expectOnlyPicked(
+          tester,
+          way,
+          selected: () => {
+            for (final row in tester.widgetList<SearchTableRow>(
+              find.byType(SearchTableRow),
+            ))
+              if (row.selected) row.track.title,
+          },
+          row: row,
+          pick: ('Song 6', 'Song 7'),
+          range: range,
+          order: [for (final track in tracks) track.title],
+        );
+        await tester.pump(kDoubleTapTimeout);
+        await tester.pumpWidget(const SizedBox());
+      }
+      done();
+    });
+  }
 
   testWidgets('the action bar stays clear of the volume slider in every '
       'language', (tester) async {

@@ -23,13 +23,18 @@ import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/track_row.dart';
 import 'package:fmp/ui/queue/now_block.dart';
+import 'package:fmp/ui/player/player_page.dart';
 import 'package:fmp/ui/queue/up_next.dart';
+import 'package:fmp/ui/shell/destination.dart';
 import 'package:fmp/ui/shell/queue_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/a11y.dart';
 import '../support/fake_audio_backend.dart';
 import '../support/motion.dart';
+import '../support/focus.dart';
+import '../support/reselect.dart';
+import '../support/shell.dart';
 
 /// 佇列（決定 0138、0139）：桌面在右側面板、手機在播放頁。接下來的歌、被打斷
 /// 的那首、移除、拖動、清空與鍵盤。佇列用真的 [QueueController]，播放換成
@@ -1033,6 +1038,131 @@ void main() {
       await press(tester, LogicalKeyboardKey.delete);
       expect(shown(tester), isNot(contains('Song 4')));
       expectSelected(tester, 'Song 6');
+    });
+
+    for (final range in [false, true]) {
+      queueTest('however the focus comes back to the queue, '
+          '${range ? '⇧' : '⌘'} picks only what is clicked', (tester) async {
+        Future<void> cleared() async {
+          // 選了再點掉：焦點在清單，沒有選取。
+          await pick(tester, 'Song 4');
+          await pick(tester, 'Song 4');
+        }
+
+        Future<void> menu(Future<void> Function() close) async {
+          await tester.tap(rowOf('Song 3'), buttons: kSecondaryButton);
+          await tester.pumpAndSettle();
+          await close();
+          await tester.pumpAndSettle();
+        }
+
+        final ways = <WayBack>[
+          (name: 'unpicked again', go: cleared, left: {}, from: 'Song 4'),
+          (
+            name: 'a menu closed with Esc',
+            go: () => menu(() => press(tester, LogicalKeyboardKey.escape)),
+            left: {'Song 3'},
+            from: 'Song 3',
+          ),
+          (
+            name: 'a menu closed by a click outside',
+            go: () => menu(() => tester.tapAt(const Offset(400, 600))),
+            left: {'Song 3'},
+            from: 'Song 3',
+          ),
+          (
+            name: 'another page and back',
+            go: () async {
+              await cleared();
+              await openDestination(tester, Destination.library);
+              await tester.pumpAndSettle();
+              await openDestination(tester, Destination.home);
+            },
+            left: {},
+            from: 'Song 4',
+          ),
+          (
+            name: 'another app and back, after a key',
+            go: () async {
+              await cleared();
+              await press(tester, LogicalKeyboardKey.arrowRight);
+              await switchApps(tester);
+            },
+            left: {},
+            from: 'Song 4',
+          ),
+          for (final esc in [true, false])
+            (
+              name: 'the player closed with ${esc ? 'Esc' : 'its button'}',
+              go: () async {
+                await cleared();
+                await tester.tap(find.byKey(const Key('transport-open')));
+                await tester.pumpAndSettle();
+                esc
+                    ? await press(tester, LogicalKeyboardKey.escape)
+                    : await tester.tap(
+                        find.byKey(const Key('player-collapse')),
+                      );
+              },
+              left: {},
+              from: 'Song 4',
+            ),
+        ];
+        for (final way in ways) {
+          await start(tester, count: 8, current: 1);
+          await expectOnlyPicked(
+            tester,
+            way,
+            selected: () => {
+              for (final row in tester.widgetList<TrackRow>(
+                inQueue(find.byType(TrackRow)),
+              ))
+                if (row.selected) row.track.title,
+            },
+            row: rowOf,
+            pick: ('Song 5', 'Song 6'),
+            range: range,
+            order: [for (var i = 2; i <= 8; i++) 'Song $i'],
+          );
+          await tester.pumpWidget(const SizedBox());
+        }
+      });
+    }
+
+    queueTest('in the player page Tab and ⇧Tab into the queue pick a row '
+        'again after it was unpicked', (tester) async {
+      await start(tester, count: 8, current: 3);
+      await tester.tap(find.byKey(const Key('transport-open')));
+      await tester.pumpAndSettle();
+      final here = find.descendant(
+        of: find.byType(PlayerPage),
+        matching: find.byType(TrackRow),
+      );
+      List<String> selected() => [
+        for (final row in tester.widgetList<TrackRow>(here))
+          if (row.selected && row.focused) row.track.title,
+      ];
+      for (final shift in [false, true]) {
+        for (var i = 0; i < 40 && selected().isEmpty; i++) {
+          if (shift) {
+            await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+          }
+          await press(tester, LogicalKeyboardKey.tab);
+          if (shift) {
+            await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+          }
+        }
+        expect(selected(), ['Song 4']);
+        // 點掉選取，焦點還在清單上。
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        await tester.tap(
+          find.ancestor(of: find.text('Song 4').last, matching: here),
+        );
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+        await tester.pumpAndSettle();
+        expect(selected(), isEmpty);
+        await press(tester, LogicalKeyboardKey.tab);
+      }
     });
 
     queueTest('a right click on one of several selected rows removes them '

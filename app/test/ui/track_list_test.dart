@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/ui/common/track_list.dart';
 
@@ -123,6 +125,35 @@ void main() {
       list.order = ['e', 'a', 'b', 'x', 'y'];
       expect(list.selected, ['a']);
     });
+  });
+
+  testWidgets('with the focus but nothing selected, an arrow starts from the '
+      'first row, or the one the page says', (tester) async {
+    for (final (start, wanted) in [(null, 'a'), (() => 'c', 'c')]) {
+      for (final key in [
+        LogicalKeyboardKey.arrowDown,
+        LogicalKeyboardKey.arrowUp,
+      ]) {
+        final list = TrackListController<String>(
+          onPlay: (_) {},
+          onMenu: (_, _) {},
+          start: start,
+        )..order = ['a', 'b', 'c', 'd'];
+        await tester.pumpWidget(
+          TrackList(controller: list, child: const SizedBox()),
+        );
+        list.focus.requestFocus();
+        await tester.pump();
+        expect(list.count, 0);
+        await tester.sendKeyEvent(LogicalKeyboardKey.metaLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        expect(list.count, 0);
+        await tester.sendKeyEvent(key);
+        expect((list.anchor, list.selected.single), (wanted, wanted));
+        await tester.pumpWidget(const SizedBox());
+        list.dispose();
+      }
+    }
   });
 
   test('nothing selected stays nothing when the list changes', () {

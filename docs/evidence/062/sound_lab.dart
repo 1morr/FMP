@@ -313,6 +313,14 @@ Future<Object> _drive(
             '${(e.widget as TrackRow).track.title}'
                 '${(e.widget as TrackRow).focused ? '*' : ''}',
       ].join(',');
+    case '/picked':
+      // 首頁選取的列。
+      return [
+        for (final e in lab.all((e) => e.widget is TrackRow))
+          if (!(e.widget as TrackRow).placeInQueue &&
+              (e.widget as TrackRow).selected)
+            (e.widget as TrackRow).track.title,
+      ].join(',');
     case '/lang':
       await c
           .read(languageProvider.notifier)
