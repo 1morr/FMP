@@ -230,10 +230,13 @@ void main() {
     await openQueue(tester);
     await waitFor(find.byType(UpNext));
     final page = find.byType(UpNext);
-    expect(
-      find.descendant(of: page, matching: find.text(t.player.nothingNext)),
-      findsOneWidget,
+    // 寬視窗的面板本來就開著，等它畫到回佇列之後的那一格。
+    final nothingNext = find.descendant(
+      of: page,
+      matching: find.text(t.player.nothingNext),
     );
+    await waitFor(nothingNext);
+    expect(nothingNext, findsOneWidget);
     expect(find.descendant(of: page, matching: find.text('第一段')), findsNothing);
     expect(container.read(queueProvider).entries, hasLength(1));
     expect(
