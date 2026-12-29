@@ -164,6 +164,20 @@ void main() {
     await resumesBy5s(w, 0, Duration.zero);
   });
 
+  scenario('斷網時點歌，1.5 秒就回來而那條連線沒接回來：還是播這首', [song('j1'), song('j2')], (
+    w,
+    l,
+  ) async {
+    w.disconnect(Outage.silent);
+    w.play(l);
+    await w.wait(1500);
+    w.reconnect();
+    // 卡住的那次 15 秒才逾時，之後再問一次。
+    await w.sounding(0, seconds: 20);
+    expect(w.sawFailed, isFalse);
+    expect(w.log.every((e) => (e.$2.index ?? 0) <= 0), isTrue);
+  });
+
   scenario('只有主網址連不上：換備用的接著播，不向音源多要', [song('f1')..backup = true, song('f2')], (
     w,
     l,
