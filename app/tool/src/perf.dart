@@ -73,7 +73,7 @@ String? sampleProblem(PerfSample sample) {
   return null;
 }
 
-/// 決定 0134 與 0144 的門檻。CPU 與 GPU 是百分比，一個 CPU 核心算 100。
+/// 決定 0134、0144 與 0157 的門檻。CPU 與 GPU 是百分比，一個 CPU 核心算 100。
 abstract final class PerfLimits {
   static const homeCpu = 12.0;
   static const playerCpu = 18.0;
@@ -87,7 +87,10 @@ abstract final class PerfLimits {
   static const longTrackFps = 2.0;
   static const slowScrollFrames = 0;
   static const memoryGrowth = 30.0;
-  static const fullScreenScrollGpu = 12.0;
+  static const fullScreenScrollGpu = 30.0;
+
+  /// 首頁捲動的 GPU 要量幾次才判（決定 0157）。
+  static const fullScreenScrollTimes = 3;
   static const fullScreenPlayerGpu = 10.0;
 }
 
@@ -114,11 +117,20 @@ List<PerfResult> judgePerf({
     double max, {
     String unit = '%',
     bool below = false,
+    int times = 1,
   }) {
     final own = of(segment);
     if (own.isEmpty) return;
     results.add(
-      _judge(title, own, key: key, max: max, unit: unit, below: below),
+      _judge(
+        title,
+        own,
+        key: key,
+        max: max,
+        unit: unit,
+        below: below,
+        times: times,
+      ),
     );
   }
 
@@ -128,6 +140,7 @@ List<PerfResult> judgePerf({
       'home_scroll',
       'gpu',
       PerfLimits.fullScreenScrollGpu,
+      times: PerfLimits.fullScreenScrollTimes,
     );
     limit(
       'full screen, player page playing: GPU',
@@ -178,6 +191,9 @@ List<PerfResult> judgePerf({
   return results;
 }
 
+/// 一項的幾次合成一個結果。中位數只在每一次都算數時才拿來比，不會丟掉壞的那次、
+/// 用剩下的算：有一次沒有畫面或讀不到，整項 `VOID`；有一次沒在播、沒在捲，整項
+/// `FAIL`；不到 [times] 次，或數字太散（有東西在干擾），整項 `VOID`。
 PerfResult _judge(
   String title,
   List<PerfSample> samples, {
@@ -185,6 +201,7 @@ PerfResult _judge(
   required double max,
   required String unit,
   required bool below,
+  required int times,
 }) {
   final hidden = samples.where((s) => s['drawn'] != true).length;
   if (hidden > 0) {
@@ -216,6 +233,13 @@ PerfResult _judge(
       title,
       PerfVerdict.fail,
       '${problems.first} (${problems.length} of ${samples.length})',
+    );
+  }
+  if (samples.length < times) {
+    return PerfResult(
+      title,
+      PerfVerdict.void_,
+      'measured only ${samples.length} of $times times: $shown',
     );
   }
   // 有的過、有的不過，而且差到門檻的一半以上：中位數落在哪邊是運氣。

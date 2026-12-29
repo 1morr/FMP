@@ -41,6 +41,7 @@ import 'package:fmp/ui/queue/up_next.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../test/support/scratch_data.dart';
+import '../src/perf.dart';
 import 'mac_process.dart';
 
 final _env = Platform.environment;
@@ -242,7 +243,10 @@ class _Run {
     if (_wants('long')) await _longTrack();
     if (_wants('home_scroll')) {
       final home = _find((w) => w is HomePage)!;
-      await _measure('home_scroll', () => _scroll(4000, home));
+      // 分開量：GPU 是整組算一個數字，一組三次就只有一個（決定 0157）。
+      for (var i = 0; i < PerfLimits.fullScreenScrollTimes; i++) {
+        await _measure('home_scroll', () => _scroll(4000, home));
+      }
     }
     if (_wants('scroll')) await _queueScroll();
     if (_wants('memory')) await _changeSongs();

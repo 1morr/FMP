@@ -291,7 +291,7 @@ void main() {
 
   test('GPU limits only count at full screen, and only they do there', () {
     final samples = [
-      sample('home_scroll', gpu: 13),
+      for (var i = 0; i < 3; i++) sample('home_scroll', gpu: 31),
       // 決定 0134 的 CPU 門檻是一般視窗的。
       sample('player_playing', gpu: 9, cpu: 40),
       sample('home_playing', cpu: 40, fps: 60),
@@ -309,6 +309,55 @@ void main() {
     final results = judge([sample('home_scroll', gpu: null)], fullScreen: true);
     expect(results.single.verdict, PerfVerdict.void_);
     expect(results.single.detail, contains('could not be read'));
+  });
+
+  group('scrolling home at full screen: the median of three', () {
+    PerfResult of(List<PerfSample> samples) =>
+        judge(samples, fullScreen: true).single;
+    PerfSample scroll(double? gpu, {bool drawn = true, double? scrolled}) =>
+        sample(
+          'home_scroll',
+          gpu: gpu,
+          drawn: drawn,
+          scrolled: scrolled ?? 12000,
+        );
+
+    test('30% is the limit, one of three over it does not decide', () {
+      PerfVerdict at(List<double> values) =>
+          of([for (final gpu in values) scroll(gpu)]).verdict;
+      expect(at([24, 25, 26]), PerfVerdict.pass);
+      expect(at([30, 30, 30]), PerfVerdict.pass);
+      expect(at([24, 32, 25]), PerfVerdict.pass);
+      expect(at([24, 31, 32]), PerfVerdict.fail);
+      // 差到 15 個百分點以上、又落在門檻兩邊：有東西在干擾。
+      expect(at([24, 25, 41]), PerfVerdict.void_);
+    });
+
+    test('one that could not be read or drawn voids all three', () {
+      final unread = of([scroll(20), scroll(null), scroll(20)]);
+      expect(unread.verdict, PerfVerdict.void_);
+      expect(unread.detail, contains('could not be read'));
+      final hidden = of([scroll(20), scroll(1, drawn: false), scroll(20)]);
+      expect(hidden.verdict, PerfVerdict.void_);
+      expect(hidden.detail, contains('1 of 3'));
+    });
+
+    test('one that did not scroll fails all three', () {
+      final result = of([scroll(20), scroll(5, scrolled: 0), scroll(20)]);
+      expect(result.verdict, PerfVerdict.fail);
+      expect(result.detail, contains('1 of 3'));
+    });
+
+    test('fewer than three never pass', () {
+      for (final values in [
+        [5.0],
+        [5.0, 6.0],
+      ]) {
+        final result = of([for (final gpu in values) scroll(gpu)]);
+        expect(result.verdict, PerfVerdict.void_);
+        expect(result.detail, contains('${values.length} of 3'));
+      }
+    });
   });
 
   test('exit codes', () {

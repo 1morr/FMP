@@ -8,7 +8,7 @@ import '../test/support/fragmented_mp4.dart';
 import 'src/device_lock.dart';
 import 'src/perf.dart';
 
-/// 性能檢查（決定 0134、0144），macOS 的 profile 版。在 `app/` 裡跑：
+/// 性能檢查（決定 0134、0144、0157），macOS 的 profile 版。在 `app/` 裡跑：
 ///
 ///     dart run tool/perf.dart [選項]
 ///
@@ -23,7 +23,8 @@ import 'src/perf.dart';
 ///   改後用。
 /// - `--only away,home,player,paused,long,scroll,home_scroll,memory`：只量這幾項
 ///   （`home_scroll` 只在全螢幕有門檻，平常不量）。
-/// - `--fullscreen`：把視窗開到 2560×1440 @2x，只判 GPU；螢幕不夠大就說不算。
+/// - `--fullscreen`：把視窗開到 2560×1440 @2x，只判 GPU；螢幕不夠大就說不算。首頁
+///   捲動量三次取中位數，有一次不算就整項不算。
 /// - `--theme light`：淺色主題；預設深色。
 /// - `--windows <n>`：CPU 每項量幾次（預設 5）。`--songs <n>`：換幾首（預設 300）。
 /// - `--out <檔>`：每一段的原始數字接在這個檔後面，一行一筆 JSON。
