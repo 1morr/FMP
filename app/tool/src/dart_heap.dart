@@ -12,15 +12,24 @@ class DartHeap {
     });
   }
 
-  static Future<DartHeap> open(String uri) async =>
-      DartHeap._(await WebSocket.connect(uri));
+  static Future<DartHeap> open(String uri) async {
+    try {
+      return DartHeap._(await WebSocket.connect(uri));
+    } on Object catch (error) {
+      // 握手失敗的訊息帶著整個網址。
+      throw StateError('the VM service: ${hideService('$error', uri)}');
+    }
+  }
 
   final WebSocket _socket;
   final _waiting = <Object?, Completer<Map<String, Object?>>>{};
   var _id = 0;
 
+  /// 叫 [method]，只收 [type] 這一種回覆。isolate 已經結束時 VM service 照樣回
+  /// `result`，裡面是 `Sentinel`：那不是做好了。
   Future<Map<String, Object?>> _call(
-    String method, [
+    String method,
+    String type, [
     Map<String, Object?> params = const {},
   ]) async {
     final id = '${_id++}';
@@ -34,7 +43,10 @@ class DartHeap {
       }),
     );
     final got = await answer.future.timeout(const Duration(seconds: 10));
-    if (got['result'] case final Map<String, Object?> result) return result;
+    if (got['result'] case final Map<String, Object?> result) {
+      if (result['type'] == type) return result;
+      throw StateError('$method answered ${result['type']}, not $type');
+    }
     throw StateError('$method: ${got['error']}');
   }
 
@@ -46,26 +58,42 @@ class DartHeap {
   /// 順便送回每個類別的統計，光那份回應就讓 App 多出十幾 MB。升級 Dart 後沒有這個
   /// 方法時會丟錯，量測就不會過，不會默默沒回收。
   Future<void> collect() async {
-    final vm = await _call('getVM');
+    final vm = await _call('getVM', 'VM');
     final seen = <Object?>{};
     for (final isolate in vm['isolates']! as List) {
       final {'id': id, 'isolateGroupId': group} = isolate as Map;
       if (seen.add(group)) {
-        await _call('_collectAllGarbage', {'isolateId': id});
+        await _call('_collectAllGarbage', 'Success', {'isolateId': id});
       }
     }
+    if (seen.isEmpty) throw StateError('getVM: no isolate to collect');
   }
 
   /// 所有 isolate 的 heap 裡用掉的，MB。
   Future<double> usedMegabytes() async {
-    final vm = await _call('getVM');
+    final vm = await _call('getVM', 'VM');
+    final groups = vm['isolateGroups']! as List;
+    if (groups.isEmpty) throw StateError('getVM: no heap to read');
     var used = 0;
-    for (final group in vm['isolateGroups']! as List) {
-      final usage = await _call('getIsolateGroupMemoryUsage', {
+    for (final group in groups) {
+      final usage = await _call('getIsolateGroupMemoryUsage', 'MemoryUsage', {
         'isolateGroupId': (group as Map)['id'],
       });
       used += usage['heapUsage']! as int;
     }
     return used / 1e6;
   }
+}
+
+/// [text] 裡連 VM service 的一次性密碼換成 `***`：[uri] 的路徑，除了結尾的 `ws`。
+String hideService(String text, String? uri) {
+  if (uri == null) return text;
+  var hidden = text;
+  for (final part in Uri.parse(uri).pathSegments) {
+    if (part.isEmpty || part == 'ws') continue;
+    for (final written in {part, Uri.encodeComponent(part)}) {
+      hidden = hidden.replaceAll(written, '***');
+    }
+  }
+  return hidden;
 }

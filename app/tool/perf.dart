@@ -110,7 +110,13 @@ _Options? _parse(List<String> args) {
         return null;
     }
   }
-  if (!const {null, 'dart', 'native', 'image'}.contains(values['leak'])) {
+  if (!const {
+    null,
+    'dart',
+    'native',
+    'image',
+    'pages',
+  }.contains(values['leak'])) {
     return null;
   }
   return (flags: flags, values: values);
@@ -174,7 +180,7 @@ Future<int> _measure(Directory bundle, _Options options) async {
       case 'memory':
         memory = e;
       case 'failed':
-        done.complete('${e['error']}');
+        done.complete(hideService('${e['error']}', service));
       case 'done':
         done.complete(null);
     }
@@ -205,8 +211,9 @@ Future<int> _measure(Directory bundle, _Options options) async {
     } on Object catch (error) {
       // 播放器讀到一半就斷線不是錯誤；App 等不到回應時由期限收掉。
       if (path != '/event') return;
-      stderr.writeln('$path: $error');
-      if (!done.isCompleted) done.complete('$error');
+      final shown = hideService('$error', service);
+      stderr.writeln('$path: $shown');
+      if (!done.isCompleted) done.complete(shown);
     }
   });
 
