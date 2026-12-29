@@ -1,5 +1,5 @@
 ---
-status: todo
+status: review
 phase: 5
 feature: 播放控制
 ---
