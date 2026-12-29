@@ -60,28 +60,33 @@ class SectionTitle extends StatelessWidget {
     height: height,
     child: Row(
       children: [
-        Flexible(
-          child: Semantics(
-            header: true,
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 17,
-                height: 22 / 17,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0,
-                color: context.fmpColors.label,
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 17,
+                      height: 22 / 17,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0,
+                      color: context.fmpColors.label,
+                    ),
+                  ),
+                ),
               ),
-            ),
+              if (mark case final mark?) ...[
+                const SizedBox(width: FmpSpace.s2),
+                mark,
+              ],
+            ],
           ),
         ),
-        if (mark case final mark?) ...[
-          const SizedBox(width: FmpSpace.s2),
-          mark,
-        ],
-        const Spacer(),
         ?trailing,
       ],
     ),

@@ -92,6 +92,8 @@ void main() {
     final forward = find.byTooltip('往後翻');
     final back = find.byTooltip('往前翻');
     expect(left(0), 24);
+    // 箭頭靠右，和最後一張封面的右緣對齊。
+    expect(tester.getRect(forward).right, 1000 - 24);
     expect(back.hitTestable(), findsNothing);
     expect(container.read(sideSeeThroughProvider), isFalse);
 
