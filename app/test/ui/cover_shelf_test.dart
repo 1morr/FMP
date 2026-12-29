@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
@@ -29,12 +30,19 @@ void main() {
     WidgetTester tester,
     Size size, {
     int count = 20,
+    double below = 0,
   }) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     queue = _FakeQueue();
+    final shelf = CoverShelf(
+      title: 'Shelf',
+      insets: const EdgeInsets.symmetric(horizontal: 24),
+      count: count,
+      itemBuilder: (_, i, size) => CoverCard.track(track(i), size: size),
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [queueProvider.overrideWith(() => queue)],
@@ -45,13 +53,16 @@ void main() {
               density: Density.ofWindow(size.width),
             ),
             home: Scaffold(
-              body: CoverShelf(
-                title: 'Shelf',
-                insets: const EdgeInsets.symmetric(horizontal: 24),
-                count: count,
-                itemBuilder: (_, i, size) =>
-                    CoverCard.track(track(i), size: size),
-              ),
+              body: below == 0
+                  ? shelf
+                  : ListView(
+                      // 首頁也是整頁都留著，捲出去的不卸掉。
+                      scrollCacheExtent: const ScrollCacheExtent.pixels(100000),
+                      children: [
+                        shelf,
+                        SizedBox(height: below),
+                      ],
+                    ),
             ),
           ),
         ),
@@ -96,6 +107,31 @@ void main() {
     await tester.tap(forward);
     await tester.pumpAndSettle();
     expect(forward.hitTestable(), findsNothing);
+  }, variant: desktop);
+
+  // 翻過頁的封面排捲出畫面後還算「有封面在側欄底下」，側欄的玻璃就一直開著
+  // （決定 0157）；整段 GPU 的門檻抓不到。
+  testWidgets('a turned shelf stops counting as under the side bar once it '
+      'scrolls off the page, and counts again when it is back', (tester) async {
+    final container = await pump(tester, const Size(1000, 400), below: 2000);
+    await tester.tap(find.byTooltip('往後翻'));
+    await tester.pumpAndSettle();
+    expect(container.read(sideSeeThroughProvider), isTrue);
+
+    final page = tester
+        .stateList<ScrollableState>(find.byType(Scrollable))
+        .firstWhere((s) => s.position.axis == Axis.vertical)
+        .position;
+    final height = tester.getSize(find.byType(CoverShelf)).height;
+    page.jumpTo(height - 10);
+    await tester.pump();
+    expect(container.read(sideSeeThroughProvider), isTrue);
+    page.jumpTo(height + 10);
+    await tester.pump();
+    expect(container.read(sideSeeThroughProvider), isFalse);
+    page.jumpTo(0);
+    await tester.pump();
+    expect(container.read(sideSeeThroughProvider), isTrue);
   }, variant: desktop);
 
   testWidgets('no arrows when everything fits', (tester) async {
