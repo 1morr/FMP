@@ -1,0 +1,36 @@
+# dart run ways-to-tell.dart（直接用 Socket，不看代理）
+NetworkInterface.list: 2 non-loopback: enN,utunN
+refused
+   tcp: SocketException errno=61 "Connection refused" 11ms
+   tls: SocketException 7ms
+intercepted, answers http
+   tcp: connected 11ms
+   tls: HandshakeException 11ms
+DNS has no such host (one host only)
+   tcp: connected 13ms
+   tls: HandshakeException 48ms
+host works
+   tcp: connected 13ms
+   tls: handshake ok 67ms
+packets vanish (TEST-NET-1)
+   tcp: connected 8ms
+   tls: TimeoutException 3003ms
+accepts, never answers
+   tcp: connected 11ms
+   tls: TimeoutException 3000ms
+
+# dart run handshake-only.dart，不走代理
+bytes sent when aborted after getUrl: 0
+through a dead proxy: HttpException
+proxy saw: [CONNECT example.com:443 HTTP/1.1]
+example.com: up 73ms
+no-such-host.invalid: HandshakeException 38ms
+192.0.2.1: TimeoutException 3002ms
+
+# 同上，走這台的 HTTPS_PROXY
+bytes sent when aborted after getUrl: 0
+through a dead proxy: HttpException
+proxy saw: [CONNECT example.com:443 HTTP/1.1]
+example.com: up 62ms
+no-such-host.invalid: HandshakeException 37ms
+192.0.2.1: TimeoutException 3003ms

@@ -34,6 +34,7 @@ void main() {
         answer: Duration(milliseconds: 150),
         retryEvery: Duration(milliseconds: 20),
         giveUp: Duration(milliseconds: 400),
+        awayEvery: Duration(milliseconds: 20),
       ),
     );
     final created = RelayedBackend(
@@ -202,6 +203,130 @@ void main() {
     expect(backend.state.status, AudioBackendStatus.failed);
     expect(backend.state.position, const Duration(seconds: 14));
     expect(players[0].calls.last, 'pause');
+  });
+
+  group('without a network', () {
+    var checks = 0;
+    Future<AudioStream> away({bool refused = false}) async {
+      checks++;
+      throw const NetworkAway();
+    }
+
+    void disconnect() => cdn.behave = (_) => const CdnReply(cutAfter: 0);
+    void dry() => players.last.emit(
+      players.last.state.copyWith(
+        status: AudioBackendStatus.buffering,
+        position: const Duration(seconds: 14),
+      ),
+    );
+
+    setUp(() => checks = 0);
+
+    test('the relay tries while there is sound; when the player runs dry it '
+        'says so once and nothing is tried any more', () async {
+      await backend.load(stream('a'), renew: away);
+      await backend.play();
+      await backend.preload(stream('b'), renew: away);
+      disconnect();
+      readPart(players[0].loaded.last, 3).ignore();
+      readPart(players[0].preloads.last!, 0).ignore();
+      await until(() => checks > 5);
+      expect(backend.state.status, AudioBackendStatus.ready);
+
+      dry();
+      await until(() => backend.state.status == AudioBackendStatus.failed);
+      expect(backend.state.error!.networkAway, isTrue);
+      expect(backend.state.position, const Duration(seconds: 14));
+
+      // 之後只有呼叫端在等：兩層不會同時重試。
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final (asked, checked) = (cdn.requests.length, checks);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect((cdn.requests.length, checks), (asked, checked));
+    });
+
+    test('a moment of buffering is not running dry', () async {
+      await backend.load(stream('a'), renew: away);
+      await backend.play();
+      disconnect();
+      readPart(players[0].loaded.last, 3).ignore();
+      await until(() => checks > 1);
+      dry();
+      players[0].emit(
+        players[0].state.copyWith(status: AudioBackendStatus.ready),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      expect(backend.state.status, AudioBackendStatus.ready);
+    });
+
+    test('paused, nothing is tried; playing on runs dry later', () async {
+      await backend.load(stream('a'), renew: away);
+      await backend.play();
+      await backend.pause();
+      disconnect();
+      readPart(players[0].loaded.last, 3).ignore();
+      await until(() => checks > 0);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final checked = checks;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(checks, checked);
+      expect(backend.state.status, AudioBackendStatus.ready);
+      await backend.play();
+      dry();
+      await until(() => backend.state.status == AudioBackendStatus.failed);
+      expect(backend.state.error!.networkAway, isTrue);
+    });
+
+    test('the preload the player already has can still take over', () async {
+      final b = stream('b');
+      await backend.load(stream('a'), renew: away);
+      await backend.play();
+      await backend.preload(b, renew: away);
+      disconnect();
+      readPart(players[0].loaded.last, 3).ignore();
+      await until(() => checks > 0);
+      dry();
+      await until(() => backend.state.status == AudioBackendStatus.failed);
+
+      await backend.load(b, renew: away);
+      await backend.play();
+      expect(players, hasLength(1));
+      expect(players[0].calls, contains('switch'));
+      expect(backend.state.status, AudioBackendStatus.ready);
+      expect(identical(backend.state.stream, b), isTrue);
+      dry();
+      await until(() => backend.state.status == AudioBackendStatus.failed);
+      expect(backend.state.error!.networkAway, isTrue);
+    });
+
+    test('opening the same track afterwards uses a new player', () async {
+      await backend.load(stream('a'), renew: away);
+      await backend.play();
+      disconnect();
+      readPart(players[0].loaded.last, 3).ignore();
+      await until(() => checks > 0);
+      dry();
+      await until(() => backend.state.status == AudioBackendStatus.failed);
+      cdn.behave = (_) => const CdnReply();
+      await backend.load(stream('a'), renew: away);
+      await backend.play();
+      expect(players, hasLength(2));
+      expect(backend.state.status, AudioBackendStatus.ready);
+    });
+
+    test('a stream that cannot be opened says why', () async {
+      disconnect();
+      await expectLater(
+        backend.load(stream('a'), renew: away),
+        throwsA(
+          isA<AudioBackendError>().having(
+            (e) => e.networkAway,
+            'networkAway',
+            isTrue,
+          ),
+        ),
+      );
+    });
   });
 
   test('a player that says it finished far from the end has failed', () async {

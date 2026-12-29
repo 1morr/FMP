@@ -10,6 +10,7 @@ enum NowState { loading, playing, paused }
 NowState nowStateOf(PlaybackStatus status) => switch (status) {
   PlaybackStatus.resolving ||
   PlaybackStatus.loading ||
+  PlaybackStatus.waitingForNetwork ||
   PlaybackStatus.buffering => NowState.loading,
   PlaybackStatus.playing => NowState.playing,
   PlaybackStatus.paused ||

@@ -169,6 +169,7 @@ async function resolveStream({
   const audio = bestAudio(data?.dash?.audio);
   return {
     url: audio.url,
+    backupUrls: audio.backupUrls,
     headers: { ...MEDIA_HEADERS },
     expiresAtMs: deadlineMs(audio.url),
     codec: audio.codec,
@@ -213,6 +214,13 @@ function segmentBaseOf(track) {
   }
   return void 0;
 }
+function backupUrlsOf(track, url) {
+  const given = track.backupUrl ?? track.backup_url;
+  if (!Array.isArray(given)) return [];
+  return given.filter(
+    (u) => typeof u === "string" && /^https?:\/\/[^/]/.test(u) && u !== url
+  );
+}
 function bestAudio(tracks) {
   const audios = [];
   for (const track of Array.isArray(tracks) ? tracks : []) {
@@ -222,6 +230,7 @@ function bestAudio(tracks) {
     if (typeof url === "string" && url !== "" && typeof bandwidth === "number") {
       audios.push({
         url,
+        backupUrls: backupUrlsOf(fields, url),
         bandwidth,
         codec: typeof codecs === "string" ? codecs : void 0,
         segmentBase: segmentBaseOf(fields)

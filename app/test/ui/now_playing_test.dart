@@ -22,6 +22,8 @@ import 'package:fmp/ui/now_playing/transport_bar.dart';
 import 'package:fmp/ui/now_playing/spine.dart';
 import 'package:fmp/ui/player/player_page.dart';
 import 'package:fmp/ui/queue/up_next.dart';
+import 'package:fmp/ui/common/loading_ring.dart';
+import 'package:fmp/ui/toast/toast.dart';
 import 'package:fmp/ui/shell/app_shell.dart';
 import 'package:fmp/ui/shell/queue_panel.dart';
 import 'package:fmp/ui/shell/phone_dock.dart';
@@ -978,7 +980,7 @@ void main() {
 
   group('toast', () {
     for (final (name, size) in [('phone', phone), ('desktop', desktop)]) {
-      testWidgets('$name: a playback failure without a network says so and '
+      testWidgets('$name: a track it cannot connect to says so and '
           'offers a retry', (tester) async {
         await start(tester, size, initial: state(PlaybackStatus.playing));
 
@@ -987,13 +989,47 @@ void main() {
           state(PlaybackStatus.failed, error: const NetworkError()),
           FailureOutcome.stayed,
         );
-        expect(find.text('沒有網路，「晴天」無法播放。音樂庫與佇列照常可用。'), findsOneWidget);
+        expect(find.text('連不上「晴天」的音源，無法播放。'), findsOneWidget);
         await tester.tap(find.text('重試'));
         await tester.pumpAndSettle();
         expect(playback.played, [track]);
         expect(find.text('重試'), findsNothing);
       });
     }
+
+    for (final (name, size) in [('phone', phone), ('desktop', desktop)]) {
+      testWidgets('$name: waiting for the network says so once, spins, and is '
+          'gone when it plays on', (tester) async {
+        await start(tester, size, initial: state(PlaybackStatus.playing));
+        final text = find.text('沒有網路，恢復後會接著播。');
+
+        playback.set(state(PlaybackStatus.waitingForNetwork));
+        await _settle(tester);
+        expect(text, findsOneWidget);
+        expect(find.byType(LoadingRing), findsWidgets);
+        // 一直留著，不重複出現。
+        await tester.pump(const Duration(minutes: 5));
+        expect(text, findsOneWidget);
+
+        playback.set(state(PlaybackStatus.playing));
+        await _settle(tester);
+        expect(text, findsNothing);
+      });
+    }
+
+    testWidgets('playing on does not take away another toast', (tester) async {
+      await start(tester, phone, initial: state(PlaybackStatus.playing));
+      playback.set(state(PlaybackStatus.waitingForNetwork));
+      await _settle(tester);
+      ProviderScope.containerOf(tester.element(find.byType(AppShell)))
+          .read(toastProvider.notifier)
+          .show(const ToastMessage('已加入佇列'));
+      await _settle(tester);
+      playback.set(state(PlaybackStatus.playing));
+      await _settle(tester);
+      expect(find.text('已加入佇列'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 10));
+    });
 
     testWidgets('goes away by itself', (tester) async {
       await start(tester, phone, initial: state(PlaybackStatus.playing));

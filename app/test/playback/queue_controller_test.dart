@@ -11,12 +11,14 @@ import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/temporary_play.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/audio_backend.dart';
+import 'package:fmp/playback/network_check.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 
 import '../support/fake_audio_backend.dart';
 import '../support/fake_http.dart';
+import '../support/fake_network.dart';
 import '../support/fjs.dart';
 
 /// 佇列接上播放（brief〈播放〉）：經 [queueProvider] 與 [playbackProvider]
@@ -26,6 +28,7 @@ void main() {
   late Log log;
   late PluginHost host;
   late FakeAudioBackend backend;
+  late FakeNetwork network;
   late ProviderContainer container;
 
   Track track(String id) => Track(
@@ -66,10 +69,12 @@ void main() {
       httpAdapter: FakeHttp((_) => const FakeResponse(404)),
     );
     backend = FakeAudioBackend();
+    network = FakeNetwork();
     container = ProviderContainer(
       overrides: [
         logProvider.overrideWithValue(log),
         pluginHostProvider.overrideWith((_) => host),
+        networkCheckProvider.overrideWithValue(network),
         audioBackendProvider.overrideWithValue(backend),
         queueRandomProvider.overrideWithValue(Random(1)),
       ],

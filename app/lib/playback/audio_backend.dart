@@ -1,8 +1,18 @@
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/domain/audio_stream.dart';
 
-/// 向音源再要一次同一首的串流：網址過期或壞掉時用。要不到時丟錯誤分類。
-typedef RenewStream = Future<AudioStream> Function();
+/// 向音源再要一次同一首的串流：網址過期或壞掉時用。要不到時丟錯誤分類；整個
+/// 沒有網路時不問音源，丟 [NetworkAway]。[refused] 是伺服器有回應、明白拒絕（403）：
+/// 那就是有網路，直接問。
+typedef RenewStream = Future<AudioStream> Function({bool refused});
+
+/// 整個沒有網路，不是這一首的網址壞了（決定 0155）：值得等，不算失敗。
+class NetworkAway implements Exception {
+  const NetworkAway();
+
+  @override
+  String toString() => 'NetworkAway';
+}
 
 /// 音訊後端：宿主自己的播放器介面（brief〈播放〉）。Android、iOS、macOS 的實作
 /// 用 just_audio，Windows 用 media_kit（`playback/backends/`）；依平台挑哪個
@@ -14,7 +24,9 @@ typedef RenewStream = Future<AudioStream> Function();
 /// I4、K4）。
 ///
 /// 串流的網址會過期、連線會斷，這由音訊後端自己處理：呼叫端給 [RenewStream]，
-/// 後端在需要時換一條新的、從同一個位置接著播，救不回來才報失敗。
+/// 後端在需要時換一條新的、從同一個位置接著播，救不回來才報失敗。沒有網路時
+/// （[NetworkAway]）還有聲音就由後端繼續試；緩衝的也播完了就報
+/// [AudioBackendError.networkAway] 並放手，之後的等待與重開由呼叫端負責。
 ///
 /// 實作負責把原生播放器的錯誤轉成錯誤分類（[AudioBackendError]），呼叫端
 /// 負責寫 log。[state] 與 [states] 從載入起才有意義；實作不寫 log，也不在
@@ -153,7 +165,16 @@ class AudioBackendError implements Exception {
     this.category,
     this.detail, {
     this.worthReopening = true,
-  });
+    this.refused = false,
+  }) : networkAway = false;
+
+  /// 整個沒有網路，緩衝的也播完了：後端不再試，網路回來後由呼叫端重開。
+  const AudioBackendError.networkAway()
+    : category = const NetworkError(),
+      detail = 'the network is away',
+      worthReopening = true,
+      refused = false,
+      networkAway = true;
 
   final AppError category;
 
@@ -164,15 +185,29 @@ class AudioBackendError implements Exception {
   /// 還是拿不到，再載入也一樣。
   final bool worthReopening;
 
+  /// 伺服器有回應、明白拒絕：有網路，是這一首壞了，不用再看網路在不在。
+  final bool refused;
+
+  /// 沒有網路，不是這一首壞了。
+  final bool networkAway;
+
   @override
   bool operator ==(Object other) =>
       other is AudioBackendError &&
       other.category.toString() == category.toString() &&
       other.detail == detail &&
-      other.worthReopening == worthReopening;
+      other.worthReopening == worthReopening &&
+      other.refused == refused &&
+      other.networkAway == networkAway;
 
   @override
-  int get hashCode => Object.hash(category.toString(), detail, worthReopening);
+  int get hashCode => Object.hash(
+    category.toString(),
+    detail,
+    worthReopening,
+    refused,
+    networkAway,
+  );
 
   @override
   String toString() => 'AudioBackendError($category: $detail)';

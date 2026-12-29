@@ -266,6 +266,7 @@ export async function resolveStream({
   const audio = bestAudio(data?.dash?.audio);
   return {
     url: audio.url,
+    backupUrls: audio.backupUrls,
     headers: { ...MEDIA_HEADERS },
     expiresAtMs: deadlineMs(audio.url),
     codec: audio.codec,
@@ -321,6 +322,7 @@ async function partCid(bvid: string, page: number): Promise<number> {
 
 interface DashAudio {
   url: string;
+  backupUrls: string[];
   bandwidth: number;
   codec?: string;
   segmentBase?: { initialization: string; indexRange: string };
@@ -358,6 +360,22 @@ function segmentBaseOf(track: {
   return undefined;
 }
 
+/**
+ * 同一條音訊軌的備用網址（事實 F22）：playurl 同時給 `backupUrl` 與同義的
+ * `backup_url`，是陣列。不像網址的與 [url] 自己濾掉。
+ */
+function backupUrlsOf(
+  track: { backupUrl?: unknown; backup_url?: unknown },
+  url: string,
+): string[] {
+  const given = track.backupUrl ?? track.backup_url;
+  if (!Array.isArray(given)) return [];
+  return given.filter(
+    (u): u is string =>
+      typeof u === 'string' && /^https?:\/\/[^/]/.test(u) && u !== url,
+  );
+}
+
 /** 頻寬最高的 DASH 音訊軌。 */
 function bestAudio(tracks: unknown): DashAudio {
   const audios: DashAudio[] = [];
@@ -365,6 +383,8 @@ function bestAudio(tracks: unknown): DashAudio {
     const fields = (track ?? {}) as {
       baseUrl?: unknown;
       base_url?: unknown;
+      backupUrl?: unknown;
+      backup_url?: unknown;
       bandwidth?: unknown;
       codecs?: unknown;
       SegmentBase?: unknown;
@@ -375,6 +395,7 @@ function bestAudio(tracks: unknown): DashAudio {
     if (typeof url === 'string' && url !== '' && typeof bandwidth === 'number') {
       audios.push({
         url,
+        backupUrls: backupUrlsOf(fields, url),
         bandwidth,
         codec: typeof codecs === 'string' ? codecs : undefined,
         segmentBase: segmentBaseOf(fields),

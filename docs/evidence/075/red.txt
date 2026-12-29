@@ -1,0 +1,21 @@
+00:28 +0 -1: 斷網（refused）30 秒：停在原地等，回來自己接著播 [E]
+  Expected: <0>
+    Actual: <1>
+  離開了原本那首
+01:07 +0 -2: 斷網（silent）30 秒：停在原地等，回來自己接著播 [E]
+  Expected: <0>
+    Actual: <1>
+  離開了原本那首
+01:19 +0 -3: 斷網比緩衝短：聲音不斷 [E]
+  等不到：第 0 首出聲 於 0:00:08.000000；現在 SliceState(playing, #0 BV1ab411c7b1, 0:00:06.989931/0:03:00.479988, null)；最近 10879:SliceState(playing, #0 BV1ab411c7b1, 0:00:05.990580/0:03:00.479988, null) | 11079:SliceState(playing, #0 BV1ab411c7b1, 0:00:06.190345/0:03:00.479988, null) | 11278:SliceState(playing,
+02:12 +1 -4: 等的時候按下一首：在那首等，回來從頭播 [E]
+  Expected: SliceStatus:<SliceStatus.loading>
+    Actual: SliceStatus:<SliceStatus.failed>
+02:26 +1 -5: 斷網時點一首新的：停在那首等，回來播 [E]
+  等不到：接著播；現在 SliceState(loading, #0 BV1ab411c7e1, 0:00:00.000000/0:03:00.000000, null)；最近 0:SliceState(idle, #null null, 0:00:00.000000/null, null) | 1:SliceState(idle, #null null, 0:00:00.000000/null, null) | 1:SliceState(loading, #0 BV1ab411c7e1, 0:00:00.000000/0:03:00.000000, null)
+03:24 +1 -6: 只有主網址連不上：換備用的接著播，不向音源多要 [E]
+  等不到：第 0 首出聲 於 0:00:40.000000；現在 SliceState(playing, #1 BV1ab411c7f2, 0:00:25.920645/0:03:00.479988, null)；最近 57420:SliceState(playing, #1 BV1ab411c7f2, 0:00:24.921617/0:03:00.479988, null) | 57619:SliceState(playing, #1 BV1ab411c7f2, 0:00:25.121018/0:03:00.479988, null) | 57821:SliceState(playing,
+04:16 +2 -7: 播不了之後再按播放：從剛才的位置 [E]
+  Expected: a value greater than Duration:<0:00:03.000000>
+    Actual: Duration:<0:00:00.000000>
+04:16 +2 -7: Some tests failed.

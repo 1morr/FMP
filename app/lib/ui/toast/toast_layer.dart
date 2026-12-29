@@ -14,7 +14,8 @@ import 'package:fmp/ui/common/motion.dart';
 
 /// 外殼裡畫提示的那一層（`.toast`，`docs/design/DESIGN.md`〈對話框、sheet、
 /// 警示框、提示〉）：浮在迷你播放器或播放膠囊上方，厚玻璃，最小高 52（滑鼠
-/// 44）。也在這裡把播放失敗（[playbackFailureProvider]）轉成提示。外殼用 [Positioned.fill] 放它，位置由
+/// 44）。也在這裡把播放失敗（[playbackFailureProvider]）與等網路
+/// （[waitingToastProvider]）轉成提示。外殼用 [Positioned.fill] 放它，位置由
 /// [bottom] 與 [stretch] 決定。
 class ToastLayer extends ConsumerWidget {
   const ToastLayer({
@@ -59,11 +60,14 @@ class ToastLayer extends ConsumerWidget {
               context.t,
               failure,
               source: manifest?.name ?? track.ref.pluginId,
-              retry: () => ref.read(playbackProvider.notifier).play(track),
+              retry: () => ref
+                  .read(playbackProvider.notifier)
+                  .play(track, from: failure.state.position),
               showQueue: showQueue,
             ),
           );
     });
+    if (showQueue != null) ref.watch(waitingToastProvider);
     final message = ref.watch(toastProvider);
     return Stack(
       children: [

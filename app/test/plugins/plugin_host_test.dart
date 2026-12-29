@@ -752,6 +752,20 @@ void main() {
       );
     });
 
+    test('backup URLs keep their order', () async {
+      final h = host(
+        resolving('''{
+          url: 'https://a.example.com/a.m4s',
+          backupUrls: ['https://b.example.com/a.m4s', 'http://c.example.com/a'],
+        }'''),
+        manifestJson: resolveManifest,
+      );
+      expect((await only(h).resolveStream(a1)).backupUrls, [
+        Uri.parse('https://b.example.com/a.m4s'),
+        Uri.parse('http://c.example.com/a'),
+      ]);
+    });
+
     test('headers, expiry, codec and bitrate are optional', () async {
       final h = host(
         resolving("{ url: 'https://cdn.example.com/a.m4a' }"),
@@ -789,6 +803,14 @@ void main() {
         'a segment base range that is not first-last',
         "{ url: 'https://a.example/x', "
             "segmentBase: { initialization: '0-836', indexRange: '9432-837' } }",
+      ),
+      (
+        'backup URLs that are not a list',
+        "{ url: 'https://a.example/x', backupUrls: 'https://b.example/x' }",
+      ),
+      (
+        'a relative backup url',
+        "{ url: 'https://a.example/x', backupUrls: ['/x'] }",
       ),
       (
         'a header that is not a string',

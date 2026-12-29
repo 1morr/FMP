@@ -141,10 +141,20 @@ class Plugin {
       if (!_isWebUrl(url)) {
         throw const FormatException('url is not an absolute http(s) url');
       }
+      final backupUrls = [
+        for (final backup in json['backupUrls'] as List? ?? const [])
+          Uri.parse(backup as String),
+      ];
+      if (!backupUrls.every(_isWebUrl)) {
+        throw const FormatException(
+          'a backup url is not an absolute http(s) url',
+        );
+      }
       final headers = json['headers'] as Map? ?? const {};
       final expiresAtMs = _whole(json['expiresAtMs'], 'expiresAtMs');
       return AudioStream(
         url: url,
+        backupUrls: backupUrls,
         headers: {
           for (final MapEntry(:key, :value) in headers.entries)
             key as String: value as String,

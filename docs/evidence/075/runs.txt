@@ -1,0 +1,36 @@
+# commit 86283b6c 加上提示文字的修改，macOS 實跑
+[real run] went on by itself: sound 485 ms after the network came back, at 0:00:14.907274 (stopped at 0:00:14.906000)
+[real run] went on after waking up: sound 3052 ms after the network came back, at 0:00:55.013234 (stopped at 0:00:55.012000)
+[real run] pressed next while waiting: PlaybackState(bilibili/BV1ab411c7x2, waitingForNetwork, 0:00:00.000000 / 0:15:02.399940, null)
+[real run] the preload had 0:00:00.000000
+[real run] the next one went on: sound 685 ms after the network came back, at 0:00:00.014561 (stopped at 0:00:00.000000)
+[real run] retried from 0:00:39.882693: PlaybackState(bilibili/BV1ab411c7x3, playing, 0:00:40.486069 / 0:15:02.399940, null)
+[real run] left at 0:00:40.476000
+02:54 +1: All tests passed!
+[real run] went on after a restart: sound 1150 ms after the network came back, at 0:00:40.479720 (stopped at 0:00:40.476000)
+[real run] waited 5 minutes: 0 requests to the source, 162 handshakes so far
+[real run] went on after 5 minutes: sound 1921 ms after the network came back, at 0:00:55.012722 (stopped at 0:00:55.012000)
+05:42 +1: All tests passed!
+
+# iOS 模擬器（iOS 27.0），network_loss_acceptance_test
+00:00 +0: waiting in the background
+00:00 +0: 斷網（refused）30 秒：停在原地等，回來自己接著播
+MEASURE network_back_ms 658
+00:51 +1: 斷網（silent）30 秒：停在原地等，回來自己接著播
+MEASURE network_back_ms 634
+01:42 +2: 斷網比緩衝短：聲音不斷
+02:09 +3: 等的時候按暫停：回來後不出聲，再按播放從那裡播
+02:39 +4: 等的時候按下一首：在那首等，回來從頭播
+MEASURE network_back_ms 2024
+03:11 +5: 斷網時點一首新的：停在那首等，回來播
+MEASURE network_back_ms 597
+03:20 +6: 只有主網址連不上：換備用的接著播，不向音源多要
+04:01 +7: 主網址與備用的都連不上：要一次新的，再不行跳下一首
+04:20 +8: 播不了之後再按播放：從剛才的位置
+04:50 +9: (tearDownAll)
+04:52 +9: All tests passed!
+
+# macOS，預載的下一首（單獨跑）
+MEASURE preload_played_ms 29946
+MEASURE network_back_ms 1554
+00:57 +1: All tests passed!

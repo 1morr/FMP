@@ -1,0 +1,28 @@
+// getUrl() 完成時握手已做完、請求還沒送出：中止就只留下握手。
+import 'dart:io';
+import 'dart:async';
+Future<void> main() async {
+  final ctx = SecurityContext(); // 只為了確認有沒有送出 HTTP，用純 TCP 伺服器看收到什麼
+  final got = <int>[];
+  final s = await ServerSocket.bind('127.0.0.1', 0);
+  s.listen((c) => c.listen(got.addAll, onError: (_) {}));
+  final c = HttpClient();
+  final r = await c.getUrl(Uri.parse('http://127.0.0.1:${s.port}/'));
+  r.abort();
+  r.done.ignore();
+  await Future<void>.delayed(const Duration(milliseconds: 300));
+  print('bytes sent when aborted after getUrl: ${got.length}');
+  // 同一條路會照代理設定走。
+  final via = <String>[];
+  final proxy = await ServerSocket.bind('127.0.0.1', 0);
+  proxy.listen((c) => c.listen((b) { via.add(String.fromCharCodes(b).split('\r\n').first); c.destroy(); }, onError: (_) {}));
+  final p = HttpClient()..findProxy = (_) => 'PROXY 127.0.0.1:${proxy.port}';
+  try { await p.getUrl(Uri.parse('https://example.com')); } catch (e) { print('through a dead proxy: ${e.runtimeType}'); }
+  print('proxy saw: $via');
+  for (final h in ['example.com','no-such-host.invalid','192.0.2.1']) {
+    final w = Stopwatch()..start(); final k = HttpClient();
+    try { final q = await k.getUrl(Uri.parse('https://$h')).timeout(const Duration(seconds: 3)); q.abort(); q.done.ignore(); print('$h: up ${w.elapsedMilliseconds}ms'); }
+    catch (e) { print('$h: ${e.runtimeType} ${w.elapsedMilliseconds}ms'); } finally { k.close(force: true); }
+  }
+  exit(0);
+}

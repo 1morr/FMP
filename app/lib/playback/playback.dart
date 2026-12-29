@@ -6,6 +6,7 @@ import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/audio_stream.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/audio_backend.dart';
+import 'package:fmp/playback/network_check.dart';
 import 'package:fmp/playback/queue_saver.dart';
 import 'package:fmp/playback/stream_resolver.dart';
 import 'package:fmp/plugins/plugins.dart';
@@ -37,6 +38,41 @@ final stallTimeoutsProvider = Provider<StallTimeouts>(
   ),
 );
 
+/// 沒有網路時怎麼等（[PlaybackStatus.waitingForNetwork]）；測試縮短它。
+class NetworkWait {
+  const NetworkWait({
+    this.every = const Duration(seconds: 2),
+    this.giveUpAfter = const Duration(minutes: 10),
+    this.retryAtMostEvery = const Duration(seconds: 30),
+    this.slowResolve = const Duration(seconds: 3),
+  });
+
+  /// 隔多久看一次網路回來沒有。
+  final Duration every;
+
+  /// 等這麼久就變成暫停，之後不會自己響起來。
+  final Duration giveUpAfter;
+
+  /// 網路時好時壞時，回來一次就重開一次；同一次等待裡最多這麼密，免得一直向
+  /// 音源要。
+  final Duration retryAtMostEvery;
+
+  /// 解析這麼久還沒好就看一下是不是沒有網路，不等連線逾時。
+  final Duration slowResolve;
+}
+
+final networkWaitProvider = Provider<NetworkWait>((ref) => const NetworkWait());
+
+/// 系統在 App 沒有聲音時會凍結背景中的 App（iOS，決定 0155）：等網路的期間向它多
+/// 要一點時間。用完時它叫 [begin] 給的 `onExpired`，App 隨即可能被凍結。不需要
+/// 的平台沒有（[backgroundTimeProvider] 是 null）。
+abstract interface class BackgroundTime {
+  void begin(void Function() onExpired);
+  void end();
+}
+
+final backgroundTimeProvider = Provider<BackgroundTime?>((ref) => null);
+
 /// 現在幾點；解析過的串流還能不能用看它。測試換成假的時鐘。
 final playbackClockProvider = Provider<DateTime Function()>(
   (ref) => DateTime.now,
@@ -56,6 +92,12 @@ enum PlaybackStatus {
 
   /// 出過聲、還要播，但在等資料。
   buffering,
+
+  /// 整個沒有網路（決定 0155）：停在這首的這個位置等，回來自己接著播。
+  ///
+  /// 重試只有一層在做：還有聲音時歸本機轉送（`RelayedBackend`），手上的播完、
+  /// 沒聲音了才進這個狀態，之後只有 [Playback] 在試；進來時轉送已經停手。
+  waitingForNetwork,
   playing,
   paused,
 
@@ -67,7 +109,11 @@ enum PlaybackStatus {
 
   /// 要播或正在播：播放鈕顯示暫停。
   bool get wantsToPlay => switch (this) {
-    resolving || loading || buffering || PlaybackStatus.playing => true,
+    resolving ||
+    loading ||
+    buffering ||
+    waitingForNetwork ||
+    PlaybackStatus.playing => true,
     paused || completed || failed => false,
   };
 }
@@ -151,6 +197,9 @@ class PlaybackState {
 /// 也沒用（[AudioBackendError.worthReopening]），才報
 /// [PlaybackStatus.failed]。暫停中壞掉只記住位置，繼續播時才重開。
 ///
+/// 連不上時先分清是這一首的網址壞了，還是整個沒有網路（[NetworkCheck]）；沒有
+/// 網路就在原地等（[PlaybackStatus.waitingForNetwork]），不算失敗。
+///
 /// 預載下一首（brief〈播放〉）：佇列用 [preloadNext] 說下一首是哪首，這一首
 /// 出聲後先解析它、交給後端排在後面（[AudioBackend.preload]）。播它時用同
 /// 一條串流；後端已經自己接過去時聲音不斷。
@@ -200,6 +249,16 @@ class Playback extends Notifier<PlaybackState?> {
   static const _healthyAfter = Duration(seconds: 30);
 
   Timer? _stallTimer;
+
+  /// 等網路時的下一次檢查；解析很久時也用它看是不是沒有網路。
+  Timer? _networkTimer;
+
+  /// 從什麼時候開始等；出聲、使用者自己選了要播什麼、或不等了就清掉。
+  DateTime? _waitingSince;
+
+  /// 這次等待裡網路上次回來、重開的時間。
+  DateTime? _retriedAt;
+
   bool _zeroDurationLogged = false;
 
   /// 佇列說的下一首（[preloadNext]）；沒有是 null。
@@ -215,6 +274,8 @@ class Playback extends Notifier<PlaybackState?> {
   /// [_syncPreload] 已經排進 microtask。
   bool _preloadSyncScheduled = false;
 
+  BackgroundTime? _backgroundTime;
+
   Log get _log => ref.read(logProvider);
 
   @override
@@ -222,7 +283,10 @@ class Playback extends Notifier<PlaybackState?> {
     ref.onDispose(() {
       _subscription?.cancel();
       _stallTimer?.cancel();
+      _networkTimer?.cancel();
+      _backgroundTime?.end();
     });
+    _backgroundTime = ref.read(backgroundTimeProvider);
     // 重啟後停在上次的那首與位置、不自動播（brief〈播放〉）：後端還沒載入，
     // 按播放才解析並從這個位置開始。
     final saved = ref.read(savedQueueProvider);
@@ -251,6 +315,7 @@ class Playback extends Notifier<PlaybackState?> {
     return switch (_phase) {
       _Phase.none => PlaybackStatus.paused,
       _Phase.resolving => PlaybackStatus.resolving,
+      _Phase.waiting => PlaybackStatus.waitingForNetwork,
       _Phase.loading => PlaybackStatus.loading,
       _Phase.loaded =>
         _sounding
@@ -288,6 +353,13 @@ class Playback extends Notifier<PlaybackState?> {
       preloaded = next.stream;
       _next = null;
     }
+    final waiting = _phase == _Phase.waiting;
+    _stopWaiting();
+    // 還在等網路時換一首：手上有預載的就播它有的，沒有就在那首等，不問音源。
+    if (waiting && preloaded == null) {
+      _waitForNetwork(track, from);
+      return Future.value();
+    }
     return _start(track, from: from, preloaded: preloaded);
   }
 
@@ -316,6 +388,7 @@ class Playback extends Notifier<PlaybackState?> {
     _zeroDurationLogged = false;
     _nextHanded = false;
     _cancelWatchdog();
+    _networkTimer?.cancel();
 
     void enter(_Phase phase, AudioStream? stream) {
       final previous = state;
@@ -331,6 +404,8 @@ class Playback extends Notifier<PlaybackState?> {
       _watchdog();
     }
 
+    // 解析太久、改成等網路的那一次（[_generation]）；解析還在進行。
+    int? waitingAs;
     final AudioStream stream;
     if (preloaded != null) {
       stream = preloaded;
@@ -341,6 +416,23 @@ class Playback extends Notifier<PlaybackState?> {
       enter(_Phase.resolving, null);
       // 解析要一點時間，這段時間不該還聽到上一首。
       _silence();
+      _networkTimer = Timer(
+        ref.read(networkWaitProvider).slowResolve,
+        () async {
+          final up = await _networkUp(track);
+          // 檢查途中已經解析好、在載入或播放了，就不管它。
+          if (up || !_isCurrent(generation) || _phase != _Phase.resolving) {
+            return;
+          }
+          if (!_wantsToPlay) {
+            // 那次連線可能要很久才逾時；之後按播放重新問，不接到它。
+            _resolver.giveUpAsking(track);
+            return _putDown();
+          }
+          _waitForNetwork(track, _startFrom);
+          waitingAs = _generation;
+        },
+      );
       try {
         stream = await _resolver.resolve(track);
       } catch (error, stackTrace) {
@@ -351,11 +443,17 @@ class Playback extends Notifier<PlaybackState?> {
           'Resolving a stream failed',
         );
       }
+      if (waitingAs case final waiting? when _isCurrent(waiting)) {
+        // 握手太慢、以為沒有網路，音源卻回應了：接著播。
+        _log.info('The source answered; going on with ${track.ref.logId}');
+        return _start(track, from: _startFrom, preloaded: stream);
+      }
       if (!_isCurrent(generation)) return;
+      _networkTimer?.cancel();
     }
     enter(_Phase.loading, stream);
     try {
-      await _backend.load(stream, renew: () => _resolver.renew(track));
+      await _backend.load(stream, renew: _renewal(track, stream));
       // 跳的時候又拖到別處就再跳一次，停在最後拖到的地方。
       for (var at = Duration.zero; at != _startFrom;) {
         if (!_isCurrent(generation)) return;
@@ -381,6 +479,129 @@ class Playback extends Notifier<PlaybackState?> {
       );
     }
     _onBackendState(_backend.state);
+  }
+
+  /// 後端換 [track] 的網址用的：[stream] 不是因為過期才要換時，先看是不是整個
+  /// 沒有網路，是就不問音源。被伺服器拒絕的（403）就是有網路，直接問。過期時照常問（平常不做檢查），問不到才看。
+  RenewStream _renewal(Track track, AudioStream stream) {
+    var current = stream;
+    var away = false;
+    return ({bool refused = false}) async {
+      final expired = current.expiresSoon(ref.read(playbackClockProvider)());
+      if (!refused && (away || !expired) && !await _networkUp(track)) {
+        throw const NetworkAway();
+      }
+      away = false;
+      try {
+        return current = await _resolver.renew(track);
+      } on NetworkError {
+        if (refused || await _networkUp(track)) rethrow;
+        away = true;
+        throw const NetworkAway();
+      }
+    };
+  }
+
+  /// 連得到 [track] 的音源嗎；沒有插件或插件沒宣告主機時不知道，當成連得到。
+  Future<bool> _networkUp(Track track) async {
+    if (!ref.mounted) return true;
+    final host = await ref.read(pluginHostProvider.future);
+    final domains = host.pluginFor(track.ref)?.manifest.domains ?? const [];
+    final domain =
+        domains.where((d) => !d.startsWith('*.')).firstOrNull ??
+        domains.firstOrNull?.substring(2);
+    if (domain == null || !ref.mounted) return true;
+    return ref.read(networkCheckProvider).reaches(domain);
+  }
+
+  /// 停在 [track] 的 [from] 等網路，回來就從那裡重開。
+  void _waitForNetwork(Track track, Duration from) {
+    final generation = ++_generation;
+    final previous = state;
+    if (_waitingSince == null) {
+      _waitingSince = ref.read(playbackClockProvider)();
+      _log.info('No network; waiting to go on with ${track.ref.logId}');
+      _backgroundTime?.begin(_runOutOfBackgroundTime);
+    }
+    _phase = _Phase.waiting;
+    _startFrom = from;
+    _seekingTo = null;
+    _sounding = false;
+    _sounded = false;
+    _finished = false;
+    _nextHanded = false;
+    _silence();
+    state = PlaybackState(
+      track: track,
+      stream: previous?.track == track ? previous?.stream : null,
+      status: _status,
+      position: from,
+      duration: previous?.track == track ? previous?.duration : null,
+    );
+    _watchdog();
+    unawaited(_checkNetwork(generation));
+  }
+
+  Future<void> _checkNetwork(int generation) async {
+    final wait = ref.read(networkWaitProvider);
+    final now = ref.read(playbackClockProvider);
+    bool tooLong() =>
+        now().difference(_waitingSince!).abs() >= wait.giveUpAfter;
+    if (tooLong()) return _giveUpWaiting();
+    final track = state!.track;
+    final retried = _retriedAt;
+    if (retried == null ||
+        now().difference(retried).abs() >= wait.retryAtMostEvery) {
+      final up = await _networkUp(track);
+      if (!_isCurrent(generation)) return;
+      if (up) {
+        // 檢查途中睡過去的，醒來才知道等了多久。
+        if (tooLong()) return _giveUpWaiting();
+        _retriedAt = now();
+        _reopened = false;
+        // 斷網時問的那次可能要很久才逾時：重新問。
+        _resolver.giveUpAsking(track);
+        _log.info('The network is back; going on with ${track.ref.logId}');
+        return _start(track, from: _startFrom);
+      }
+    }
+    _networkTimer = Timer(
+      wait.every,
+      () => unawaited(_checkNetwork(generation)),
+    );
+  }
+
+  /// 等太久了：變成暫停，位置還在。
+  void _giveUpWaiting() {
+    _log.info('Waited too long for the network; paused');
+    _wantsToPlay = false;
+    _putDown();
+  }
+
+  /// 系統不再給背景時間，App 隨即會被凍結、醒不過來接著播：停在暫停。
+  void _runOutOfBackgroundTime() {
+    if (_waitingSince == null || !_wantsToPlay) return;
+    _log.info('No background time left to wait for the network; paused');
+    _wantsToPlay = false;
+    _putDown();
+  }
+
+  void _stopWaiting() {
+    _networkTimer?.cancel();
+    _retriedAt = null;
+    if (_waitingSince == null) return;
+    _waitingSince = null;
+    if (state?.track case final track?) _resolver.giveUpAsking(track);
+    _backgroundTime?.end();
+  }
+
+  /// 放下目前這次載入，位置留著；繼續播時從那裡重開。
+  void _putDown() {
+    ++_generation;
+    _phase = _Phase.none;
+    _seekingTo = null;
+    _stopWaiting();
+    _publish();
   }
 
   /// 叫後端別出聲；沒在播就不動。
@@ -452,7 +673,7 @@ class Playback extends Notifier<PlaybackState?> {
     _backend
         .preload(
           next?.stream,
-          renew: next == null ? null : () => _resolver.renew(next.track),
+          renew: next == null ? null : _renewal(next.track, next.stream),
         )
         .catchError((Object error, StackTrace stackTrace) {
           if (!ref.mounted) return; // App 關掉時改到一半。
@@ -516,6 +737,7 @@ class Playback extends Notifier<PlaybackState?> {
     _finished = false;
     _pausedBySystem = false;
     _cancelWatchdog();
+    _stopWaiting();
     state = next;
     await _backendOrNull?.pause();
   }
@@ -526,16 +748,21 @@ class Playback extends Notifier<PlaybackState?> {
     _wantsToPlay = false;
     _pausedBySystem = false;
     _sounding = false;
-    _publish();
+    // 等網路時暫停就不等了；之後按播放從這個位置重開。
+    if (_waitingSince != null) {
+      _putDown();
+    } else {
+      _publish();
+    }
     await _backendOrNull?.pause();
   }
 
-  /// 暫停的從停住的地方繼續，重啟後還原的那首從還原的位置開始；播完或失敗
-  /// 的那首重播。其他時候什麼都不做。
+  /// 暫停的從停住的地方繼續，重啟後還原的那首從還原的位置開始，失敗的那首從
+  /// 剛才的位置重試；播完的從頭重播。其他時候什麼都不做。
   Future<void> resume() async {
     final current = state;
     if (current == null || current.playing) return;
-    if (current.status != PlaybackStatus.paused) return play(current.track);
+    if (current.status == PlaybackStatus.completed) return play(current.track);
     if (_phase == _Phase.none) {
       return play(current.track, from: current.position);
     }
@@ -569,9 +796,11 @@ class Playback extends Notifier<PlaybackState?> {
     String programErrorMessage,
   ) async {
     if (!_isCurrent(generation)) return;
-    final current = state!;
+    var current = state!;
     final track = current.track;
     switch (error) {
+      case AudioBackendError(networkAway: true):
+        break; // 開始等的時候記一筆。
       case AudioBackendError():
         // 只記 CDN 的主機，不記簽名網址。
         _log.error(
@@ -583,11 +812,27 @@ class Playback extends Notifier<PlaybackState?> {
       default:
         _log.error(programErrorMessage, error: error, stackTrace: stackTrace);
     }
-    if (!_wantsToPlay) {
-      ++_generation;
-      _phase = _Phase.none;
+    if (!_wantsToPlay) return _putDown();
+    if (error is AudioBackendError && error.networkAway) {
+      return _waitForNetwork(track, current.position);
+    }
+    if (error is NetworkError ||
+        error is AudioBackendError &&
+            error.category is NetworkError &&
+            !error.refused) {
+      // 這一首的網址壞了，還是整個沒有網路？看的時候照舊顯示載入中。
+      final checking = ++_generation;
+      _phase = _Phase.resolving;
+      _startFrom = current.position;
       _seekingTo = null;
-      return _publish();
+      _sounding = false;
+      _networkTimer?.cancel();
+      _publish();
+      final up = await _networkUp(track);
+      if (!_isCurrent(checking)) return;
+      if (!_wantsToPlay) return _putDown();
+      if (!up) return _waitForNetwork(track, _startFrom);
+      current = state!;
     }
     if (error is AudioBackendError && error.worthReopening && !_reopened) {
       _reopened = true;
@@ -598,12 +843,15 @@ class Playback extends Notifier<PlaybackState?> {
     _phase = _Phase.none;
     _wantsToPlay = false;
     _cancelWatchdog();
+    _stopWaiting();
     // 卡住的串流之後可能自己出聲；失敗了就別讓它播。
     _silence();
     state = PlaybackState(
       track: track,
       stream: current.stream,
       status: PlaybackStatus.failed,
+      position: current.position,
+      duration: current.duration,
       error: switch (error) {
         AudioBackendError(:final category) => category,
         AppError() => error,
@@ -676,7 +924,10 @@ class Playback extends Notifier<PlaybackState?> {
       position: _seekingTo ?? backend.position,
       duration: backend.duration,
     );
-    if (_sounding && !wasSounding) _syncPreload();
+    if (_sounding && !wasSounding) {
+      _stopWaiting();
+      _syncPreload();
+    }
   }
 
   /// 看門狗（事實 W4：一直 buffering 的串流不會報錯）：要出聲卻一直沒有
@@ -724,6 +975,9 @@ enum _Phase {
 
   /// 插件正在解析。
   resolving,
+
+  /// 沒有網路，等它回來（[Playback._checkNetwork]）；後端已經放手。
+  waiting,
 
   /// 後端正在開、或正在跳到開始的位置。
   loading,

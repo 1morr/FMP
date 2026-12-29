@@ -15,6 +15,7 @@ import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/temporary_play.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/audio_backend.dart';
+import 'package:fmp/playback/network_check.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/playback/queue_saver.dart';
@@ -22,6 +23,7 @@ import 'package:fmp/plugins/plugins.dart';
 
 import '../support/fake_audio_backend.dart';
 import '../support/fake_http.dart';
+import '../support/fake_network.dart';
 import '../support/fjs.dart';
 
 /// 佇列與進度跨重啟保存（brief〈播放〉）：在一個 [ProviderContainer] 裡排佇列、
@@ -33,6 +35,7 @@ void main() {
   late Log log;
   late PluginHost host;
   late FakeAudioBackend backend;
+  late FakeNetwork network;
   late AppDatabase database;
   late StorageNotice? notice;
   late ProviderContainer container;
@@ -60,10 +63,12 @@ void main() {
     notice = storage.notice;
     final saved = storage.saved;
     backend = FakeAudioBackend();
+    network = FakeNetwork();
     container = ProviderContainer(
       overrides: [
         logProvider.overrideWithValue(log),
         pluginHostProvider.overrideWith((_) => host),
+        networkCheckProvider.overrideWithValue(network),
         audioBackendProvider.overrideWithValue(backend),
         queueRandomProvider.overrideWithValue(Random(1)),
         appDatabaseProvider.overrideWithValue(database),

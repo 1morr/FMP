@@ -105,6 +105,8 @@ final skipAvailableProvider = Provider<({bool previous, bool next})>((ref) {
 /// 時，播完、上一首、下一首先在組內移動，整組播完或走出兩端才回去。臨時播放時
 /// 改佇列（加入、拖動、移除）都不打斷正在播的臨時曲目。
 ///
+/// 沒有網路時在原地等（[PlaybackStatus.waitingForNetwork]）不是播不了，佇列不動。
+///
 /// 一首播不了（[Playback] 已重新解析過一次）就跳下一首，臨時曲目回到佇列；
 /// 連續 [maxConsecutiveFailures] 首播不了、沒有下一首、或音源要求驗證時
 /// 停在那首。處理結果放 [playbackFailureProvider]。
@@ -175,6 +177,7 @@ class QueueController extends Notifier<Queue> {
       PlaybackStatus.failed => null,
       PlaybackStatus.completed => Duration.zero,
       PlaybackStatus.buffering ||
+      PlaybackStatus.waitingForNetwork ||
       PlaybackStatus.playing ||
       PlaybackStatus.paused => playback.position,
     };

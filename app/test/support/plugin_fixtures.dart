@@ -69,7 +69,8 @@ class PluginFixture {
 
   /// 這個案例另外要求的結果，鍵是各插件能力認得的期望（[checkContract]），
   /// 例如 resolveStream 的 `{"expiresAt": true}`：串流要有有效期，
-  /// `{"segmentBase": true}`：串流要給 init 與 sidx 的位置；search 的
+  /// `{"segmentBase": true}`：串流要給 init 與 sidx 的位置，
+  /// `{"backupUrls": true}`：至少一個備用網址；search 的
   /// `{"covers": true}`：每首曲目都有封面，`{"largeCovers": true}`：每首都有大封面，`{"playCounts": true}`：每首都有
   /// 播放數，`{"playCountsDescending": true}`：播放數由大到小（排序最多播放），`{"urls": true}`：每首都有網址，`{"more": true}`：結果的
   /// `isEnd` 是 false（還有下一頁），`{"partCounts": true}`：每首都有分 P 數。錄製、
@@ -225,7 +226,11 @@ Future<List<String>> checkContract(
       'more',
       'partCounts',
     },
-    PluginCapability.resolveStream => const {'expiresAt', 'segmentBase'},
+    PluginCapability.resolveStream => const {
+      'expiresAt',
+      'segmentBase',
+      'backupUrls',
+    },
     PluginCapability.listParts => const <String>{},
     PluginCapability.trackInfo => const {'stats', 'published', 'description'},
     PluginCapability.charts => const {
@@ -300,6 +305,8 @@ Future<List<String>> checkContract(
           'expected an expiresAt, got none',
         if (expect.containsKey('segmentBase') && stream.segmentBase == null)
           'expected a segmentBase, got none',
+        if (expect.containsKey('backupUrls') && stream.backupUrls.isEmpty)
+          'expected backupUrls, got none',
       ];
     case PluginCapability.listParts:
       final trackId = input['trackId'];

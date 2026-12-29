@@ -41,8 +41,9 @@
     "retry": "重试",
     "databaseUnavailable": "无法打开数据库，这次的队列与进度不会保存",
     "queueUnreadable": "上次的队列读不回来，已另存一份",
+    "waitingForNetwork": "没有网络，恢复后会接着播。",
     "playback": {
-      "network": "没有网络，「${title}」无法播放。音乐库与队列照常可用。",
+      "network": "连不上「${title}」的音源，无法播放。",
       "rateLimited": "${source}限制了请求次数，「${title}」暂时无法播放。",
       "loginRequired": "「${title}」需要登录${source}才能播放。",
       "credentialInvalid": "${source}的登录已失效，「${title}」无法播放。",

@@ -41,8 +41,9 @@
     "retry": "Retry",
     "databaseUnavailable": "Couldn't open the database. The queue and progress won't be saved this time.",
     "queueUnreadable": "Couldn't restore the last queue. A copy has been kept.",
+    "waitingForNetwork": "No network. Playback goes on when it is back.",
     "playback": {
-      "network": "No internet, so “${title}” can’t play. Your library and queue still work.",
+      "network": "Can’t connect to “${title}”, so it can’t play.",
       "rateLimited": "${source} is limiting requests. “${title}” can’t play right now.",
       "loginRequired": "Log in to ${source} to play “${title}”.",
       "credentialInvalid": "Your ${source} login has expired, so “${title}” can’t play.",

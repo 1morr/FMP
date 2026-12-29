@@ -109,6 +109,13 @@ interface ResolveStreamRequest {
 interface ResolveStreamResponse {
   /** http(s) 的絕對網址，可以直接播放。 */
   url: string;
+  /**
+   * 同一個檔案的其他網址（http(s) 絕對網址），依優先順序。url 連不上時宿主照
+   * 順序換著用，從同一個位元組接著要，所以檔案長度與 segmentBase 要和 url 的
+   * 一樣；headers、expiresAtMs 也共用。沒有就不給；給了格式不對，整次解析算
+   * 失敗。
+   */
+  backupUrls?: string[];
   /** 播放時請求 url 要帶的 header。 */
   headers?: Record<string, string>;
   /** 網址失效的時間（unix 毫秒）；不知道就不給。 */
