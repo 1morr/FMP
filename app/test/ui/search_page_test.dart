@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/app.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
@@ -839,7 +840,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.byKey(const Key('sheet-slide')), findsNothing);
-      final fade = tester.widget<FadeTransition>(
+      final fade = tester.widget<GlassFade>(
         find.byKey(const Key('sheet-fade')),
       );
       expect(fade.opacity.value, inExclusiveRange(0, 1));

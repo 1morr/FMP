@@ -183,13 +183,65 @@ void main() {
     expect(solidFillOf(tester, a).a, 1);
   });
 
-  testWidgets('thick glass never refracts and blurs 28 px', (tester) async {
+  testWidgets('thick glass refracts with a 13 px blur', (tester) async {
     await pump(tester, glass(key: a, variant: GlassVariant.thick));
-    expect(tierOf(tester, a), GlassTier.standard);
-    expect(
-      tester.widget<LiquidGlassLite>(inGlass(a, LiquidGlassLite)).blur,
-      28,
-    );
+    final style = tester
+        .widget<LiquidGlassLens>(inGlass(a, LiquidGlassLens))
+        .style;
+    expect((style.blur, style.saturation, style.dispersion), (13, 1.7, 1.2));
+    expect(style.refractionWidth, 18);
+    final n = style.refractionIndex;
+    // 高 56 的提示與更高的選單都到上限：最外緣移 30。
+    expect(70 * math.sqrt(1 - 1 / (n * n)), closeTo(30, .01));
+  });
+
+  // 包在 Opacity 裡的玻璃讀不到底下的畫面，淡完才跳出來。
+  testWidgets('a fade reaches the glass itself instead of a layer around it', (
+    tester,
+  ) async {
+    const fade = AlwaysStoppedAnimation(.4);
+    for (final tier in GlassTier.values) {
+      container.read(glassEffectProvider.notifier).set(tier);
+      await pump(
+        tester,
+        GlassFade(
+          opacity: fade,
+          child: glass(key: a, variant: GlassVariant.thick),
+        ),
+      );
+      expect(
+        find.ancestor(
+          of: find.byKey(a),
+          matching: find.byWidgetPredicate(
+            (w) => w is Opacity || (w is FadeTransition && w.opacity == fade),
+          ),
+        ),
+        findsNothing,
+      );
+      final text = tester.widget<FadeTransition>(
+        find
+            .ancestor(
+              of: find.text('glass'),
+              matching: find.byType(FadeTransition),
+            )
+            .first,
+      );
+      expect(text.opacity.value, .4);
+      switch (tier) {
+        case GlassTier.refract:
+          expect(
+            tester.widget<LiquidGlassLens>(inGlass(a, LiquidGlassLens)).opacity,
+            .4,
+          );
+        case GlassTier.standard:
+          expect(
+            tester.widget<LiquidGlassLite>(inGlass(a, LiquidGlassLite)).blur,
+            closeTo(28 * .4, .01),
+          );
+        case GlassTier.minimal:
+          expect(solidFillOf(tester, a).a, closeTo(.4, .01));
+      }
+    }
   });
 
   testWidgets('the edge of a 64 px capsule moves the backdrop by 32 px', (

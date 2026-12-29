@@ -25,7 +25,7 @@ Future<bool> showConfirmDialog(
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: colors.scrim,
       transitionDuration: FmpMotion.fast,
-      transitionBuilder: (context, animation, _, child) => FadeTransition(
+      transitionBuilder: (context, animation, _, child) => GlassFade(
         key: const Key('dialog-fade'),
         opacity: CurvedAnimation(parent: animation, curve: FmpMotion.outCurve),
         child: child,
