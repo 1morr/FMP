@@ -299,9 +299,11 @@ class Upstream {
   /// 回傳 false。
   bool _nextUrl(AudioStream used, Uri url, String reason) {
     if (!identical(_stream, used) || _url != url) return true;
-    final next = used.backupUrls.indexOf(url) + 1;
-    if (next == used.backupUrls.length) return false;
-    _url = used.backupUrls[next];
+    // 重複的只算一個，照順序往下走，一輪一定會走完。
+    final urls = {used.url, ...used.backupUrls}.toList();
+    final next = urls.indexOf(url) + 1;
+    if (next == urls.length) return false;
+    _url = urls[next];
     _urlFailures = 0;
     if (!_away) _onEvent?.call('Switching to a backup URL: $reason');
     return true;
