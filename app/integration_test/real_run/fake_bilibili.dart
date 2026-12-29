@@ -13,6 +13,9 @@ import '../../test/support/fragmented_mp4.dart';
 /// 只聽 127.0.0.1。排行榜、搜尋（每次 20 首）、分 P、影片資訊、playurl、封面都
 /// 有；音訊是無聲的 fragmented MP4，網址照 CDN 的規矩：沒帶 Referer 與瀏覽器的
 /// User-Agent，或 `Range` 沒寫結尾，就回 403。
+///
+/// 也扮 YouTube（InnerTube 的搜尋兩頁、排行榜、曲目資訊、解析）：App 打包的插件
+/// 都會連，沒有它首頁與搜尋就多一塊錯誤。
 class FakeBilibili extends HttpOverrides {
   FakeBilibili._(this._server) {
     _server.listen((r) => unawaited(_handle(r).catchError((Object _) {})));
@@ -42,6 +45,11 @@ class FakeBilibili extends HttpOverrides {
 
   final HttpServer _server;
   final _file = FragmentedMp4(fragments: length.inSeconds ~/ 5);
+
+  /// YouTube 的這幾首（從 0 數）播不了：直播中、私人、要求驗證。
+  static const youtubeLive = 3;
+  static const youtubePrivate = 4;
+  static const youtubeBlocked = 5;
 
   /// 連到別的主機的都改連這裡；本機的（本機轉送、假 CDN）照舊。
   @override
@@ -75,9 +83,13 @@ class FakeBilibili extends HttpOverrides {
     if (url.path == '/away.m4s') {
       return response.redirect(Uri.https(undeclaredHost, '/audio.m4s'));
     }
-    if (url.path.startsWith('/bfs/')) {
+    if (url.path == '/videoplayback') return _audio(request, anyone: true);
+    if (url.path.startsWith('/youtubei/v1/')) return _youtube(request);
+    if (url.path.startsWith('/bfs/') || url.path.startsWith('/vi/')) {
       response.headers.contentType = ContentType('image', 'png');
-      response.add(_cover(url.path.hashCode));
+      // YouTube 的縮圖是 16:9。
+      final youtube = url.path.startsWith('/vi/');
+      response.add(_cover(url.path.hashCode, width: youtube ? 284 : 160));
       return response.close();
     }
     final minute = '${length.inMinutes}:00';
@@ -146,6 +158,210 @@ class FakeBilibili extends HttpOverrides {
     await response.close();
   }
 
+  static String _videoId(int i) => 'fake${'$i'.padLeft(7, '0')}';
+
+  static Future<void> _reply(HttpRequest request, Object json) {
+    request.response
+      ..headers.contentType = ContentType.json
+      ..add(utf8.encode(jsonEncode(json)));
+    return request.response.close();
+  }
+
+  Future<void> _youtube(HttpRequest request) async {
+    final body =
+        jsonDecode(await utf8.decodeStream(request)) as Map<String, dynamic>;
+    final minute = '${length.inMinutes}:00';
+    String title(int i) => 'YouTube 假的歌 $i 一首標題有點長、用來看排版的歌';
+    Map<String, Object?> text(String text) => {
+      'runs': [
+        {'text': text},
+      ],
+    };
+    List<Object?> results(int from, String? token) => [
+      {
+        'itemSectionRenderer': {
+          'contents': [
+            for (var i = from; i < from + 20; i++)
+              {
+                'videoRenderer': {
+                  'videoId': _videoId(i),
+                  'title': text(title(i)),
+                  'ownerText': text('頻道 $i'),
+                  if (i != youtubeLive) ...{
+                    'lengthText': {'simpleText': minute},
+                    'viewCountText': {'simpleText': '${i + 1},234,567 views'},
+                  },
+                },
+              },
+          ],
+        },
+      },
+      if (token != null)
+        {
+          'continuationItemRenderer': {
+            'continuationEndpoint': {
+              'continuationCommand': {'token': token},
+            },
+          },
+        },
+    ];
+    Map<String, Object?> tab(String page, List<Object?> sections) => {
+      'contents': {
+        page: {
+          'tabs': [
+            {
+              'tabRenderer': {
+                'content': {
+                  'sectionListRenderer': {'contents': sections},
+                },
+              },
+            },
+          ],
+        },
+      },
+    };
+    await _reply(request, switch (request.uri.pathSegments.last) {
+      'search' when body['continuation'] != null => {
+        'onResponseReceivedCommands': [
+          {
+            'appendContinuationItemsAction': {
+              'continuationItems': results(20, null),
+            },
+          },
+        ],
+      },
+      'search' => {
+        'contents': {
+          'twoColumnSearchResultsRenderer': {
+            'primaryContents': {
+              'sectionListRenderer': {'contents': results(0, 'page 2')},
+            },
+          },
+        },
+      },
+      'browse' when body['browseId'] == 'FEmusic_charts' => tab(
+        'singleColumnBrowseResultsRenderer',
+        [
+          {
+            'musicCarouselShelfRenderer': {
+              'contents': [
+                {
+                  'musicTwoRowItemRenderer': {
+                    'navigationEndpoint': {
+                      'browseEndpoint': {'browseId': 'VLPLfake'},
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      ),
+      'browse' => tab('twoColumnBrowseResultsRenderer', [
+        {
+          'itemSectionRenderer': {
+            'contents': [
+              for (var i = 40; i < 60; i++)
+                {
+                  'lockupViewModel': {
+                    'contentId': _videoId(i),
+                    'contentType': 'LOCKUP_CONTENT_TYPE_VIDEO',
+                    'contentImage': {
+                      'thumbnailViewModel': {
+                        'overlays': [
+                          {
+                            'thumbnailBottomOverlayViewModel': {
+                              'badges': [
+                                {
+                                  'thumbnailBadgeViewModel': {'text': minute},
+                                },
+                              ],
+                            },
+                          },
+                        ],
+                      },
+                    },
+                    'metadata': {
+                      'lockupMetadataViewModel': {
+                        'title': {'content': title(i)},
+                        'metadata': {
+                          'contentMetadataViewModel': {
+                            'metadataRows': [
+                              for (final cell in ['頻道 $i', '${i / 10}M views'])
+                                {
+                                  'metadataParts': [
+                                    {
+                                      'text': {'content': cell},
+                                    },
+                                  ],
+                                },
+                            ],
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+            ],
+          },
+        },
+      ]),
+      'player' => _player(int.parse('${body['videoId']}'.substring(4))),
+      _ => {
+        'contents': {
+          'twoColumnWatchNextResults': {
+            'results': {
+              'results': {
+                'contents': [
+                  {
+                    'videoPrimaryInfoRenderer': {
+                      'dateText': {'simpleText': 'Jan 1, 2026'},
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  Map<String, Object?> _player(int i) => switch (i) {
+    youtubeLive => {
+      'playabilityStatus': {'status': 'UNPLAYABLE', 'reason': 'Live'},
+      'videoDetails': {'isLiveContent': true},
+    },
+    youtubePrivate => {
+      'playabilityStatus': {'status': 'LOGIN_REQUIRED', 'reason': 'Private'},
+    },
+    youtubeBlocked => {
+      'playabilityStatus': {'status': 'LOGIN_REQUIRED', 'reason': 'A bot?'},
+    },
+    _ => {
+      'playabilityStatus': {'status': 'OK'},
+      'streamingData': {
+        'adaptiveFormats': [
+          {
+            'url':
+                'https://rr1---sn-example.googlevideo.com/videoplayback'
+                '?v=$i&ip=192.0.2.1&expire=4102444800',
+            'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+            'bitrate': 134695,
+            for (final (name, range) in [
+              ('initRange', _file.segmentBase.initialization),
+              ('indexRange', _file.segmentBase.index),
+            ])
+              name: {
+                'start': '$range'.split('-').first,
+                'end': '$range'.split('-').last,
+              },
+          },
+        ],
+      },
+    },
+  };
+
   /// 主機要在插件宣告的媒體網域裡；[createHttpClient] 都連到這裡。
   static Map<String, Object?> _urls(String cid) {
     String on(String host, [String path = '/audio.m4s']) =>
@@ -164,15 +380,17 @@ class FakeBilibili extends HttpOverrides {
     };
   }
 
-  Future<void> _audio(HttpRequest request) async {
+  /// [anyone] 時不看 Referer 與 User-Agent，像 YouTube 的 CDN。
+  Future<void> _audio(HttpRequest request, {bool anyone = false}) async {
     final response = request.response;
     final headers = request.headers;
     // 沒寫結尾的 Range 也是 403，像它的 Akamai。
     final range = RegExp(r'^bytes=(\d+)-(\d+)$')
         .firstMatch(headers.value('range') ?? '');
     if (range == null ||
-        headers.value('referer') != 'https://www.bilibili.com' ||
-        !(headers.value('user-agent') ?? '').startsWith('Mozilla/')) {
+        !anyone &&
+            (headers.value('referer') != 'https://www.bilibili.com' ||
+                !(headers.value('user-agent') ?? '').startsWith('Mozilla/'))) {
       response.statusCode = HttpStatus.forbidden;
       return response.close();
     }
@@ -192,14 +410,14 @@ class FakeBilibili extends HttpOverrides {
     await response.close();
   }
 
-  /// 160×160 的單色 PNG，顏色照 [seed]。
-  static Uint8List _cover(int seed) {
+  /// 高 160 的單色 PNG，顏色照 [seed]。
+  static Uint8List _cover(int seed, {int width = 160}) {
     const side = 160;
     final color = [seed & 0xff, (seed >> 8) & 0xff, (seed >> 16) & 0xff];
     final rows = BytesBuilder();
     for (var y = 0; y < side; y++) {
       rows.addByte(0);
-      for (var x = 0; x < side; x++) {
+      for (var x = 0; x < width; x++) {
         rows.add(color);
       }
     }
@@ -212,7 +430,7 @@ class FakeBilibili extends HttpOverrides {
         ..add(_uint32(_crc32(data)));
     }
 
-    chunk('IHDR', [..._uint32(side), ..._uint32(side), 8, 2, 0, 0, 0]);
+    chunk('IHDR', [..._uint32(width), ..._uint32(side), 8, 2, 0, 0, 0]);
     chunk('IDAT', zlib.encode(rows.takeBytes()));
     chunk('IEND', const []);
     return png.takeBytes();
