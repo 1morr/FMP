@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -10,6 +9,7 @@ import 'package:fmp/app/storage_notice.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/database.dart';
+import 'package:fmp/data/settings_store.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/audio_backend.dart';
@@ -254,22 +254,125 @@ void main() {
     expect(playback()?.position, const Duration(seconds: 13));
   });
 
-  test('the left position stays saved while going back to the queue track '
-      'until it plays again', () async {
-    await queue().add([track('a')]);
+  test('during temporary play, the temporary track and its position come '
+      'back after a restart, with the same tracks coming next', () async {
+    await queue().add([track('a'), track('b'), track('c')]);
+    await settle();
+    playedTo(const Duration(minutes: 1, seconds: 42));
+    await queue().playTemporarily(track('x'));
     await settle();
     playedTo(const Duration(minutes: 2));
-    await queue().playTemporarily(track('t'));
-    await settle();
-    // 回去那首卡在解析：重啟時還是離開的位置，不是 0。
-    final hold = backend.holdLoad = Completer<void>();
-    unawaited(queue().returnToQueue());
-    await Future<void>.delayed(const Duration(milliseconds: 50));
 
-    hold.complete();
     await restart();
 
+    expect(ids(current()), ['a', 'b', 'c']);
+    expect(current().current?.track, track('a'));
+    expect(container.read(temporaryPlayProvider)!.track, track('x'));
+    expect(playback()?.track, track('x'));
+    expect(playback()?.status, PlaybackStatus.paused);
     expect(playback()?.position, const Duration(minutes: 2));
+    expect(backend.calls, isEmpty);
+
+    await container.read(playbackProvider.notifier).playPause();
+    await settle();
+    expect(loaded(), ['x.m4a']);
+    expect(backend.calls, containsAllInOrder(['seek 120000', 'play']));
+
+    backend.calls.clear();
+    await queue().next();
+    await settle();
+    expect(playback()?.track, track('a'));
+    expect(backend.calls.where((c) => c.startsWith('seek')), isEmpty);
+    await restart();
+    expect(container.read(temporaryPlayProvider), isNull);
+    expect(playback()?.track, track('a'));
+  });
+
+  test('a group of parts comes back at the same part and position, and goes on '
+      'through the group before the queue', () async {
+    await queue().add([track('a')]);
+    await settle();
+    await queue().playGroupTemporarily([track('p1'), track('p2'), track('p3')]);
+    await settle();
+    await queue().next();
+    await settle();
+    playedTo(const Duration(seconds: 70));
+
+    await restart();
+
+    expect(playback()?.track, track('p2'));
+    expect(playback()?.position, const Duration(seconds: 70));
+    await container.read(playbackProvider.notifier).playPause();
+    await settle();
+    for (final id in ['p3', 'a']) {
+      backend.emit(
+        backend.state.copyWith(
+          status: AudioBackendStatus.completed,
+          playing: false,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      await settle();
+      expect(playback()?.track, track(id));
+    }
+  });
+
+  test('with an empty queue, the temporary track is still there', () async {
+    await queue().playTemporarily(track('x'));
+    await settle();
+    playedTo(const Duration(seconds: 30));
+
+    await restart();
+
+    expect(current().isEmpty, isTrue);
+    expect(playback()?.track, track('x'));
+    expect(playback()?.status, PlaybackStatus.paused);
+    expect(playback()?.position, const Duration(seconds: 30));
+  });
+
+  test('a restart keeps stopping at the track before a removed last '
+      'one', () async {
+    await queue().add([track('a'), track('b')]);
+    await queue().next();
+    await queue().playTemporarily(track('x'));
+    await settle();
+    await queue().remove(1);
+    await restart();
+    await queue().next();
+    expect(playback()?.track, track('a'));
+    expect(playback()?.status, PlaybackStatus.paused);
+    expect(loaded(), isEmpty);
+  });
+
+  test('a save of the previous version with temporary data this one cannot '
+      'read keeps the queue, position and settings', () async {
+    await queue().add([track('a'), track('b')]);
+    await settle();
+    playedTo(const Duration(seconds: 42));
+    await container.read(queueSaverProvider)!.idle;
+    await SettingsStore(database).write('appearance.theme', 'dark');
+
+    for (final (index, raw) in [
+      'not json',
+      '{"index":0,"tracks":[]}',
+      '{"index":3,"tracks":[{"pluginId":"songs"}]}',
+      '[1,2]',
+    ].indexed) {
+      await SettingsStore(database).write('playback.temporaryPlay', raw);
+      await SettingsStore(database)
+          .write('playback.temporaryPlayPositionMs', '999');
+
+      await restart();
+
+      expect(notice, isNull, reason: '$index');
+      expect(ids(current()), ['a', 'b'], reason: '$index');
+      expect(container.read(temporaryPlayProvider), isNull, reason: '$index');
+      expect(playback()?.track, track('a'), reason: '$index');
+      expect(playback()?.position, const Duration(seconds: 42));
+      final stored = await SettingsStore(database).load();
+      expect(stored['appearance.theme'], 'dark');
+      expect(stored.keys, isNot(contains('playback.temporaryPlay')));
+    }
   });
 
   test('starting a restored track from its position never saves the start '
@@ -367,23 +470,6 @@ void main() {
     await queue().add([track('y')]);
     final entryIds = [for (final e in current().entries) e.id];
     expect(entryIds.toSet(), hasLength(entryIds.length));
-  });
-
-  test('a temporary track is not kept; the queue track comes back at the '
-      'position it was left at', () async {
-    await queue().add([track('a'), track('b')]);
-    await settle();
-    playedTo(const Duration(minutes: 2));
-    await queue().playTemporarily(track('t'));
-    await settle();
-    playedTo(const Duration(seconds: 30));
-
-    await restart();
-
-    expect(container.read(temporaryPlayProvider), isNull);
-    expect(playback()?.track, track('a'));
-    expect(playback()?.status, PlaybackStatus.paused);
-    expect(playback()?.position, const Duration(minutes: 2));
   });
 
   test(

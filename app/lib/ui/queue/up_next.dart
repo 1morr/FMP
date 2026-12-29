@@ -20,9 +20,9 @@ import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 佇列：接下來要播的歌（決定 0138），右側面板與播放頁共用。臨時播放時，被
-/// 打斷的那首就是接下來的第一首，帶著它停在哪裡；播過的在上面，往上捲看得到。
-/// 換歌後清單回到「接下來」的開頭。
+/// 佇列：接下來要播的歌（決定 0138），右側面板與播放頁共用。臨時播放時，佇列的
+/// 目前那首（被打斷的那首，或後來排到它前面的）是接下來的第一首，和其他列一樣
+/// （決定 0154）；播過的在上面，往上捲看得到。換歌後清單回到「接下來」的開頭。
 ///
 /// 滑鼠移到一列上，時長換成移除與拖動把手；觸控按住拖動，其他動作在 ⋮。清單
 /// 是一個 Tab 停點（`table_focus.dart`）：↑／↓ 選、↩ 播、Delete 移除、⌥↑／⌥↓
@@ -40,8 +40,6 @@ class UpNext extends ConsumerStatefulWidget {
   /// 列底離封面多遠。
   final double inset;
 
-  /// 被打斷的那首比一般的列高這麼多（多一條進度線）。
-  static const _interruptedExtra = 6.0;
   static const _touchHeight = 72.0;
 
   static double rowHeight({required bool touch}) =>
@@ -198,10 +196,6 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
   int _indexOf(int id) =>
       ref.read(queueProvider).entries.indexWhere((entry) => entry.id == id);
 
-  /// 被打斷的那首會接著播，要寫停在哪裡；設成從頭播時和一般的列一樣。
-  bool get _resumes =>
-      ref.read(temporaryPlayRewindProvider) != TemporaryPlayRewind.fromStart;
-
   double _extent(_Item item, {required bool interrupted}) {
     final reduced = FmpMotion.reduced(context);
     final height = UpNext.rowHeight(touch: _touch);
@@ -209,8 +203,7 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
       return reduced ? height : height * (1 - ghost.curve.value);
     }
     if (!interrupted) return height;
-    return (height + (_resumes ? UpNext._interruptedExtra : 0)) *
-        (reduced ? 1 : _slotCurve.value);
+    return height * (reduced ? 1 : _slotCurve.value);
   }
 
   // ---------------------------------------------------------------- 動作
@@ -266,17 +259,14 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
     });
   }
 
-  /// 把第 [from] 項拖到第 [to] 項（拿掉它之後算）。被打斷的那首一直是第一個，
-  /// 不讓別的歌插到它前面：那樣會變成播過的。
+  /// 把第 [from] 項拖到第 [to] 項（拿掉它之後算）。
   void _onReorder(List<_Item> items, int from, int to) {
     final moved = items[from];
     if (moved.ghost != null) return;
     final queue = ref.read(queueProvider);
     final before = ([...items]..removeAt(from)).take(to);
-    final base = _base(queue);
-    final target = base + before.where((item) => item.ghost == null).length;
-    final first = _interrupted(queue) ? base + 1 : base;
-    final index = target < first ? first : target;
+    final index =
+        _base(queue) + before.where((item) => item.ghost == null).length;
     if (index != moved.index) _queue.move(moved.index, index);
   }
 
@@ -286,23 +276,15 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
     final from = _indexOf(id);
     final to = from + by;
     final base = _base(queue);
-    final interrupted = _interrupted(queue);
-    if (interrupted && from == base) return;
     final (first, end) = from < base
         ? (0, queue.currentIndex ?? base)
-        : (interrupted ? base + 1 : base, queue.entries.length);
+        : (base, queue.entries.length);
     if (to >= first && to < end) _queue.move(from, to);
   }
 
   Future<void> _play(int id) async {
-    final queue = ref.read(queueProvider);
     final index = _indexOf(id);
-    if (index < 0) return;
-    if (index == queue.currentIndex && _interrupted(queue)) {
-      await _queue.returnToQueue();
-    } else {
-      await _queue.playAt(index);
-    }
+    if (index >= 0) await _queue.playAt(index);
   }
 
   Future<void> _showMenu(int id, Offset at) async {
@@ -328,8 +310,12 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
           value: _MenuAction.moveToNext,
           label: t.queue.moveToNext,
           icon: FmpIcons.nextUp,
-          // 沒有目前那首、或已經是目前那首或緊接在它後面時，沒有可移的。
-          enabled: current != null && index != current && index != current + 1,
+          // 沒有目前那首、或已經是目前那首、下一個要播的就是它時，沒有可
+          // 移的。
+          enabled:
+              current != null &&
+              index != current &&
+              (_interrupted(queue) || index != current + 1),
         ),
         if (track.url != null) ...[
           const GlassMenuDivider(),
@@ -435,8 +421,7 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final queue = ref.watch(queueProvider);
-    final temporary = ref.watch(temporaryPlayProvider);
-    ref.watch(temporaryPlayRewindProvider);
+    final temporary = ref.watch(temporaryPlayProvider) != null;
     final interrupted = _interrupted(queue);
     ref.listen(temporaryPlayProvider.select((t) => t != null), (_, now) {
       if (now && ref.read(queueProvider).current != null) {
@@ -444,7 +429,12 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
       }
     });
     _selection.retain(_order(queue));
-    final start = (queue.current?.id, temporary != null, queue.shuffled);
+    // 臨時播放時目前那首只是接下來的第一首，拖動換掉它時不回開頭。
+    final start = (
+      temporary ? null : queue.current?.id,
+      temporary,
+      queue.shuffled,
+    );
     if (_start != start) {
       _start = start;
       final old = _scroll;
@@ -573,9 +563,7 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
     final entry = item.entry;
     final id = entry.id;
     final touch = _touch;
-    final height =
-        UpNext.rowHeight(touch: touch) +
-        (slot && _resumes ? UpNext._interruptedExtra : 0);
+    final height = UpNext.rowHeight(touch: touch);
     final ghost = item.ghost;
     final anchor = ghost == null && id == _selection.anchor;
     Widget row = TrackRow(
@@ -585,11 +573,6 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
       titleLines: touch ? 1 : 2,
       inset: widget.inset,
       dim: played,
-      pausedAt: slot && _resumes
-          ? ref
-                .read(temporaryPlayProvider)!
-                .resumeAt(entry, ref.read(temporaryPlayRewindProvider))
-          : null,
       selected: ghost == null && _selection.contains(id),
       focused: anchor && _keyboard.value,
       selectedRow: anchor ? _selectedRow : null,
@@ -613,14 +596,14 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
           size: TrackRow.actionSize,
           onTap: () => _remove(id),
         ),
-        if (drag != null && !slot)
+        if (drag != null)
           ReorderableDragStartListener(
             index: drag,
             child: const _DragHandle(key: Key('queue-drag-handle')),
           ),
       ],
     );
-    if (touch && drag != null && !slot && ghost == null) {
+    if (touch && drag != null && ghost == null) {
       row = ReorderableDelayedDragStartListener(index: drag, child: row);
     }
     if (ghost == null && !slot) return row;

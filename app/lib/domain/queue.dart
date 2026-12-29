@@ -34,7 +34,9 @@ class QueueEntry {
 /// 佇列（`GLOSSARY.md`）：要播放的曲目序列，含播過的與接下來的，
 /// [entries] 永遠是播放順序。不可變：每個動作回傳新的佇列。
 ///
-/// 目前那首（[currentIndex]）以前是播過的，以後是接下來的。只有空佇列沒有
+/// 目前那首（[currentIndex]）以前是播過的，以後是接下來的。臨時播放時它還沒
+/// 播，是「接下來」的第一首：拖動不改 [currentIndex]，換的是那一格裡的歌
+/// （`currentIsUpNext`）。只有空佇列沒有
 /// 目前那首：移除目前那首、而它後面沒有歌時，退到前一首（[stepsBackOnRemove]）。
 /// 那一首已經播過了，所以由 `playback/` 停在它的開頭、不出聲；之後加歌只排到
 /// 後面，臨時播放完回到它時也停著，使用者自己按播放或點它才響。
@@ -151,11 +153,15 @@ class Queue {
   /// 下一首播放：依序插在目前那首後面。沒有目前那首時排在最後，插入的
   /// 第一首成為目前那首。隨機時一樣是下一首，關掉隨機後排在正在播的那首
   /// 後面。
-  Queue playNext(List<Track> tracks) => _insert(
-    currentIndex == null ? entries.length : currentIndex! + 1,
-    tracks,
-    pin: true,
-  );
+  /// [currentIsUpNext]（臨時播放中）時目前那首還沒播：插在它前面，插入的第一
+  /// 首成為目前那首。
+  Queue playNext(List<Track> tracks, {bool currentIsUpNext = false}) {
+    final current = currentIndex;
+    if (current == null) return _insert(entries.length, tracks, pin: true);
+    if (!currentIsUpNext) return _insert(current + 1, tracks, pin: true);
+    final queue = _insert(current, tracks, pin: true);
+    return queue.jumpTo(current);
+  }
 
   /// 下一首；沒有下一首時是 null。列表循環時最後一首的下一首是第一首；
   /// 隨機加列表循環時整串重新打亂（用 [random]）再播一輪。
@@ -199,8 +205,9 @@ class Queue {
   }
 
   /// 拖動排序：把 [from] 的位置移到 [to]（移完之後的位置）。目前那首跟著
-  /// 它的位置走；拖到目前那首上面的就算播過了。
-  Queue move(int from, int to) {
+  /// 它的位置走；拖到目前那首上面的就算播過了。[currentIsUpNext]（臨時播放中）
+  /// 時目前那首是 [currentIndex] 那一格，放到那一格的歌成為目前那首。
+  Queue move(int from, int to, {bool currentIsUpNext = false}) {
     RangeError.checkValidIndex(from, entries, 'from');
     RangeError.checkValidIndex(to, entries, 'to');
     final current = this.current;
@@ -209,20 +216,31 @@ class Queue {
     moved.insert(to, entry);
     // 隨機時拖動過的不回原位；目前那首例外，它在原順序裡的位置是關掉隨機
     // 時接著播的地方。
-    final pin = shuffled && entry != current;
+    final pin = shuffled && (currentIsUpNext || entry != current);
     return _with(
       List.unmodifiable(moved),
-      current == null ? null : moved.indexOf(current),
+      current == null
+          ? null
+          : currentIsUpNext
+          ? currentIndex
+          : moved.indexOf(current),
       original: pin ? _withoutId(_original!, entry.id) : null,
       pinned: pin ? {..._pinned, entry.id} : null,
     );
   }
 
-  /// 把 [index] 的位置移到目前那首的下一個位置；它是目前那首時不動。
-  Queue moveToNext(int index) {
+  /// 把 [index] 的位置移到下一個要播的位置：目前那首後面，[currentIsUpNext]
+  /// （臨時播放中）時是目前那首那一格。它已經是目前那首時不動。
+  Queue moveToNext(int index, {bool currentIsUpNext = false}) {
     RangeError.checkValidIndex(index, entries, 'index');
     final current = currentIndex;
     if (current == null || index == current) return this;
+    if (currentIsUpNext) {
+      // 播過的移過來：它前面少一首，那一格往前一格。
+      return index > current
+          ? move(index, current, currentIsUpNext: true)
+          : move(index, current - 1).jumpTo(current - 1);
+    }
     // 移走之前在目前那首前面的，目前那首會往前一格，緊接在它後面還是 current。
     final to = index > current ? current + 1 : current;
     return index == to ? this : move(index, to);

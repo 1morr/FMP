@@ -141,8 +141,9 @@ class KeepButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final kept = ref.watch(
       queueProvider.select(
+        // 臨時播放時目前那首也還沒播，算在後面。
         (queue) => queue.entries
-            .skip((queue.currentIndex ?? -1) + 1)
+            .skip(queue.currentIndex ?? 0)
             .any((entry) => entry.track.ref == track.ref),
       ),
     );

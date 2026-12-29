@@ -12,12 +12,9 @@ void main() {
   final entries = Queue.empty.add([track('a'), track('b')]).entries;
 
   TemporaryPlay start(List<String> group, {TemporaryPlay? previous}) =>
-      TemporaryPlay.start(
-        [for (final id in group) track(id)],
-        previous: previous,
-        leaving: entries[1],
-        position: const Duration(seconds: 90),
-      );
+      TemporaryPlay.start([
+        for (final id in group) track(id),
+      ], previous: previous);
 
   test('goes back playing unless told to stop at that place', () {
     final play = start(['x']);
@@ -26,7 +23,6 @@ void main() {
     expect(stopping.stopsAt(entries[0]), isTrue);
     expect(stopping.stopsAt(entries[1]), isFalse);
     expect(stopping.track, play.track);
-    expect(stopping.leftAt, play.leftAt);
     // 不影響原本那一份。
     expect(play.stopsAt(entries[0]), isFalse);
   });

@@ -217,7 +217,6 @@
   },
   "settings": {
     "appearance": "外觀",
-    "playback": "播放",
     "theme": "主題",
     "themeSystem": "跟隨系統",
     "themeLight": "淺色",
@@ -231,12 +230,7 @@
     "glassLite": "輕量",
     "glassLiteHint": "只有模糊，沒有折射",
     "glassOff": "關閉",
-    "glassOffHint": "實心背景",
-    "rewind": "臨時播放結束後",
-    "rewindHint": "回到佇列原本那首時，從哪裡接著播",
-    "rewindSeconds": "倒退 $seconds 秒",
-    "rewindNone": "不倒退",
-    "rewindStart": "從頭播"
+    "glassOffHint": "實心背景"
   },
   "shelf": {
     "back": "往前翻",

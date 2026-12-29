@@ -1,133 +1,98 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
-import 'package:fmp/ui/common/format.dart';
-import 'package:fmp/ui/now_playing/mini_player.dart';
-import 'package:fmp/ui/now_playing/transport_bar.dart';
-import 'package:fmp/ui/queue/up_next.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../test/support/shell.dart';
-import 'driver.dart';
+import 'temporary_app.dart';
 
-/// 票 09 的實跑情境：匿名搜一次「lofi」，第 1 首加入佇列、播到一半，臨時
-/// 播放第 2 首，讓它播完，回到佇列的第 1 首並倒退 10 秒，讀回位置。跑法見
-/// docs/development.md〈實跑驅動〉：
+/// 票 074 的情境（假音源、本機假 CDN，見 `temporary_app.dart`）：臨時播放時
+/// 被打斷的那首和其他列一樣、能拖、輪到時從頭播；最後停在試聽歌的 2:00 結束。
+/// 接著跑 `temporary_restart_run.dart` 三次驗重開：
 ///
-///     dart run tool/real_run.dart -d macos integration_test/real_run/temporary_run.dart
-///
-/// 驗收要的就是「播一首、臨時播另一首、再回去」，比 spec〈共同規則〉的
-/// 「播一首」多解析兩次（臨時那首、回去時重新解析第 1 首）。App 還沒有拖
-/// 進度的畫面（播放頁的票），「播到一半」與「讓它播完」經播放層的 seek。
+///     dart run tool/device_lock.dart -- bash -c 'dart run tool/real_run.dart -d macos --out <暫存目錄>/1 integration_test/real_run/temporary_run.dart && for i in 2 3 4; do dart run tool/real_run.dart -d macos --out <暫存目錄>/$i integration_test/real_run/temporary_restart_run.dart || exit 1; done'
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('a temporary track goes back to the queue track, rewound', (
-    tester,
-  ) async {
-    final run = await RealRun.launch(tester);
+  testWidgets('temporary play starts the interrupted track over and lets it '
+      'move', (tester) async {
+    final app = await TemporaryApp.open(tester, fresh: true);
+    final run = app.run;
+    final [a, b, c, x] = TemporaryApp.songs;
 
-    await openSearch(tester);
-    await tester.enterText(find.byType(TextField), 'lofi');
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    final more = find.byTooltip(t.queue.more);
-    await run.waitFor(more);
-    await run.step('search');
-
-    final container = ProviderScope.containerOf(tester.element(more.first));
-    PlaybackState? playback() => container.read(playbackProvider);
-    final controls = find.byWidgetPredicate(
-      (w) => w is MiniPlayer || w is TransportBar,
-    );
-
-    /// 條件成立才找得到東西的 finder，給 [RealRun.waitFor] 等狀態用。
-    Finder until(bool Function() condition) =>
-        find.byWidgetPredicate((w) => w is MaterialApp && condition());
-
-    final queued = searchResultTitle(tester, 0);
-    final detour = searchResultTitle(tester, 1);
-
-    // 第 1 首加入佇列：佇列是空的，加入就開始播。
-    await tester.tap(more.at(0));
-    await run.waitFor(find.text(t.queue.actions.addToQueue));
-    await tester.tap(find.text(t.queue.actions.addToQueue));
-    await run.waitFor(
-      until(
-        () =>
-            playback()?.track.title == queued &&
-            playback()?.status == PlaybackStatus.playing,
-      ),
-      timeout: const Duration(seconds: 60),
-    );
-
-    // 播到一半：跳到 1:00 再播幾秒。
-    await tester.runAsync(
-      () => container
-          .read(playbackProvider.notifier)
-          .seek(const Duration(minutes: 1)),
-    );
-    await run.waitFor(
-      until(() => playback()!.position >= const Duration(seconds: 63)),
-    );
-    await run.step('queue-playing');
-
-    // 臨時播放第 2 首：播放控制換成它。
-    await playSearchResult(tester, searchResultAt(1));
-    await run.waitFor(
-      find.descendant(of: controls, matching: find.text(detour)),
-    );
-    await run.waitFor(
-      until(() => playback()?.status == PlaybackStatus.playing),
-      timeout: const Duration(seconds: 60),
-    );
-    final leftAt = container.read(temporaryPlayProvider)!.leftAt;
-    expect(leftAt, greaterThanOrEqualTo(const Duration(seconds: 63)));
-    await run.step('temporary');
-
-    // 佇列：被打斷的那首是接下來的第一首，寫著停在哪裡；多一顆「＋」。
-    await openQueue(tester);
-    final page = find.byType(UpNext);
-    final resumeAt = leftAt - const Duration(seconds: 10);
-    final during = await run.step('queue-temporary', within: page);
-    expect(during, contains(queued));
+    // 和其他列一樣；按下一首從頭播它。
+    await app.interrupt();
+    expect(app.upNext, [a, b, c]);
     expect(
-      during.where((line) => line.startsWith('${formatDuration(resumeAt)} / ')),
-      isNotEmpty,
+      tester.getSize(app.row(a)).height,
+      tester.getSize(app.row(b)).height,
     );
-    expect(find.byKey(const Key('keep-track')), findsWidgets);
+    final lines = await run.step('queue-temporary');
+    expect(lines.where((line) => line.startsWith('1:42 /')), isEmpty);
+    await tester.runAsync(app.container.read(queueProvider.notifier).next);
+    await app.playing(a);
+    expect(app.playback!.position, lessThan(const Duration(seconds: 5)));
 
-    // 讓臨時那首播完：跳到結尾前 3 秒。
-    final length = playback()!.effectiveDuration!;
-    await tester.runAsync(
-      () => container
-          .read(playbackProvider.notifier)
-          .seek(length - const Duration(seconds: 3)),
+    // 拖到它上面：停在那裡，預載跟著換，播完依畫面的順序從頭播。
+    await app.interrupt();
+    app.requested.clear();
+    await app.drag(b, -0.8);
+    expect(app.upNext, [b, a, c]);
+    await run.step('dragged-above');
+    await app.waitUntil(
+      () => app.requested.contains('cid=11'),
+      reason: 'preloads the dragged track: ${app.requested}',
     );
-    await run.waitFor(
-      until(
-        () =>
-            playback()?.track.title == queued &&
-            playback()?.status == PlaybackStatus.playing,
-      ),
-      timeout: const Duration(seconds: 60),
-    );
-    final backAt = playback()!.position;
-    // ignore: avoid_print -- 讀回的位置留在實跑的輸出裡。
-    print(
-      '[temporary] left at ${formatDuration(leftAt)}, '
-      'expected back from ${formatDuration(resumeAt)}, '
-      'playing again at ${formatDuration(backAt)}',
-    );
-    // mpv 回報的位置只到毫秒，留 100 毫秒。
-    expect(
-      backAt,
-      greaterThanOrEqualTo(resumeAt - const Duration(milliseconds: 100)),
-    );
-    expect(backAt, lessThan(resumeAt + const Duration(seconds: 8)));
-    expect(find.byKey(const Key('keep-track')), findsNothing);
-    await run.step('returned');
+    await app.finishInto(b);
+    await app.finishInto(a);
+    await app.finishInto(c);
+
+    // 拖到最後。
+    await app.interrupt();
+    await app.drag(a, 2.4);
+    expect(app.upNext, [b, c, a]);
+    await run.step('dragged-to-end');
+    await app.finishInto(b);
+    await app.finishInto(c);
+    await app.finishInto(a);
+
+    // 鍵盤（桌面）：⌥↓ 移它，⌥↑ 把別首移到它前面。點它馬上從頭播。
+    await app.interrupt();
+    if (find.byKey(const Key('player-collapse')).evaluate().isEmpty) {
+      Future<void> alt(LogicalKeyboardKey key) async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+        await tester.sendKeyEvent(key);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+        await run.wait(const Duration(milliseconds: 500));
+      }
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.tap(app.row(a));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await run.wait(const Duration(milliseconds: 500));
+      await alt(LogicalKeyboardKey.arrowDown);
+      expect(app.upNext, [b, a, c]);
+      await alt(LogicalKeyboardKey.arrowUp);
+      expect(app.upNext, [a, b, c]);
+      await run.step('keyboard');
+    }
+    await tester.tap(app.row(a));
+    await app.playing(a);
+    expect(app.playback!.position, lessThan(const Duration(seconds: 5)));
+    await run.step('clicked');
+
+    // 設定裡沒有「臨時播放結束後」，「播放」整塊不出現。
+    final settings = await app.openSettings('settings');
+    expect(settings, isNot(contains('播放')));
+    expect(settings, isNot(contains('臨時播放結束後')));
+
+    // 停在試聽歌的 2:00 結束 App。
+    await app.interrupt();
+    await app.seek(const Duration(minutes: 2));
+    await run.step('before-restart');
+    await app.saved();
+    expect(app.playback!.status, PlaybackStatus.playing);
+    expect(app.playback!.track.title, x);
   });
 }

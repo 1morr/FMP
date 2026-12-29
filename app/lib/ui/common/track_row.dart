@@ -42,7 +42,6 @@ class TrackRow extends ConsumerStatefulWidget {
     this.selectedRow,
     this.rank,
     this.dim = false,
-    this.pausedAt,
     this.placeInQueue = false,
     this.actions = const [],
     this.height = height66,
@@ -84,9 +83,6 @@ class TrackRow extends ConsumerStatefulWidget {
 
   /// 播過的：50% 透明。
   final bool dim;
-
-  /// 被打斷、等一下接著播的那首停在哪裡。
-  final Duration? pausedAt;
 
   /// 這一列是佇列裡的一個位置，不是一首歌：正在播的是另一個位置，曲目相同也
   /// 不標成正在播，點了一律 [onPlay]。
@@ -196,8 +192,7 @@ class _TrackRowState extends ConsumerState<TrackRow> {
   }) {
     final colors = context.fmpColors;
     final track = widget.track;
-    final pausedAt = widget.pausedAt;
-    final wide = !touch && pausedAt == null && width >= TrackRow.wideFrom;
+    final wide = !touch && width >= TrackRow.wideFrom;
     final small = TextStyle(
       fontSize: touch ? 13 : 12,
       height: touch ? 17 / 13 : 16 / 12,
@@ -206,7 +201,7 @@ class _TrackRowState extends ConsumerState<TrackRow> {
     ).tabular;
     final title = Text(
       track.title,
-      maxLines: wide || pausedAt != null || !_twoLinesFit(context, touch: touch)
+      maxLines: wide || !_twoLinesFit(context, touch: touch)
           ? 1
           : widget.titleLines,
       overflow: TextOverflow.ellipsis,
@@ -270,10 +265,6 @@ class _TrackRowState extends ConsumerState<TrackRow> {
                 title,
                 const SizedBox(height: FmpSpace.half),
                 author,
-                if (pausedAt != null) ...[
-                  const SizedBox(height: FmpSpace.s1),
-                  _StoppedAt(pausedAt, track.duration),
-                ],
               ],
             ),
           ),
@@ -293,12 +284,11 @@ class _TrackRowState extends ConsumerState<TrackRow> {
         widget.height;
   }
 
-  /// 封面；滑過、目前這首、被打斷的那首蓋一層暗與符號。
+  /// 封面；滑過、目前這首蓋一層暗與符號。
   Widget _cover(BuildContext context, NowState? now, {required bool touch}) {
     const white = Color(0xFFFFFFFF);
     final size = TrackRow.coverOf(touch: touch);
     final radius = context.fmpMetrics.radii.thumbnail;
-    final paused = widget.pausedAt != null;
     final hovered = _hovered && !touch;
     final Widget glyph = switch (now) {
       NowState.loading => const LoadingRing(size: 18, color: white),
@@ -309,18 +299,14 @@ class _TrackRowState extends ConsumerState<TrackRow> {
         ),
       ),
       NowState.playing => const FmpIcon(FmpIcons.pause, size: 18, color: white),
-      _ => FmpIcon(
-        paused && !hovered ? FmpIcons.pause : FmpIcons.play,
-        size: 18,
-        color: white,
-      ),
+      _ => const FmpIcon(FmpIcons.play, size: 18, color: white),
     };
     return Stack(
       alignment: Alignment.center,
       children: [
         Cover(url: widget.track.coverUrl, size: size, radius: radius),
         PreservedFade(
-          opacity: hovered || paused || now != null ? 1 : 0,
+          opacity: hovered || now != null ? 1 : 0,
           duration: FmpMotion.fast,
           child: Container(
             width: size,
@@ -345,10 +331,7 @@ class _TrackRowState extends ConsumerState<TrackRow> {
   }) {
     final duration = widget.track.duration;
     final time = Text(
-      [
-        if (widget.pausedAt case final at?) formatDuration(at),
-        if (duration != null) formatDuration(duration),
-      ].join(' / '),
+      duration == null ? '' : formatDuration(duration),
       style: style,
     );
     if (touch) {
@@ -409,38 +392,4 @@ class _OnDark extends StatelessWidget {
     ),
     child: child,
   );
-}
-
-/// 被打斷的那首停在哪裡：高 3 的一條。
-class _StoppedAt extends StatelessWidget {
-  const _StoppedAt(this.at, this.duration);
-
-  final Duration at;
-  final Duration? duration;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.fmpColors;
-    final total = duration ?? Duration.zero;
-    final share = total <= Duration.zero
-        ? 0.0
-        : (at.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(1.5),
-      child: SizedBox(
-        height: 3,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            ColoredBox(color: colors.fill2),
-            FractionallySizedBox(
-              alignment: Alignment.centerLeft,
-              widthFactor: share,
-              child: ColoredBox(color: colors.label2),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }

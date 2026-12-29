@@ -226,10 +226,10 @@ class Playback extends Notifier<PlaybackState?> {
     // 重啟後停在上次的那首與位置、不自動播（brief〈播放〉）：後端還沒載入，
     // 按播放才解析並從這個位置開始。
     final saved = ref.read(savedQueueProvider);
-    if (saved?.queue.current case final entry?) {
-      _resumeFrom = (track: entry.track, position: saved!.position);
+    if (saved?.playing case final track?) {
+      _resumeFrom = (track: track, position: saved!.position);
       return PlaybackState(
-        track: entry.track,
+        track: track,
         status: PlaybackStatus.paused,
         position: saved.position,
       );

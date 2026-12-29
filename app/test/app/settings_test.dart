@@ -11,7 +11,6 @@ import 'package:fmp/app/theme/appearance.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/database.dart';
 import 'package:fmp/data/settings_store.dart';
-import 'package:fmp/playback/queue_controller.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 
 /// 設定跨重啟保存：在一個 [ProviderContainer] 裡改設定，關掉它與資料庫，再用
@@ -64,10 +63,6 @@ void main() {
     expect(container.read(themeModeProvider), ThemeMode.system);
     expect(container.read(languageProvider), isNull);
     expect(container.read(glassEffectProvider), GlassTier.refract);
-    expect(
-      container.read(temporaryPlayRewindProvider),
-      const Duration(seconds: 10),
-    );
   });
 
   test('the theme is kept across a restart', () async {
@@ -76,8 +71,10 @@ void main() {
     expect(container.read(themeModeProvider), ThemeMode.dark);
   });
 
-  test('an accent chosen in an older version is ignored', () async {
+  test('settings dropped since an older version are ignored', () async {
     await SettingsStore(database).write('appearance.accent', 'violet');
+    await SettingsStore(database)
+        .write('playback.temporaryPlayRewindSeconds', '5');
     await SettingsStore(database).write('appearance.theme', 'dark');
     await restart();
     expect(container.read(themeModeProvider), ThemeMode.dark);
@@ -107,17 +104,6 @@ void main() {
     await container.read(glassEffectProvider.notifier).set(GlassTier.minimal);
     await restart();
     expect(container.read(glassEffectProvider), GlassTier.minimal);
-  });
-
-  test('the temporary play rewind is kept across a restart', () async {
-    await container
-        .read(temporaryPlayRewindProvider.notifier)
-        .set(const Duration(seconds: 30));
-    await restart();
-    expect(
-      container.read(temporaryPlayRewindProvider),
-      const Duration(seconds: 30),
-    );
   });
 
   test('the width of the queue panel is kept across a restart, and going '
@@ -170,30 +156,6 @@ void main() {
         (GlassTier.refract, 'full'),
       ])
         (() => stored(glassEffectProvider, 'appearance.glass', tier), raw),
-      (
-        () => stored(
-          temporaryPlayRewindProvider,
-          'playback.temporaryPlayRewindSeconds',
-          TemporaryPlayRewind.fromStart,
-        ),
-        'start',
-      ),
-      for (final (seconds, raw) in [
-        (0, '0'),
-        (3, '3'),
-        (5, '5'),
-        (15, '15'),
-        (30, '30'),
-        (10, '10'),
-      ])
-        (
-          () => stored(
-            temporaryPlayRewindProvider,
-            'playback.temporaryPlayRewindSeconds',
-            Duration(seconds: seconds),
-          ),
-          raw,
-        ),
     ];
     for (final (save, raw) in expected) {
       expect(await save(), raw);
@@ -206,23 +168,17 @@ void main() {
     await store.write('appearance.theme', 'sepia');
     await store.write('appearance.language', 'ja');
     await store.write('appearance.glass', 'refract');
-    await store.write('playback.temporaryPlayRewindSeconds', '7');
     await restart();
 
     expect(container.read(themeModeProvider), ThemeMode.system);
     expect(container.read(languageProvider), isNull);
     expect(container.read(glassEffectProvider), GlassTier.refract);
-    expect(
-      container.read(temporaryPlayRewindProvider),
-      const Duration(seconds: 10),
-    );
     await log.close();
     final logged = File('${dir.path}/logs/${Log.fileName}').readAsStringSync();
     for (final key in [
       'appearance.theme',
       'appearance.language',
       'appearance.glass',
-      'playback.temporaryPlayRewindSeconds',
     ]) {
       expect(
         logged,

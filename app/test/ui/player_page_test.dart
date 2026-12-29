@@ -543,12 +543,7 @@ void main() {
         platform: platform,
         initialQueue: from,
         initial: playing(other),
-        temporary: TemporaryPlay.start(
-          [other],
-          previous: null,
-          leaving: from.current,
-          position: Duration.zero,
-        ),
+        temporary: TemporaryPlay.start([other]),
       );
     }
 

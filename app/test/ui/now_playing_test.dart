@@ -132,13 +132,8 @@ void main() {
     await _settle(tester);
   }
 
-  /// 臨時播放 [track]，從 [from] 佇列的目前那首離開。
-  TemporaryPlay temporaryFrom(Queue from) => TemporaryPlay.start(
-    [track],
-    previous: null,
-    leaving: from.current,
-    position: Duration.zero,
-  );
+  /// 臨時播放 [track]。
+  TemporaryPlay temporaryTrack() => TemporaryPlay.start([track]);
 
   Future<void> set(WidgetTester tester, PlaybackState next) async {
     playback.set(next);
@@ -421,7 +416,7 @@ void main() {
         phone,
         initial: state(PlaybackStatus.playing),
         initialQueue: single,
-        temporary: temporaryFrom(single),
+        temporary: temporaryTrack(),
       );
 
       expect(find.text('臨時'), findsNothing);
@@ -436,7 +431,7 @@ void main() {
         tester,
         phone,
         initial: state(PlaybackStatus.playing),
-        temporary: temporaryFrom(Queue.empty),
+        temporary: temporaryTrack(),
       );
 
       await tester.tap(find.byTooltip('下一首'), warnIfMissed: false);
@@ -517,7 +512,7 @@ void main() {
           size,
           initial: state(PlaybackStatus.playing),
           initialQueue: single,
-          temporary: temporaryFrom(single),
+          temporary: temporaryTrack(),
         );
 
         expect(find.text('臨時'), findsNothing);
