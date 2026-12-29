@@ -72,7 +72,7 @@ bool _isShared(String base) {
         'ne',
         'net',
         'or',
-        'org', //
+        'org',
       }.contains(labels.first)) {
     return true;
   }
