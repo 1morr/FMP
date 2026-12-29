@@ -421,7 +421,8 @@ class _ItemState<T> extends State<_Item<T>> {
     final colors = context.fmpColors;
     final lit = _highlighted && item.enabled;
     final ink = item.destructive ? colors.danger : colors.glassInk;
-    final ink2 = colors.glassInk2;
+    // 亮起來的底比較淺，次要的字跟著用主要的字色才讀得清楚。
+    final ink2 = lit ? colors.glassInk : colors.glassInk2;
     final iconSize = touch ? 20.0 : 15.0;
     final glyph = switch (item.checked) {
       true => FmpIcons.check,

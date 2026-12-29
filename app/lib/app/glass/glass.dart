@@ -463,7 +463,8 @@ class _Palette {
     liteOnLight: Color.fromRGBO(22, 23, 24, .72),
     sideFill: Color.fromRGBO(25, 26, 27, .62),
     clearFill: Color.fromRGBO(255, 255, 255, .11),
-    thickFill: Color.fromRGBO(34, 36, 37, .68),
+    // 再薄，壓在全白的封面上時，亮起的那一列與提示的按鈕就過不了 4.5。
+    thickFill: Color.fromRGBO(34, 36, 37, .74),
     rimLight: 1.8,
     rimWhite: .34,
     shadow: [

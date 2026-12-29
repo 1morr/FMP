@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -307,6 +309,44 @@ void main() {
     });
   }
 
+  // 折射與模糊過後，全白與全黑的封面還是全白與全黑：最壞的情況。
+  for (final under in const [Color(0xFFFFFFFF), Color(0xFF000000)]) {
+    testMac('text on the glass over $under has a contrast of 4.5', (
+      tester,
+    ) async {
+      for (final brightness in Brightness.values) {
+        await start(tester, brightness: brightness);
+        container
+            .read(toastProvider.notifier)
+            .show(ToastMessage('toast', action: ToastAction('Retry', () {})));
+        await tester.pumpAndSettle();
+        final fill = tester
+            .widget<LiquidGlassLens>(find.byType(LiquidGlassLens))
+            .style
+            .color;
+        container.read(toastProvider.notifier).dismiss();
+        await tester.pumpAndSettle();
+
+        final colors = FmpColors.of(brightness);
+        final glass = Color.alphaBlend(fill, under);
+        final lit = Color.alphaBlend(colors.glassPress, glass);
+        final button = Color.alphaBlend(colors.accentSoft, glass);
+        for (final (name, ink, on) in [
+          ('text', colors.glassInk, glass),
+          ('secondary text', colors.glassInk2, glass),
+          ('the lit row', colors.glassInk, lit),
+          ('the toast button', colors.accent, button),
+        ]) {
+          expect(
+            _contrast(ink, on),
+            greaterThanOrEqualTo(4.5),
+            reason: '$name, $brightness',
+          );
+        }
+      }
+    });
+  }
+
   testMac('the glass effect setting reaches menus, dialogs and toasts', (
     tester,
   ) async {
@@ -340,4 +380,11 @@ void main() {
     container.read(toastProvider.notifier).dismiss();
     await tester.pumpAndSettle();
   });
+}
+
+/// WCAG 的對比；[ink] 半透明時先疊在 [on] 上。
+double _contrast(Color ink, Color on) {
+  final a = Color.alphaBlend(ink, on).computeLuminance();
+  final b = on.computeLuminance();
+  return (math.max(a, b) + .05) / (math.min(a, b) + .05);
 }
