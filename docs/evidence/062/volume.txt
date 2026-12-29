@@ -1,0 +1,16 @@
+ok   play, volume 100%              -63.0 dB (want -63.0), loudest -63.0   a playing 2s Volume(1.0)
+ok   drag to 50%                    -81.1 dB (want -81.1), loudest -81.1   a playing 4s Volume(0.5)
+ok   mute                            -inf dB (want -inf), loudest -81.1   a playing 6s Volume(0.5, muted)
+ok   unmute                         -81.1 dB (want -81.1), loudest -81.1   a playing 8s Volume(0.5)
+ok   into the preloaded next        -81.1 dB (want -81.1), loudest -81.1   b playing 2s Volume(0.5)
+ok   next: broken, new player       -81.1 dB (want -81.1), loudest -81.1   c playing 2s Volume(0.5)
+ok   next by hand                   -81.1 dB (want -81.1), loudest -81.1   d playing 2s Volume(0.5)
+ok   reopened, play                 -81.1 dB (want -81.1), loudest -81.1   d playing 2s Volume(0.5)
+ok   mute before closing             -inf dB (want -inf), loudest -inf   d playing 4s Volume(0.5, muted)
+reopened while muted, 1: d paused 0s Volume(0.5, muted) (0.3 s)
+reopened while muted, 2: d paused 0s Volume(0.5, muted) (0.3 s)
+reopened while muted, 3: d paused 0s Volume(0.5, muted) (0.3 s)
+reopened while muted, 4: d paused 0s Volume(0.5, muted) (0.3 s)
+reopened while muted, 5: d paused 0s Volume(0.5, muted) (0.3 s)
+system volume before: output volume:0, input volume:missing value, alert volume:100, output muted:true
+system volume after:  output volume:0, input volume:missing value, alert volume:100, output muted:true

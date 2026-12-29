@@ -59,10 +59,17 @@ try:
     call('add', ids='a')
     call('resume')
     time.sleep(1)
+    # 展開到第 20 名，捲到第 7 首的封面在播放列底下。
     call('wheel', x=400, y=300, dy=60)
+    time.sleep(.5)
+    call('click', text='顯示第 6–20 名')
+    time.sleep(1)
+    call('wheel', x=400, y=300, dy=-10)
     time.sleep(.8)
     os.makedirs(OUT, exist_ok=True)
     open(f'{OUT}/flicker-{THEME}.png', 'wb').write(base64.b64decode(call('shot')))
+    if '示範歌曲 7' not in call('texts'):
+        sys.exit('the chart did not expand')
     frames = rows(call('sweep', s=20))
     found = jumps(frames)
     spread = max(max(f[1:]) - min(f[1:]) for f in frames)

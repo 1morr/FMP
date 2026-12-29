@@ -1,0 +1,4 @@
+dark: 2154 frames in 20.0 s, mean luma 49.0, spread across the bar 93, jumps 0 []
+control, an instant theme change: jumps 1
+light: 1801 frames in 20.0 s, mean luma 232.8, spread across the bar 90, jumps 0 []
+control, an instant theme change: jumps 1

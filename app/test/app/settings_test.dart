@@ -70,10 +70,13 @@ void main() {
   test('the volume and mute are kept across a restart', () async {
     expect(container.read(volumeProvider), const Volume(1));
     // 拖動：一直變，最後的那個才算。
-    for (var i = 99; i >= 40; i--) {
-      unawaited(container.read(volumeProvider.notifier).setLevel(i / 100));
+    final volume = container.read(volumeProvider.notifier);
+    // 第一次寫入會一直寫到最後的那個才完成。
+    final written = volume.setLevel(.99);
+    for (var i = 98; i >= 40; i--) {
+      unawaited(volume.setLevel(i / 100));
     }
-    await pumpEventQueue(times: 200);
+    await written;
     await restart();
     expect(container.read(volumeProvider), const Volume(.4));
     await container.read(volumeProvider.notifier).toggleMute();
