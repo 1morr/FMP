@@ -1,0 +1,38 @@
+Load before: 48.10
+  away            cpu 0.4%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 41.39
+  back            cpu 7.4%  gpu 2.6%  12.0 fps  slow 0  worst 3.4 ms  load 41.39
+  home_playing    cpu 7.4%  gpu 2.4%  13.3 fps  slow 0  worst 3.9 ms  load 36.05
+  home_playing    cpu 9.1%  gpu 2.4%  14.7 fps  slow 0  worst 3.8 ms  load 36.05
+  home_playing    cpu 5.5%  gpu 2.4%  13.3 fps  slow 0  worst 3.2 ms  load 36.05
+  home_playing    cpu 6.0%  gpu 2.4%  14.0 fps  slow 0  worst 3.3 ms  load 36.05
+  home_playing    cpu 6.1%  gpu 2.4%  14.0 fps  slow 0  worst 3.4 ms  load 36.05
+  player_playing  cpu 6.1%  gpu 2.7%  12.7 fps  slow 0  worst 3.8 ms  load 31.57
+  player_playing  cpu 6.7%  gpu 2.7%  12.6 fps  slow 0  worst 4.2 ms  load 31.57
+  player_playing  cpu 8.6%  gpu 2.7%  13.3 fps  slow 0  worst 4.0 ms  load 31.57
+  player_playing  cpu 10.8%  gpu 2.7%  14.7 fps  slow 0  worst 4.2 ms  load 31.57
+  player_playing  cpu 8.0%  gpu 2.7%  12.7 fps  slow 0  worst 4.6 ms  load 31.57
+  player_paused   cpu 8.7%  gpu 2.8%  12.0 fps  slow 0  worst 5.0 ms  load 28.59
+  player_paused   cpu 6.8%  gpu 2.8%  12.0 fps  slow 0  worst 3.7 ms  load 28.59
+  player_paused   cpu 7.2%  gpu 2.8%  12.0 fps  slow 0  worst 9.6 ms  load 28.59
+  player_paused   cpu 7.4%  gpu 2.8%  12.6 fps  slow 0  worst 8.6 ms  load 28.59
+  player_paused   cpu 7.1%  gpu 2.8%  12.0 fps  slow 0  worst 3.2 ms  load 28.59
+  home_paused     cpu 0.2%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 27.26
+  home_paused     cpu 0.0%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 27.26
+  home_paused     cpu 0.0%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 27.26
+  home_paused     cpu 0.0%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 27.26
+  home_paused     cpu 0.0%  gpu 0.0%  0.0 fps  slow 0  worst 0.0 ms  load 27.26
+  long_track      cpu 1.4%  gpu 0.2%  1.0 fps  slow 0  worst 3.8 ms  load 27.24
+  queue_scroll    cpu 47.6%  gpu 14.2%  97.9 fps  slow 0  worst 3.7 ms  load 24.68
+Load after: 23.90
+
+Window 800×600 @2.0x, 160 Hz
+ok   home, playing: CPU: 6.1% (5.5–9.1, n=5), limit 12%
+ok   home, playing: frames per second: 14.0 (13.3–14.7, n=5), limit 30
+ok   player page, playing: CPU: 8.0% (6.1–10.8, n=5), limit 18%
+ok   player page, paused: CPU: 7.2% (6.8–8.7, n=5), limit 12%
+ok   home, paused: CPU: 0.0% (0.0–0.2, n=5), limit 12%
+ok   another app in front: frames per second: 0 (0–0, n=1), limit 0
+ok   3-hour track: frames per second: 1.0 (1.0–1.0, n=1), under 2
+ok   scrolling a queue of 1,200: frames over 16.7 ms: 0 (0–0, n=1), limit 0
+ok   300 songs in a row: memory growth: 2.7 MB (Dart 0.7, malloc 2.0, graphics 0), limit 30 MB; physical memory 14.7 MB, limit 50 MB
+exit 0
