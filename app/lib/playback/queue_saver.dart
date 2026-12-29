@@ -40,6 +40,9 @@ class QueueSaver {
   /// 資料庫裡的；不知道（沒讀到東西，或有要清掉的）是 null。
   SavedQueue? _stored;
 
+  /// 正在寫的那一份；沒有在寫是 null。
+  SavedQueue? _writing;
+
   /// 上一次寫入失敗。
   bool _failed = false;
   bool _scheduled = false;
@@ -76,7 +79,8 @@ class QueueSaver {
     final wanted = _wanted;
     if (wanted == null) return;
     _wanted = SavedQueue(wanted.queue, position, temporary: wanted.temporary);
-    final written = _stored?.position;
+    // 有一筆正在寫的話，寫完後資料庫裡就是它：和它比。
+    final written = (_writing ?? _stored)?.position;
     if (!_failed &&
         written != null &&
         (written == position ||
@@ -95,7 +99,7 @@ class QueueSaver {
 
   Future<void> _flush() async {
     _scheduled = false;
-    final next = _wanted!;
+    final next = _writing = _wanted!;
     try {
       await _store.write(next, stored: _stored);
       _stored = next;
@@ -107,6 +111,8 @@ class QueueSaver {
         _log.error('Saving the queue failed (${describeDatabaseError(error)})');
       }
       _failed = true;
+    } finally {
+      _writing = null;
     }
   }
 }
