@@ -229,6 +229,9 @@ class JustAudioBackend implements AudioBackend {
   Future<void> pause() => _player.pause();
 
   @override
+  Future<void> setVolume(double gain) => _player.setVolume(gain);
+
+  @override
   Future<void> dispose() async {
     for (final s in _subscriptions) {
       await s.cancel();

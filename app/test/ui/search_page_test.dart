@@ -23,6 +23,7 @@ import 'package:fmp/search/parts.dart';
 import 'package:fmp/search/search_history.dart';
 import 'package:fmp/ui/common/format.dart';
 import 'package:fmp/ui/search/search_field.dart';
+import 'package:fmp/ui/common/selection_action_bar.dart';
 import 'package:fmp/ui/search/search_page.dart';
 import 'package:fmp/ui/search/search_rows.dart';
 import 'package:fmp/ui/common/empty_state.dart';

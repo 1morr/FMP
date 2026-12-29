@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/glass/glass.dart';
+import 'package:fmp/app/glass/glass_flex.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/router.dart';
 import 'package:fmp/app/theme/theme.dart';
@@ -14,6 +15,7 @@ import 'package:fmp/ui/now_playing/now_playing.dart';
 import 'package:fmp/ui/now_playing/play_modes.dart';
 import 'package:fmp/ui/now_playing/queue_button.dart';
 import 'package:fmp/ui/now_playing/spine.dart';
+import 'package:fmp/ui/now_playing/volume_button.dart';
 import 'package:fmp/ui/common/now_state.dart';
 import 'package:fmp/ui/common/smooth_progress.dart';
 import 'package:fmp/ui/player/player_transition.dart';
@@ -293,87 +295,93 @@ class _TransportBarState extends ConsumerState<TransportBar> {
                               ),
                             ),
                           ),
-                        Padding(
-                          padding: padding,
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: infoWidth,
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: info(showCover: showCover),
+                        // 拖進度經過按鈕時，按鈕不亮、不跳提示，喇叭也不打開：
+                        // 畫面上只有時間泡泡。
+                        IgnorePointer(
+                          key: const Key('transport-controls'),
+                          ignoring: _drag != null,
+                          child: Padding(
+                            padding: padding,
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: infoWidth,
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: info(showCover: showCover),
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: _gap),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (modes > 0)
-                                    _Shrinking(
-                                      shown: modes,
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(
-                                          right: _buttonGap,
-                                        ),
-                                        child: PlayModeIconButton.shuffle(
-                                          touch: touch,
+                                const SizedBox(width: _gap),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (modes > 0)
+                                      _Shrinking(
+                                        shown: modes,
+                                        child: Padding(
+                                          padding: const EdgeInsets.only(
+                                            right: _buttonGap,
+                                          ),
+                                          child: PlayModeIconButton.shuffle(
+                                            touch: touch,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  // 很窄時（中寬度叫出面板）留位置給曲名。
-                                  if (previous) ...[
-                                    SkipButton(
-                                      forward: false,
-                                      size: touch ? 44 : 32,
-                                      iconSize: 20,
-                                    ),
-                                    const SizedBox(width: _buttonGap),
-                                  ],
-                                  if (showPlay)
-                                    PlayPauseButton(
-                                      playing: state.playing,
-                                      loading:
-                                          nowStateOf(state.status) ==
-                                          NowState.loading,
-                                      size: touch ? 50 : 38,
-                                      iconSize: 24,
-                                    ),
-                                  if (next) ...[
-                                    const SizedBox(width: _buttonGap),
-                                    SkipButton(
-                                      forward: true,
-                                      size: touch ? 44 : 32,
-                                      iconSize: 20,
-                                    ),
-                                  ],
-                                  if (modes > 0)
-                                    _Shrinking(
-                                      shown: modes,
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(
-                                          left: _buttonGap,
-                                        ),
-                                        child: PlayModeIconButton.repeat(
-                                          touch: touch,
+                                    // 很窄時（中寬度叫出面板）留位置給曲名。
+                                    if (previous) ...[
+                                      SkipButton(
+                                        forward: false,
+                                        size: touch ? 44 : 32,
+                                        iconSize: 20,
+                                      ),
+                                      const SizedBox(width: _buttonGap),
+                                    ],
+                                    if (showPlay)
+                                      PlayPauseButton(
+                                        playing: state.playing,
+                                        loading:
+                                            nowStateOf(state.status) ==
+                                            NowState.loading,
+                                        size: touch ? 50 : 38,
+                                        iconSize: 24,
+                                      ),
+                                    if (next) ...[
+                                      const SizedBox(width: _buttonGap),
+                                      SkipButton(
+                                        forward: true,
+                                        size: touch ? 44 : 32,
+                                        iconSize: 20,
+                                      ),
+                                    ],
+                                    if (modes > 0)
+                                      _Shrinking(
+                                        shown: modes,
+                                        child: Padding(
+                                          padding: const EdgeInsets.only(
+                                            left: _buttonGap,
+                                          ),
+                                          child: PlayModeIconButton.repeat(
+                                            touch: touch,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                ],
-                              ),
-                              Expanded(
-                                child: _End(
-                                  time: playbackTime(state),
-                                  touch: touch,
-                                  queue: box.maxWidth < 460
-                                      ? null
-                                      : QueueButton(
-                                          on: widget.queueShown,
-                                          touch: touch,
-                                          onTap: widget.onQueue,
-                                        ),
+                                  ],
                                 ),
-                              ),
-                            ],
+                                Expanded(
+                                  child: _End(
+                                    time: playbackTime(state),
+                                    touch: touch,
+                                    queue: box.maxWidth < 460
+                                        ? null
+                                        : QueueButton(
+                                            on: widget.queueShown,
+                                            touch: touch,
+                                            onTap: widget.onQueue,
+                                          ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],
@@ -389,20 +397,22 @@ class _TransportBarState extends ConsumerState<TransportBar> {
     // 自成一個語意節點，螢幕閱讀器不把它和頁面的字併在一起。
     return Semantics(
       container: true,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          PlayerCapsule(child: glass),
-          if (hint != null && _duration != null)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: _TimeBubble(
-                  at: hint,
-                  time: formatDuration(durationAt(hint, _duration!)),
+      child: GlassFlex(
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            VolumeEdge(child: PlayerCapsule(child: glass)),
+            if (hint != null && _duration != null)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: _TimeBubble(
+                    at: hint,
+                    time: formatDuration(durationAt(hint, _duration!)),
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -418,6 +428,9 @@ class _End extends StatelessWidget {
 
   static const _left = 14.0;
   static const _right = 6.0;
+
+  /// 喇叭鈕與它右邊的間隔。
+  static const _volume = VolumeButton.size + FmpSpace.s1;
 
   @override
   Widget build(BuildContext context) {
@@ -441,7 +454,8 @@ class _End extends StatelessWidget {
         painter.width.ceilToDouble() +
         _left +
         _right +
-        (queue == null ? 0 : QueueButton.sizeOf(touch: touch));
+        (queue == null ? 0 : QueueButton.sizeOf(touch: touch)) +
+        (touch || queue == null ? 0 : _volume);
     painter.dispose();
     return LayoutBuilder(
       builder: (context, box) => Row(
@@ -454,6 +468,13 @@ class _End extends StatelessWidget {
                 child: Text(time, maxLines: 1, style: style),
               ),
             ),
+          // 手機與平板用機身的按鍵（決定 0149）。
+          if (!touch &&
+              queue != null &&
+              box.maxWidth >= _volume + QueueButton.sizeOf(touch: touch)) ...[
+            const VolumeButton(),
+            const SizedBox(width: FmpSpace.s1),
+          ],
           // 面板的過場途中膠囊還在變窄，擠不下就先不畫。
           if (box.maxWidth >= QueueButton.sizeOf(touch: touch)) ?queue,
         ],

@@ -315,7 +315,9 @@ class CoverCard extends ConsumerWidget {
       onSecondaryTapUp: track == null
           ? null
           : (details) => unawaited(
-              showTrackActions(context, ref, track, at: details.globalPosition),
+              showTrackActions(context, ref, [
+                track,
+              ], at: details.globalPosition),
             ),
       child: ShellButton(
         onTap: track == null

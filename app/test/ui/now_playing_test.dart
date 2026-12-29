@@ -274,10 +274,10 @@ void main() {
       final semantics = tester.ensureSemantics();
       await startShell(tester, desktop, platform: TargetPlatform.macOS);
 
-      final visited = await tabThrough(tester, 14);
+      final visited = await tabThrough(tester, 16);
       for (final label in [
         '隨機', '上一首', '播放', '下一首', '循環', //
-        '佇列', '首頁', '音樂庫', '設定', '更多',
+        '靜音', '佇列', '首頁', '音樂庫', '設定', '接下來', '更多',
       ]) {
         expect(visited, contains(label));
       }

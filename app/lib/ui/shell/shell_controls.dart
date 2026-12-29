@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/glass/glass.dart';
+import 'package:fmp/app/glass/glass_flex.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
@@ -191,17 +192,19 @@ class GlassIconButton extends StatelessWidget {
       tooltip: tooltip,
       label: tooltip,
       focusRadius: 999,
-      pressScale: FmpMotion.iconPressScale,
-      builder: (context, _) => Opacity(
-        opacity: onTap == null ? .4 : 1,
-        child: Glass(
+      builder: (context, _) {
+        final glass = Glass(
           variant: variant,
           child: SizedBox.square(
             dimension: side,
             child: Center(child: glyph),
           ),
-        ),
-      ),
+        );
+        return Opacity(
+          opacity: onTap == null ? .4 : 1,
+          child: onTap == null ? glass : GlassFlex(child: glass),
+        );
+      },
     );
   }
 }

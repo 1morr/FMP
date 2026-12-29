@@ -19,6 +19,7 @@ import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/common/loading_ring.dart';
+import 'package:fmp/ui/common/selection_action_bar.dart';
 import 'package:fmp/ui/common/track_row.dart';
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:material_ui/material_ui.dart';
@@ -608,6 +609,37 @@ void main() {
       expect(charts.refreshes, ['demo']);
     });
 
+    testMac('selecting several brings up the action bar, and the menu acts on '
+        'all of them in the order on screen', (tester) async {
+      await start(tester, desktop);
+      Future<void> pick(String title) async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        await tester.tap(rowTitled(title));
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+        await _settle(tester);
+      }
+
+      final bar = find.byType(SelectionActionBar);
+      await pick('Song demo4');
+      expect(bar, findsNothing);
+      await pick('Song demo2');
+      expect(bar, findsOneWidget);
+      expect(find.text('已選擇 2 首'), findsOneWidget);
+
+      await tester.tap(rowTitled('Song demo2'), buttons: kSecondaryButton);
+      await _settle(tester);
+      expect(find.text('已選擇 2 首'), findsNWidgets(2));
+      expect(find.text('播放'), findsNothing);
+      await tester.tap(find.text('加入佇列').last);
+      await _settle(tester);
+      expect(queue.calls, ['add demo2 demo4']);
+
+      await tester.tap(find.descendant(of: bar, matching: find.text('下一首播放')));
+      await _settle(tester);
+      expect(queue.calls.last, 'next demo2 demo4');
+      expect(bar, findsNothing);
+    });
+
     testMac('resizing across the width classes with a row selected keeps the '
         'semantics intact and the menu key working', (tester) async {
       final semantics = tester.ensureSemantics();
@@ -739,6 +771,17 @@ class _FakeQueue extends QueueController {
 
   @override
   Future<void> playAt(int index) async => calls.add('playAt $index');
+
+  @override
+  Future<void> add(List<Track> tracks) async =>
+      calls.add('add ${_ids(tracks)}');
+
+  @override
+  Future<void> playNext(List<Track> tracks) async =>
+      calls.add('next ${_ids(tracks)}');
+
+  static String _ids(List<Track> tracks) =>
+      tracks.map((track) => track.ref.trackId).join(' ');
 }
 
 class _FixedPlayback extends Playback {

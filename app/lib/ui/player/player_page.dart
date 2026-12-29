@@ -24,6 +24,7 @@ import 'package:fmp/ui/player/player_transition.dart';
 import 'package:fmp/ui/shell/caption_buttons.dart';
 import 'package:fmp/ui/shell/destination.dart';
 import 'package:fmp/ui/queue/now_block.dart';
+import 'package:fmp/ui/now_playing/volume_button.dart';
 import 'package:fmp/ui/queue/up_next.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:fmp/ui/toast/toast_layer.dart';
@@ -553,7 +554,22 @@ class _NowColumn extends StatelessWidget {
                 gap(14) - SignatureCapsule.touchOverhangOf(density),
               ),
             ),
-            inset(SignatureCapsule(density: density)),
+            inset(
+              VolumeEdge(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: SignatureCapsule(density: density),
+                      ),
+                    ),
+                    // 手機與平板用機身的按鍵（決定 0149）。
+                    if (!touch) const VolumeButton(),
+                  ],
+                ),
+              ),
+            ),
             SizedBox(height: touch ? 4 : gap(11)),
             inset(PlayerProgress(density: density)),
             SizedBox(height: gap(10)),

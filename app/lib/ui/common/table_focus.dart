@@ -143,21 +143,19 @@ class _FocusableTableRowState extends State<FocusableTableRow> {
 }
 
 /// 表格裡的一段列（[sliver]）。長的清單會卸掉捲遠的列，選取的列不在時，
-/// 靠這裡登記的位置捲回去：[topIn] 是 [sliver] 這麼寬時，那一列離它的開頭
-/// 多遠，[height] 是那一列的高。
+/// 靠這裡登記的位置捲回去：[rowIn] 是 [sliver] 這麼寬時，選取的那一列離它的
+/// 開頭多遠、多高；選取的列不在這一段時是 null。要捲的時候才問，不必每次選取
+/// 變了就重建。
 class SelectedRowSliver extends StatefulWidget {
   const SelectedRowSliver({
     super.key,
     required this.selectedRow,
-    required this.topIn,
-    required this.height,
+    required this.rowIn,
     required this.sliver,
   });
 
-  /// null 時選取的列不在這一段。
-  final SelectedRow? selectedRow;
-  final double Function(double width) topIn;
-  final double height;
+  final SelectedRow selectedRow;
+  final ({double top, double height})? Function(double width) rowIn;
   final Widget sliver;
 
   @override
@@ -166,24 +164,35 @@ class SelectedRowSliver extends StatefulWidget {
 
 class _SelectedRowSliverState extends State<SelectedRowSliver> {
   @override
-  void didUpdateWidget(SelectedRowSliver old) {
-    super.didUpdateWidget(old);
-    if (old.selectedRow?._place == this) old.selectedRow!._place = null;
+  void initState() {
+    super.initState();
+    widget.selectedRow._places.add(this);
   }
 
   @override
-  Widget build(BuildContext context) {
-    widget.selectedRow?._place = this;
-    return widget.sliver;
+  void didUpdateWidget(SelectedRowSliver old) {
+    super.didUpdateWidget(old);
+    if (old.selectedRow == widget.selectedRow) return;
+    old.selectedRow._places.remove(this);
+    widget.selectedRow._places.add(this);
   }
 
+  @override
+  void dispose() {
+    widget.selectedRow._places.remove(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.sliver;
+
+  /// 選取的列在這一段時捲過去；不在就什麼都不做。
   void _reveal() {
     final list = context.findRenderObject()! as RenderSliver;
     final width = list.constraints.crossAxisExtent;
-    revealInPage(
-      context,
-      rect: Rect.fromLTWH(0, widget.topIn(width), width, widget.height),
-    );
+    if (widget.rowIn(width) case (:final top, :final height)?) {
+      revealInPage(context, rect: Rect.fromLTWH(0, top, width, height));
+    }
   }
 }
 
@@ -200,7 +209,7 @@ class SelectedRow {
   final FocusNode table;
 
   BuildContext? _row;
-  _SelectedRowSliverState? _place;
+  final _places = <_SelectedRowSliverState>{};
 
   /// 第幾次捲動，用來認出作廢的那些。
   int _turn = 0;
@@ -225,8 +234,10 @@ class SelectedRow {
       if (_row case final row? when row.mounted) {
         revealInPage(row);
         done = true;
-      } else if (_place case final place? when place.mounted) {
-        place._reveal();
+      } else {
+        for (final place in _places) {
+          place._reveal();
+        }
       }
     }
     _revealing = false;

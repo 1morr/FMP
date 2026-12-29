@@ -35,7 +35,10 @@
     "previous": "上一首",
     "play": "播放",
     "pause": "暫停",
-    "loading": "載入中"
+    "loading": "載入中",
+    "volume": "音量",
+    "mute": "靜音",
+    "unmute": "取消靜音"
   },
   "toast": {
     "retry": "重試",
@@ -64,6 +67,7 @@
     "showQueue": "看佇列"
   },
   "queue": {
+    "menuBar": "佇列",
     "more": "更多",
     "actions": {
       "playNext": "下一首播放",
@@ -76,6 +80,12 @@
     "dragHandle": "拖動調整順序",
     "playFromHere": "從這首開始播放",
     "moveToNext": "移到下一首",
+    "moveUp": "往上移一格",
+    "moveDown": "往下移一格",
+    "removeCount(plural, param=count)": {
+      "one": "移除 $count 首",
+      "other": "移除 $count 首"
+    },
     "clearConfirm": {
       "title": "清空佇列？",
       "message(plural, param=count)": {

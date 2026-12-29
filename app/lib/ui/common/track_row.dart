@@ -123,7 +123,7 @@ class _TrackRowState extends ConsumerState<TrackRow> {
 
   void _menu(Offset at) {
     if (widget.onMenu case final menu?) return menu(at);
-    unawaited(showTrackActions(context, ref, widget.track, at: at));
+    unawaited(showTrackActions(context, ref, [widget.track], at: at));
   }
 
   @override

@@ -6,6 +6,13 @@ import 'package:fmp/playback/backends/media_kit_backend.dart';
 /// 兩個音訊後端把原生播放器的錯誤轉成錯誤分類。原生播放器本身在
 /// integration_test 裡跑；這裡只測對照表。
 void main() {
+  test('a gain becomes the mpv volume that multiplies the wave by it', () {
+    for (final gain in [0.0, .125, .5, 1.0]) {
+      final volume = mpvVolume(gain) / 100;
+      expect(volume * volume * volume, closeTo(gain, 1e-9));
+    }
+  });
+
   group('just_audio codes', () {
     test('ExoPlayer source and remote errors are network errors (fact K3)', () {
       expect(classifyJustAudioError(0), isA<NetworkError>());

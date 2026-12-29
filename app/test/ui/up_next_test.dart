@@ -244,6 +244,32 @@ void main() {
       expect(shown(tester).first, 'Song 23');
     });
 
+    queueTest('a song added when nothing came next fades in where the line '
+        'was, without moving', (tester) async {
+      await start(tester, count: 3, current: 3);
+      final line = find.text('沒有接下來的歌');
+      final at = tester.getTopLeft(line);
+      await container.read(queueProvider.notifier).add([song(9)]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(tester.getTopLeft(line), at);
+      final top = tester.getTopLeft(rowOf('Song 9'));
+      await tester.pumpAndSettle();
+      expect(line, findsNothing);
+      expect(tester.getTopLeft(rowOf('Song 9')), top);
+      expect(top.dy, lessThanOrEqualTo(at.dy));
+    });
+
+    queueTest('the title scrolls back to the start', (tester) async {
+      await start(tester, count: 500, current: 100);
+      position(tester).jumpTo(9000);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('up-next-title')));
+      await tester.pumpAndSettle();
+      expect(position(tester).pixels, 0);
+      expect(shown(tester), contains('Song 101'));
+    });
+
     queueTest('says so when nothing comes next', (tester) async {
       await start(tester, current: 30);
       expect(find.text('沒有接下來的歌'), findsOneWidget);
@@ -881,6 +907,90 @@ void main() {
         expectRinged(tester, title);
         expect(built, lessThan(120));
       }
+    });
+
+    queueTest('an arrow key redraws only the two rows it touches', (
+      tester,
+    ) async {
+      await start(tester, count: 1200, current: 600);
+      await tabToList(tester);
+      var built = 0;
+      debugOnRebuildDirtyWidget = (element, _) {
+        if (element.widget is TrackRow) built++;
+      };
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      debugOnRebuildDirtyWidget = null;
+      expectRinged(tester, 'Song 602');
+      expect(built, lessThanOrEqualTo(2));
+    });
+
+    queueTest('Delete again and again removes one after another, and the '
+        'last one falls back to the row above', (tester) async {
+      await start(tester, count: 6, current: 3);
+      await tabToList(tester);
+      for (final next in ['Song 5', 'Song 6', 'Song 2']) {
+        await press(tester, LogicalKeyboardKey.delete);
+        expectRinged(tester, next);
+      }
+    });
+
+    queueTest('a right click on one of several selected rows removes them '
+        'all; on another row it selects only that one', (tester) async {
+      await start(tester, count: 8, current: 2);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.tap(rowOf('Song 5'));
+      await tester.tap(rowOf('Song 3'));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+      await tester.tap(rowOf('Song 5'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      expect(find.text('已選擇 2 首'), findsOneWidget);
+      await tester.tap(find.text('移除 2 首'));
+      await tester.pumpAndSettle();
+      expect(shown(tester), isNot(contains('Song 3')));
+      expect(shown(tester), isNot(contains('Song 5')));
+      expect(shown(tester), contains('Song 4'));
+
+      await tester.tap(rowOf('Song 6'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      expect(find.text('往上移一格'), findsOneWidget);
+      expect(find.text('⌥↑'), findsOneWidget);
+      await tester.tap(find.text('往上移一格'));
+      await tester.pumpAndSettle();
+      expect(
+        shown(tester).indexOf('Song 6'),
+        lessThan(shown(tester).indexOf('Song 4')),
+      );
+    });
+
+    queueTest('the Mac menu bar lists the keys, grey until a row is selected, '
+        'and runs what is picked', (tester) async {
+      const channel = MethodChannel('fmp/queue_menu');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var enabled = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        final items = (call.arguments as Map)['items'] as List;
+        enabled = [
+          for (final item in items.cast<Map<Object?, Object?>>())
+            if (item['enabled']! as bool) item['id']! as String,
+        ];
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await start(tester, count: 5, current: 2);
+      expect(enabled, isEmpty);
+      await tabToList(tester);
+      await tester.pumpAndSettle();
+      expect(enabled, ['play', 'moveDown', 'remove']);
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(const MethodCall('pick', 'remove')),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+      expect(shown(tester), isNot(contains('Song 3')));
+      expectRinged(tester, 'Song 4');
     });
 
     queueTest('the menu key opens the menu of the selected row', (
