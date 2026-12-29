@@ -359,6 +359,7 @@ void main() {
           ('secondary text', colors.glassInk2, glass),
           ('the lit row', colors.glassInk, lit),
           ('the toast button', colors.accent, button),
+          ('the destructive button', colors.accentInk, colors.danger),
         ]) {
           expect(
             _contrast(ink, on),
