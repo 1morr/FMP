@@ -108,6 +108,59 @@ void main() {
     }
   });
 
+  test('asks the CDN for one closed, limited range after another, and the '
+      'player gets the whole file', () async {
+    // B 站的 Akamai 對沒寫結尾、或一次要太多的請求回 403。
+    final big = Uint8List(Upstream.mostAtOnce * 2 + 1000);
+    for (var i = 0; i < big.length; i += 997) {
+      big[i] = i % 251;
+    }
+    await cdn.close();
+    cdn = await FakeCdn.start(big);
+    cdn.behave = (request) {
+      final asked = RegExp(r'^bytes=(\d+)-(\d+)$')
+          .firstMatch(request.headers.value('range')!);
+      final tooMuch =
+          asked == null ||
+          int.parse(asked[2]!) - int.parse(asked[1]!) >= Upstream.mostAtOnce;
+      return CdnReply(status: tooMuch ? HttpStatus.forbidden : null);
+    };
+    final relayed = await relay.open(stream('a'), renew: renew);
+
+    expect(await get(relayed.url), big);
+    expect(cdn.requests, hasLength(3));
+    expect(await get(relayed.url, range: 'bytes=5000-'), big.sublist(5000));
+    expect(renewals, 0);
+    expect(events, isEmpty);
+  });
+
+  test('the ranges of one read share a connection', () async {
+    final big = Uint8List(Upstream.mostAtOnce * 2 + 1000);
+    final ports = <int>[];
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      ports.add(request.connectionInfo!.remotePort);
+      final asked = RegExp(r'^bytes=(\d+)-(\d+)$')
+          .firstMatch(request.headers.value('range')!)!;
+      final first = int.parse(asked[1]!);
+      final last = int.parse(asked[2]!).clamp(0, big.length - 1);
+      request.response
+        ..statusCode = HttpStatus.partialContent
+        ..headers.set('content-range', 'bytes $first-$last/${big.length}')
+        ..contentLength = last - first + 1
+        ..add(Uint8List.sublistView(big, first, last + 1));
+      await request.response.close();
+    });
+    final relayed = await relay.open(
+      AudioStream(url: Uri.parse('http://127.0.0.1:${server.port}/a.m4s')),
+    );
+
+    expect(await get(relayed.url), hasLength(big.length));
+    expect(ports, hasLength(3));
+    expect(ports.toSet(), hasLength(1));
+  });
+
   test('only answers the paths it handed out', () async {
     final relayed = await relay.open(stream(''));
     expect(relayed.url.pathSegments.first.length, 32);

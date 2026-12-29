@@ -1,0 +1,17 @@
+After merging afa29e58 (ticket 074, with main). Code: 0c3afb71 (merge 91b0d8b8 plus the review fixes).
+
+Windows, winpc, clean sync and build, the gate's commands, one file at a time
+build: exit pubget=0 exit slang=0 exit codegen=0 exit build=0 
+=== start 2026-12-30T00:45:32 file=integration_test/queue_test.dart stale media_kit files removed=53 00:11 +1: All tests passed! exit test=0 === done 2026-12-30T00:48:18 
+=== start 2026-12-30T00:48:39 file=integration_test/parts_test.dart stale media_kit files removed=1 00:10 +1: All tests passed! exit test=0 === done 2026-12-30T00:50:53 
+=== start 2026-12-30T00:51:14 file=integration_test/preload_test.dart stale media_kit files removed=1 00:33 +5: All tests passed! exit test=0 === done 2026-12-30T00:53:52 
+=== start 2026-12-30T00:54:16 file=integration_test/playback_acceptance_test.dart stale media_kit files removed=1 02:27 +23: All tests passed! exit test=0 === done 2026-12-30T00:58:39 
+
+GPU before, and after each of the four: the same every time
+nvlddmkm total=35 latest=2026-12-29T00:20:54 id 14
+LiveKernelReports files=1
+
+macOS, the gate's commands (flutter test <file> -d macos)
+parts_test exit=0 00:10 +1: All tests passed!
+queue_test exit=0 00:08 +1: All tests passed!
+preload_test exit=0 00:33 +5: All tests passed!

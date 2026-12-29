@@ -278,4 +278,102 @@ void main() {
       );
     });
   });
+
+  // 兩首一樣長：mpv 只在長度變了才通知，等通知的話會卡到逾時。
+  group('two streams of the same length, straight on the backend', () {
+    const length = Duration(seconds: 6);
+
+    Future<void> onBackend(
+      WidgetTester tester,
+      Future<void> Function(AudioBackend backend, List<AudioStream> streams)
+      body,
+    ) => tester.runAsync(() async {
+      final logDir = Directory.systemTemp.createTempSync('fmp_it_preload_');
+      final log = await Log.open(logDir, minimumLevel: LogLevel.debug);
+      final server = await LocalAudioServer.start(length: length);
+      final backend = createAudioBackend(log);
+      try {
+        await body(backend, [
+          for (final q in ['a', 'b']) AudioStream(url: server.url(query: q)),
+        ]);
+      } finally {
+        await backend.dispose();
+        await server.close();
+        await log.close();
+        logDir.deleteSync(recursive: true);
+      }
+    });
+
+    Future<AudioBackendState> until(
+      AudioBackend backend,
+      bool Function(AudioBackendState) done,
+    ) async => done(backend.state)
+        ? backend.state
+        : backend.states
+              .firstWhere(done)
+              .timeout(
+                const Duration(seconds: 15),
+                onTimeout: () => fail('timed out at ${backend.state}'),
+              );
+
+    void hasTheLength(AudioBackendState state) => expect(
+      (state.duration! - length).abs(),
+      lessThan(const Duration(milliseconds: 500)),
+    );
+
+    testWidgets('switching to the preloaded one takes over at once, from the '
+        'start', (tester) async {
+      await onBackend(tester, (backend, streams) async {
+        await backend.load(streams[0]);
+        await backend.play();
+        await backend.preload(streams[1]);
+        await until(backend, (s) => s.position > const Duration(seconds: 2));
+
+        final switching = Stopwatch()..start();
+        await backend.load(streams[1]);
+        await backend.play();
+        expect(switching.elapsed, lessThan(const Duration(seconds: 2)));
+        expect(backend.state.position, lessThan(const Duration(seconds: 1)));
+
+        final playing = await until(
+          backend,
+          (s) =>
+              identical(s.stream, streams[1]) &&
+              s.status == AudioBackendStatus.ready &&
+              s.position > const Duration(seconds: 1),
+        );
+        expect(playing.playing, isTrue);
+        hasTheLength(playing);
+      });
+    });
+
+    testWidgets('moving on by itself reports the end once and never stops '
+        'playing', (tester) async {
+      await onBackend(tester, (backend, streams) async {
+        await backend.load(streams[0]);
+        await backend.play();
+        await until(backend, (s) => s.playing);
+        final seen = <AudioBackendState>[];
+        final watching = backend.states.listen(seen.add);
+        await backend.preload(streams[1]);
+
+        final playing = await until(
+          backend,
+          (s) =>
+              identical(s.stream, streams[1]) &&
+              s.status == AudioBackendStatus.ready &&
+              s.position > const Duration(seconds: 1),
+        );
+        await watching.cancel();
+
+        final ends = seen.where(
+          (s) => s.status == AudioBackendStatus.completed,
+        );
+        expect(ends, hasLength(1), reason: '$ends');
+        expect(identical(ends.single.stream, streams[0]), isTrue);
+        expect(seen.where((s) => !s.playing), isEmpty);
+        hasTheLength(playing);
+      });
+    });
+  });
 }

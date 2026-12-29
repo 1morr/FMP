@@ -1,0 +1,96 @@
+# media_run.dart --fake
+[real run] 04-background (background )
+  minimized=True
+[real run] in the background (AppLifecycleState.hidden): 0:00:06.190125 -> 0:00:16.191095, playing
+[real run] 05-panel (panel )
+  title=假的歌 0 一首標題有點長、用來看排版會不會截斷的歌
+  artist=作者 0
+  cover=none
+  status=Playing
+  position=15 end=180 seekable=180
+  play=False pause=True previous=False next=True seek=True
+[real run] 06-pause (press pause)
+  accepted=True
+[real run] paused: PlaybackState(bilibili/BV1fake00000, paused, 0:00:21.780092 / 0:03:00.480000, null)
+[real run] 07-play (press play)
+  accepted=True
+[real run] playing: PlaybackState(bilibili/BV1fake00000, playing, 0:00:21.860000 / 0:03:00.480000, null)
+[real run] 08-seek (seek 60)
+  accepted=True
+[real run] seeked to 1:00: PlaybackState(bilibili/BV1fake00000, playing, 0:01:00.030479 / 0:03:00.480000, null)
+[real run] 09-panel-seeked (panel )
+  title=假的歌 0 一首標題有點長、用來看排版會不會截斷的歌
+  artist=作者 0
+  cover=none
+  status=Playing
+  position=60 end=180 seekable=180
+  play=False pause=True previous=False next=True seek=True
+[real run] 10-panel-later (panel )
+  title=假的歌 0 一首標題有點長、用來看排版會不會截斷的歌
+  artist=作者 0
+  cover=none
+  status=Playing
+  position=65 end=180 seekable=180
+  play=False pause=True previous=False next=True seek=True
+2026-12-29T08:44:54.971760Z INFO Playing the preloaded stream: bilibili/BV1fake00001
+[real run] 11-next (press next)
+  accepted=True
+[real run] next track: PlaybackState(bilibili/BV1fake00001, playing, 0:00:00.000000 / 0:03:00.480000, null)
+[real run] 12-panel-next (panel )
+  title=假的歌 1 一首標題有點長、用來看排版會不會截斷的歌
+  artist=作者 1
+  cover=none
+  status=Playing
+  position=0 end=180 seekable=180
+  play=False pause=True previous=True next=False seek=True
+[real run] 13-previous (press previous)
+  accepted=True
+2026-12-29T08:44:59.550382Z INFO Preloaded the next track: bilibili/BV1fake00001
+[real run] previous track: PlaybackState(bilibili/BV1fake00000, playing, 0:00:00.110172 / 0:03:00.480000, null)
+[real run] 14-key-pause (key play)
+  sent play
+[real run] paused by the media key: PlaybackState(bilibili/BV1fake00000, paused, 0:00:02.521095 / 0:03:00.480000, null)
+[real run] 15-panel-paused (panel )
+  title=假的歌 0 一首標題有點長、用來看排版會不會截斷的歌
+  artist=作者 0
+  cover=none
+  status=Paused
+  position=3 end=180 seekable=180
+  play=True pause=False previous=False next=True seek=True
+[real run] 16-key-play (key play)
+  sent play
+[real run] playing by the media key: PlaybackState(bilibili/BV1fake00000, playing, 0:00:02.670044 / 0:03:00.480000, null)
+2026-12-29T08:45:08.632256Z INFO Playing the preloaded stream: bilibili/BV1fake00001
+[real run] 17-key-next (key next)
+  sent next
+[real run] next track by the media key: PlaybackState(bilibili/BV1fake00001, playing, 0:00:00.000000 / 0:03:00.480000, null)
+[real run] 18-key-previous (key previous)
+  sent previous
+2026-12-29T08:45:10.755862Z INFO Preloaded the next track: bilibili/BV1fake00001
+[real run] previous track by the media key: PlaybackState(bilibili/BV1fake00000, playing, 0:00:00.110041 / 0:03:00.480000, null)
+[real run] 19-foreground (foreground )
+  minimized=False
+[real run] 20-back
+
+# next_time_run.dart --fake
+[next time]
+  press 1 (3:00): resolve 14 ms, loading to moving 109 ms, next to moving 123 ms
+  press 2 (3:00): resolve 3 ms, loading to moving 96 ms, next to moving 100 ms
+  press 3 (3:00): resolve 3 ms, loading to moving 100 ms, next to moving 104 ms
+  at the end: end of the previous to moving 322 ms (resolve 0 ms, loading to moving 322 ms)
+
+# persist_run.dart + restore_run.dart --fake
+[restore] back at 0:01:05.000000 (saved 0:01:00.150000–0:01:06.150000)
+[restore] playing again at 0:01:05.070132
+
+# refresh_run.dart --fake
+[refresh log]
+  2026-12-29T08:35:31.210826Z INFO mpv options set: {vid: no, prefetch-playlist: yes}
+  2026-12-29T08:35:31.324688Z INFO Renewing the stream: status 403
+00:22 +1: (tearDownAll)
+
+# menu_key_run.dart --fake
+[real run] 03-tab (press-key tab)
+[focus] search results
+[real run] 04-shift-f10 (press-key shift-f10)
+[real run] 05-menu

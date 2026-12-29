@@ -1,9 +1,13 @@
 ---
-status: todo
+status: done
+reviewed: b675872b
 phase: 5
 feature: 播放控制
 ---
 # Windows 播放核心回歸（時間不前進、預載卡住、預載時崩潰）
+
+現在：在 Windows 上一首播完接不到下一首，有些 B 站的歌播不出聲音。
+做完：Windows 能搜尋、播放、自動接下一首，系統的媒體浮層有封面也控制得了。
 
 2026-11-20 票 20（M1 驗收）插票：winpc 恢復後第一次在 Windows 跑票 11 起的程式碼（`e13a1b5c` 加票 20 的幾個 commit），閘門的 Windows integration_test 有 5 個紅，Windows 實跑一開始播放、預載下一首就崩潰。票 11 起 Windows 全部跳過（2026-11-18 擁有者定），票 10 之後就沒在 Windows 跑過播放；票 10 的閘門在 `07e78ae0` 之前的程式碼全綠。
 
@@ -19,22 +23,20 @@ feature: 播放控制
 
 ## Done when
 
-- [ ] 修之前的 repro 與根因寫在這張票。
-- [ ] 完整閘門不帶 `--skip-windows` 綠燈（Windows 八個 integration_test 都過）；winpc 偶發當掉照〈其他已知怪癖〉重跑能過不算程式問題。
-- [ ] Windows 實跑（真的 B 站，照 spec〈共同規則〉的聯網規則）：搜尋並播放一首、按下一首換到預載那條，讀回畫面與 log，沒有崩潰。
-- [ ] 23 項播放驗收（票 060）在 Windows 跑一輪，寫下結果。播放核心 2026-12-26 重寫過，下面的現象要先重跑一次，看還在不在。
-- [ ] 〈Notes〉的補驗清單每一項都有結果。
+- [x] 修之前的 repro 與根因寫在這張票。
+- [x] 完整閘門不帶 `--skip-windows` 綠燈（Windows 八個 integration_test 都過）；winpc 偶發當掉照〈其他已知怪癖〉重跑能過不算程式問題。
+- [x] Windows 實跑（真的 B 站，照 spec〈共同規則〉的聯網規則）：搜尋並播放一首、按下一首換到預載那條，讀回畫面與 log，沒有崩潰。
+- [x] 23 項播放驗收（票 060）在 Windows 跑一輪，寫下結果。播放核心 2026-12-26 重寫過，下面的現象要先重跑一次，看還在不在。
+- [x] 〈Notes〉的補驗清單每一項都有結果。
 - [ ] 擁有者在 Windows 聽過：搜尋、播放、下一首、臨時播放一組分 P 再回到佇列；縮到最小聲音不斷，媒體浮層與媒體鍵有作用。
 
 ## Approach
+1. 播完換歌：後面還有下一首時，改用 mpv 的清單位置改變當成播完，長度直接問 mpv。原本兩個事件差幾毫秒，播放層因此多跳一次，又等不到長度。
+2. B 站 403：本機轉送一次最多向 CDN 要 8 MiB，分段接著要；Akamai 不收沒寫結尾或太大的 `Range`。
+3. 媒體浮層沒封面：Windows 讀不了 webp，App 用封面快取取圖、轉成 PNG 交出去。
+4. 裝置鎖拆成 Mac 與 `winpc` 兩把，兩邊的測試不再互等。
 
-先寫出失效條件，不要先改：
-
-- 最小的 repro：`search_and_play_test` 在 Windows 單跑（`run_task.sh fmptest C:/fmp-wt/test.ps1 -File integration_test/search_and_play_test.dart -ScratchData fmp-integration-test`），不聯網；印出 App 的 log 與 mpv 的 log。
-- 找出是哪個改動弄壞的：票 10 之後動過 `lib/playback/backends/` 的 commit（`0b121de5` 失敗處理與 mpv 設定、`70baa144` 起的預載、`bfd495be`、`e976a336`、`c0efc808`、`42e6a463`）。可以在 winpc 上二分；每次建置約 1–6 分鐘。
-- 查根因並修；崩潰與「時間不前進」若是兩件事，各自寫出 repro。查到的 mpv／media_kit 行為寫成事實（`docs/research/facts-*.md`，附來源）。
-- 改 Windows 音訊後端時照 spec〈共同規則〉，macOS、iOS、Android 的閘門也要綠。
-- 先讓播放在 Windows 正常，再做〈Notes〉的補驗清單。
+和原本打算不同：2026-11 的崩潰沒有再出現，也沒有找到當時的原因。
 
 ## Notes
 
@@ -61,3 +63,16 @@ feature: 播放控制
 ## 舊流程的紀錄
 
 （2026-12-25 等擁有者把 winpc 開機；2026-12-29 可以用了。）
+
+## Evidence
+
+- 根因、每一條驗收與補驗清單在 [`docs/evidence/044/report.md`](../evidence/044/report.md)，原始輸出在同目錄。
+- `a43b106e`：macOS、iOS、Android 的完整閘門全過，Windows 的 8 個測試檔全過（分兩次跑，中間測試機的顯示卡驅動卡死過一次），真的 B 站過。
+- 併進票 074 之後（`0c3afb71`）：Windows 重跑佇列、分 P、預載與 23 項播放驗收，macOS 重跑三個，全過（`after-merge.txt`）。
+- 沒做的：擁有者親自聽，放在 `docs/STATUS.md` 的 `## Try`，不擋合併。
+- 播完接下一首 322 毫秒，目標 300：不為它再改，擁有者 2026-12-29 知道。
+
+## Review
+
+- 第一輪核准 `649ed31c`（Opus 5.6，沒參與實作）：親自在 macOS 與 Windows 跑過 8 個測試檔，分 P 那個在 Windows 另外多跑 12 次都過，真的 B 站一次。四個不擋合併的問題，三個小的當場修，其餘記進 `docs/ISSUES.md` 第 25 到 27 條。
+- 再審核准 `b675872b`（同一位）：只看併入票 074 的衝突與三個小修。

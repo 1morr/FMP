@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/track.dart';
+import 'package:fmp/platform/cover_image.dart';
 import 'package:fmp/playback/media_controls.dart';
 import 'package:fmp/playback/playback.dart';
 
@@ -11,8 +12,10 @@ import 'package:fmp/playback/playback.dart';
 ///
 /// 送給 runner：
 ///
-/// - `metadata` `{title, artist, thumbnail?}`：換了曲目才送；runner 先清掉
-///   舊的再設（事實 W6），沒有封面就不帶 `thumbnail`。
+/// - `metadata` `{title, artist}`：換了曲目才送；runner 先清掉舊的再設（事實
+///   W6）。
+/// - `cover` `{png}`：這首的封面，抓好才送。不直接給網址：Windows 讀不了
+///   webp（音源的縮圖多半是），所以在這裡轉成 PNG。
 /// - `state` `{status, positionMs, durationMs?, canPrevious, canNext}`：
 ///   `status` 是 `playing`、`paused` 或 `changing`（解析、載入、緩衝中）；
 ///   長度不知道就不帶 `durationMs`，不能拖進度。
@@ -23,20 +26,22 @@ import 'package:fmp/playback/playback.dart';
 ///
 /// runner 呼叫失敗時寫 warning，播放照常。
 ///
-/// 那段 C++ 只在 CMake 選項 `FMP_WINDOWS_SMTC` 打開時編進 runner（還沒在
-/// Windows 上編譯與試過，預設關著）；所以先用 [start] 問 `available`，沒人接
-/// 就不啟用。
+/// 那段 C++ 由 CMake 選項 `FMP_WINDOWS_SMTC` 決定編不編（預設編）；所以先用
+/// [start] 問 `available`，沒人接就不啟用。
 class WindowsMediaControls implements MediaControls {
-  WindowsMediaControls._(this._log) {
+  WindowsMediaControls._(this._log, this._loadCover) {
     _channel.setMethodCallHandler(_fromRunner);
   }
 
   /// runner 有接 `fmp/media` 就回傳接好的系統媒體控制；沒接（建置時沒打開
   /// `FMP_WINDOWS_SMTC`）或問失敗就寫一筆 warning、回傳 null。
-  static Future<WindowsMediaControls?> start(Log log) async {
+  static Future<WindowsMediaControls?> start(
+    Log log, {
+    Future<Uint8List> Function(String url) loadCover = coverPng,
+  }) async {
     try {
       if (await _channel.invokeMethod<bool>('available') == true) {
-        return WindowsMediaControls._(log);
+        return WindowsMediaControls._(log, loadCover);
       }
     } on MissingPluginException {
       log.warning(
@@ -59,6 +64,7 @@ class WindowsMediaControls implements MediaControls {
   static const _channel = MethodChannel('fmp/media');
 
   final Log _log;
+  final Future<Uint8List> Function(String url) _loadCover;
   final _commands = StreamController<MediaCommand>.broadcast();
 
   /// 最後送過 `metadata` 的曲目；清掉後是 null。
@@ -78,11 +84,10 @@ class WindowsMediaControls implements MediaControls {
     final track = nowPlaying.track;
     if (track != _shownTrack) {
       _shownTrack = track;
-      _invoke('metadata', {
-        'title': track.title,
-        'artist': track.author,
-        'thumbnail': ?(track.coverLargeUrl ?? track.coverUrl),
-      });
+      _invoke('metadata', {'title': track.title, 'artist': track.author});
+      if (track.coverLargeUrl ?? track.coverUrl case final url?) {
+        unawaited(_showCover(track, url));
+      }
     }
     _invoke('state', {
       'status': switch (nowPlaying.status) {
@@ -99,6 +104,20 @@ class WindowsMediaControls implements MediaControls {
       'canPrevious': nowPlaying.canPrevious,
       'canNext': nowPlaying.canNext,
     });
+  }
+
+  Future<void> _showCover(Track track, String url) async {
+    final Uint8List png;
+    try {
+      png = await _loadCover(url);
+    } on Object catch (error) {
+      // 例外的訊息常帶整個網址，只留型別。
+      _log.warning(
+        'Loading the cover for the media controls failed: ${error.runtimeType}',
+      );
+      return;
+    }
+    if (_shownTrack == track) _invoke('cover', {'png': png});
   }
 
   void _invoke(String method, [Map<String, Object>? arguments]) => unawaited(

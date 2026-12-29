@@ -1,0 +1,113 @@
+00:00 +0: raw player, prefetch-playlist=yes
+media_kit: NativeReferenceHolder: Allocated 1888323567584
+[556] kit index=0
+[565] mpv core-idle=yes
+[579] mpv playlist-playing-pos=-1
+[581] kit playing=false
+[583] kit completed=false
+[590] kit duration=0:00:00.000000
+[590] kit buffering=false
+[602] log cplayer/v Set property: pause=true -> 1
+[652] mpv playlist-playing-pos=0
+[653] kit buffering=true
+[655] kit playing=true
+[660] mpv core-idle=yes
+[660] mpv playlist-playing-pos=0
+[670] kit index=0
+[671] mpv playlist-playing-pos=0
+[672] log cplayer/v Set property: playlist-pos=0 -> 1
+[672] log cplayer/v Running hook: main/on_load
+[673] log cplayer/v Set property: pause=false -> 1
+[810] kit duration=0:00:03.000000
+[810] kit buffering=false
+[891] mpv core-idle=yes
+[892] mpv playlist-playing-pos=0
+[893] mpv eof-reached=no
+[897] mpv core-idle=no
+[900] log lavf/error Failed to create file cache.
+[901] log cplayer/v Opening done: http://127.0.0.1:62070/silence.wav?a
+[902] log cplayer/info (+) Audio --aid=1 (pcm_s16le 1ch 8000Hz)
+[907] log cplayer/v Starting playback...
+[910] log cplayer/v Prefetching: http://127.0.0.1:62070/silence.wav?b
+[916] log cplayer/info AO: [wasapi] 48000Hz stereo 2ch float
+[917] log cplayer/v AO: Description: Windows WASAPI audio output (event mode)
+[920] log cplayer/v audio ready
+[921] log cplayer/v starting audio playback
+[922] log cplayer/v playback restart complete @ 0.000000, audio=playing, video=eof
+[945] log lavf/error Failed to create file cache.
+[946] log cplayer/v Opening done: http://127.0.0.1:62070/silence.wav?b
+[1344] position 0:00:00.430798
+[1772] position 0:00:00.862402
+[2243] position 0:00:01.333828
+[2783] position 0:00:01.873715
+[3190] position 0:00:02.280124
+[3644] position 0:00:02.730458
+[3645] kit buffering=true
+[3646] kit playing=false
+[3647] kit completed=true
+[3647] kit buffering=false
+[3648] mpv core-idle=yes
+[3649] mpv eof-reached=yes
+[3652] log cplayer/v audio filter EOF
+[3652] log cplayer/v audio draining
+[3652] log cplayer/v audio EOF reached
+[3653] log cplayer/v EOF code: 1
+[3653] log cplayer/v Running hook: main/on_unload
+[3655] kit playing=true
+[3656] kit completed=false
+[3656] kit buffering=true
+[3658] kit index=1
+[3660] mpv core-idle=yes
+[3660] mpv playlist-playing-pos=1
+[3663] log cplayer/v finished playback, success (reason 0)
+[3664] log cplayer/info Playing: http://127.0.0.1:62070/silence.wav?b
+[3664] log cplayer/v Running hook: main/on_load
+[3665] log cplayer/v Using prefetched/prefetching URL.
+[3666] log cplayer/info (+) Audio --aid=1 (pcm_s16le 1ch 8000Hz)
+[3666] position 0:00:00.000000
+[3667] kit buffering=false
+[3671] mpv core-idle=no
+[3671] mpv playlist-playing-pos=1
+[3671] mpv eof-reached=no
+[3672] log cplayer/v Starting playback...
+[3674] log cplayer/v previous audio still playing; continuing
+[3674] log cplayer/v starting audio playback
+[3674] log cplayer/v playback restart complete @ -0.241631, audio=playing, video=eof
+[4340] position 0:00:00.430495
+[4770] position 0:00:00.860756
+[5175] END pos=0:00:01.251732 buffering=false core-idle=no index=1
+[5181] mpv core-idle=yes
+[5182] mpv playlist-playing-pos=-1
+[5183] mpv eof-reached=no
+[5185] log cplayer/v EOF code: 4
+[5186] log cplayer/v Running hook: main/on_unload
+[5187] log cplayer/v finished playback, success (reason 2)
+00:11 +1: raw player, prefetch-playlist=no
+00:21 +2: backend: advance by itself, then jump to a preload
+[21959] state a loading playing=false 0.0s 
+[22051] state a ready playing=false 0.0s 
+[22051] state a ready playing=true 0.0s 
+[22717] state a ready playing=true 0.5s 
+[23146] state a ready playing=true 1.0s 
+[23694] state a ready playing=true 1.5s 
+[24209] state a ready playing=true 2.0s 
+[24649] state a ready playing=true 2.5s 
+[24873] state a buffering playing=true 2.5s 
+[24875] state a completed playing=false 2.5s 
+[24879] state a buffering playing=true 2.5s 
+[24881] state a completed playing=true 2.5s 
+[24884] state b buffering playing=true 0.0s 
+[24893] state b ready playing=true 0.0s 
+[25672] state b ready playing=true 0.5s 
+[26183] state b ready playing=true 1.0s 
+[26635] AFTER ADVANCE AudioBackendState(ready, playing: true, 0:00:01.464749 / null, null)
+[26639] state c loading playing=false 0.0s 
+[46641] loaded c
+[46641] state c completed playing=false 2.5s 
+[46643] state c completed playing=true 2.5s 
+[46646] state c ready playing=true 2.5s 
+[46650] state c ready playing=true 0.0s 
+[47209] state c ready playing=true 0.5s 
+[47674] state c ready playing=true 1.0s 
+[48205] state c ready playing=true 1.5s 
+[48660] AFTER JUMP AudioBackendState(ready, playing: true, 0:00:01.990278 / 0:00:03.000000, null)

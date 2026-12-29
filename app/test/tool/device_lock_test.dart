@@ -15,14 +15,14 @@ void main() {
   tearDown(() => tmp.deleteSync(recursive: true));
 
   /// 兩個子行程同時跑完整版的平台步驟，回傳兩者的退出碼與輸出。
-  Future<(List<int>, String)> runTwoGates({List<String>? lockFiles}) async {
+  Future<(List<int>, String)> runTwoGates({List<String>? lockDirs}) async {
     final shared = Directory('${tmp.path}/devices')..createSync();
     final children = [
       for (final (i, name) in ['wt-a', 'wt-b'].indexed)
         await _Child.start('concurrent_gate.dart', [
           shared.path,
           name,
-          if (lockFiles != null) lockFiles[i],
+          if (lockDirs != null) lockDirs[i],
         ]),
     ];
     await Future.wait([for (final c in children) c.waitFor('ready')]);
@@ -45,7 +45,10 @@ void main() {
   test('mutation: with the lock taken away (each worktree locking its own '
       'file), the same run overwrites and goes red', () async {
     final (codes, output) = await runTwoGates(
-      lockFiles: ['${tmp.path}/a.lock', '${tmp.path}/b.lock'],
+      lockDirs: [
+        for (final name in ['a', 'b'])
+          (Directory('${tmp.path}/$name')..createSync()).path,
+      ],
     );
 
     expect(codes, contains(isNot(0)), reason: output);
@@ -77,6 +80,10 @@ void main() {
 
     expect(fromMain.file.path, '$root/main/.git/${DeviceLock.fileName}');
     expect(fromLinked.file.path, fromMain.file.path);
+    expect(
+      DeviceLock.forRepo(Directory('$root/linked/app'), winpc: true).file.path,
+      '$root/main/.git/${DeviceLock.winpcFileName}',
+    );
     expect(fromMain.worktree, '$root/main');
     expect(fromLinked.worktree, '$root/linked');
   });

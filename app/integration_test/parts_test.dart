@@ -163,6 +163,11 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 100)),
         );
       }
+      if (!condition()) {
+        final file = File('${logDir.path}/${Log.fileName}');
+        // ignore: avoid_print -- 等不到時把狀態與 App 的 log 留在輸出裡查原因。
+        print('[parts log] ${backend.state}\n${file.readAsStringSync()}');
+      }
       expect(condition(), isTrue, reason: reason);
     }
 
@@ -230,7 +235,7 @@ void main() {
     await openQueue(tester);
     await waitFor(find.byType(UpNext));
     final page = find.byType(UpNext);
-    // 寬視窗的面板本來就開著，等它畫到回佇列之後的那一格。
+    // 用等的：寬視窗的面板本來就開著，回到佇列那首之後可能還沒重畫過。
     final nothingNext = find.descendant(
       of: page,
       matching: find.text(t.player.nothingNext),

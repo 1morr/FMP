@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
@@ -54,6 +56,8 @@ void main() {
     for (final index in [0, 1]) {
       await tester.tap(more.at(index));
       await run.waitFor(find.text(t.queue.actions.addToQueue));
+      // 手機的選單從底下滑上來，停好才按得到。
+      await run.wait(const Duration(milliseconds: 600));
       await tester.tap(find.text(t.queue.actions.addToQueue));
       await run.waitFor(
         find.byWidgetPredicate(
@@ -65,6 +69,9 @@ void main() {
     }
     await sounding('playing');
     await run.step('playing');
+    if (Platform.isWindows) {
+      expect(await run.system('panel', 'panel'), isNot(contains('cover=none')));
+    }
 
     await tester.tap(find.byTooltip(t.nowPlaying.pause).first);
     await run.waitForStatus(PlaybackStatus.paused);
@@ -91,5 +98,6 @@ void main() {
     await sounding('next');
     expect(playback().track.title, second);
     await run.step('next');
+    if (Platform.isWindows) await run.system('panel-next', 'panel');
   });
 }

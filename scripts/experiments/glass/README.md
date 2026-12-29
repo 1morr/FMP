@@ -128,5 +128,5 @@ python3 summarize.py results/macos.json
 - `winpc` 的桌面有人登入；截圖會短暫把 probe 視窗拉到最上層。
 - 結果檔名照模式自動加尾碼：`-partial`（設了 `VARIANTS`）、`-a11y`（`MODE=a11y`）、`-plain`（Windows 的 `APP_ARGS`）。
 - 每個結果檔的 `env.a11y` 都記了當時讀到的「降低透明度」，所以 a11y 不一定要用 `MODE=a11y` 跑：`windows-a11y-on.json` 是關掉透明效果後跑 `VARIANTS=solid APP_ARGS=--plain ./run-windows.sh`（profile，只跑實心）的結果。Windows 切換：持鎖時 `ssh winpc 'Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize -Name EnableTransparency -Value 0'`，跑完改回 `-Value 1`（先讀原值）。
-- 清掉 `winpc` 上的實驗目錄：`(cd app && dart run tool/device_lock.dart -- ssh winpc 'Remove-Item -Recurse -Force C:\fmpx\glass')`。
+- 清掉 `winpc` 上的實驗目錄：`(cd app && dart run tool/device_lock.dart --winpc -- ssh winpc 'Remove-Item -Recurse -Force C:\fmpx\glass')`。
 - 場景與捲動的時間可用 `SCENE_HOLD_MS`、`SCROLL_MS` 調（dart-define，預設 4000、8000）。

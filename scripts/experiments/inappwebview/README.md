@@ -66,4 +66,4 @@ IOS_SHOT_ARGS=--display=1 ./run.sh ios     # iPhone Duo 截圖要 --display=1；
 - 重驗 M3：刪掉 `probe/macos/Runner/*.entitlements` 的 `com.apple.security.network.client` 再 `./run.sh macos`，預期逾時、截圖全白。
 - 重驗 A4：刪掉 `probe/android/gradle.properties` 的 `android.r8.proguardAndroidTxt.disallowed=false` 再 `./run.sh android`。
 - 重驗 W8：`FMPX_WIN_PATCH=0`（都不加）、`define`（只加 `_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS`）、不設（再加 `/FS`），開關在 `probe/windows/CMakeLists.txt`。
-- `winpc`：ssh 主機別名、預設 shell 是 PowerShell、擁有者已登入桌面；截圖會短暫搶前景。用完 `dart run tool/device_lock.dart -- ssh winpc 'Remove-Item -Recurse -Force C:\fmpx\inappwebview'`（在 `app/` 裡跑）清掉。
+- `winpc`：ssh 主機別名、預設 shell 是 PowerShell、擁有者已登入桌面；截圖會短暫搶前景。用完 `dart run tool/device_lock.dart --winpc -- ssh winpc 'Remove-Item -Recurse -Force C:\fmpx\inappwebview'`（在 `app/` 裡跑）清掉。

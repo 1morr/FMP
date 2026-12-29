@@ -56,6 +56,7 @@ List<CheckStep> gateSteps({
         out: out,
         winpcLogs: Directory('${app.path}/build/winpc'),
         deviceLock: DeviceLock.forRepo(app),
+        winpcLock: DeviceLock.forRepo(app, winpc: true),
         skipWindows: skipWindows,
       ),
       pluginBundleStep(app: app, shell: shell, out: out),

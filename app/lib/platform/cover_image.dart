@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -47,6 +49,27 @@ Config _config(Directory? data) {
     // join 照文件丟掉前面那段，檔案就落在這裡。
     fileSystem: IOFileSystem('$cache${Platform.pathSeparator}$_key'),
   );
+}
+
+/// 封面網址 [url] 的圖轉成 PNG，寬 [width]：給不認得原本格式的系統用。先找
+/// 磁碟快取；抓不到或解不開就丟例外。
+Future<Uint8List> coverPng(String url, {int width = 512}) async {
+  final file = await coverCache.getSingleFile(url);
+  final codec = await ui.instantiateImageCodec(
+    await file.readAsBytes(),
+    targetWidth: width,
+  );
+  try {
+    final image = (await codec.getNextFrame()).image;
+    try {
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      return Uint8List.sublistView(png!);
+    } finally {
+      image.dispose();
+    }
+  } finally {
+    codec.dispose();
+  }
 }
 
 /// 插件給的封面網址 [url] 的圖，先找磁碟快取。

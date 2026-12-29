@@ -102,6 +102,14 @@ Future<String> androidEmulator(Shell shell, Directory app) async {
   );
 }
 
+/// `ssh` 的參數：在 `winpc` 以 PowerShell 跑 [command]，不管那台的 OpenSSH
+/// 預設 shell 是 cmd（Windows 的預設）還是 PowerShell。[command] 不能含雙引號
+/// 與 `\$`：預設 shell 是 PowerShell 時會先被它展開。
+List<String> winpcPowerShell(String command) => [
+  'winpc',
+  'powershell -NoProfile -Command "$command"',
+];
+
 /// `winpc` 上的建置與 integration_test：同步工作樹、以排程工作執行
 /// `tool/winpc/*.ps1`、取回 log。
 class Winpc {
@@ -148,10 +156,13 @@ class Winpc {
     String remoteLog,
     String localLog,
   ) async {
-    await shell.run('ssh', [
-      'winpc',
-      'Remove-Item C:\\fmp-wt\\$remoteLog -EA SilentlyContinue',
-    ], workingDirectory: app);
+    await shell.run(
+      'ssh',
+      winpcPowerShell(
+        'Remove-Item C:\\fmp-wt\\$remoteLog -EA SilentlyContinue',
+      ),
+      workingDirectory: app,
+    );
     final started = await shell.run('tool/winpc/run_task.sh', [
       task,
       'C:/fmp-wt/$script',
@@ -159,10 +170,11 @@ class Winpc {
     ], workingDirectory: app);
     if (started != 0) return false;
 
-    final log = await shell.capture('ssh', [
-      'winpc',
-      'Get-Content -Raw C:\\fmp-wt\\$remoteLog',
-    ], workingDirectory: app);
+    final log = await shell.capture(
+      'ssh',
+      winpcPowerShell('Get-Content -Raw C:\\fmp-wt\\$remoteLog'),
+      workingDirectory: app,
+    );
     File('${logs.path}/$localLog')
       ..createSync(recursive: true)
       ..writeAsStringSync(log);

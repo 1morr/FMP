@@ -12,7 +12,8 @@ import 'package:media_kit/media_kit.dart' as mk;
 /// `renew`。
 ///
 /// media_kit 的 `open()` 開不了也不會丟錯，錯誤只出現在 mpv 的 log
-/// （事實 W4），所以 [load] 等到長度出現、出錯或逾時才回來。
+/// （事實 W4），所以 [load] 等到長度出現、出錯或逾時才回來。長度直接問 mpv
+/// （[_lengthOf]）：mpv 只在屬性的值變了才通知，下一首剛好一樣長就等不到。
 ///
 /// 建好時設 [mpvOptions]（事實 K4）；設完呼叫 [onMpvOptions]（失敗時帶著
 /// 錯誤，照預設設定繼續播）。介面規定後端不寫 log，由組裝的平台層記。
@@ -20,7 +21,8 @@ import 'package:media_kit/media_kit.dart' as mk;
 /// 預載的那條是 mpv playlist 的第二項（`loadfile append`）：mpv 在目前這條
 /// 整個讀完後先開它（`prefetch-playlist`，事實 K33），目前這條播完就自己
 /// 接過去（media_kit 的 `keep-open=yes` 只在最後一項停）；[load] 它時跳
-/// 過去、不重開。換過去之後把播過的那項移掉，清單最多兩項。
+/// 過去、不重開。換過去之後把播過的那項移掉，清單最多兩項。後面還有項目時，
+/// mpv 報的播完只是正要接過去，播完由 [_onIndex] 報。
 class MediaKitBackend implements AudioBackend {
   MediaKitBackend({
     this.loadTimeout = const Duration(seconds: 20),
@@ -32,20 +34,17 @@ class MediaKitBackend implements AudioBackend {
     final stream = _player.stream;
     _subscriptions = [
       // 事實 K4：先看 buffering 再看 playing。
-      stream.buffering.listen((buffering) => _states.update(_withStatus)),
-      stream.playing.listen(
-        (playing) =>
-            _states.update((s) => _withStatus(s.copyWith(playing: playing))),
-      ),
+      stream.buffering.listen((_) => _states.update(_withStatus)),
+      stream.playing.listen((playing) {
+        if (_movingOn) return;
+        _states.update((s) => _withStatus(s.copyWith(playing: playing)));
+      }),
       stream.completed.listen((_) => _states.update(_withStatus)),
       stream.position.listen((p) {
         // 開好之前報的可能還是上一條的位置。
         if (_opened) _states.position(p);
       }),
       stream.duration.listen((d) {
-        if (_loaded case final loaded? when d > Duration.zero) {
-          if (!loaded.isCompleted) loaded.complete(true);
-        }
         if (_loaded == null) {
           _states.update((s) => s.copyWith(duration: () => d));
         }
@@ -90,6 +89,8 @@ class MediaKitBackend implements AudioBackend {
   /// 載入完成之後才把 mpv 的狀態當真；之前 mpv 報的是上一條或還沒開好。
   bool _opened = false;
 
+  bool _disposed = false;
+
   final _items = BackendItems();
 
   /// 改清單（預載、換到預載的那項）一次一個，照呼叫的順序。
@@ -103,9 +104,8 @@ class MediaKitBackend implements AudioBackend {
 
   Future<void> _setMpvOptions() async {
     try {
-      final native = _player.platform! as mk.NativePlayer;
       for (final MapEntry(:key, :value) in mpvOptions.entries) {
-        await native.setProperty(key, value);
+        await _native.setProperty(key, value);
       }
       onMpvOptions?.call(null);
     } catch (error) {
@@ -113,8 +113,13 @@ class MediaKitBackend implements AudioBackend {
     }
   }
 
+  /// mpv 播完目前這條、正要自己接到預載的那條：這幾毫秒它報播完、不在播，
+  /// 接著位置才變。這時照著報，呼叫端會以為要自己換下一首；media_kit 的
+  /// `play()` 還會跳回清單開頭重播這條。
+  bool get _movingOn => _player.state.completed && _items.preloaded != null;
+
   AudioBackendState _withStatus(AudioBackendState s) {
-    if (!_opened) return s;
+    if (!_opened || _movingOn) return s;
     final mpv = _player.state;
     return s.copyWith(
       status: mpv.completed
@@ -130,8 +135,11 @@ class MediaKitBackend implements AudioBackend {
     final generation = ++_generation;
     await _options;
     if (generation != _generation) return;
-    final plan = _items.planLoad(stream);
+    var plan = _items.planLoad(stream);
     if (plan is AlreadyCurrent) return;
+    // 播完停在最後才加的下一條：mpv 會自己接過去，這裡是搶在它接之前；
+    // media_kit 還記著播完，重開才乾淨。
+    if (plan is SwitchTo && _player.state.completed) plan = const Reopen();
     if (_loaded case final previous? when !previous.isCompleted) {
       previous.complete(false);
     }
@@ -146,16 +154,19 @@ class MediaKitBackend implements AudioBackend {
         await _edits.run(() async {
           if (generation != _generation) return;
           _items.moveTo(index);
-          // media_kit 的 jump 會先 play()（事實 K33）；呼叫端換到預載的那條
-          // 都是要接著播的。
-          await _player.jump(index);
-          await _dropPlayed();
+          // 不用 media_kit 的 jump：它會先 play()，暫停中的這條會漏出一點
+          // 聲音（事實 K33）。原本在播就接著播，暫停就還是暫停。
+          await _native.setProperty('playlist-pos', '$index');
         });
+        unawaited(_completeWhenOpen(loaded, stream, index: index));
       } else {
         _items.clear();
         await _player.open(mk.Media(stream.url.toString()), play: false);
+        unawaited(_completeWhenOpen(loaded, stream, index: 0));
       }
       if (!await waiting || generation != _generation) return;
+      // 位置變了才移：先移的話 mpv 報的位置前後都是 0，等於沒通知。
+      if (plan is SwitchTo) unawaited(_edits.run(_dropPlayed));
     } on AudioBackendError catch (error) {
       if (generation != _generation) return;
       _states.fail(error);
@@ -164,17 +175,64 @@ class MediaKitBackend implements AudioBackend {
       if (identical(_loaded, loaded)) _loaded = null;
     }
     if (plan is Reopen) _items.opened(stream);
+    final duration = await _lengthOf(stream) ?? Duration.zero;
+    if (generation != _generation) return;
     _opened = true;
-    final duration = _player.state.duration;
     _states.update((s) {
+      // 從開頭播；media_kit 這時記的可能還是上一條的位置。
       final next = _withStatus(
-        s.copyWith(duration: () => duration, position: _player.state.position),
+        s.copyWith(playing: _player.state.playing, duration: () => duration),
       );
       // 逾時時長度還是 0：當成一直在緩衝（事實 W4），交給呼叫端記錄。
       return duration == Duration.zero
           ? next.copyWith(status: AudioBackendStatus.buffering)
           : next;
     });
+  }
+
+  mk.NativePlayer get _native => _player.platform! as mk.NativePlayer;
+
+  static const _askAgain = Duration(milliseconds: 10);
+
+  /// mpv 開好的是 [stream] 時它的長度；還沒開好、放的是別條或不知道時是 null。
+  Future<Duration?> _lengthOf(AudioStream stream) async {
+    if (await _native.getProperty('path') != stream.url.toString()) return null;
+    final seconds = double.tryParse(await _native.getProperty('duration'));
+    return seconds == null || seconds <= 0
+        ? null
+        : Duration(microseconds: (seconds * 1e6).round());
+  }
+
+  /// [stream] 開好、清單也換到 [index] 時完成 [loaded]。清單的位置在
+  /// media_kit 處理完「開始放這個檔」之後才變，之前它記的播完是上一條的。
+  Future<void> _completeWhenOpen(
+    Completer<bool> loaded,
+    AudioStream stream, {
+    required int index,
+  }) async {
+    while (identical(_loaded, loaded) && !loaded.isCompleted) {
+      if (_player.state.playlist.index == index &&
+          await _lengthOf(stream) != null) {
+        if (!loaded.isCompleted) loaded.complete(true);
+        return;
+      }
+      await Future<void>.delayed(_askAgain);
+    }
+  }
+
+  /// 自己接過去的 [stream] 開好後補上長度。
+  Future<void> _reportLength(AudioStream stream) async {
+    final since = Stopwatch()..start();
+    while (_loaded == null &&
+        !_disposed &&
+        identical(_items.current, stream) &&
+        since.elapsed < loadTimeout) {
+      if (await _lengthOf(stream) case final length?) {
+        if (_disposed || !identical(_states.current.stream, stream)) return;
+        return _states.update((s) => s.copyWith(duration: () => length));
+      }
+      await Future<void>.delayed(_askAgain);
+    }
   }
 
   @override
@@ -208,6 +266,7 @@ class MediaKitBackend implements AudioBackend {
     if (next == null) return;
     _states.advancedTo(next);
     unawaited(_edits.run(_dropPlayed));
+    unawaited(_reportLength(next));
   }
 
   Future<void> _dropPlayed() async {
@@ -230,6 +289,10 @@ class MediaKitBackend implements AudioBackend {
 
   @override
   Future<void> dispose() async {
+    _disposed = true;
+    if (_loaded case final loaded? when !loaded.isCompleted) {
+      loaded.complete(false);
+    }
     for (final s in _subscriptions) {
       await s.cancel();
     }
