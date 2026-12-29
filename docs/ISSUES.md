@@ -91,3 +91,10 @@ macOS 的可用高度小於 560（視窗最小高度）才會遇到，例如 128
 - from: agent
 
 `app/integration_test/parts_test.dart` 第 243 行，在 macOS 單獨跑三次會失敗一次，票 076 改之前的程式也一樣。原因沒查：可能是測試等得不夠，也可能是播放真的偶爾接不上。
+
+## 15: Windows 和 Android 上，有些 B 站的歌搜得到卻播不出聲音
+- status: open
+- from: agent
+- ticket: 044
+
+2026-12-29 在 Windows 用真的 B 站試到，兩首都這樣，伺服器回 403；在 Mac 上用同一個網址重現了。B 站用的 Akamai CDN 拒絕一次要太大的範圍，App 在這兩個平台會一次要到檔尾，要改成分段要。macOS 與 iOS 不受影響。
