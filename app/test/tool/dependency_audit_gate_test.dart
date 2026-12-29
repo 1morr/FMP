@@ -111,6 +111,37 @@ void main() {
       }
     });
 
+    test('the repo config skips no package with PackageOverrides', () {
+      final toml = File(osvScannerConfig).readAsStringSync();
+      expect(
+        packageOverrideLines(toml),
+        isEmpty,
+        reason:
+            '$osvScannerConfig must not use [[PackageOverrides]]: it skips a '
+            'whole package without saying why or until when. Ignore each '
+            'vulnerability with [[IgnoredVulns]] instead, with id, reason and '
+            'effectiveUntil',
+      );
+    });
+
+    test('PackageOverrides is found however TOML spells it', () {
+      for (final toml in [
+        '[[PackageOverrides]]\nname = "a"\nignore = true\n',
+        '  [[ "packageoverrides" ]] # comment\nvulnerability.ignore = true\n',
+        'PackageOverrides = [{ name = "a", ignore = true }]\n',
+      ]) {
+        expect(packageOverrideLines(toml), hasLength(1), reason: toml);
+      }
+      expect(
+        packageOverrideLines(
+          '# [[PackageOverrides]]\n'
+          '[[IgnoredVulns]]\n'
+          'reason = "PackageOverrides is not allowed"\n',
+        ),
+        isEmpty,
+      );
+    });
+
     test('parser extracts fields and ignores comments and other tables', () {
       const toml = '''
 # top comment
@@ -137,6 +168,19 @@ reason = "Waiting for upstream fix"
       ]);
     });
   });
+}
+
+/// `osv-scanner.toml` 裡開 `PackageOverrides` 的那幾行：表頭，或行內陣列的鍵。
+/// osv-scanner 認鍵名不分大小寫。
+List<String> packageOverrideLines(String toml) {
+  final opening = RegExp(
+    r'''^(\[\[?\s*["']?PackageOverrides\b|["']?PackageOverrides["']?\s*=)''',
+    caseSensitive: false,
+  );
+  return [
+    for (final line in const LineSplitter().convert(toml))
+      if (opening.hasMatch(_stripTomlComment(line).trim())) line,
+  ];
 }
 
 /// 讀出 `osv-scanner.toml` 裡的 `[[IgnoredVulns]]` 區塊。
