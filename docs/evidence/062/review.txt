@@ -1,0 +1,15 @@
+ok   Delete 1 leaves one selected row with the focus 'c*'
+ok   Delete 2 leaves one selected row with the focus 'b2*'
+ok   Delete 3 leaves one selected row with the focus 'c2*'
+ok   Delete 4 leaves one selected row with the focus 'd2*'
+ok   Delete 5 leaves one selected row with the focus 'a2*'
+ok   Delete 6 leaves one selected row with the focus ''
+ok   the queue is empty 
+ok   zh-TW: 8 or more between them bar 202-544, panel 552-696
+ok   zh-TW: the bar does not move 
+ok   zh-CN: 8 or more between them bar 190-544, panel 552-696
+ok   zh-CN: the bar does not move 
+ok   en: 8 or more between them bar 173-544, panel 552-696
+ok   en: the bar does not move 
+ok   the × clears the selection, the volume stays a playing 13s Volume(0.6)
+14/14

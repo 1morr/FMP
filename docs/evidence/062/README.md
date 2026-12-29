@@ -16,6 +16,7 @@
 | 手機寬沒有喇叭鈕；720×560 看得到曲名 | `phone-390.jpg`、`volume-720x560.jpg` | 過 |
 | 「沒有接下來的歌」換成清單不跳動 | `queue-arrival.jpg`：放慢 6 倍的中途；`up_next_test` | 過 |
 | 首頁多選有動作列，右鍵對選到的都生效 | `acts.txt`、`home-multi.jpg` | 過 |
+| 分開多選後連按 Delete，每一下都移除；720×560 的動作列不和音量浮層重疊（審查打回） | `review.txt`、`delete-after-multi.jpg`、`bar-and-volume-720.jpg` | 過 |
 | 捲遠後點「接下來」回開頭 | `acts.txt` | 過 |
 | 拖進度經過按鈕只看得到時間（`docs/ISSUES.md` 第 29 條） | `acts.txt`、`seek-over-buttons.jpg` | 過 |
 
@@ -32,4 +33,4 @@
 
 1. `flutter build macos --profile -t ../docs/evidence/062/sound_lab.dart --dart-define=FMP_SCRATCH_DATA=fmp-062-sound`，把 App 複製到別處；`lab.dart` 不用 define，另外建一份。
 2. `swiftc -O ../docs/evidence/062/record.swift -o <暫存目錄>/record`。
-3. 都包在 `dart run tool/device_lock.dart -- …` 裡：`python3 -B ../docs/evidence/062/sound.py <App> <record>`、`acts.py <App> <輸出目錄>`、`flicker.py <App> <輸出目錄> <dark|light>`；`lab.py <lab 的 App> <輸出目錄> volume` 拍音量浮層。
+3. 都包在 `dart run tool/device_lock.dart -- …` 裡：`python3 -B ../docs/evidence/062/sound.py <App> <record>`、`acts.py <App> <輸出目錄>`、`review.py <App> <輸出目錄>`、`flicker.py <App> <輸出目錄> <dark|light>`；`lab.py <lab 的 App> <輸出目錄> volume` 拍音量浮層。

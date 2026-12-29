@@ -7,10 +7,10 @@ ok   next: broken, new player       -81.1 dB (want -81.1), loudest -81.1   c pla
 ok   next by hand                   -81.1 dB (want -81.1), loudest -81.1   d playing 2s Volume(0.5)
 ok   reopened, play                 -81.1 dB (want -81.1), loudest -81.1   d playing 2s Volume(0.5)
 ok   mute before closing             -inf dB (want -inf), loudest -inf   d playing 4s Volume(0.5, muted)
-reopened while muted, 1: d paused 0s Volume(0.5, muted) (0.3 s)
+reopened while muted, 1: d paused 0s Volume(0.5, muted) (0.4 s)
 reopened while muted, 2: d paused 0s Volume(0.5, muted) (0.3 s)
 reopened while muted, 3: d paused 0s Volume(0.5, muted) (0.3 s)
 reopened while muted, 4: d paused 0s Volume(0.5, muted) (0.3 s)
-reopened while muted, 5: d paused 0s Volume(0.5, muted) (0.3 s)
+reopened while muted, 5: d paused 0s Volume(0.5, muted) (0.6 s)
 system volume before: output volume:0, input volume:missing value, alert volume:100, output muted:true
 system volume after:  output volume:0, input volume:missing value, alert volume:100, output muted:true

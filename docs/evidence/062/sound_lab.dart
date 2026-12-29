@@ -72,6 +72,7 @@ Future<void> main() async {
             bundles: await loadBundledPlugins(rootBundle),
             log: log,
             httpAdapter: _FakeSource(),
+            allowLoopbackMedia: true,
           ),
         ),
         // 插件把封面網址改成 https 並加上尺寸，本機的伺服器接不了：直接照號碼給。
