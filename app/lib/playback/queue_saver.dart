@@ -50,8 +50,14 @@ class QueueSaver {
 
   static const positionStep = Duration(seconds: 5);
 
-  /// 目前排著的寫入都做完。
-  Future<void> get idle => _last;
+  /// 目前排著的寫入都做完，含寫入失敗後補排的那一次。
+  Future<void> get idle async {
+    Future<void> last;
+    do {
+      last = _last;
+      await last;
+    } while (!identical(last, _last));
+  }
 
   /// 佇列或臨時播放變了：存起來，[position] 是正在播的那首（[temporary] 的，
   /// 否則佇列的目前那首）播到哪裡。正在播的換了就從頭（[position] 那時還是
@@ -109,6 +115,9 @@ class QueueSaver {
       // 錯誤碼：例外的內文有曲名與網址。
       if (!_failed) {
         _log.error('Saving the queue failed (${describeDatabaseError(error)})');
+        // 寫的期間收到的進度是和這一份比過、沒有排的：補排一次。已經失敗
+        // 過的話每次進度都會排，這裡不再排，寫不進去時才不會自己一直重試。
+        if (!identical(_wanted, next)) _schedule();
       }
       _failed = true;
     } finally {

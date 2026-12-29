@@ -55,7 +55,14 @@ class _ExitGuardState extends ConsumerState<ExitGuard> {
   }
 
   Future<AppExitResponse> _onExitRequested() async {
-    await ref.read(_backendReleaseProvider).run?.call();
+    try {
+      await ref.read(_backendReleaseProvider).run?.call();
+    } catch (error) {
+      // 只記型別：內文可能有串流網址。釋放不了也還是要等存檔。
+      ref
+          .read(logProvider)
+          .warning('Releasing the audio backend failed (${error.runtimeType})');
+    }
     await ref
         .read(queueSaverProvider)
         ?.idle

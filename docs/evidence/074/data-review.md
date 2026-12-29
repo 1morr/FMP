@@ -42,3 +42,17 @@
 實跑（`f912a10c`）：改循環後立刻對該行程呼叫 `NSRunningApplication.terminate()`，App 先被問、再結束；重開後仍是列表循環（`after-quit.jpg`）。快速閘門與 macOS 的 `queue_test`、`parts_test` 在 `6269ce1a` 通過。
 
 沒改：正常關閉只等「已經排著的」寫入；播放中還沒滿 5 秒的進度照原本的節流，不在關閉時另外補寫。
+
+## 資料重查的兩條
+
+| 打回的事 | 怎麼修 | 守著它的測試 |
+| --- | --- | --- |
+| 10 秒那筆正在寫且會失敗，期間播到 11 秒或在 10 秒暫停，沒有人補寫 | 第一次失敗時，寫的期間收到過進度就補排一次；`idle` 跟到補排的那筆做完 | `queue_saver_test.dart`：播到 11 秒、在 10 秒暫停、一直寫不進去只試兩次且 log 一行 |
+| 後端 `dispose` 丟錯就直接結束，沒等存檔 | 接住、只記型別，照樣限時等存檔 | `audio_backend_exit_test.dart`：`a backend that fails to dispose…` |
+
+## 併 main 後的完整閘門與 perf（`8a61ace9`，改上面兩條之前）
+
+改了程式，要重跑；以下只是記下當時看到的。
+
+- `dart run tool/check.dart --skip-windows`：只有 `integration_test android` 八支紅，訊息都是沒有開著的 Android 模擬器。開跑時有一台別人開著的，閘門跑到 Android 時它已經關了。其餘通過，含 `native tests macos`。
+- `dart run tool/perf.dart`（800×600）：「佇列 1,200 首捲動」超過 16.7 ms 的格數 1（上限 0，最慢 19.1 ms），量的時候系統負載 33 到 43；這張票改過佇列清單，還沒和 main 在相同條件下對照。「連換 300 首歌」-6.1 MB，其餘通過。

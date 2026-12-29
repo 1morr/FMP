@@ -36,6 +36,25 @@ class _Store implements QueueStore {
   Future<void> clear() async {}
 }
 
+/// 釋放時丟錯的後端。
+class _BrokenBackend extends FakeAudioBackend {
+  @override
+  Future<void> dispose() async =>
+      throw StateError('https://cdn.example.com/secret-title.m4a');
+}
+
+/// 只收 warning 的 log。
+class _Warnings implements Log {
+  final lines = <String>[];
+
+  @override
+  void warning(String message, {Object? error, StackTrace? stackTrace}) =>
+      lines.add('$message ${error ?? ''} ${stackTrace ?? ''}');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
 /// App 要結束時（例如 Windows 關視窗）先釋放音訊後端：media_kit 的 libmpv
 /// 執行緒在 Dart VM 關掉後還呼叫 FFI callback，整個行程會崩潰（brief 事實
 /// W11）。接著等排著的存檔寫完，最多等 [exitSaveLimit]。
@@ -64,26 +83,30 @@ void main() {
     return result['response'] as String?;
   }
 
-  Widget app(FakeAudioBackend Function() create, {QueueStore? store}) =>
-      ProviderScope(
-        overrides: [
-          audioBackendOverride(create),
-          if (store != null) ...[
-            queueStoreProvider.overrideWithValue(store),
-            logProvider.overrideWithValue(log),
-          ],
-        ],
-        child: const ExitGuard(child: SizedBox()),
-      );
+  Widget app(
+    FakeAudioBackend Function() create, {
+    QueueStore? store,
+    Log? logs,
+  }) => ProviderScope(
+    overrides: [
+      audioBackendOverride(create),
+      if (store != null) ...[
+        queueStoreProvider.overrideWithValue(store),
+        logProvider.overrideWithValue(logs ?? log),
+      ],
+    ],
+    child: const ExitGuard(child: SizedBox()),
+  );
 
   /// 改了循環、馬上要求結束；回傳框架的回答（還沒答是 null）。
   Future<String? Function()> exitRightAfterRepeat(
     WidgetTester tester,
     QueueStore store, {
     FakeAudioBackend? backend,
+    Log? logs,
   }) async {
     await tester.pumpWidget(
-      app(() => backend ?? FakeAudioBackend(), store: store),
+      app(() => backend ?? FakeAudioBackend(), store: store, logs: logs),
     );
     final container = ProviderScope.containerOf(
       tester.element(find.byType(SizedBox)),
@@ -138,6 +161,28 @@ void main() {
     expect(answer(), isNull);
     await tester.pump(exitSaveLimit);
     expect(answer(), 'exit');
+  });
+
+  testWidgets('a backend that fails to dispose still lets the save finish, '
+      'and only the error type is logged', (tester) async {
+    final logs = _Warnings();
+    final store = _Store(
+      () => Future<void>.delayed(const Duration(milliseconds: 500)),
+    );
+    final answer = await exitRightAfterRepeat(
+      tester,
+      store,
+      backend: _BrokenBackend(),
+      logs: logs,
+    );
+
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(answer(), isNull);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(answer(), 'exit');
+    expect(store.written, hasLength(1));
+    expect(logs.lines.single, contains('StateError'));
+    expect(logs.lines.single, isNot(contains('secret')));
   });
 
   Future<ProviderContainer> pump(
