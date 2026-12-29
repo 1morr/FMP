@@ -2,7 +2,7 @@
 
 階段的順序就是要做的順序；做到哪看 `docs/STATUS.md` 與各票的狀態。階段名裡的 M0、M1.5 這些代號是舊流程取的，文件和程式碼註解還在用，所以留著。階段的範圍開工時再細化成票。
 
-- 每個階段做完，擁有者實際用幾天，說可以才做下一個（[決定 0135](decisions/0135-rewrite-ui-and-playback-core.md)）。那份決定說的階段 1 是這裡的 Phase 5，階段 2 是 Phase 6、7，階段 3 是 Phase 8、9，階段 4 是 Phase 10 與 Phase 11 的直播，階段 5 是 Phase 11 的歌回拆歌；插件市集不做了（[決定 0147](decisions/0147-no-plugin-market.md)）。
+- 階段之間不停下來等試用：擁有者邊用邊說哪裡不對，不對的優先修（[決定 0158](decisions/0158-sources-early-and-no-waiting-between-phases.md)）。[決定 0135](decisions/0135-rewrite-ui-and-playback-core.md) 說的階段 1 是這裡的 Phase 5，階段 2 是 Phase 6、7，階段 3 是 Phase 8、9，階段 4 是 Phase 10 與 Phase 11 的直播，階段 5 是 Phase 11 的歌回拆歌；插件市集不做了（[決定 0147](decisions/0147-no-plugin-market.md)）。
 - 後面寫「照設計稿」的，只用來看要有哪些功能；樣子照根目錄的 `DESIGN.md`，它沒寫到的頁面先做樣稿給擁有者看（`docs/WORKFLOW.md`〈畫面怎麼定〉）。
 - 測試機修過一輪 Windows 仍不能正常播放時，第一版不含 Windows，下面的「四個平台」就是三個（[決定 0132](decisions/0132-windows-one-more-round.md)）。
 
@@ -72,13 +72,24 @@ flowchart LR
 
 063 與 064 都改資料庫，不能同時做。
 
-驗收：擁有者用它聽三天以上，沒有一次要重開 App 才能播，並說可以。
+驗收：擁有者用它聽三天以上，沒有一次要重開 App 才能播，並說可以。這三天不擋後面階段的工作（決定 0158）。
 
 ## Phase 6: M1.5 磁碟快取、YouTube 與網易雲
 
 目標：聽過的歌重聽不用再下載；另外兩個音源都能搜尋、播放，首頁的近期熱門補齊三個音源。
 
-- 第一件先做磁碟快取（從 Phase 9 提前，[決定 0155](decisions/0155-wait-for-the-network-and-cache-first.md)）：正在播的與下一首整首存下、正在播的先抓完再抓下一首、容量有上限、最久沒播的先刪；接在本機轉送那一層。上限多少、設定「儲存空間」的樣子、手機用行動網路時存不存，開工前問擁有者。檔案位置與曲目對應要讓之後的下載也用得上。ARCHITECTURE〈快取〉一起改寫。
+兩個音源先做，和 Phase 5 同時進行（決定 0158）：
+
+```mermaid
+flowchart LR
+  T075["075 斷網時等"] --> T077["077 插件能送 POST、宣告媒體網域"]
+  T077 --> T078["078 網易雲"] --> T081["081 三個音源一起用"]
+  T079["079 探路：YouTube 現在怎麼拿串流"] --> T080["080 YouTube"] --> T081
+  T077 --> T080
+  T063["063 首頁與播放紀錄"] --> T081
+```
+
+- 磁碟快取接在兩個音源後面（從 Phase 9 提前，[決定 0155](decisions/0155-wait-for-the-network-and-cache-first.md)）：正在播的與下一首整首存下、正在播的先抓完再抓下一首、容量有上限、最久沒播的先刪；接在本機轉送那一層。上限多少、設定「儲存空間」的樣子、手機用行動網路時存不存，開工前問擁有者。檔案位置與曲目對應要讓之後的下載也用得上。ARCHITECTURE〈快取〉一起改寫。
 
 - youtube、netease 插件的搜尋、串流解析與排行榜。youtube 插件的線索：tag `archive/youtubejs-probe-20261106`（把 YouTube.js 打包成插件的實驗，先查證再沿用）。Apple 平台的 YouTube 一律選 m4a/AAC（brief §6）。
 - 依音源限流與重試（插件請求經宿主網路層；ARCHITECTURE〈主要依賴〉HTTP 一列寫「還沒做」）：兩個新音源加上 M1 的預載與重解析，請求量變多。一起補 log：宿主網路層的「請求 -> 狀態」是 debug 級，release 版的 HTTP 412 限流與回 200 但內容是風控碼的回應都沒有紀錄（M1 票 15 查到，2026-11-19 協調者記）。B 站的備用網址由票 075 先做。
