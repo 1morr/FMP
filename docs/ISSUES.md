@@ -184,3 +184,9 @@ macOS 的可用高度小於 560（視窗最小高度）才會遇到，例如 128
 - from: agent
 
 `app/test/ui/now_playing_test.dart` 的 `the spine follows the position`：負載 56 時差了 0.0012，單獨重跑那個檔又逾時（`Cannot add event while adding stream`），之後整套跑兩次都過。票 074 合併時也有一個單元測試失敗過一次、重跑就過，當時負載超過 200，沒有留下名稱，可能是同一個。原因沒查，不清楚 App 會不會受影響。
+
+## 29: 用滑鼠拖播放列的進度，經過按鈕時，按鈕的提示蓋住時間
+- status: open
+- from: agent
+
+拖動時應該只看到時間泡泡，不該跳出「循環」這類提示。票 044 在 Windows 用真滑鼠試到（`docs/evidence/044/mouse.jpg` 第二張），macOS 沒試過。票 062 會動到播放列，一起修。
