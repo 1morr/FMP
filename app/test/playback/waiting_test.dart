@@ -435,6 +435,33 @@ void main() {
     expect((await backend.renews.last!()).url.path, '/a.m4a');
   });
 
+  test('a server that refuses means there is a network: no handshake decides '
+      'otherwise', () async {
+    await playback().play(a);
+    network
+      ..up =
+          false // 握手連不上，伺服器卻回了 403。
+      ..asked.clear();
+    final asked = asks;
+
+    expect((await backend.renews.last!(refused: true)).url.path, '/a.m4a');
+    expect(asks, asked + 1);
+
+    backend.emit(
+      backend.state.copyWith(
+        status: AudioBackendStatus.failed,
+        error: () => const AudioBackendError(
+          NetworkError(),
+          'status 403',
+          worthReopening: false,
+          refused: true,
+        ),
+      ),
+    );
+    await _until(() => current()!.status == PlaybackStatus.failed);
+    expect(network.asked, isEmpty);
+  });
+
   test('waiting asks the system for background time; when it runs out, it '
       'pauses where it was', () async {
     await runDry();

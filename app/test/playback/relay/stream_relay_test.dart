@@ -63,7 +63,8 @@ void main() {
     await cdn.close();
   });
 
-  Future<AudioStream> renew() async => stream('n=${++renewals}');
+  Future<AudioStream> renew({bool refused = false}) async =>
+      stream('n=${++renewals}');
 
   Future<HttpClientResponse> request(Uri url, {String? range}) async {
     final request = await player.getUrl(url);
@@ -172,7 +173,7 @@ void main() {
       cdn.behave = main;
       final relayed = await relay.open(
         stream(''),
-        renew: () async {
+        renew: ({bool refused = false}) async {
           lost++;
           throw const NetworkAway();
         },
@@ -294,7 +295,7 @@ void main() {
 
   test('a clock that is wrong does not make it ask over and over', () async {
     final past = start.subtract(const Duration(days: 1));
-    Future<AudioStream> stale() async {
+    Future<AudioStream> stale({bool refused = false}) async {
       renewals++;
       return stream('n', expiresAt: past);
     }
@@ -334,11 +335,29 @@ void main() {
     await expectLater(waiting, throwsA(anything));
   });
 
+  test('a refusal is passed on as such, also when a backup then cannot be '
+      'reached', () async {
+    final asked = <bool>[];
+    cdn.behave = (r) => r.uri.query == 'b1'
+        ? const CdnReply(cutAfter: 0)
+        : const CdnReply(status: 403);
+    final relayed = await relay.open(
+      AudioStream(url: cdn.url('main'), backupUrls: [cdn.url('b1')]),
+      renew: ({bool refused = false}) async {
+        asked.add(refused);
+        return stream('n');
+      },
+    );
+    get(relayed.url).ignore();
+    expect((await relayed.broken).refused, isTrue);
+    expect(asked, [true]);
+  });
+
   test('why the source gives no new stream is passed on', () async {
     cdn.behave = (_) => const CdnReply(status: 403);
     final relayed = await relay.open(
       stream(''),
-      renew: () async => throw const NotFound(),
+      renew: ({bool refused = false}) async => throw const NotFound(),
     );
     get(relayed.url).ignore();
     expect((await relayed.broken).category, isA<NotFound>());
@@ -363,7 +382,7 @@ void main() {
         : const CdnReply();
     final relayed = await relay.open(
       stream('old', expiresAt: start.add(const Duration(hours: 1)), of: file),
-      renew: () async => stream('n'),
+      renew: ({bool refused = false}) async => stream('n'),
     );
     now = start.add(const Duration(hours: 1));
     get(relayed.url).ignore();
@@ -442,7 +461,7 @@ void main() {
       up = false;
       checks = 0;
     });
-    Future<AudioStream> check() async {
+    Future<AudioStream> check({bool refused = false}) async {
       checks++;
       if (!up) throw const NetworkAway();
       return renew();
@@ -586,7 +605,7 @@ void main() {
       await expectLater(
         relay.open(
           stream('', of: file),
-          renew: () async {
+          renew: ({bool refused = false}) async {
             renewals++;
             return stream('n', of: file);
           },

@@ -467,20 +467,20 @@ class Playback extends Notifier<PlaybackState?> {
   }
 
   /// 後端換 [track] 的網址用的：[stream] 不是因為過期才要換時，先看是不是整個
-  /// 沒有網路，是就不問音源。過期時照常問（平常不做檢查），問不到才看。
+  /// 沒有網路，是就不問音源。被伺服器拒絕的（403）就是有網路，直接問。過期時照常問（平常不做檢查），問不到才看。
   RenewStream _renewal(Track track, AudioStream stream) {
     var current = stream;
     var away = false;
-    return () async {
+    return ({bool refused = false}) async {
       final expired = current.expiresSoon(ref.read(playbackClockProvider)());
-      if ((away || !expired) && !await _networkUp(track)) {
+      if (!refused && (away || !expired) && !await _networkUp(track)) {
         throw const NetworkAway();
       }
       away = false;
       try {
         return current = await _resolver.renew(track);
       } on NetworkError {
-        if (await _networkUp(track)) rethrow;
+        if (refused || await _networkUp(track)) rethrow;
         away = true;
         throw const NetworkAway();
       }
@@ -799,7 +799,9 @@ class Playback extends Notifier<PlaybackState?> {
       return _waitForNetwork(track, current.position);
     }
     if (error is NetworkError ||
-        error is AudioBackendError && error.category is NetworkError) {
+        error is AudioBackendError &&
+            error.category is NetworkError &&
+            !error.refused) {
       // 這一首的網址壞了，還是整個沒有網路？看的時候照舊顯示載入中。
       final checking = ++_generation;
       _phase = _Phase.resolving;

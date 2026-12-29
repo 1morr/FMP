@@ -2,8 +2,9 @@ import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/domain/audio_stream.dart';
 
 /// 向音源再要一次同一首的串流：網址過期或壞掉時用。要不到時丟錯誤分類；整個
-/// 沒有網路時不問音源，丟 [NetworkAway]。
-typedef RenewStream = Future<AudioStream> Function();
+/// 沒有網路時不問音源，丟 [NetworkAway]。[refused] 是伺服器有回應、明白拒絕（403）：
+/// 那就是有網路，直接問。
+typedef RenewStream = Future<AudioStream> Function({bool refused});
 
 /// 整個沒有網路，不是這一首的網址壞了（決定 0155）：值得等，不算失敗。
 class NetworkAway implements Exception {
@@ -164,6 +165,7 @@ class AudioBackendError implements Exception {
     this.category,
     this.detail, {
     this.worthReopening = true,
+    this.refused = false,
   }) : networkAway = false;
 
   /// 整個沒有網路，緩衝的也播完了：後端不再試，網路回來後由呼叫端重開。
@@ -171,6 +173,7 @@ class AudioBackendError implements Exception {
     : category = const NetworkError(),
       detail = 'the network is away',
       worthReopening = true,
+      refused = false,
       networkAway = true;
 
   final AppError category;
@@ -182,6 +185,9 @@ class AudioBackendError implements Exception {
   /// 還是拿不到，再載入也一樣。
   final bool worthReopening;
 
+  /// 伺服器有回應、明白拒絕：有網路，是這一首壞了，不用再看網路在不在。
+  final bool refused;
+
   /// 沒有網路，不是這一首壞了。
   final bool networkAway;
 
@@ -191,11 +197,17 @@ class AudioBackendError implements Exception {
       other.category.toString() == category.toString() &&
       other.detail == detail &&
       other.worthReopening == worthReopening &&
+      other.refused == refused &&
       other.networkAway == networkAway;
 
   @override
-  int get hashCode =>
-      Object.hash(category.toString(), detail, worthReopening, networkAway);
+  int get hashCode => Object.hash(
+    category.toString(),
+    detail,
+    worthReopening,
+    refused,
+    networkAway,
+  );
 
   @override
   String toString() => 'AudioBackendError($category: $detail)';

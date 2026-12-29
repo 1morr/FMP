@@ -207,7 +207,7 @@ void main() {
 
   group('without a network', () {
     var checks = 0;
-    Future<AudioStream> away() async {
+    Future<AudioStream> away({bool refused = false}) async {
       checks++;
       throw const NetworkAway();
     }

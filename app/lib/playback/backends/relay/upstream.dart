@@ -87,6 +87,9 @@ class Upstream {
   int _failures = 0;
   Stopwatch? _failing;
 
+  /// 這條串流的網址被明白拒絕過，之後還沒拿到資料：伺服器有回應，就是有網路。
+  bool _refused = false;
+
   /// [_url] 連著失敗幾次。
   int _urlFailures = 0;
 
@@ -156,7 +159,7 @@ class Upstream {
         await for (final chunk in response.timeout(_timings.answer)) {
           _failures = _urlFailures = 0;
           _failing = null;
-          _away = false;
+          _away = _refused = false;
           final wanted = min(chunk.length, stop - at + 1);
           at += wanted;
           yield wanted == chunk.length ? chunk : chunk.sublist(0, wanted);
@@ -166,6 +169,7 @@ class Upstream {
         if (at <= stop) throw const HttpException('closed early');
       } on _Refused catch (refused) {
         request?.abort();
+        _refused = true;
         if (!_nextUrl(stream, url, refused.reason)) {
           await _renewOrDie(stream, refused.reason);
         }
@@ -339,6 +343,7 @@ class Upstream {
             const NetworkError(),
             reason,
             worthReopening: false,
+            refused: _refused,
           ),
         );
       }
@@ -387,11 +392,12 @@ class Upstream {
     return _renewing ??= () async {
       try {
         if (!_away) _onEvent?.call('Renewing the stream: $reason');
-        final fresh = await _renew!();
+        final fresh = await _renew!(refused: _refused);
         if (fresh.segmentBase != used.segmentBase) _dieChanged();
         _ignoreExpiry = fresh.expiresSoon(_now());
         _stream = fresh;
         _url = fresh.url;
+        _refused = false;
         _urlFailures = 0;
       } finally {
         _renewing = null;
