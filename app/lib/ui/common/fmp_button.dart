@@ -14,7 +14,8 @@ enum FmpButtonVariant {
   tinted,
   gray,
 
-  /// 破壞性動作：danger 色 14% 的底。
+  /// 破壞性動作：danger 色實心底。它在玻璃上，紅字配淡紅底壓在很亮或很暗的
+  /// 封面上讀不清楚。
   danger,
 
   /// 沒有底的強調色字（`.btn-plain`），左右只留 8。
@@ -86,10 +87,7 @@ class _FmpButtonState extends State<FmpButton> {
         _hovered && enabled ? colors.fill2 : colors.fill,
         colors.label,
       ),
-      FmpButtonVariant.danger => (
-        colors.danger.withValues(alpha: .14),
-        colors.danger,
-      ),
+      FmpButtonVariant.danger => (colors.danger, colors.accentInk),
       FmpButtonVariant.plain => (const Color(0x00000000), colors.accent),
     };
     final sidePadding = widget.variant == FmpButtonVariant.plain

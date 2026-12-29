@@ -12,6 +12,11 @@ abstract final class FmpMotion {
   static const playerClose = Duration(milliseconds: 380);
   static const playerFade = Duration(milliseconds: 200);
 
+  /// 選單從按下的地方長出來（曲線 [springCurve]）、縮回去（曲線 [morphCurve]）；
+  /// 減少動態效果時直接出現。
+  static const menuOpen = Duration(milliseconds: 380);
+  static const menuClose = Duration(milliseconds: 200);
+
   /// 選取膠囊滑動與拉長、開關、播放頁頁面點點。
   static const spring = Duration(milliseconds: 520);
   static const springCurve = Cubic(.32, 1.28, .52, 1);

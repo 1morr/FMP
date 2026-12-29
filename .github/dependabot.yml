@@ -59,3 +59,35 @@ updates:
     ignore:
       - dependency-name: 'flutter_secure_storage'
         update-types: ['version-update:semver-major']
+
+  - package-ecosystem: 'pub'
+    directory: '/app'
+    schedule:
+      interval: 'weekly'
+    # Major bumps stay ungrouped. Same 0.x rule as the legacy pub entry above:
+    # Dependabot treats 0.9 -> 0.10 as minor, while pub treats it as breaking.
+    # app/test/tool/dependabot_config_test.dart fails when a 0.x direct
+    # dependency in app/pubspec.yaml is missing from exclude-patterns or has
+    # left 0.x.
+    groups:
+      pub-minor-and-patch:
+        patterns: ['*']
+        exclude-patterns:
+          - 'audio_service'
+          - 'audio_session'
+          - 'just_audio'
+        update-types: ['minor', 'patch']
+
+  - package-ecosystem: 'npm'
+    directory: '/app/plugins'
+    schedule:
+      interval: 'weekly'
+    # Same 0.x rule for npm: 0.28 -> 0.29 is breaking in semver, so 0.x direct
+    # dependencies in app/plugins/package.json stay out of the minor/patch
+    # group. Guarded by app/test/tool/dependabot_config_test.dart.
+    groups:
+      npm-minor-and-patch:
+        patterns: ['*']
+        exclude-patterns:
+          - 'esbuild'
+        update-types: ['minor', 'patch']

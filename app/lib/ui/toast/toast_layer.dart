@@ -74,6 +74,7 @@ class ToastLayer extends ConsumerWidget {
           // 出現與消失：淡入並往上 16，減少動態效果時只淡入淡出。
           child: AppearSwitcher(
             rise: 16,
+            glass: true,
             child: message == null
                 ? null
                 : Align(
@@ -165,12 +166,19 @@ class _Toast extends StatelessWidget {
         ],
       ],
     );
+    final page = ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation;
     return Semantics(
       liveRegion: true,
       container: true,
-      child: Glass(
-        variant: GlassVariant.thick,
-        radius: touch ? 26 : 22,
+      child: AnimatedBuilder(
+        animation: page,
+        builder: (context, child) => Glass(
+          variant: GlassVariant.thick,
+          // 播放頁打開、收起時整頁在淡，玻璃讀不到底下的畫面：那時不折射。
+          tier: page.isCompleted ? null : GlassTier.standard,
+          radius: touch ? 26 : 22,
+          child: child!,
+        ),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: touch ? 52 : 44),
           child: Padding(

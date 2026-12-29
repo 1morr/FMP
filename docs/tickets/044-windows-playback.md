@@ -2,7 +2,6 @@
 status: todo
 phase: 5
 feature: 播放控制
-blocked: 等擁有者把 Windows 測試機（winpc）開機
 ---
 # Windows 播放核心回歸（時間不前進、預載卡住、預載時崩潰）
 
@@ -13,6 +12,10 @@ blocked: 等擁有者把 Windows 測試機（winpc）開機
 ## Request
 
 （舊流程沒有留下用戶的原話。）
+
+> 當前Windows已經拿了回來，可以開始做。
+
+（2026-12-29。擁有者重裝了 `winpc` 的系統。）
 
 ## Done when
 
@@ -36,6 +39,10 @@ blocked: 等擁有者把 Windows 測試機（winpc）開機
 ## Notes
 
 - 舊編號：M1 票 19e
+- 2026-12-29：`winpc` 重裝過系統，開發環境也重新裝好（Flutter 3.47.5 在 `C:\src\flutter`、Visual Studio Build Tools 2026、Rust 1.101.0、Git）。舊的資料、log 與 minidump 都不在了。
+- 擁有者 2026-12-29 同意：在 `winpc` 上隨時可以開 App 測試，會跳視窗、搶前景、出聲都可以；擁有者說要用那台電腦就停。另外裝東西、改系統設定仍要先問。真滑鼠的兩項（播放列膠囊、標題列）擁有者 2026-12-29 同意現在就跑，只限這兩項、只點 FMP 的視窗。
+- 先做一件小事（單獨一個 commit）：共用裝置鎖拆成 Mac 與 `winpc` 兩把，Windows 測試時 Mac 上的工作不用等。2026-12-29 量到有命令為了等鎖停了 16 分鐘。
+- 票 074 正在改佇列與存檔（`queue_controller.dart`、`queue_saver.dart`、`queue_store.dart`），這張盡量只動 `lib/playback/backends/` 與 Windows 自己的那層。074 與 075 合併後，播放驗收在 Windows 重跑一次。
 - 舊票要先讀的：`docs/development.md`〈Windows（`winpc`）〉〈實跑驅動〉〈其他已知怪癖〉（winpc 的 Dart 偶發當掉）；ARCHITECTURE〈測試策略〉；票 11、12、13、15 的 Comments（各自的「Windows 跳過」那一行）；事實 W5、W13、K26；spec〈共同規則〉
 - 補驗清單（2026-11-18 起跳過的）：`persist_run` 接 `restore_run`；`refresh_run` 的 log；`next_time_run` 量切歌時間（中途按下一首 500 毫秒內、播完接下一首 300 毫秒內）；打開 `FMP_WINDOWS_SMTC` 編譯與實跑系統媒體控制；分 P；搜尋欄的 Tab 與 Shift+F10 要真的按鍵；真滑鼠的 `capsule_hover_run` 與標題列四顆鈕先問擁有者。各票的細節搜「Windows 跳過」。
 - 新畫面與新玻璃在 Windows 沒有編譯過，補驗時一起看。
@@ -53,4 +60,4 @@ blocked: 等擁有者把 Windows 測試機（winpc）開機
 
 ## 舊流程的紀錄
 
-等使用者：把 winpc 開機並說一聲可以用（2026-12-25 SSH 逾時）；修復要在它上面建置、開 App 測試，之前跑這類工作讓它藍屏過
+（2026-12-25 等擁有者把 winpc 開機；2026-12-29 可以用了。）
