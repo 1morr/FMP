@@ -30,3 +30,8 @@ MEASURE network_back_ms 597
 04:20 +8: 播不了之後再按播放：從剛才的位置
 04:50 +9: (tearDownAll)
 04:52 +9: All tests passed!
+
+# macOS，預載的下一首（單獨跑）
+MEASURE preload_played_ms 29946
+MEASURE network_back_ms 1554
+00:57 +1: All tests passed!

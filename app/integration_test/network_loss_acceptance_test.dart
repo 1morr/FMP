@@ -139,7 +139,7 @@ void main() {
     ],
     (w, l) async {
       w.play(l);
-      await w.sounding(0, from: const Duration(seconds: 12));
+      await w.sounding(0, from: const Duration(seconds: 12), seconds: 30);
       w.disconnect(Outage.refused);
       await w.sounding(1, seconds: 20);
       await w.until(
