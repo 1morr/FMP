@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:drift/native.dart';
+import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/storage.dart';
 import 'package:fmp/app/storage_notice.dart';
@@ -8,6 +10,9 @@ import 'package:fmp/data/database.dart';
 import 'package:fmp/data/queue_store.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/track.dart';
+
+import '../drift/app_database/generated/schema.dart';
+import '../drift/app_database/generated/schema_v6.dart' as v6;
 
 /// 啟動時開資料庫、讀回佇列（`main` 用 [openStorage]）。正常與讀不回來時
 /// 另存一份的路在 `test/playback/queue_persistence_test.dart`。
@@ -123,5 +128,70 @@ void main() {
     final reopened = AppDatabase.open(databaseFile());
     addTearDown(reopened.close);
     expect(await reopened.select(reopened.queueStates).get(), hasLength(1));
+  });
+
+  test('an upgrade that fails part way changes nothing: that time nothing is '
+      'saved, and the next try works', () async {
+    // 真的 schema 6，佔住最後一步要建的索引的名字。
+    final old = await SchemaVerifier(GeneratedHelper()).schemaAt(6);
+    old.rawDatabase
+      ..execute(
+        "INSERT INTO search_history_entries (query, searched_at) VALUES ('q', 1)",
+      )
+      ..execute('CREATE INDEX play_history_track ON queue_entries (title)')
+      ..execute('VACUUM INTO ?', [databaseFile().path]);
+    old.close();
+    final before = databaseFile().readAsBytesSync();
+
+    final failed = await openStorage(databaseFile(), log, now: () => now);
+    expect(failed.database, isNull);
+    expect(failed.notice, StorageNotice.databaseUnavailable);
+    expect(databaseFile().readAsBytesSync(), before);
+
+    final again = v6.DatabaseAtV6(NativeDatabase(databaseFile()));
+    await again.customStatement('DROP INDEX play_history_track');
+    await again.close();
+    final storage = await openStorage(databaseFile(), log, now: () => now);
+    addTearDown(storage.database!.close);
+    await log.close();
+    expect(storage.notice, isNull);
+    expect(
+      await storage.database!
+          .select(storage.database!.searchHistoryEntries)
+          .get(),
+      hasLength(1),
+    );
+  });
+
+  test('a database from a newer version is left alone', () async {
+    final first = AppDatabase.open(databaseFile());
+    await first.customStatement(
+      'PRAGMA user_version = ${first.schemaVersion + 1}',
+    );
+    await first.close();
+    final before = databaseFile().readAsBytesSync();
+
+    final storage = await openStorage(databaseFile(), log, now: () => now);
+    await log.close();
+    expect(storage.database, isNull);
+    expect(storage.notice, StorageNotice.databaseUnavailable);
+    expect(databaseFile().readAsBytesSync(), before);
+  });
+
+  test('a play history that cannot be read counts as none; the queue is '
+      'still there', () async {
+    final first = AppDatabase.open(databaseFile());
+    await QueueStore(first)
+        .write(SavedQueue(Queue.empty.add([track('a')]), Duration.zero));
+    await first.customStatement('DROP TABLE play_history_entries');
+    await first.close();
+
+    final storage = await openStorage(databaseFile(), log, now: () => now);
+    addTearDown(storage.database!.close);
+    await log.close();
+    expect(storage.recent, isEmpty);
+    expect(storage.saved!.queue.current!.track, track('a'));
+    expect(storage.notice, isNull);
+    expect(logText(), contains('ERROR Restoring the play history failed'));
   });
 }

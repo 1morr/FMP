@@ -14,6 +14,7 @@ import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/temporary_play.dart';
 import 'package:fmp/domain/track.dart';
+import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
@@ -21,6 +22,7 @@ import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/selection_action_bar.dart';
 import 'package:fmp/ui/common/track_row.dart';
+import 'package:fmp/ui/home/chart_section.dart';
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/queue/up_next.dart';
 import 'package:material_ui/material_ui.dart';
@@ -105,6 +107,7 @@ void main() {
     TemporaryPlay? temporary,
     PlaybackState? playback,
     bool reduceMotion = false,
+    List<Track> recent = const [],
   }) async {
     tester.view
       ..physicalSize = size
@@ -125,6 +128,7 @@ void main() {
           pluginHostProvider.overrideWith((_) => host),
           chartsProvider.overrideWith(() => charts),
           chartsClockProvider.overrideWithValue(() => now),
+          savedPlayHistoryProvider.overrideWithValue(recent),
           queueProvider.overrideWith(() => queue),
           if (playback != null)
             playbackProvider.overrideWith(() => _FixedPlayback(playback)),
@@ -347,7 +351,10 @@ void main() {
           '${reduced ? ' with reduced motion' : ''}', (tester) async {
         await start(tester, phone, reduceMotion: reduced);
         expect(
-          find.byType(AnimatedSize),
+          find.descendant(
+            of: find.byType(ChartSection),
+            matching: find.byType(AnimatedSize),
+          ),
           reduced ? findsNothing : findsOneWidget,
         );
       });
@@ -498,8 +505,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    bool onCharts() =>
-        FocusManager.instance.primaryFocus?.debugLabel == 'home charts';
+    bool onCharts() => FocusManager.instance.primaryFocus?.debugLabel == 'home';
 
     /// 按 Tab 走到榜上；走不到就失敗，不會一直按。
     Future<void> tabToCharts(WidgetTester tester) async {
@@ -768,6 +774,167 @@ void main() {
         expect(opacityAbove(tester, find.text('Song demo1')), 1);
       });
     }
+  });
+
+  group('recently played', () {
+    final eight = [for (var i = 1; i <= 8; i++) track('r$i')];
+    final title = find.text('最近播放');
+    Finder recentRows() => find.byWidgetPredicate(
+      (w) => w is TrackRow && w.track.ref.trackId.startsWith('r'),
+    );
+    void hear(WidgetTester tester, Track track) =>
+        ProviderScope.containerOf(tester.element(find.byType(HomePage)))
+            .read(playHistoryProvider.notifier)
+            .record(track);
+
+    testMac('is not there before anything was heard, and leaves no gap', (
+      tester,
+    ) async {
+      await start(tester, desktop);
+      expect(title, findsNothing);
+      final heading = find.descendant(
+        of: find.byType(HomePage),
+        matching: find.text('首頁'),
+      );
+      expect(
+        tester.getTopLeft(find.text('Demo 排行榜')).dy -
+            tester.getBottomLeft(heading.first).dy,
+        lessThan(32),
+      );
+    });
+
+    // 欄數、每欄幾首：三欄以上 2 首，不到三欄 3 首。
+    for (final (size, columns, rows) in [
+      (const Size(720, 560), 1, 3),
+      (const Size(1000, 800), 2, 3),
+      (const Size(1440, 900), 3, 2),
+      (const Size(2060, 1149), 4, 2),
+    ]) {
+      testMac('$size: $columns columns of $rows, down then across, above the '
+          'charts', (tester) async {
+        await start(tester, size, recent: eight);
+        expect(recentRows(), findsNWidgets(columns * rows));
+        Offset at(int n) => tester.getTopLeft(rowTitled('Song r$n'));
+        expect({
+          for (var i = 1; i <= columns * rows; i++) at(i).dx,
+        }, hasLength(columns));
+        expect(at(2).dx, at(1).dx);
+        expect(at(2).dy, greaterThan(at(1).dy));
+        expect(at(rows + 1 > columns * rows ? 1 : rows + 1).dy, at(1).dy);
+        expect(
+          tester.getTopLeft(title).dx,
+          tester.getTopLeft(find.text('Demo 排行榜')).dx,
+        );
+        expect(
+          tester.getTopLeft(title).dy,
+          lessThan(tester.getTopLeft(find.text('Demo 排行榜')).dy),
+        );
+      });
+    }
+
+    testWidgets('a phone lists three', (tester) async {
+      await start(tester, phone, recent: eight);
+      expect(recentRows(), findsNWidgets(3));
+    });
+
+    testMac('clicking one plays it temporarily', (tester) async {
+      await start(tester, desktop, recent: eight);
+      await tester.tap(rowTitled('Song r2'));
+      await tester.pump();
+      expect(queue.calls, ['temporary r2']);
+    });
+
+    testMac('the arrow keys walk from the recent ones into the chart, also '
+        'when a song is in both', (tester) async {
+      final both = track('demo1');
+      await start(tester, desktop, recent: [both]);
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await _settle(tester);
+      }
+
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(
+        () => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic,
+      );
+      Iterable<int?> focused() => tester
+          .widgetList<TrackRow>(find.byType(TrackRow))
+          .where((row) => row.focused)
+          .map((row) => row.rank);
+      for (var i = 0; i < 10 && focused().isEmpty; i++) {
+        await press(LogicalKeyboardKey.tab);
+      }
+      // 名次是 null 的是最近播放那一列。
+      expect(focused(), [null]);
+      await press(LogicalKeyboardKey.arrowDown);
+      expect(focused(), [1]);
+      await press(LogicalKeyboardKey.arrowDown);
+      expect(focused(), [2]);
+      await press(LogicalKeyboardKey.arrowUp);
+      await press(LogicalKeyboardKey.arrowUp);
+      expect(focused(), [null]);
+    });
+
+    testMac('a song selected in both places is added once', (tester) async {
+      await start(tester, desktop, recent: [track('demo1')]);
+      final both = rowTitled('Song demo1');
+      expect(both, findsNWidgets(2));
+      for (var i = 0; i < 2; i++) {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        await tester.tap(both.at(i));
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+        await _settle(tester);
+      }
+      expect(find.byType(SelectionActionBar), findsOneWidget);
+      await tester.tap(find.text('加入佇列'));
+      await _settle(tester);
+      expect(queue.calls, ['add demo1']);
+    });
+
+    for (final reduced in [false, true]) {
+      testMac(
+        'the first song heard makes room${reduced ? ' by fading '
+                  '(reduced motion)' : ' step by step'}',
+        (tester) async {
+          await start(tester, desktop, reduceMotion: reduced);
+          double chart() => tester.getTopLeft(find.text('Demo 排行榜')).dy;
+          final before = chart();
+          hear(tester, track('r1'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 140));
+          final midway = chart();
+          if (reduced) {
+            expect(
+              opacityAbove(tester, find.text('Song r1')),
+              inExclusiveRange(0, 1),
+            );
+          }
+          await _settle(tester);
+          expect(title, findsOneWidget);
+          expect(chart(), greaterThan(before));
+          if (!reduced) expect(midway, inExclusiveRange(before, chart()));
+        },
+      );
+    }
+
+    testMac('a song heard again moves to the front with a cross-fade', (
+      tester,
+    ) async {
+      await start(tester, desktop, recent: eight.take(3).toList());
+      hear(tester, track('r3'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 140));
+      expect(
+        opacityAbove(tester, find.text('Song r3').first),
+        inExclusiveRange(0, 1),
+      );
+      await _settle(tester);
+      expect(recentRows(), findsNWidgets(3));
+      Offset at(int n) => tester.getTopLeft(rowTitled('Song r$n'));
+      expect(at(3).dy, lessThan(at(1).dy));
+    });
   });
 }
 

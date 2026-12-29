@@ -17,6 +17,7 @@ import 'package:fmp/ui/common/source_error_card.dart';
 import 'package:fmp/ui/common/source_mark.dart';
 import 'package:fmp/ui/common/track_list.dart';
 import 'package:fmp/ui/common/track_row.dart';
+import 'package:fmp/ui/home/home_list.dart';
 import 'package:fmp/ui/search/search_parts.dart' show searchErrorReason;
 import 'package:material_ui/material_ui.dart';
 
@@ -54,7 +55,7 @@ class ChartSection extends ConsumerWidget {
     required VoidCallback this.onExpand,
     required VoidCallback this.onRetry,
     required ValueChanged<int> this.onColumns,
-    required TrackListController<TrackRef> this.list,
+    required HomeList this.list,
   });
 
   /// 插件還在載入，還不知道有哪些音源：只有骨架。
@@ -81,7 +82,7 @@ class ChartSection extends ConsumerWidget {
 
   /// 排版時告訴外面分成幾欄。
   final ValueChanged<int>? onColumns;
-  final TrackListController<TrackRef>? list;
+  final HomeList? list;
 
   static int columnsIn(double width) =>
       width >= _fourFrom ? 4 : (width / _columnMin).floor().clamp(1, 3);
@@ -103,7 +104,7 @@ class ChartSection extends ConsumerWidget {
       body = _Failed(source: source!, error: error, onRetry: onRetry!);
     } else {
       body = _rows(
-        (columns) => _split(columns, [
+        (columns) => split(columns, rowsPerColumn, [
           for (var i = 0; i < columns * rowsPerColumn; i++)
             _SkeletonRow(
               key: ValueKey(('chart skeleton', i + 1)),
@@ -153,14 +154,15 @@ class ChartSection extends ConsumerWidget {
     },
   );
 
-  static Widget _split(int columns, List<Widget> rows) => Row(
+  /// [rows] 分成 [columns] 欄，每欄 [perColumn] 列，先直後橫。
+  static Widget split(int columns, int perColumn, List<Widget> rows) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: FmpSpace.s4,
     children: [
       for (var c = 0; c < columns; c++)
         Expanded(
           child: Column(
-            children: rows.skip(c * rowsPerColumn).take(rowsPerColumn).toList(),
+            children: rows.skip(c * perColumn).take(perColumn).toList(),
           ),
         ),
     ],
@@ -174,10 +176,11 @@ class ChartSection extends ConsumerWidget {
   ) {
     Widget row(int i) {
       final track = tracks[i];
+      final HomeRow id = (chart: source!.manifest.id, track: track.ref);
       return TrackListRow(
         key: ValueKey(('chart', i, track.ref)),
         controller: list!,
-        id: track.ref,
+        id: id,
         builder: (context, state) => TrackRow(
           track: track,
           rank: i + 1,
@@ -186,15 +189,17 @@ class ChartSection extends ConsumerWidget {
           selected: state.selected,
           focused: state.focused,
           selectedRow: state.selectedRow,
-          onMenu: touch ? null : (at) => list!.openMenu(track.ref, at),
+          onMenu: touch ? null : (at) => list!.openMenu(id, at),
           onSelect: ({required toggle, required range}) =>
-              list!.click(track.ref, toggle: toggle, range: range),
+              list!.click(id, toggle: toggle, range: range),
         ),
       );
     }
 
     final shown = math.min(tracks.length, columns * rowsPerColumn);
-    final first = _split(columns, [for (var i = 0; i < shown; i++) row(i)]);
+    final first = split(columns, rowsPerColumn, [
+      for (var i = 0; i < shown; i++) row(i),
+    ]);
     if (columns > 1 || tracks.length <= shown) return first;
     final t = context.t.home;
     return Column(

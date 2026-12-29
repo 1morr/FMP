@@ -7,8 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/audio_backend_lifecycle.dart';
 import 'package:fmp/core/log/log.dart';
+import 'package:fmp/data/play_history_store.dart';
 import 'package:fmp/data/queue_store.dart';
 import 'package:fmp/domain/queue.dart';
+import 'package:fmp/domain/track.dart';
+import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_saver.dart';
 
@@ -34,6 +37,18 @@ class _Store implements QueueStore {
 
   @override
   Future<void> clear() async {}
+}
+
+class _HistoryStore implements PlayHistoryStore {
+  _HistoryStore(this.onRecord);
+
+  final Future<void> Function() onRecord;
+
+  @override
+  Future<void> record(Track track, DateTime at) => onRecord();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }
 
 /// 釋放時丟錯的後端。
@@ -86,10 +101,12 @@ void main() {
   Widget app(
     FakeAudioBackend Function() create, {
     QueueStore? store,
+    PlayHistoryStore? history,
     Log? logs,
   }) => ProviderScope(
     overrides: [
       audioBackendOverride(create),
+      if (history != null) playHistoryStoreProvider.overrideWithValue(history),
       if (store != null) ...[
         queueStoreProvider.overrideWithValue(store),
         logProvider.overrideWithValue(logs ?? log),
@@ -183,6 +200,66 @@ void main() {
     expect(store.written, hasLength(1));
     expect(logs.lines.single, contains('StateError'));
     expect(logs.lines.single, isNot(contains('secret')));
+  });
+
+  /// 佇列與播放紀錄的寫入都還沒好時要求結束。
+  Future<String? Function()> exitWhileSaving(
+    WidgetTester tester, {
+    required Future<void> Function() queue,
+    required Future<void> Function() history,
+  }) async {
+    await tester.pumpWidget(
+      app(
+        FakeAudioBackend.new,
+        store: _Store(queue),
+        history: _HistoryStore(history),
+      ),
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(SizedBox)),
+    );
+    container
+        .read(queueSaverProvider)!
+        .changed(Queue.empty.withRepeat(Repeat.all), null, Duration.zero);
+    container
+        .read(playHistoryProvider.notifier)
+        .record(
+          const Track(
+            ref: TrackRef(pluginId: 'p', trackId: 't'),
+            title: 'T',
+            author: 'A',
+          ),
+        );
+    String? answer;
+    unawaited(requestAppExit(tester).then((value) => answer = value));
+    await tester.pump();
+    return () => answer;
+  }
+
+  testWidgets('a play just heard is written before the app exits', (
+    tester,
+  ) async {
+    final answer = await exitWhileSaving(
+      tester,
+      queue: () async {},
+      history: () => Future<void>.delayed(const Duration(milliseconds: 500)),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(answer(), isNull);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(answer(), 'exit');
+  });
+
+  testWidgets('the queue and the history share one limit', (tester) async {
+    final answer = await exitWhileSaving(
+      tester,
+      queue: () => Completer<void>().future,
+      history: () => Completer<void>().future,
+    );
+    await tester.pump(exitSaveLimit - const Duration(milliseconds: 100));
+    expect(answer(), isNull);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(answer(), 'exit');
   });
 
   Future<ProviderContainer> pump(

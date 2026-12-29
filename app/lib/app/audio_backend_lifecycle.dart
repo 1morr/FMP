@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/playback/audio_backend.dart';
+import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_saver.dart';
 
@@ -63,15 +64,17 @@ class _ExitGuardState extends ConsumerState<ExitGuard> {
           .read(logProvider)
           .warning('Releasing the audio backend failed (${error.runtimeType})');
     }
-    await ref
-        .read(queueSaverProvider)
-        ?.idle
-        .timeout(
-          exitSaveLimit,
-          onTimeout: () => ref
-              .read(logProvider)
-              .warning('Quitting before the queue was saved'),
-        );
+    // 佇列與播放紀錄一起等，共用同一個上限。
+    await Future.wait([
+      ?ref.read(queueSaverProvider)?.idle,
+      ref.read(playHistoryProvider.notifier).idle,
+    ]).timeout(
+      exitSaveLimit,
+      onTimeout: () {
+        ref.read(logProvider).warning('Quitting before everything was saved');
+        return const [];
+      },
+    );
     return AppExitResponse.exit;
   }
 
