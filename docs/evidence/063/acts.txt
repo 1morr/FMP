@@ -1,0 +1,23 @@
+ok   nothing heard yet: no section 
+ok   three songs, the latest first ['BV1fake00027', 'BV1fake00026', 'BV1fake00025', 'BV1fake00020']
+ok   and that is what the page shows ['27', '26', '25', '20']
+ok   the same song twice: once, in front ['BV1fake00024', 'BV1fake00020', 'BV1fake00027', 'BV1fake00026', 'BV1fake00025']
+ok   but two plays in the database ['BV1fake00020', 'BV1fake00025', 'BV1fake00026', 'BV1fake00027', 'BV1fake00024', 'BV1fake00020', 'BV1fake00024']
+ok   playing from the recent ones leaves the queue alone ['BV1fake00026', ['BV1fake00020', 'BV1fake00021'], 0]
+ok   still there after a restart ['BV1fake00026', 'BV1fake00024', 'BV1fake00020', 'BV1fake00027', 'BV1fake00025']
+ok   opening the app plays nothing and records nothing 
+ok   repeating one song is a play every round, once on the page ['BV1fake00021', 'BV1fake00020', 'BV1fake00020']
+play: 9/9
+ok   queue, position, temporary play [40, 7, 'all', 'BV1fake1101', 83, 'paused']
+ok   settings dark
+ok   search history 12
+ok   no notice, no recent songs 
+ok   and once more after a restart 
+upgrade: 5/5
+ok   the arrow turns one row, covers pass under the side bar ['假的歌 20 一首標題有點長、用來看排版會不會截斷的歌', -704.0]
+ok   at the end the arrow does nothing ['假的歌 39 一首標題有點長、用來看排版會不會截斷的歌', 1100.0]
+ok   dragging moves it 217.83333333333167
+ok   a trackpad swipe moves it 151.16666666666697
+ok   scrolled away: the side bar is solid again 
+ok   and glass again when it is back 
+shelf: 6/6
