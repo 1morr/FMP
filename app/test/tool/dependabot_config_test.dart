@@ -177,6 +177,44 @@ flutter:
       });
     });
 
+    test('pubspec parser reads a 0.x version written on its own line', () {
+      const pubspec = '''
+dependencies:
+  flutter:
+    sdk: flutter
+  block_zero:
+    version: ^0.3.0
+  hosted_zero:
+    hosted: https://example.test
+    version: '>=0.2.0 <0.3.0' # inline comment
+  hosted_map_zero:
+    hosted:
+      name: other_name
+      url: https://example.test
+
+    # the version comes last
+    version: 0.4.0
+  block_one:
+    version: ^1.0.0
+  local_path:
+    path: ../local
+  from_git:
+    git:
+      url: https://example.test/repo.git
+      ref: v0.1.0
+
+dev_dependencies:
+  dev_block_zero:
+    version: "^0.1.2"
+''';
+      expect(zeroVersionPubDependencies(pubspec), {
+        'block_zero',
+        'hosted_zero',
+        'hosted_map_zero',
+        'dev_block_zero',
+      });
+    });
+
     test('package.json parser reads 0.x constraints from deps and devDeps', () {
       const pkg = '''
 {
@@ -278,23 +316,43 @@ DependabotGroup? minorAndPatchGroup(DependabotUpdate update) {
 Set<String> zeroVersionPubDependencies(String pubspec) {
   final names = <String>{};
   var inDependencies = false;
+  // 版本寫在下面幾行時：目前是哪個套件、它直接子鍵的縮排。
+  String? block;
+  int? blockIndent;
+
+  void add(String name, String constraint) {
+    if (RegExp(r'^(?:\^|>=?)?0\.\d').hasMatch(_unquote(constraint.trim()))) {
+      names.add(name);
+    }
+  }
 
   for (final rawLine in const LineSplitter().convert(pubspec)) {
-    final line = _stripComment(rawLine);
-    if (line.trim().isEmpty) continue;
+    final line = _stripComment(rawLine).trimRight();
+    if (line.isEmpty) continue;
     if (!line.startsWith(' ')) {
       inDependencies =
           line.startsWith('dependencies:') ||
           line.startsWith('dev_dependencies:');
+      block = null;
       continue;
     }
     if (!inDependencies) continue;
 
-    final match = RegExp(r'^  ([a-z0-9_]+):\s*(.+)$').firstMatch(line);
-    if (match == null) continue;
-    final constraint = _unquote(match.group(2)!.trim());
-    if (RegExp(r'^(?:\^|>=?)?0\.\d').hasMatch(constraint)) {
-      names.add(match.group(1)!);
+    final match = RegExp(r'^  ([a-z0-9_]+):(.*)$').firstMatch(line);
+    if (match != null) {
+      final value = match.group(2)!;
+      block = value.isEmpty ? match.group(1) : null;
+      blockIndent = null;
+      if (value.isNotEmpty) add(match.group(1)!, value);
+      continue;
+    }
+    if (block == null) continue;
+    final indent = line.length - line.trimLeft().length;
+    // 只認直接子鍵；`hosted:`、`git:` 底下更深的鍵不是版本。
+    if (indent != (blockIndent ??= indent)) continue;
+    final trimmed = line.trimLeft();
+    if (trimmed.startsWith('version:')) {
+      add(block, trimmed.substring('version:'.length));
     }
   }
   return names;
