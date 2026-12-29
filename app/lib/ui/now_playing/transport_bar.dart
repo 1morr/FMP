@@ -25,8 +25,10 @@ import 'package:material_ui/material_ui.dart';
 /// 〈中寬度〉）：玻璃膠囊本身是書脊式進度條；三欄，左邊封面、標題、音源符號
 /// ＋作者（點了打開播放頁），中間隨機、上一首、播放、下一首、循環，右邊
 /// 時間與佇列鈕。放不下時收掉時間；再窄（中寬度叫出佇列面板時）中間往
-/// 右靠，還不夠就收掉隨機與循環（播放頁也有）、佇列鈕（面板已經開著）與上一首，
-/// 曲名一直都在。歌詞、音量還沒有，不出現入口。
+/// 右靠，還不夠就依序收掉隨機與循環（播放頁也有）、佇列鈕（面板已經開著）、
+/// 上一首、下一首、封面，平板最窄時連播放也收；曲名一直都在。下一首起的幾樣
+/// 只在中寬度的面板旁邊才會收到，那時點外面關面板的那一層蓋在膠囊上，本來就
+/// 點不到。歌詞、音量還沒有，不出現入口。
 ///
 /// 滑鼠版（[touch] 是假）可以改進度：點或拖膠囊的空白處、拖折線，放開才
 /// 跳過去。滑鼠移到空白處時游標變成左右箭頭、折線加粗、滑鼠的位置畫一條淡
@@ -71,6 +73,9 @@ class _TransportBarState extends ConsumerState<TransportBar> {
 
   /// 左邊（封面與曲名）至少留這麼寬，曲名才讀得到幾個字。
   static const _infoWidth = 160.0;
+
+  /// 曲名最少留這麼寬（三個字上下）；再少就收掉下一首、封面、播放。
+  static const _minTitle = 40.0;
   static const _gap = 14.0;
   static const _buttonGap = 6.0;
 
@@ -122,7 +127,7 @@ class _TransportBarState extends ConsumerState<TransportBar> {
             letterSpacing: 0,
             color: colors.glassInk2,
           );
-          final info = ShellButton(
+          Widget info({required bool showCover}) => ShellButton(
             key: const Key('transport-open'),
             onTap: () => context.push(playerPath),
             tapHint: context.t.player.open,
@@ -130,16 +135,18 @@ class _TransportBarState extends ConsumerState<TransportBar> {
             builder: (context, _) => Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                FlyingCover(
-                  inPlayer: false,
-                  child: Cover(
-                    url: track.coverUrl,
-                    size: touch ? 48 : 44,
-                    radius: 10,
-                    crossFade: true,
+                if (showCover) ...[
+                  FlyingCover(
+                    inPlayer: false,
+                    child: Cover(
+                      url: track.coverUrl,
+                      size: touch ? 48 : 44,
+                      radius: 10,
+                      crossFade: true,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
+                  const SizedBox(width: 12),
+                ],
                 Flexible(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -202,8 +209,13 @@ class _TransportBarState extends ConsumerState<TransportBar> {
                         )
                         .clamp(0.0, 1.0);
                     final previous = width >= 420;
+                    final next = room - play - button >= cover + _minTitle;
+                    final showCover = next || room - play >= cover + _minTitle;
+                    final showPlay = room - play >= _minTitle;
                     final controls =
-                        play + ((previous ? 2 : 1) + 2 * modes) * button;
+                        (showPlay ? play : 0) +
+                        ((previous ? 1 : 0) + (next ? 1 : 0) + 2 * modes) *
+                            button;
                     // 平常中間的按鈕置中；左邊不到 [_infoWidth] 時往右靠。
                     final infoWidth = math.max(
                       (room - _gap - controls) / 2,
@@ -289,7 +301,7 @@ class _TransportBarState extends ConsumerState<TransportBar> {
                                 width: infoWidth,
                                 child: Align(
                                   alignment: Alignment.centerLeft,
-                                  child: info,
+                                  child: info(showCover: showCover),
                                 ),
                               ),
                               const SizedBox(width: _gap),
@@ -317,20 +329,23 @@ class _TransportBarState extends ConsumerState<TransportBar> {
                                     ),
                                     const SizedBox(width: _buttonGap),
                                   ],
-                                  PlayPauseButton(
-                                    playing: state.playing,
-                                    loading:
-                                        nowStateOf(state.status) ==
-                                        NowState.loading,
-                                    size: touch ? 50 : 38,
-                                    iconSize: 24,
-                                  ),
-                                  const SizedBox(width: _buttonGap),
-                                  SkipButton(
-                                    forward: true,
-                                    size: touch ? 44 : 32,
-                                    iconSize: 20,
-                                  ),
+                                  if (showPlay)
+                                    PlayPauseButton(
+                                      playing: state.playing,
+                                      loading:
+                                          nowStateOf(state.status) ==
+                                          NowState.loading,
+                                      size: touch ? 50 : 38,
+                                      iconSize: 24,
+                                    ),
+                                  if (next) ...[
+                                    const SizedBox(width: _buttonGap),
+                                    SkipButton(
+                                      forward: true,
+                                      size: touch ? 44 : 32,
+                                      iconSize: 20,
+                                    ),
+                                  ],
                                   if (modes > 0)
                                     _Shrinking(
                                       shown: modes,
