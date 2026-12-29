@@ -9,15 +9,16 @@ import 'acceptance/slice_api.dart';
 import 'acceptance/world.dart';
 
 /// 斷網與網址壞掉的驗收（決定 0155）：這個平台真的音訊後端，假的 CDN 與假的
-/// 音源照情境斷線。CDN 給資料的速度壓到比播放快一點，播放器才不會一次緩衝
+/// 音源照情境斷線。CDN 開頭給得快、之後只比播放快一點，播放器才不會一次緩衝
 /// 整首、斷網後幾秒就播完手上的。
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   WidgetsFlutterBinding.ensureInitialized();
   installNoNetworkGuard(allowLoopback: true);
 
-  Song song(String id, {int seconds = 180}) =>
-      Song('BV1ab411c7$id', seconds)..bytesPerSecond = 5000;
+  Song song(String id, {int seconds = 180}) => Song('BV1ab411c7$id', seconds)
+    ..bytesPerSecond = 3000
+    ..burst = 40000;
 
   void scenario(
     String name,

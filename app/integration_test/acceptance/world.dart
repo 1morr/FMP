@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show min;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -35,6 +36,28 @@ class Song {
   bool backupDown = false;
   int? cutAfter;
   int? bytesPerSecond;
+
+  /// 設了就是先一次給得出這麼多，用完才照 [bytesPerSecond]（所有連線合計），閒著
+  /// 會慢慢存回來：開播快，播放器手上又不會有一整首。
+  int? burst;
+  double _tokens = 0;
+  int _filledAt = -1000000;
+
+  Future<void> take(int bytes, int Function() ms) async {
+    while (true) {
+      if (_tokens < burst!) {
+        _tokens = min(
+          burst!.toDouble(),
+          _tokens + (ms() - _filledAt) * bytesPerSecond! / 1000,
+        );
+      }
+      _filledAt = ms();
+      if (_tokens >= bytes) break;
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    _tokens -= bytes;
+  }
+
   Duration apiDelay = Duration.zero;
   SliceTrack get track => SliceTrack(
     id: id,
@@ -50,10 +73,8 @@ class World implements NetworkCheck {
     List<Song> songs, {
     Duration api = Duration.zero,
   }) async {
-    final w = World._(await HttpServer.bind(InternetAddress.loopbackIPv4, 0));
-    w.songs = {for (final s in songs) s.id: s};
+    final w = await serve(songs);
     w.api = api;
-    w._server.listen((r) => unawaited(w._cdn(r).catchError((_) {})));
     w.slice = createSlice(
       SliceEnv(send: w.send, now: () => DateTime.now().add(w.skew)),
       network: w,
@@ -61,6 +82,14 @@ class World implements NetworkCheck {
     w._sub = w.slice.states.listen((s) {
       w.log.add((w.watch.elapsedMilliseconds, s));
     });
+    return w;
+  }
+
+  /// 只開假的音源與 CDN；播放由呼叫的人自己組（實跑開整個 App 時）。
+  static Future<World> serve(List<Song> songs) async {
+    final w = World._(await HttpServer.bind(InternetAddress.loopbackIPv4, 0));
+    w.songs = {for (final s in songs) s.id: s};
+    w._server.listen((r) => unawaited(w._cdn(r).catchError((_) {})));
     return w;
   }
 
@@ -225,7 +254,9 @@ class World implements NetworkCheck {
     final s = await r.response.detachSocket();
     _open.add(s);
     var left = end - start + 1, at = start, sent = 0;
-    final chunk = song.bytesPerSecond == null
+    final chunk = song.burst != null
+        ? 1024
+        : song.bytesPerSecond == null
         ? 64 * 1024
         : song.bytesPerSecond! ~/ 20;
     try {
@@ -242,12 +273,13 @@ class World implements NetworkCheck {
         final cut = song.cutAfter;
         if (cut != null && sent >= cut) break;
         final n = left < chunk ? left : chunk;
+        if (song.burst != null) await song.take(n, () => ms);
         s.add(Uint8List.sublistView(body, at, at + n));
         await s.flush();
         at += n;
         left -= n;
         sent += n;
-        if (song.bytesPerSecond != null)
+        if (song.bytesPerSecond != null && song.burst == null)
           await Future<void>.delayed(const Duration(milliseconds: 50));
       }
     } catch (_) {
@@ -277,7 +309,13 @@ class World implements NetworkCheck {
     if (api) apiOutage = how;
   }
 
-  void reconnect() => cdnOutage = apiOutage = null;
+  /// 網路回來；[Song.burst] 的那首先給得出這麼多，夠播放器從開頭開檔再跳到中間。
+  void reconnect() {
+    cdnOutage = apiOutage = null;
+    for (final song in songs.values) {
+      song._tokens = 90000;
+    }
+  }
 
   /// 之前給的網址全部失效，時鐘往前 3 小時。
   void expire({bool clock = true}) {
