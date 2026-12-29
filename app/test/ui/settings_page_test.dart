@@ -11,7 +11,7 @@ import 'package:fmp/data/settings_store.dart';
 import 'package:fmp/data/queue_store.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/track.dart';
-import 'package:fmp/playback/queue_controller.dart';
+import 'package:fmp/app/i18n/language.dart';
 import 'package:fmp/playback/queue_saver.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/home/home_page.dart';
@@ -136,19 +136,29 @@ void main() {
   };
 
   group('phone', () {
-    testWidgets('lists only appearance and playback', (tester) async {
+    testWidgets('lists only appearance; with nothing to set for playback that '
+        'section is gone', (tester) async {
       await start(tester, phone);
 
-      for (final text in ['外觀', '語言', '玻璃效果', '播放', '臨時播放結束後']) {
+      for (final text in ['外觀', '語言', '玻璃效果']) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
-      for (final text in ['強調色', '帳號', '插件', '音質', '歌詞', '儲存空間', '關於']) {
+      for (final text in [
+        '播放',
+        '臨時播放結束後',
+        '強調色',
+        '帳號',
+        '插件',
+        '音質',
+        '歌詞',
+        '儲存空間',
+        '關於',
+      ]) {
         expect(find.text(text), findsNothing, reason: text);
       }
       // 列尾是目前的值。
       expect(find.textContaining('跟隨系統（'), findsOneWidget);
       expect(find.text('完整'), findsOneWidget);
-      expect(find.text('倒退 10 秒'), findsOneWidget);
     });
 
     testWidgets('the language menu switches every string at once', (
@@ -224,14 +234,14 @@ void main() {
             FocusHighlightStrategy.automatic,
       );
       await start(tester, phone);
-      await tap(tester, find.text('臨時播放結束後'));
+      await tap(tester, find.text('語言'));
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
       await mouse.addPointer(location: Offset.zero);
-      await mouse.moveTo(tester.getCenter(menuItem('不倒退')));
+      await mouse.moveTo(tester.getCenter(menuItem('繁體中文')));
       await tester.pumpAndSettle();
 
-      final lit = litAround('不倒退');
+      final lit = litAround('繁體中文');
       final box = tester.getRect(lit.first);
       final menu = tester.getRect(
         find.ancestor(of: lit.first, matching: find.byType(Glass)).first,
@@ -242,31 +252,7 @@ void main() {
           tester.widget<DecoratedBox>(lit.first).decoration as BoxDecoration;
       expect(decoration.borderRadius, BorderRadius.circular(16));
       // 字的位置不變。
-      expect(tester.getTopLeft(find.text('不倒退')).dx - menu.left, 16);
-    });
-
-    testWidgets('the rewind menu offers the old choices and sets the '
-        'temporary play rewind', (tester) async {
-      await start(tester, phone);
-
-      await tap(tester, find.text('臨時播放結束後'));
-      for (final option in [
-        '從頭播',
-        '不倒退',
-        '倒退 3 秒',
-        '倒退 5 秒',
-        '倒退 15 秒',
-        '倒退 30 秒',
-      ]) {
-        expect(find.text(option), findsOneWidget, reason: option);
-      }
-      await tap(tester, menuItem('倒退 30 秒'));
-
-      expect(
-        containerOf(tester).read(temporaryPlayRewindProvider),
-        const Duration(seconds: 30),
-      );
-      expect(find.text('倒退 30 秒'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('繁體中文')).dx - menu.left, 16);
     });
 
     testWidgets('opens with the saved settings', (tester) async {
@@ -278,6 +264,7 @@ void main() {
           // 舊版選過的強調色：不出錯，回到黑白。
           'appearance.accent': 'violet',
           'appearance.glass': 'lite',
+          // 舊版存的「臨時播放結束後」：沒有這個設定了，打開不出錯。
           'playback.temporaryPlayRewindSeconds': '5',
         },
       );
@@ -288,7 +275,6 @@ void main() {
         const Color(0xFFFFFFFF),
       );
       expect(glassTiers(tester), {GlassTier.standard});
-      expect(find.text('倒退 5 秒'), findsOneWidget);
     });
   });
 
@@ -296,10 +282,20 @@ void main() {
     testMac('shows every setting on one page', (tester) async {
       await start(tester, desktop);
 
-      for (final text in ['外觀', '語言', '玻璃效果', '播放', '臨時播放結束後']) {
+      for (final text in ['外觀', '語言', '玻璃效果']) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
-      for (final text in ['強調色', '帳號', '插件', '歌詞', '匯入歌單', '儲存空間', '關於']) {
+      for (final text in [
+        '播放',
+        '臨時播放結束後',
+        '強調色',
+        '帳號',
+        '插件',
+        '歌詞',
+        '匯入歌單',
+        '儲存空間',
+        '關於',
+      ]) {
         expect(find.text(text), findsNothing, reason: text);
       }
     });
@@ -405,25 +401,19 @@ void main() {
     testWidgets('resizing the window closes an open menu and keeps the '
         'setting', (tester) async {
       await start(tester, const Size(1280, 800));
-      await tap(tester, find.text('臨時播放結束後'));
-      expect(menuItem('從頭播'), findsOneWidget);
+      await tap(tester, find.text('語言'));
+      expect(menuItem('繁體中文'), findsOneWidget);
 
       tester.view.physicalSize = const Size(1279, 800);
       await tester.pump();
       await tester.pump();
-      expect(find.text('從頭播'), findsNothing);
-      expect(
-        containerOf(tester).read(temporaryPlayRewindProvider),
-        const Duration(seconds: 10),
-      );
+      expect(find.text('繁體中文'), findsNothing);
+      expect(containerOf(tester).read(languageProvider), isNull);
 
       // 關掉之後還能再打開。
-      await tap(tester, find.text('臨時播放結束後'));
-      await tap(tester, menuItem('不倒退'));
-      expect(
-        containerOf(tester).read(temporaryPlayRewindProvider),
-        Duration.zero,
-      );
+      await tap(tester, find.text('語言'));
+      await tap(tester, menuItem('繁體中文'));
+      expect(containerOf(tester).read(languageProvider), AppLocale.zhTw);
     });
 
     // 擁有者 2026-12-27：最大化時設定比播放列偏左。
@@ -523,31 +513,14 @@ void main() {
             reason: name,
           );
         }
-        expect(visits.keys, {
-          '跟隨系統',
-          '淺色',
-          '深色',
-          '語言',
-          '完整',
-          '輕量',
-          '關閉',
-          '臨時播放結束後',
-        });
+        expect(visits.keys, {'跟隨系統', '淺色', '深色', '語言', '完整', '輕量', '關閉'});
         expect(visits.values, everyElement(greaterThanOrEqualTo(2)));
       });
     }
 
-    const rewinds = [
-      '從頭播',
-      '不倒退',
-      '倒退 3 秒',
-      '倒退 5 秒',
-      '倒退 10 秒',
-      '倒退 15 秒',
-      '倒退 30 秒',
-    ];
+    const languages = ['跟隨系統', '繁體中文', '简体中文', 'English'];
     List<String> litItems() => [
-      for (final text in rewinds)
+      for (final text in languages)
         if (litAround(text).evaluate().isNotEmpty) text,
     ];
 
@@ -559,42 +532,42 @@ void main() {
       useKeyboard();
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
-      await mouse.addPointer(location: tester.getCenter(find.text('臨時播放結束後')));
-      await mouse.down(tester.getCenter(find.text('臨時播放結束後')));
+      await mouse.addPointer(location: tester.getCenter(find.text('語言')));
+      await mouse.down(tester.getCenter(find.text('語言')));
       await mouse.up();
       await settle(tester);
-      expect(menuItem('不倒退'), findsOneWidget);
+      expect(menuItem('繁體中文'), findsOneWidget);
       expect(litItems(), isEmpty);
 
-      await mouse.moveTo(tester.getCenter(menuItem('倒退 3 秒')));
+      await mouse.moveTo(tester.getCenter(menuItem('English')));
       await settle(tester);
-      expect(litItems(), ['倒退 3 秒']);
+      expect(litItems(), ['English']);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await settle(tester);
-      expect(litItems(), ['倒退 5 秒']);
+      expect(litItems(), ['简体中文']);
 
       // 移開之後沒有東西亮著，↩ 也不會選到什麼。
-      await mouse.moveTo(tester.getCenter(menuItem('倒退 15 秒')));
+      await mouse.moveTo(tester.getCenter(menuItem('繁體中文')));
       await settle(tester);
-      expect(litItems(), ['倒退 15 秒']);
+      expect(litItems(), ['繁體中文']);
       await mouse.moveTo(Offset.zero);
       await settle(tester);
       expect(litItems(), isEmpty);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await settle(tester);
-      expect(menuItem('不倒退'), findsOneWidget);
+      expect(menuItem('繁體中文'), findsOneWidget);
 
       // 方向鍵從目前選到的那項開始；Esc 不管亮不亮都關得掉。
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await settle(tester);
-      expect(litItems(), ['倒退 10 秒']);
-      await mouse.moveTo(tester.getCenter(menuItem('不倒退')));
+      expect(litItems(), ['跟隨系統']);
+      await mouse.moveTo(tester.getCenter(menuItem('繁體中文')));
       await mouse.moveTo(Offset.zero);
       await settle(tester);
       expect(litItems(), isEmpty);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(tester);
-      expect(find.text('不倒退'), findsNothing);
+      expect(find.text('繁體中文'), findsNothing);
     });
 
     testMac('a menu opened with the keyboard lights the chosen item', (
@@ -603,7 +576,7 @@ void main() {
       await start(tester, desktop);
       useKeyboard();
       final row = find
-          .ancestor(of: find.text('臨時播放結束後'), matching: find.byType(FocusRing))
+          .ancestor(of: find.text('語言'), matching: find.byType(FocusRing))
           .first;
       for (var i = 0; i < 40 && !tester.widget<FocusRing>(row).visible; i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -611,7 +584,7 @@ void main() {
       }
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await settle(tester);
-      expect(litItems(), ['倒退 10 秒']);
+      expect(litItems(), ['跟隨系統']);
     });
 
     testMac('Enter chooses the focused theme', (tester) async {
@@ -653,17 +626,19 @@ void main() {
   });
 
   testMac('a new value cross-fades with the old one', (tester) async {
-    await start(tester, desktop);
-    await tap(tester, find.text('倒退 10 秒'));
-    await tester.tap(menuItem('倒退 15 秒'));
+    tester.platformDispatcher.localesTestValue = const [Locale('zh', 'TW')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    await start(tester, desktop, saved: {'appearance.language': 'zh-TW'});
+    await tap(tester, find.text('繁體中文'));
+    await tester.tap(menuItem('跟隨系統'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('倒退 10 秒'), findsWidgets);
-    expect(find.text('倒退 15 秒'), findsWidgets);
+    expect(find.text('繁體中文'), findsWidgets);
+    expect(find.text('跟隨系統（繁體中文）'), findsWidgets);
 
     await settle(tester);
-    expect(find.text('倒退 10 秒'), findsNothing);
-    expect(find.text('倒退 15 秒'), findsOneWidget);
+    expect(find.text('繁體中文'), findsNothing);
+    expect(find.text('跟隨系統（繁體中文）'), findsOneWidget);
   });
 }
 

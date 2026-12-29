@@ -436,7 +436,7 @@ class _Run {
     }
     await _wait(1500);
     await _measure('long_track', () => _wait(5000));
-    await _queue.returnToQueue();
+    await _queue.next();
     await _wait(500);
   }
 

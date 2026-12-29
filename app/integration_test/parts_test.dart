@@ -21,7 +21,7 @@ import '../test/support/shell.dart';
 
 /// M1 的主要流程（票 15）：搜尋、從選單把一首加入佇列並開始播，臨時播放
 /// 一支兩個分 P 的影片（點父列，整組當成一首），兩個分 P 在這個平台真的
-/// 音訊後端上依序播完，才回到佇列原本那首、倒退 10 秒接著播。
+/// 音訊後端上依序播完，才回到佇列原本那首、從頭播。
 ///
 /// 零聯網：插件的請求重播假的回應；佇列那首的串流指向 60 秒的
 /// [LocalAudioServer]，分 P 的指向 3 秒的，等得到播完。
@@ -195,7 +195,7 @@ void main() {
     await tester.tap(find.text('加入佇列'));
     await pumpFor(const Duration(milliseconds: 400));
     await waitUntil(() => playing('佇列那首'), reason: 'queue track plays');
-    // 播到 30 秒再離開，回來時從 20 秒接著播。
+    // 播到 30 秒再離開，回來時從頭播。
     await tester.runAsync(
       () => container
           .read(playbackProvider.notifier)
@@ -216,34 +216,27 @@ void main() {
     expect(container.read(temporaryPlayProvider), isNotNull);
     expect(container.read(queueProvider).current!.track.title, '佇列那首');
 
-    // 整組播完才回佇列原本那首，倒退 10 秒。
+    // 整組播完才回佇列原本那首，從頭播。
     await waitUntil(
       () => playing('佇列那首'),
       seconds: 45,
       reason: 'back to the queue track',
     );
     expect(container.read(temporaryPlayProvider), isNull);
-    // 幾秒內要落在 20 秒附近（從頭播的話 5 秒內到不了 19 秒）。第二段是
-    // 自己接過去的，回佇列也是，這時馬上 seek 曾讓 AVPlayer 停在 0:00（事實
-    // K34）。
-    await waitUntil(
-      () {
-        final at = playback()!.position;
-        return at >= const Duration(seconds: 19) &&
-            at < const Duration(seconds: 28);
-      },
-      seconds: 5,
-      reason: 'resumed 10 s before 0:30, at ${playback()!.position}',
-    );
+    // 離開時播到 0:30；接著那裡播的話不會在 10 秒以前。
+    expect(playback()!.position, lessThan(const Duration(seconds: 10)));
 
     // 臨時播放沒有動佇列，只有原本那首，後面沒有別的。
     await openQueue(tester);
     await waitFor(find.byType(UpNext));
     final page = find.byType(UpNext);
-    expect(
-      find.descendant(of: page, matching: find.text(t.player.nothingNext)),
-      findsOneWidget,
+    // 寬視窗的面板本來就開著，等它畫到回佇列之後的那一格。
+    final nothingNext = find.descendant(
+      of: page,
+      matching: find.text(t.player.nothingNext),
     );
+    await waitFor(nothingNext);
+    expect(nothingNext, findsOneWidget);
     expect(find.descendant(of: page, matching: find.text('第一段')), findsNothing);
     expect(container.read(queueProvider).entries, hasLength(1));
     expect(

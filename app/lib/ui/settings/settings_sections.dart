@@ -5,7 +5,6 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/appearance.dart';
 import 'package:fmp/app/theme/theme.dart';
-import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/ui/common/glass_menu.dart';
 import 'package:fmp/ui/settings/settings_controls.dart';
 import 'package:fmp/ui/settings/settings_previews.dart';
@@ -41,12 +40,6 @@ String glassHint(Translations t, GlassTier tier) => switch (tier) {
   GlassTier.refract => t.settings.glassFullHint,
   GlassTier.standard => t.settings.glassLiteHint,
   GlassTier.minimal => t.settings.glassOffHint,
-};
-
-String rewindLabel(Translations t, Duration rewind) => switch (rewind) {
-  TemporaryPlayRewind.fromStart => t.settings.rewindStart,
-  Duration.zero => t.settings.rewindNone,
-  _ => t.settings.rewindSeconds(seconds: rewind.inSeconds),
 };
 
 // ---------------------------------------------------------------- 選單
@@ -233,54 +226,6 @@ class GlassSection extends ConsumerWidget {
                 preview: GlassPreview(tier, context.fmpColors),
                 onTap: () => ref.read(glassEffectProvider.notifier).set(tier),
               ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-/// 播放：臨時播放結束後從哪裡接著播。
-class PlaybackSection extends ConsumerWidget {
-  const PlaybackSection({
-    super.key,
-    required this.style,
-    required this.twoColumns,
-    required this.phone,
-  });
-
-  final SettingsStyle style;
-  final bool twoColumns;
-  final bool phone;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.t;
-    final current = ref.watch(temporaryPlayRewindProvider);
-    return SettingsSection(
-      title: t.settings.playback,
-      style: style,
-      twoColumns: twoColumns,
-      children: [
-        SettingsGroup(
-          style: style,
-          children: [
-            _MenuRow<Duration>(
-              style: style,
-              icon: phone ? FmpIcons.history : null,
-              title: t.settings.rewind,
-              detail: t.settings.rewindHint,
-              value: rewindLabel(t, current),
-              items: () => [
-                for (final option in TemporaryPlayRewind.options)
-                  GlassMenuItem(
-                    value: option,
-                    label: rewindLabel(t, option),
-                    checked: option == current,
-                  ),
-              ],
-              onChosen: ref.read(temporaryPlayRewindProvider.notifier).set,
-            ),
           ],
         ),
       ],

@@ -142,7 +142,7 @@ void main() {
       await closeQueue(tester);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await run.wait(const Duration(seconds: 1));
-      await queue.returnToQueue();
+      await queue.next();
       playback.stay(PlaybackStatus.playing, const Duration(minutes: 1));
 
       await openSearch(tester);

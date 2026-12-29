@@ -257,22 +257,6 @@ void main() {
       expect(find.byKey(const Key('queue-button')), findsNothing);
     });
 
-    queueTest('the interrupted track hides where it stopped when it will '
-        'start over', (tester) async {
-      await start(tester, detoured: true);
-      expect(tester.widget<TrackRow>(rowOf('Song 21')).pausedAt, isNotNull);
-      final tall = tester.getSize(rowOf('Song 21')).height;
-
-      await container
-          .read(temporaryPlayRewindProvider.notifier)
-          .set(TemporaryPlayRewind.fromStart);
-      await tester.pumpAndSettle();
-      expect(tester.widget<TrackRow>(rowOf('Song 21')).pausedAt, isNull);
-      expect(tester.getSize(rowOf('Song 21')).height, TrackRow.height66);
-      expect(tall, greaterThan(TrackRow.height66));
-      expect(shown(tester).first, 'Song 21');
-    });
-
     queueTest('only builds the rows near the ones on screen', (tester) async {
       await start(tester, count: 1200, current: 600);
       expect(
@@ -502,30 +486,41 @@ void main() {
   });
 
   group('temporary play', () {
-    queueTest('the interrupted track comes first, with where it stopped and '
-        'no extra words', (tester) async {
+    queueTest('the interrupted track comes first and looks like any other', (
+      tester,
+    ) async {
       await start(tester, detoured: true);
       expect(shown(tester).take(2), ['Song 21', 'Song 22']);
-      // 停在 1:36，回來時倒退 10 秒。
+      final row = rowOf('Song 21');
+      expect(tester.getSize(row).height, TrackRow.height66);
+      expect(tester.widget<TrackRow>(row).dim, isFalse);
       expect(
-        find.descendant(
-          of: rowOf('Song 21'),
-          matching: find.text('1:26 / 3:00'),
-        ),
+        find.descendant(of: row, matching: find.text('3:00')),
         findsOneWidget,
       );
-      expect(tester.getSize(rowOf('Song 21')).height, 72);
-      expect(tester.getSize(rowOf('Song 22')).height, 66);
-      expect(find.textContaining('臨時'), findsNothing);
+      expect(find.textContaining('/ 3:00'), findsNothing);
+      // 滑過去時和別列一樣有移除與拖動。
+      await hover(tester, 'Song 21');
+      expect(find.byKey(const Key('queue-drag-handle')), findsOneWidget);
     });
 
-    queueTest('clicking the interrupted track goes back to it', (tester) async {
+    queueTest('clicking the interrupted track starts it over', (tester) async {
       await start(tester, detoured: true);
       await tester.tap(rowOf('Song 21'));
       await tester.pumpAndSettle();
       expect(playback.played, [song(21)]);
-      expect(playback.from, const Duration(minutes: 1, seconds: 26));
+      expect(playback.from, Duration.zero);
       expect(container.read(temporaryPlayProvider), isNull);
+    });
+
+    queueTest('＋ shows a check for a track that is already the next one', (
+      tester,
+    ) async {
+      await start(tester);
+      await container.read(queueProvider.notifier).playTemporarily(song(21));
+      playback.set(paused(song(21)));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('已在佇列裡'), findsOneWidget);
     });
 
     queueTest('＋ puts the track last without touching what plays or what '
@@ -556,34 +551,132 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 60));
         final moved = tester.getTopLeft(rowOf('Song 22')).dy - top;
-        expect(moved, reduced ? 72 : inExclusiveRange(0, 72));
+        expect(moved, reduced ? 66 : inExclusiveRange(0, 66));
         await tester.pumpAndSettle();
-        expect(tester.getTopLeft(rowOf('Song 22')).dy - top, 72);
+        expect(tester.getTopLeft(rowOf('Song 22')).dy - top, 66);
       });
     }
 
-    queueTest('nothing can be dragged in front of the interrupted track', (
-      tester,
-    ) async {
+    for (final (name, size) in [('mouse', desktop), ('touch', phone)]) {
+      queueTest('$name: a track dropped above the interrupted one stays there, '
+          'without flashing below it', (tester) async {
+        await start(tester, size: size, detoured: true);
+        final height = tester.getSize(rowOf('Song 22')).height;
+        final top = tester.getTopLeft(rowOf('Song 21')).dy;
+        final Offset from;
+        if (size == phone) {
+          from = tester.getCenter(rowOf('Song 23'));
+        } else {
+          await hover(tester, 'Song 23');
+          from = tester.getCenter(find.byKey(const Key('queue-drag-handle')));
+        }
+        final drag = await tester.startGesture(
+          from,
+          kind: size == phone
+              ? PointerDeviceKind.touch
+              : PointerDeviceKind.mouse,
+        );
+        await tester.pump(kLongPressTimeout);
+        for (var i = 0; i < 12; i++) {
+          // 浮起的那列不碰到清單上緣，清單才不會自己往上捲。
+          await drag.moveBy(Offset(0, -height * 1.7 / 12));
+          await tester.pump(const Duration(milliseconds: 40));
+        }
+        await tester.pump(const Duration(milliseconds: 400));
+        await drag.up();
+        // 放下之後的每一格都停在放下的地方。
+        for (var frame = 0; frame < 30; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          if (frame > 20) {
+            expect(
+              tester.getTopLeft(rowOf('Song 23')).dy,
+              moreOrLessEquals(top, epsilon: 1),
+              reason: 'frame $frame',
+            );
+          }
+        }
+        await tester.pumpAndSettle();
+        expect(shown(tester).take(3), ['Song 23', 'Song 21', 'Song 22']);
+        expect(order().sublist(19, 24), [
+          'Song 20',
+          'Song 23',
+          'Song 21',
+          'Song 22',
+          'Song 24',
+        ]);
+        expect(current(), 'Song 23');
+      });
+
+      queueTest('$name: the interrupted track can be dragged to the end of '
+          'what comes next', (tester) async {
+        await start(tester, size: size, count: 23, detoured: true);
+        final height = tester.getSize(rowOf('Song 22')).height;
+        final Offset from;
+        if (size == phone) {
+          from = tester.getCenter(rowOf('Song 21'));
+        } else {
+          await hover(tester, 'Song 21');
+          from = tester.getCenter(find.byKey(const Key('queue-drag-handle')));
+        }
+        final drag = await tester.startGesture(
+          from,
+          kind: size == phone
+              ? PointerDeviceKind.touch
+              : PointerDeviceKind.mouse,
+        );
+        await tester.pump(kLongPressTimeout);
+        for (var i = 0; i < 12; i++) {
+          await drag.moveBy(Offset(0, height * 2.4 / 12));
+          await tester.pump(const Duration(milliseconds: 40));
+        }
+        await tester.pump(const Duration(milliseconds: 400));
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(order().sublist(20), ['Song 22', 'Song 23', 'Song 21']);
+        expect(current(), 'Song 22');
+        expect(shown(tester).take(3), ['Song 22', 'Song 23', 'Song 21']);
+      });
+    }
+
+    queueTest('keyboard: ⌥↓ moves the interrupted track and ⌥↑ moves another '
+        'in front of it', (tester) async {
       await start(tester, detoured: true);
-      await hover(tester, 'Song 23');
-      final drag = await tester.startGesture(
-        tester.getCenter(find.byKey(const Key('queue-drag-handle'))),
-        kind: PointerDeviceKind.mouse,
-      );
-      for (var i = 0; i < 20; i++) {
-        await drag.moveBy(const Offset(0, -14));
-        await tester.pump(const Duration(milliseconds: 20));
+      Future<void> alt(LogicalKeyboardKey key) async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+        await tester.sendKeyEvent(key);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+        await tester.pumpAndSettle();
       }
-      await drag.up();
-      await tester.pumpAndSettle();
+
+      Future<void> select(String title) async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        await tester.tap(rowOf(title));
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+        await tester.pumpAndSettle();
+      }
+
+      await select('Song 21');
+      await alt(LogicalKeyboardKey.arrowDown);
+      expect(shown(tester).take(2), ['Song 22', 'Song 21']);
+      expect(current(), 'Song 22');
+      await alt(LogicalKeyboardKey.arrowUp);
+      // 選取的列捲到看得清楚的地方，上面露出一點播過的，所以比位置。
       expect(current(), 'Song 21');
-      expect(order().sublist(19, 24), [
+      expect(
+        tester.getTopLeft(rowOf('Song 21')).dy,
+        lessThan(tester.getTopLeft(rowOf('Song 22')).dy),
+      );
+      await alt(LogicalKeyboardKey.arrowDown);
+      await alt(LogicalKeyboardKey.arrowDown);
+      expect(order().sublist(20, 23), ['Song 22', 'Song 23', 'Song 21']);
+      // 接下來的第一首再往上就是播過的那一段，不過去。
+      await select('Song 22');
+      await alt(LogicalKeyboardKey.arrowUp);
+      expect(order().sublist(19, 23), [
         'Song 20',
-        'Song 21',
-        'Song 23',
         'Song 22',
-        'Song 24',
+        'Song 23',
+        'Song 21',
       ]);
     });
   });
