@@ -107,10 +107,12 @@ void main() {
       httpAdapter: FakeHttp((_) async {
         asks++;
         onAsk?.call();
+        // 斷網時發出的，網路回來了也救不回那條連線。
+        final up = sourceUp;
         if (answerAfter > Duration.zero) {
           await Future<void>.delayed(answerAfter);
         }
-        if (!sourceUp) throw const SocketException('down');
+        if (!up) throw const SocketException('down');
         return const FakeResponse(200);
       }),
     );
@@ -426,6 +428,133 @@ void main() {
     expect(current()!.track, b);
     expect(waiting(), isTrue);
     expect(backend.loaded, isEmpty);
+  });
+
+  group('a source asked without a network that hangs until its connection '
+      'times out: once the network is back, playing that track again plays '
+      'it', () {
+    /// 斷網時點 a（音源過很久才報連不上），[leave] 離開它；網路回來後 [back]
+    /// 再播它。不能接到卡住的那次而當成播不了。
+    Future<void> check({
+      required Future<void> Function() leave,
+      required Future<void> Function() back,
+      Duration leaveAfter = const Duration(milliseconds: 30),
+      Duration backAfter = const Duration(milliseconds: 200),
+    }) async {
+      final statuses = <String>[];
+      container.listen(
+        playbackProvider,
+        (_, next) => statuses.add('${next?.track.title}:${next?.status.name}'),
+      );
+      disconnect();
+      answerAfter = const Duration(milliseconds: 1500);
+      unawaited(queue().add([a, b, c]));
+      await _until(() => asks == 1);
+      await Future<void>.delayed(leaveAfter);
+      unawaited(leave());
+      await Future<void>.delayed(backAfter);
+
+      reconnect();
+      answerAfter = Duration.zero;
+      unawaited(back());
+      await _until(() => current()?.track == a && playing());
+
+      expect(statuses, isNot(contains('a:failed')), reason: '$statuses');
+      expect(container.read(playbackFailureProvider), isNull);
+    }
+
+    // 換到的那首還沒發現沒有網路。
+    const soon = Duration(milliseconds: 30);
+
+    test(
+      'paused before it is known that there is no network',
+      () => check(
+        leave: () => playback().pause(),
+        back: () => playback().resume(),
+      ),
+    );
+    test(
+      'paused while waiting',
+      () => check(
+        leaveAfter: const Duration(milliseconds: 180),
+        leave: () => playback().pause(),
+        back: () => playback().resume(),
+      ),
+    );
+    test(
+      'stopped',
+      () =>
+          check(leave: () => playback().stop(), back: () => queue().playAt(0)),
+    );
+    test(
+      'stopped at its start',
+      () => check(
+        leave: () => playback().stopAt(a),
+        back: () => playback().resume(),
+      ),
+    );
+    test(
+      'the queue cleared',
+      () =>
+          check(leave: () => queue().clear(), back: () => queue().add([a, b])),
+    );
+    test(
+      'next, then previous',
+      () => check(
+        backAfter: soon,
+        leave: () => queue().next(),
+        back: () => queue().previous(),
+      ),
+    );
+    test(
+      'another track played temporarily, then back to the queue',
+      () => check(
+        backAfter: soon,
+        leave: () => queue().playTemporarily(c),
+        back: () => queue().next(),
+      ),
+    );
+    test(
+      'played temporarily, left for another, then again',
+      () => check(
+        backAfter: soon,
+        leave: () => queue().playTemporarily(c),
+        back: () => queue().playTemporarily(a),
+      ),
+    );
+    test('asked for as the preload, then next', () async {
+      await queue().add([b]);
+      await _until(playing);
+      disconnect();
+      answerAfter = const Duration(milliseconds: 1500);
+      final asked = asks;
+      await queue().add([a]);
+      await _until(() => asks == asked + 1);
+      reconnect();
+      answerAfter = Duration.zero;
+      unawaited(queue().next());
+      await _until(() => current()?.track == a && playing());
+      expect(container.read(playbackFailureProvider), isNull);
+    });
+    test(
+      'waited too long',
+      () => check(
+        leaveAfter: const Duration(milliseconds: 180),
+        leave: () async {
+          now = now.add(const Duration(minutes: 11));
+          await _until(() => current()!.status == PlaybackStatus.paused);
+        },
+        back: () => playback().resume(),
+      ),
+    );
+    test(
+      'no background time left',
+      () => check(
+        leaveAfter: const Duration(milliseconds: 180),
+        leave: () async => background.expire!(),
+        back: () => playback().resume(),
+      ),
+    );
   });
 
   test('after a restart without a network: waits, then plays from the saved '

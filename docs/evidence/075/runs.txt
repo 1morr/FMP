@@ -14,7 +14,6 @@
 
 # iOS 模擬器（iOS 27.0），network_loss_acceptance_test
 00:00 +0: waiting in the background
-00:00 +0: loading <repo>/app/integration_test/network_loss_acceptance_tes
 00:00 +0: 斷網（refused）30 秒：停在原地等，回來自己接著播
 MEASURE network_back_ms 658
 00:51 +1: 斷網（silent）30 秒：停在原地等，回來自己接著播

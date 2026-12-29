@@ -424,7 +424,11 @@ class Playback extends Notifier<PlaybackState?> {
           if (up || !_isCurrent(generation) || _phase != _Phase.resolving) {
             return;
           }
-          if (!_wantsToPlay) return _putDown();
+          if (!_wantsToPlay) {
+            // 那次連線可能要很久才逾時；之後按播放重新問，不接到它。
+            _resolver.giveUpAsking(track);
+            return _putDown();
+          }
           _waitForNetwork(track, _startFrom);
           waitingAs = _generation;
         },
