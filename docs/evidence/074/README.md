@@ -40,3 +40,13 @@
 ## 真音源的用量
 
 搜尋兩次（第一次情境在等結果時出錯，修好重跑）、播一首。
+
+## 第一輪審查打回的那條（`bd72d725`）
+
+隨機開著時試聽、把歌排到最前面、再關掉隨機，佇列從第一首重來。
+
+- 原因：`Queue.unshuffle()` 用插入那首前面最近一首原順序的歌定位；排在被打斷的歌前面時，前面沒有（或早就播完了）。
+- 修法：佇列多記「排到前面的歌放在原順序哪一首之前」，存在設定表的 `playback.queueResumeBefore`（schema 不變；舊存檔沒有這筆，照原本的規則）。只有目前那首是這種歌時才留著，一播到原順序裡的歌就清掉。
+- 測試：`queue_controller_test`（三種排法、游標走過幾首、連續插入、歌開播後才關）、`queue_persistence_test`（重開後才關）比對整個順序；`queue_test` 3000 組隨機操作對照簡單模型，含開關隨機與存讀。
+- 實跑 `real_run/unshuffle_run.dart`（macOS，假音源）：`unshuffle-before.jpg` 是關隨機前，`unshuffle-after.jpg` 是關掉後接下來為插入的歌、第 5 到第 8 首。
+- 同一個 commit：快速閘門（pre-commit）與 macOS 的 `queue_test`、`parts_test` 通過。完整閘門與性能檢查沒有重跑。
