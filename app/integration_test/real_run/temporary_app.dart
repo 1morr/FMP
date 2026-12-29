@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:fmp/ui/queue/up_next.dart';
+import 'package:fmp/ui/settings/settings_page.dart';
 import 'package:fmp/ui/shell/destination.dart';
 import 'package:fmp/ui/common/track_row.dart';
 import 'package:flutter/gestures.dart';
@@ -12,6 +13,7 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/storage.dart';
 import 'package:fmp/app/storage_notice.dart';
 import 'package:fmp/core/log/log.dart';
+import 'package:fmp/domain/track.dart';
 import 'package:fmp/data/database.dart';
 import 'package:fmp/data/settings_store.dart';
 import 'package:fmp/platform/app_data_directory.dart';
@@ -151,15 +153,19 @@ class TemporaryApp {
     await openSearch(tester);
     await tester.enterText(find.byType(TextField), keyword);
     await tester.testTextInput.receiveAction(TextInputAction.search);
-    await run.waitFor(searchResultAt(0));
+    await run.waitFor(
+      find.byWidgetPredicate((w) => w.key is ValueKey<TrackRef>),
+    );
   }
 
   /// 搜尋結果第 [index] 首從選單加入佇列。
   Future<void> addToQueue(int index) async {
     await tester.tap(find.byTooltip(t.queue.more).at(index));
     await run.waitFor(find.text(t.queue.actions.addToQueue));
+    // 手機的選單從底部滑上來、收下去，停穩了才點得到。
+    await run.wait(const Duration(seconds: 1));
     await tester.tap(find.text(t.queue.actions.addToQueue));
-    await run.wait(const Duration(milliseconds: 600));
+    await run.wait(const Duration(seconds: 1));
   }
 
   /// 佇列裡曲名是 [title] 的那一列。
@@ -252,8 +258,11 @@ class TemporaryApp {
     await hideQueue();
     await openDestination(tester, Destination.settings);
     await run.wait(const Duration(seconds: 1));
+    // 捲到底：「播放」原本在最後。
+    await tester.drag(find.byType(SettingsPage), const Offset(0, -2000));
+    await run.wait(const Duration(seconds: 1));
     final lines = await run.step(name);
-    expect(lines, contains(t.settings.appearance));
+    expect(lines, contains(t.settings.glass));
     return lines;
   }
 

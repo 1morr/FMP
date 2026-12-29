@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/app_data_directory.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
@@ -35,7 +36,9 @@ void main() {
       await openSearch(tester);
       await tester.enterText(find.byType(TextField), 'lofi');
       await tester.testTextInput.receiveAction(TextInputAction.search);
-      await run.waitFor(searchResultAt(0));
+      await run.waitFor(
+        find.byWidgetPredicate((w) => w.key is ValueKey<TrackRef>),
+      );
       await playSearchResult(tester, searchResultAt(0));
       await run.waitForStatus(
         PlaybackStatus.playing,
