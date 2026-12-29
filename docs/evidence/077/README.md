@@ -1,6 +1,12 @@
 # 票 077 的證據
 
-除了另外寫的，都在 `6f696951` 加上這次一起提交的實跑情境上驗，2026-12-30，macOS，假的 B 站。
+2026-12-30，macOS，假的 B 站。每一項驗在哪個 commit：
+
+| 項目 | commit |
+| --- | --- |
+| Done when 的實跑、5 個真播放器的 integration_test | `6f696951` 加上隨 `455dc40a` 提交的情境 |
+| 單元測試、快速閘門、網域與遮蔽的測試 | `50cf8434` |
+| 併最新的 main 之後的完整閘門、`perf.dart`、假 B 站重跑、真 B 站一次 | 還沒跑 |
 
 ## Done when
 
@@ -17,7 +23,6 @@ dart run tool/real_run.dart -d macos --fake integration_test/real_run/media_doma
 | 不會連過去 | App 整段連過的主機只有 `127.0.0.1`、`api.bilibili.com`、`i0.hdslb.com`、`upos-sz-mirror.bilivideo.com`；沒宣告的 `media.undeclared.example` 一次都沒有（`macos-fake-run.txt`） |
 | log | 只寫被擋的主機；網址裡的假簽名沒有出現 |
 
-真的 B 站還沒試：等大腦說可以。
 
 ## 測試
 
@@ -30,7 +35,7 @@ dart run tool/real_run.dart -d macos --fake integration_test/real_run/media_doma
 | POST 的內容、header、狀態碼；轉址換方法；307、308 換主機不送內容；失敗不重送；log 沒有內容 | `plugins/plugin_post_test.dart` |
 | 主網址與每個備用網址；網址裡的帳密；http；帶憑證的 header；manifest 寫錯；manifest 壞掉時通用遮蔽照樣有效 | `plugins/plugin_media_domains_test.dart` |
 | 每一次轉址、換來的新網址、Apple 的索引、分段與清單裡的網址；清單內容不交給播放器 | `playback/relay/media_hosts_test.dart` |
-| `sig`、`lsig`、`ip`、`ei`、`id`、`visitorData`、簽名在路徑裡；通用遮蔽不變少 | `core/redaction_rules_test.dart` |
+| `sig`、`lsig`、`ip`、`ei`、`id`、`visitorData`、簽名在路徑裡；通用遮蔽不變少 | `core/redaction_rules_test.dart`、`core/redaction_corpus_test.dart` |
 | 打包的 manifest 不能宣告本機或 IP；B 站宣告的主機 | `plugins/plugin_contract_test.dart`、`plugins/bilibili_plugin_test.dart` |
 
 ## 審查打回後改的（`dbc0664f` 之後）
@@ -48,4 +53,20 @@ dart run tool/real_run.dart -d macos --fake integration_test/real_run/media_doma
 - 播放器直接從檔案中間開始讀時，不查開頭是不是清單。
 - 包在字串裡的 JSON，宣告的欄位（`visitorData`）的值是物件，或值裡有引號時，只遮到第一段，裡層的 JSON 也會讀不懂；外層照樣讀得懂。真的 `visitorData` 是一段沒有引號的文字，不會遇到。
 
+- 記下很長的一串句點時，遮蔽會卡住幾秒。main 上本來就這樣，記在 `docs/ISSUES.md` 第 34 條。
+
 B 站媒體主機的來源在 [facts-draft.md](facts-draft.md)。
+
+## 合併時要改的文件
+
+- `docs/research/facts-sources.md`：加 [facts-draft.md](facts-draft.md) 那一條。
+- `docs/ARCHITECTURE.md`〈模組圖〉的表：`relay/` 補「只連插件宣告的媒體網域，每次轉址都查，不把播放清單交給播放器」；`plugins/` 補「GET 與 POST」。
+- 同檔〈目錄結構〉的 `plugins/`：API 的網域是 `domains`，播放網址的是 `mediaDomains`。
+- 同檔〈主要依賴〉的 HTTP：補 POST 不自動重送，換主機只留 `plainHeaders` 那五個 header。
+- 同檔〈快取〉的圖片：拿掉「和串流網址的網域檢查一起在 M1.5 處理」，只剩封面沒做。
+- 同檔〈測試策略〉：假 CDN 在 127.0.0.1 的測試，`PluginHost` 要給 `allowLoopbackMedia: true`，release 版給了也沒用；fixture 用插件 manifest 的 `redact` 遮，相對的 `Location` 存成絕對網址；POST 重播只對方法與網址，同網址照錄製順序。
+- `docs/ROADMAP.md` 第 99、100 行：媒體網域與路徑簽名做完了，只留封面網址；第 128 行（串流 header 的憑證）做完了；第 127 行可以用 `redact.fields` 做，還沒做。
+- `docs/decisions/0145-local-relay-for-all-platforms.md`：「串流的網域檢查照舊沒有」不再成立。
+- 記一個新決定：媒體請求與換主機的轉址只留五個 header（白名單）；沒宣告的網址丟掉、用剩下的播，全部沒宣告才算不能播。
+- 票 078：媒體只收 https，事實 F18 說網易雲給的是 http，插件要自己改成 https，`music.126.net` 收不收還沒驗；簽名在路徑用 `redact.mediaPath`；舊版匿名時沒有讀回應的 `Set-Cookie`，所以宿主不交給插件。
+- 票 080：`X-Goog-Visitor-Id` 可以帶在 API 請求，換主機時會丟掉；`visitorData` 與 `X-Goog-Visitor-Id` 要寫進 `redact.fields`，`sig`、`lsig`、`ip`、`ei`、`id` 寫進 `redact.mediaParams`。
