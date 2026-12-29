@@ -23,9 +23,8 @@ import 'package:fmp/playback/playback.dart';
 ///
 /// runner 呼叫失敗時寫 warning，播放照常。
 ///
-/// 那段 C++ 只在 CMake 選項 `FMP_WINDOWS_SMTC` 打開時編進 runner（還沒在
-/// Windows 上編譯與試過，預設關著）；所以先用 [start] 問 `available`，沒人接
-/// 就不啟用。
+/// 那段 C++ 由 CMake 選項 `FMP_WINDOWS_SMTC` 決定編不編（預設編）；所以先用
+/// [start] 問 `available`，沒人接就不啟用。
 class WindowsMediaControls implements MediaControls {
   WindowsMediaControls._(this._log) {
     _channel.setMethodCallHandler(_fromRunner);

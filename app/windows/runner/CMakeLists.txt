@@ -21,11 +21,10 @@ add_executable(${BINARY_NAME} WIN32
 # that need different build settings.
 apply_standard_settings(${BINARY_NAME})
 
-# The system media controls (SMTC, media_controls.cpp) are off until they
-# have been compiled and tried on Windows (docs/development.md, Windows).
-# Off, the "fmp/media" channel has no handler and the app runs without
-# system media controls.
-option(FMP_WINDOWS_SMTC "Build the Windows system media controls" OFF)
+# The system media controls (SMTC, media_controls.cpp; docs/development.md,
+# Windows). Off, the "fmp/media" channel has no handler and the app runs
+# without system media controls.
+option(FMP_WINDOWS_SMTC "Build the Windows system media controls" ON)
 if(FMP_WINDOWS_SMTC)
   target_sources(${BINARY_NAME} PRIVATE "media_controls.cpp")
   target_compile_definitions(${BINARY_NAME} PRIVATE "FMP_WINDOWS_SMTC")
