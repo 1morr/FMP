@@ -45,6 +45,13 @@ B 的紅圖示壓在很亮的封面上不明顯：深色主題、全白封面，
 
 `tool/perf.dart`（`60c69c83`）九項全過。`--fullscreen`（2560×1320 @2x，負載 14–15）：播放頁 8.5%，過；首頁捲動 25.8%，超過 12%。那是 `docs/ISSUES.md` 第 5 條（當時 24.1%，票 072），量的時候畫面上沒有這張票的浮層；沒有在同樣的負載下量改前的，不能說兩者一樣。
 
+## 完整閘門
+
+`dart run tool/check.dart --skip-windows`，程式是 `60c69c83`。那一次退出碼是 1：快速檢查、三個平台的建置、macOS 原生測試、iOS 八個整合測試、插件打包都過；不過的是下面兩件。Windows 照旗標沒跑。
+
+- **macOS 的 `parts_test.dart`**：第 243 行找不到「沒有接下來的歌」。單獨各跑三次，這條分支失敗一次，換成 `05070c28` 的 `app/lib` 也失敗一次，是同一條斷言：原本就不穩定。原因沒有查。
+- **Android 八個**：當時沒有開著的模擬器，沒跑到。之後開無視窗的模擬器單獨補跑，八個都過。
+
 ## 重跑
 
 在 `app/`：`flutter build macos --profile -t ../docs/evidence/076/menu_lab.dart`，再 `dart run tool/device_lock.dart -- python3 -B ../docs/evidence/076/drive.py <FMP Dev.app> <輸出目錄> <哪幾段>`；`contrast.py <輸出目錄>` 量對比（要 Pillow）。
