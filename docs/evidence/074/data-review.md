@@ -31,3 +31,14 @@
 ## 另外看到、沒動的
 
 讀「佇列本身」時遇到暫時性錯誤（例如 `SQLITE_BUSY`），`storage.dart` 一樣會另存後清空；這條路在改這張票之前就有。
+
+## 資料再審的兩條（`6269ce1a`）
+
+| 打回的事 | 怎麼修 | 守著它的測試 |
+| --- | --- | --- |
+| 寫入進行中跳回剛寫好的位置，最後一筆不存 | 有一筆正在寫時，和那一份比，不和上一次寫完的比 | `queue_saver_test.dart`（真的 SQLite，寫入卡在半路） |
+| 正常關閉沒等最後一次存檔 | 結束的監聽移到 App 根的 `ExitGuard`（沒播過、沒有後端時也在）：先釋放後端（事實 W11），再等存檔，最多 2 秒 | `audio_backend_exit_test.dart`：剛改循環就要求結束、保存一直失敗、保存很慢；實跑 `real_run/quit_run.dart` 接 `quit_restart_run.dart`（macOS） |
+
+實跑（`f912a10c`）：改循環後立刻對該行程呼叫 `NSRunningApplication.terminate()`，App 先被問、再結束；重開後仍是列表循環（`after-quit.jpg`）。快速閘門與 macOS 的 `queue_test`、`parts_test` 在 `6269ce1a` 通過。
+
+沒改：正常關閉只等「已經排著的」寫入；播放中還沒滿 5 秒的進度照原本的節流，不在關閉時另外補寫。
