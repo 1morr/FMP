@@ -745,7 +745,7 @@ void main() {
     test('the plugin is told only when the last URL was refused', () async {
       final h = host('''
         export async function resolveStream(request) {
-          const keys = Object.keys(request).join('-');
+          const keys = Object.keys(request).sort().join('-');
           return { url: 'https://cdn.example.com/' + keys + request.refused };
         }
       ''', manifestJson: resolveManifest);
@@ -753,7 +753,7 @@ void main() {
       expect((await only(h).resolveStream(a1)).url.path, '/trackIdundefined');
       expect(
         (await only(h).resolveStream(a1, refused: true)).url.path,
-        '/trackId-refusedtrue',
+        '/refused-trackIdtrue',
       );
     });
 
