@@ -1,9 +1,10 @@
+import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/domain/audio_stream.dart';
 import 'package:fmp/domain/track.dart';
 
 /// 向音源要串流，盡量少要：太頻繁帳號會被風控。同一首正在要的時候不再要
 /// 一次，要過、知道有效期而且還沒快過期的直接用。只記在記憶體（architecture
-/// 〈快取〉）。
+/// 〈快取〉）。接到別人先問的那次而它連不上時，自己再問一次：那是更早的網路。
 ///
 /// 每次都給新的物件：音訊後端以物件身分認串流，同一首再播一次要從頭開。
 class StreamResolver {
@@ -29,8 +30,14 @@ class StreamResolver {
   Future<AudioStream> renew(Track track) async {
     final id = track.ref;
     _known.remove(id);
-    final asking = _asking[id] ??= _askAndKeep(track);
-    return (await asking).copy();
+    if (_asking[id] case final earlier?) {
+      try {
+        return (await earlier).copy();
+      } on NetworkError {
+        // 連不上的是先前那一次，那時可能沒有網路：現在要的再問一次。
+      }
+    }
+    return (await (_asking[id] ??= _askAndKeep(track))).copy();
   }
 
   /// 正在要的那次不等了（沒有網路，連線要很久才逾時）：下一次重新要。
