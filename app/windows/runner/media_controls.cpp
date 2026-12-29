@@ -1,12 +1,15 @@
 #include "media_controls.h"
 
 #include <flutter/standard_method_codec.h>
+#include <shcore.h>
+#include <shlwapi.h>
 #include <systemmediatransportcontrolsinterop.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Storage.Streams.h>
 
 #include <chrono>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -166,7 +169,8 @@ void MediaControls::HandleMethodCall(
     result->Success(flutter::EncodableValue(true));
     return;
   }
-  if (method != "metadata" && method != "state" && method != "clear") {
+  if (method != "metadata" && method != "cover" && method != "state" &&
+      method != "clear") {
     result->NotImplemented();
     return;
   }
@@ -184,6 +188,8 @@ void MediaControls::HandleMethodCall(
       return;
     } else if (method == "metadata") {
       ShowMetadata(*arguments);
+    } else if (method == "cover") {
+      ShowCover(*arguments);
     } else {
       ShowState(*arguments);
     }
@@ -201,14 +207,28 @@ void MediaControls::ShowMetadata(const flutter::EncodableMap& arguments) {
   auto music = updater.MusicProperties();
   music.Title(winrt::to_hstring(GetString(arguments, "title").value_or("")));
   music.Artist(winrt::to_hstring(GetString(arguments, "artist").value_or("")));
-  if (auto thumbnail = GetString(arguments, "thumbnail")) {
-    updater.Thumbnail(
-        winrt::Windows::Storage::Streams::RandomAccessStreamReference::
-            CreateFromUri(winrt::Windows::Foundation::Uri(
-                winrt::to_hstring(*thumbnail))));
-  }
   updater.Update();
   controls_.IsEnabled(true);
+}
+
+void MediaControls::ShowCover(const flutter::EncodableMap& arguments) {
+  namespace streams = winrt::Windows::Storage::Streams;
+  const auto* value = Find(arguments, "png");
+  const auto* png =
+      value ? std::get_if<std::vector<uint8_t>>(value) : nullptr;
+  if (png == nullptr) return;
+  winrt::com_ptr<IStream> memory;
+  memory.attach(SHCreateMemStream(png->data(), static_cast<UINT>(png->size())));
+  if (!memory) return;
+  streams::IRandomAccessStream stream{nullptr};
+  winrt::check_hresult(CreateRandomAccessStreamOverStream(
+      memory.get(), BSOS_DEFAULT,
+      winrt::guid_of<streams::IRandomAccessStream>(),
+      winrt::put_abi(stream)));
+  auto updater = controls_.DisplayUpdater();
+  updater.Thumbnail(
+      streams::RandomAccessStreamReference::CreateFromStream(stream));
+  updater.Update();
 }
 
 void MediaControls::ShowState(const flutter::EncodableMap& arguments) {

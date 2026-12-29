@@ -25,8 +25,9 @@
 //
 // The "fmp/media" channel (lib/platform/windows_media_controls.dart):
 //
-// - Dart -> runner: "available" answers true; "metadata" {title, artist,
-//   thumbnail?} clears the display and sets it again (fact W6); "state"
+// - Dart -> runner: "available" answers true; "metadata" {title, artist}
+//   clears the display and sets it again (fact W6); "cover" {png} adds the
+//   cover once Dart has it (Windows cannot read webp from a URL); "state"
 //   {status, positionMs, durationMs?, canPrevious, canNext} sets the
 //   playback status, the enabled buttons and the timeline; "clear" empties
 //   and disables the controls.
@@ -69,6 +70,7 @@ class MediaControls {
   bool EnsureControls();
 
   void ShowMetadata(const flutter::EncodableMap& arguments);
+  void ShowCover(const flutter::EncodableMap& arguments);
   void ShowState(const flutter::EncodableMap& arguments);
   void Clear();
 

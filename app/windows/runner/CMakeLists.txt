@@ -32,7 +32,7 @@ if(FMP_WINDOWS_SMTC)
   # 14.5x (Visual Studio 2026) rejects; C++20 uses the standard <coroutine>.
   target_compile_features(${BINARY_NAME} PRIVATE cxx_std_20)
   # Windows Runtime.
-  target_link_libraries(${BINARY_NAME} PRIVATE "windowsapp.lib")
+  target_link_libraries(${BINARY_NAME} PRIVATE "windowsapp.lib" "shcore.lib" "shlwapi.lib")
 endif()
 
 # Add preprocessor definitions for the build version.

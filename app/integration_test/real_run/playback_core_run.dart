@@ -56,6 +56,8 @@ void main() {
     for (final index in [0, 1]) {
       await tester.tap(more.at(index));
       await run.waitFor(find.text(t.queue.actions.addToQueue));
+      // 手機的選單從底下滑上來，停好才按得到。
+      await run.wait(const Duration(milliseconds: 600));
       await tester.tap(find.text(t.queue.actions.addToQueue));
       await run.waitFor(
         find.byWidgetPredicate(
@@ -67,8 +69,9 @@ void main() {
     }
     await sounding('playing');
     await run.step('playing');
-    // 真的封面只有真的音源給得到。
-    if (Platform.isWindows) await run.system('panel', 'panel');
+    if (Platform.isWindows) {
+      expect(await run.system('panel', 'panel'), isNot(contains('cover=none')));
+    }
 
     await tester.tap(find.byTooltip(t.nowPlaying.pause).first);
     await run.waitForStatus(PlaybackStatus.paused);

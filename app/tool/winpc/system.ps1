@@ -73,10 +73,7 @@ switch ($Action) {
     $m = Await ($s.TryGetMediaPropertiesAsync()) $propertiesType
     $i = $s.GetPlaybackInfo(); $c = $i.Controls; $t = $s.GetTimelineProperties()
     "title=$($m.Title)"; "artist=$($m.Artist)"
-    if ($m.Thumbnail) {
-      $streamType = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
-      try { $r = Await ($m.Thumbnail.OpenReadAsync()) $streamType; "cover=$($r.ContentType) $($r.Size) bytes" } catch { "cover=unreadable: $($_.Exception.Message)" }
-    } else { 'cover=none' }
+    if ($m.Thumbnail) { 'cover=shown' } else { 'cover=none' }
     "status=$($i.PlaybackStatus)"
     "position=$([int]$t.Position.TotalSeconds) end=$([int]$t.EndTime.TotalSeconds) seekable=$([int]$t.MaxSeekTime.TotalSeconds)"
     "play=$($c.IsPlayEnabled) pause=$($c.IsPauseEnabled) previous=$($c.IsPreviousEnabled) next=$($c.IsNextEnabled) seek=$($c.IsPlaybackPositionEnabled)"
