@@ -1,0 +1,33 @@
+# 票 074：資料檢查打回的修正
+
+程式在 `30634628`，沒改 schema，沒加依賴。下面的測試除了另外寫的，都在 `app/test/playback/queue_persistence_test.dart`，用真的暫存 SQLite、用 trigger 注入寫入失敗；修之前 17 條是紅的。
+
+| # | 打回的事 | 怎麼修 | 守著它的測試 |
+| --- | --- | --- | --- |
+| 1 | 清讀不懂的試聽資料失敗，整個佇列被清空 | `QueueStore.load` 只讀不寫；壞資料只做記號（`SavedQueue.stale`），下一次存檔整份重寫時清掉，失敗只記 log。讀試聽資料本身出錯也只丟試聽 | `failing to clear unreadable temporary data leaves the queue alone` |
+| 2 | 寫入失敗後緊接著換歌，重開時佇列被清空 | `QueueSaver` 記「想要的狀態」與「資料庫裡確定的狀態」，真正寫的那一刻才比較（`QueueStore.write`），成功才更新後者 | `a failed queue write followed at once by another…`、`after a failed write, the next progress update writes what is missing…`、`queue_saver_random_test.dart` |
+| 3 | 換分 P 寫失敗後，新進度寫到舊分 P | 同 2：曲目與進度是同一份狀態、同一筆交易 | `when writing the next part fails…` |
+| 4 | 試聽中點佇列的歌分兩筆寫 | 寫入排在同步改動之後，一個動作的幾次改動合成一筆交易；排隊中過期的中間狀態略過 | `choosing a queue track during temporary play is one write…` |
+| 5 | 試聽的和要回去的是同一首，重開後下一首從 120 秒播 | 兩處：換了要播的那一個時用 `Playback.playFromStart`，丟掉還原的位置；正在播的換了時保存器一律記 0，不拿上一首的位置 | `the temporary track is the queue track to go back to` 五條；實跑 `real_run/same_track_run.dart` 接 `same_track_restart_run.dart` |
+| 6 | 負數或溢位的位置被採用；孤立鍵 | 位置要在 0 到 365 天內。試聽的超出就當讀不懂；佇列的超出只把進度當 0，佇列照開。孤立鍵與用不上的 `queueResumeBefore` 讀時忽略、下一次存檔清掉 | `a temporary position of … is unreadable`、`a queue position of … opens the queue at the start`、`left-over keys are ignored and cleared by the next save` |
+| 7 | 失敗 log 含曲名與網址 | 只記型別與 SQLite 延伸錯誤碼（`describeDatabaseError`）；連續失敗只記第一次 | `a failed write is logged without what was being written` |
+
+檢查者試過是好的、留成測試的：舊資料讀得回來（`a save of the previous version…`、`real_run/old_data_run.dart`）、`a progress update of a long queue does not rewrite its entries`（1,200 首）、`a write cut off part way leaves the previous state whole`。
+
+`queue_saver_random_test.dart`：150 組隨機操作夾寫入失敗與重開，讀回的必須是上次確認寫好之後出現過的某個完整狀態。把保存器改成失敗也當寫好，第 17 組就紅。
+
+## 驗過
+
+- 快速閘門（pre-commit）；macOS `queue_test`、`parts_test`。
+- 實跑（macOS，假音源）：試聽到 2:00 關掉再開（`data-restored-2m.jpg`）；第 5 條（`same-track-restored.jpg`、`same-track-next.jpg`）。
+
+沒重跑：完整閘門、性能檢查、iOS 與 Android、舊資料的實跑（單元測試有跑）。
+
+## 照指示不修
+
+- 用舊版打開、寫過、再升回來會看到舊的試聽（還沒發佈過；請記進票裡）。
+- 解析試聽曲目還沒出聲時，佇列的進度已記成 0（回去一律從頭）。
+
+## 另外看到、沒動的
+
+讀「佇列本身」時遇到暫時性錯誤（例如 `SQLITE_BUSY`），`storage.dart` 一樣會另存後清空；這條路在改這張票之前就有。
