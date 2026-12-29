@@ -24,7 +24,7 @@ void main() {
   setUp(() {
     asked = [];
     resolver = StreamResolver(
-      ask: (_) => (asked..add(Completer())).last.future,
+      ask: (_, {refused = false}) => (asked..add(Completer())).last.future,
       now: () => now,
     );
   });
