@@ -56,3 +56,10 @@
 
 - `dart run tool/check.dart --skip-windows`：只有 `integration_test android` 八支紅，訊息都是沒有開著的 Android 模擬器。開跑時有一台別人開著的，閘門跑到 Android 時它已經關了。其餘通過，含 `native tests macos`。
 - `dart run tool/perf.dart`（800×600）：「佇列 1,200 首捲動」超過 16.7 ms 的格數 1（上限 0，最慢 19.1 ms），量的時候系統負載 33 到 43；這張票改過佇列清單，還沒和 main 在相同條件下對照。「連換 300 首歌」-6.1 MB，其餘通過。
+
+## 最後一次完整閘門與 perf（`afa29e58`）
+
+- `dart run tool/check.dart --skip-windows`：全綠（快速閘門、密鑰掃描、依賴稽核、三平台建置、`native tests macos`、macOS／iOS／Android 各八支 `integration_test`、插件打包）。Windows 跳過。
+  - 跑之前開了 `Medium_Phone_API_37.0`（`emulator-5554`），每 20 秒確認一次，整段沒掉。閘門後段另有一台別的項目的模擬器在；閘門取 `flutter devices` 的第一台、log 沒記序號，Android 那八支很可能跑在 5554 上，沒有直接證據。
+- `dart run tool/perf.dart`（800×600）：九項 ok。「佇列 1,200 首捲動」超過 16.7 ms 的格數 0，最慢 3.4 ms（當時負載 41）；「連換 300 首歌」-31.7 MB。
+- 前一輪那一格 19.1 ms 沒有重現。原本要和 main 各量三次的比較，因此取消、沒有做。

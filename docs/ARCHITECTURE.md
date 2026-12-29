@@ -49,7 +49,7 @@ flowchart TB
 | `app/lib/plugins/` | 載入插件、給宿主 API、擋網域 | fjs（QuickJS-NG）、dio | [音源做成 JS 插件](decisions/0038-js-plugins-bundled-with-app.md)、[選 fjs](decisions/0055-fjs-as-js-engine.md) |
 | `app/plugins/` | 每個音源怎麼搜尋、解析、取榜 | TypeScript、esbuild | [插件能力清單](decisions/0039-plugin-capability-list.md) |
 | `app/lib/search/`、`charts/` | 跨插件搜尋與分頁、排行榜 | Riverpod notifier | 沒比過 |
-| `app/lib/data/` | 佇列、設定、搜尋紀錄、榜的快取 | drift（SQLite） | 沒比過 |
+| `app/lib/data/` | 佇列、臨時播放、設定、搜尋紀錄、榜的快取 | drift（SQLite） | 沒比過 |
 | `app/lib/platform/` | 平台差異、系統媒體控制、檔案位置 | audio_service；Windows 用自己的 C++ 接 SMTC | [macOS 用 audio_service](decisions/0057-macos-audio-service.md) |
 
 ## 執行形態
@@ -113,7 +113,7 @@ app/
 | 資料庫與設定 | drift 2.35.4（帶進 sqlite3 3.9.1）；drift_dev 2.35.3、build_runner 2.17.1（dev） | schema 快照與升級測試（〈測試策略〉）；設定也存這裡，不用 shared_preferences。sqlite3 3.x 用 build hook 自帶 SQLite，不用 `sqlite3_flutter_libs`（brief 事實 K14）；沒用 `drift_flutter`，檔案位置由 `platform/` 給 |
 | HTTP | dio 5.11.1 | 插件請求都經宿主網路層（`plugins/src/host_network.dart`：網域白名單、log 與遮蔽；依音源限流與重試還沒做，〈風險與回寫點〉），只有 `plugins/` 能 import（依賴規則）；測試換掉 `HttpClientAdapter` |
 | 音訊 | just_audio 0.10.6（Android、iOS、macOS；帶進 audio_session 0.2.4）、media_kit 1.2.6 與 media_kit_libs_windows_audio 1.0.9（Windows） | brief §6、事實 K1；介面在 `playback/audio_backend.dart`，兩個實作在 `playback/backends/`，依平台挑在 `platform/audio_backend.dart`。just_audio 自己的 header proxy 關掉（事實 K25），header 由本機轉送帶；media_kit 的錯誤只在 mpv 的 log（事實 K26） |
-| 媒體控制 | audio_service 0.18.19（Android、iOS、macOS）；Windows 用 runner 裡自己的 C++（`windows/runner/media_controls.cpp`，經 `fmp/media` 頻道） | macOS 已實測（事實 M10、K18）；Windows 不在 audio_service 的平台內（事實 R4），smtc_windows 和 fjs 的 flutter_rust_bridge 版本衝突（事實 W7） |
+| 媒體控制 | audio_service 0.18.19（Android、iOS、macOS）；Windows 用 runner 裡自己的 C++（`windows/runner/media_controls.cpp`，經 `fmp/media` 頻道），封面由 App 轉成 PNG 交給它（事實 W14） | macOS 已實測（事實 M10、K18）；Windows 不在 audio_service 的平台內（事實 R4），smtc_windows 和 fjs 的 flutter_rust_bridge 版本衝突（事實 W7） |
 | 登入 WebView | flutter_inappwebview 6.1.5 | 唯一涵蓋四平台的穩定版（事實 R1） |
 | 憑證 | flutter_secure_storage 11.2.0 | brief §8 |
 | 圖片 | cached_network_image 4.0.7、flutter_cache_manager 3.5.0 | 封面的磁碟快取；用到 path_provider 與 sqflite（Windows 用它的 JSON 紀錄），只在 `platform/` 用。快取只能限檔數與多久沒用，不能限位元組（〈快取〉） |
@@ -135,11 +135,12 @@ app/
 第一版只有下面這些快取；清除快取在設定的「儲存空間」（M5）。
 
 - 串流網址：只在記憶體，不進資料庫，重啟後重新解析。知道有效期的記最近 32 首，離過期超過 2 分鐘就直接用；同一首同時只問一次。播放中快過期或被拒絕（403），由本機轉送換一個新的、從同一個位元組接著要：因為壞掉的每分鐘最多換一次，一條串流最多 10 次。
+- 佇列與臨時播放：佇列在自己的表；臨時播放放在設定表（鍵值）的 `playback.temporaryPlay`、`playback.temporaryPlayPositionMs`，插隊的歌在原順序的位置放在 `playback.queueResumeBefore`，和佇列同一個交易寫入。讀不懂臨時播放的那幾筆時只丟掉它們。`QueueSaver` 分開記「想要存成什麼」和「確定寫成功的」，一次寫入失敗時下一次照後者算差異；進度每 5 秒存一次，App 正常結束前最多等排著的寫入 2 秒。
 - 排行榜：每個音源最後一份榜存 drift，帶抓取時間。首頁先顯示快取，超過 1 小時才在背景重抓，下拉刷新強制重抓；沒有網路時照樣顯示並寫抓取多久了（`docs/design/DESIGN.md` §6.7）。
 - 圖片：`cached_network_image` 的磁碟快取，上限 1000 個檔、30 天沒用就刪（套件只能限檔數；以 B 站原圖平均約 450 KB 換算約 500 MB，清單用的縮圖小得多）。封面網址由插件給，請求不經宿主網路層，和串流網址的網域檢查一起在 M1.5 處理。
 - 搜尋結果、曲目資訊：只在記憶體，跟著 provider 的生命週期。
 - 歌詞：M4 定。
-- 音訊：沒有磁碟快取（brief §9），只有播放器在記憶體的緩衝；轉送等播放器收下才向 CDN 要下一塊，自己不囤。
+- 音訊：沒有磁碟快取（brief §9），只有播放器在記憶體的緩衝；轉送一次最多向 CDN 要 8 MiB（事實 F30），等播放器收下才要下一塊，自己不囤。
 
 ## 測試策略
 

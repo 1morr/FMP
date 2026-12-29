@@ -44,6 +44,9 @@
 
 - **K36** dart:io 的 `HttpResponse`：對方斷線後 `add`、`flush` 都不報錯，也不通知，會把長回應一路寫到完。要知道對方走了，得用 `detachSocket()` 自己管 socket、聽它的 `onDone`。出處：`app/test/playback/relay/stream_relay_test.dart`（播放器走掉後停止向 CDN 要），2026-12-26，Flutter 3.47.5。可信度：實測。
 - **K37** dart:io 的 `HttpClient` 預設只看環境變數的代理設定（`_findProxy` 的初值是 `findProxyFromEnvironment`），不看 macOS 的系統代理；AVPlayer 走系統的網路堆疊，會看【待重驗】。媒體改經 Dart 之後，靠系統代理上網的人行為可能不同，沒有實測。出處：Flutter 3.47.5 帶的 Dart SDK `lib/_http/http_impl.dart`，2026-12-26 讀。可信度：原始碼；AVPlayer 那半句沒驗。
+- **K38** mpv 0.36（`media_kit_libs_windows_audio` 1.0.9）換到下一項時的事件：observe 的屬性讀到的值和上次一樣就不發事件，所以兩首一樣長時沒有 `duration` 事件，長度要直接問。清單後面還有項目時，播完先報 `eof-reached=yes`，約 5–10 毫秒後 `playlist-playing-pos` 才變；這時上一首的聲音還在輸出，新的那首從約 -0.24 秒起算。`prefetch-playlist`（事實 K33）在 Windows 實測有效。出處：mpv v0.36.0 `player/client.c` 的 `send_client_property_changes`；`docs/evidence/044/repro.txt`。可信度：2026-12-29 在 `winpc` 實測。
+- **K39** media_kit 1.2.6：`play()` 在 `state.completed` 時跳回清單第 0 項重播，`jump()` 會先呼叫 `play()`；收到開始放檔的事件時，不管有沒有暫停都把 `playing` 設成 true，只有 `pause()` 或 `open(play: false)` 之後不會。預設 `cache-on-disk=yes`，在 `winpc` 每次開檔 log 都有 `Failed to create file cache.`，播放照常。播完後才加的下一項，mpv 會自己接著播。出處：`lib/src/player/native/player/real.dart` 的 `play`、`jump`、`MPV_EVENT_START_FILE`；`docs/evidence/044/repro.txt`；票 044 的審查。可信度：2026-12-29 讀原始碼與實測。
+- **K40** media_kit 1.2.6 的 debug 版把一個記憶體位址寫到 `%TEMP%\com.alexmercerind.media_kit.NativeReferenceHolder.<pid>`，從不刪除；系統重用行程編號時，新的行程會去讀舊位址而當掉（`0xc0000005`）。release 版不寫。出處：票 044 審查的傾印檔；在 Mac 放一個假的舊檔也會當。可信度：2026-12-29 實測。
 
 ### 工具鏈
 

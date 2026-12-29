@@ -1,0 +1,73 @@
+Resolving dependencies...
+Downloading packages...
+  _fe_analyzer_shared 111.0.0 (112.0.0 available)
+  analyzer 14.7.0 (14.8.0 available)
+  archive 4.6.0 (4.8.3 available)
+  build_runner 2.17.1 (2.17.2 available)
+  built_collection 5.1.2 (6.0.0 available)
+  built_value 8.13.0 (8.13.1 available)
+  cached_network_image 4.0.7 (4.1.2 available)
+  cached_network_image_platform_interface 5.0.4 (5.0.5 available)
+  cached_network_image_web 2.0.5 (2.0.6 available)
+  cli_util 0.6.0 (0.6.2 available)
+  cupertino_ui 1.1.6 (1.1.8 available)
+  dio 5.11.1 (5.12.0 available)
+  dio_web_adapter 2.2.2 (2.2.3 available)
+  drift 2.35.4 (2.36.0 available)
+  drift_dev 2.35.3 (2.36.0 available)
+  flutter_cache_manager 3.5.0 (3.6.0 available)
+  go_router 18.1.4 (18.2.1 available)
+  http 1.6.0 (1.7.0 available)
+  http_parser 4.1.2 (4.1.3 available)
+  image 4.12.0 (4.15.1 available)
+  jni 1.1.2 (1.3.0 available)
+  jni_flutter 1.0.4+1 (1.1.1 available)
+  jni_util 1.0.0 (1.0.1 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  material_ui 1.11.0 (1.14.0 available)
+  native_toolchain_c 0.19.6 (0.19.7 available)
+  octo_image 2.1.5 (2.3.0 available)
+  path_provider 2.1.6 (2.1.7 available)
+  path_provider_android 2.3.1 (2.3.2 available)
+  path_provider_foundation 2.6.0 (2.6.1 available)
+  path_provider_linux 2.2.2 (2.2.3 available)
+  path_provider_windows 2.3.0 (2.3.1 available)
+  safe_local_storage 2.0.7 (2.0.9 available)
+  slang 4.19.2 (4.19.4 available)
+  sqflite 2.4.6 (2.4.8 available)
+  sqflite_android 2.4.6 (2.4.8 available)
+  sqflite_common 2.5.17 (2.5.19 available)
+  sqflite_platform_interface 2.4.4 (2.4.4+1 available)
+  sqlite3 3.9.1 (3.9.4 available)
+  sqlparser 0.45.1 (0.46.0 available)
+  sync_http 0.3.1 (0.3.2 available)
+  synchronized 3.6.1+1 (3.6.1+3 available)
+  test_api 0.7.12 (0.7.16 available)
+  url_launcher_windows 3.1.6 (3.1.7 available)
+  uuid 4.6.0 (4.7.0 available)
+  vector_math 2.4.0 (2.4.4 available)
+Got dependencies!
+46 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading <repo>/docs/evidence/079/engine/engine_test.dart
+00:00 +0: (setUpAll)
+00:00 +0: direct
+direct: load ms (first is cold) [29, 3, 3, 2, 2, 2], memory 125608
+direct: resolveStream total=316ms http=302ms js+bridge=14ms [POST /youtubei/v1/player 200] client=VISIONOS codec=mp4a.40.2 130677.0 {initialization: 0-722, indexRange: 723-1018} url=https://***
+direct: resolveStream total=650ms http=643ms js+bridge=7ms [POST /youtubei/v1/player 200, POST /youtubei/v1/player 200] client=IOS_PRODUCER codec=mp4a.40.2 130515.0 {initialization: 0-722, indexRange: 723-994} url=https://***
+direct: search total=765ms http=711ms js+bridge=54ms [POST /youtubei/v1/search 200] tracks=20
+direct: resolveStream total=526ms http=503ms js+bridge=23ms [POST /youtubei/v1/player 200, POST /youtubei/v1/player 200] client=IOS_PRODUCER codec=mp4a.40.2 130502.0 {initialization: 0-722, indexRange: 723-922} url=https://***
+direct: memory after 872149
+00:03 +1: youtubejs.min
+youtubejs.min: load ms (first is cold) [136, 294, 360, 226, 262, 278], memory 4651893
+youtubejs.min: resolveStream total=3171ms http=3135ms js+bridge=36ms [GET /sw.js_data 200, POST /youtubei/v1/config 200, POST /youtubei/v1/player 200] client=VISIONOS codec=mp4a.40.2 130677.0 {indexRange: 723-1018, initialization: 0-722} url=https://***
+youtubejs.min: resolveStream total=303ms http=273ms js+bridge=30ms [POST /youtubei/v1/player 200] client=VISIONOS codec=mp4a.40.2 130515.0 {initialization: 0-722, indexRange: 723-994} url=https://***
+youtubejs.min: search total=785ms http=765ms js+bridge=20ms [POST /youtubei/v1/search 200] tracks=20
+youtubejs.min: resolveStream total=2ms http=0ms js+bridge=2ms [] ERROR {message: Invalid client: IOS_PRODUCER, code: internal}
+youtubejs.min: memory after 4710673
+00:08 +2: youtubejs-no-meriyah.min
+youtubejs-no-meriyah.min: load ms (first is cold) [114, 102, 106, 101, 139, 128], memory 3950785
+youtubejs-no-meriyah.min: resolveStream total=513ms http=482ms js+bridge=31ms [GET /sw.js_data 200, POST /youtubei/v1/config 200, POST /youtubei/v1/player 200] client=VISIONOS codec=mp4a.40.2 130677.0 {initialization: 0-722, indexRange: 723-1018} url=https://***
+youtubejs-no-meriyah.min: memory after 3982368
+00:10 +3: (tearDownAll)
+00:10 +3: All tests passed!

@@ -1,0 +1,33 @@
+Running build hooks...Running build hooks...Waiting for the shared-device lock <路徑>, held by worktree <路徑>, pid 76849
+Holding the shared-device lock <路徑> audio output active for this app: yes
+t+30s audio output active for this app: no
+[   0.0s] pid
+flutter: The Dart VM service is listening on http://127.0.0.1:49326/***
+[   0.6s] engine ready in 583ms
+[   2.4s]   POST /youtubei/v1/player 200 31993B
+[   2.4s] two hours, IOS_PRODUCER: load
+[   4.4s]   loaded, duration 2:03:07.312102
+[   4.9s]   sound from the start after 474ms, position 0:00:00.403755
+[   9.1s]   sound after seeking to the middle 1:01:33.656051 after 3373ms, position 1:01:36.777180
+[  11.5s]   sound after seeking to the end 2:03:01.312102 after 2046ms, position 2:03:03.316939
+[  15.4s]   completed after 3986ms, position 2:03:07.266000
+[  16.8s] SAVED <暫存目錄>/fmp-079-q0ff3e-A7DY-start.mp4
+[  16.9s] SAVED <暫存目錄>/fmp-079-q0ff3e-A7DY-middle.mp4
+[  17.0s] SAVED <暫存目錄>/fmp-079-q0ff3e-A7DY-end.mp4
+[  17.2s]   POST /youtubei/v1/player 200 32933B
+[  17.2s] normal, IOS_PRODUCER: load
+[  17.5s]   loaded, duration 0:03:33.089513
+[  18.0s]   sound from the start after 418ms, position 0:00:00.373288
+[  21.5s]   sound after seeking to the middle 0:01:46.544756 after 3317ms, position 0:01:49.678518
+[  25.1s]   sound after seeking to the end 0:03:27.089513 after 2899ms, position 0:03:29.091357
+[  29.1s]   completed after 4002ms, position 0:03:33.044000
+[  29.9s] SAVED <暫存目錄>/fmp-079-dQw4w9WgXcQ-start.mp4
+[  30.2s] SAVED <暫存目錄>/fmp-079-dQw4w9WgXcQ-middle.mp4
+[  30.6s] SAVED <暫存目錄>/fmp-079-dQw4w9WgXcQ-end.mp4
+[  30.6s] ALL DONE
+fmp-079-q0ff3e-A7DY-start.mp4: aac (LC) (mp4a / 0x6134706D), 44100 Hz, stereo, fltp, 127 kb/s, start 9.984580 (default) | mean -23.9 dB, max -7.6 dB
+fmp-079-q0ff3e-A7DY-middle.mp4: aac (LC) (mp4a / 0x6134706D), 44100 Hz, stereo, fltp, 127 kb/s, start 3694.294785 (default) | mean -19.6 dB, max -1.7 dB
+fmp-079-q0ff3e-A7DY-end.mp4: aac (LC) (mp4a / 0x6134706D), 44100 Hz, stereo, fltp, 128 kb/s, start 7368.620408 (default) | mean -14.2 dB, max -0.3 dB
+fmp-079-dQw4w9WgXcQ-start.mp4: aac (LC) (mp4a / 0x6134706D), 44100 Hz, stereo, fltp, 127 kb/s, start 9.984580 (default) | mean -17.8 dB, max -2.0 dB
+fmp-079-dQw4w9WgXcQ-middle.mp4: aac (LC) (mp4a / 0x6134706D), 44100 Hz, stereo, fltp, 128 kb/s, start 109.830385 (default) | mean -14.9 dB, max -2.1 dB
+fmp-079-dQw4w9WgXcQ-end.mp4: aac (LC) (mp4a / 0x6134706D), 44100 Hz, stereo, fltp, 127 kb/s, start 199.691610 (default) | mean -26.2 dB, max -7.1 dB
