@@ -94,7 +94,7 @@ void main() {
     expect(at, greaterThan(const Duration(seconds: 4)));
     await run.step('broken-url');
     last.mainDown = false;
-    await tester.tap(find.text('重試'));
+    await tester.tap(find.text('重試').last); // 首頁的榜也有一顆。
     await app.sounding();
     app.say('retried from $at: ${app.playback}');
     expect(

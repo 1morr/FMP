@@ -865,7 +865,7 @@ void main() {
 
   group('toast', () {
     for (final (name, size) in [('phone', phone), ('desktop', desktop)]) {
-      testWidgets('$name: a playback failure without a network says so and '
+      testWidgets('$name: a track it cannot connect to says so and '
           'offers a retry', (tester) async {
         await start(tester, size, initial: state(PlaybackStatus.playing));
 
@@ -874,7 +874,7 @@ void main() {
           state(PlaybackStatus.failed, error: const NetworkError()),
           FailureOutcome.stayed,
         );
-        expect(find.text('沒有網路，「晴天」無法播放。音樂庫與佇列照常可用。'), findsOneWidget);
+        expect(find.text('連不上「晴天」的音源，無法播放。'), findsOneWidget);
         await tester.tap(find.text('重試'));
         await tester.pumpAndSettle();
         expect(playback.played, [track]);

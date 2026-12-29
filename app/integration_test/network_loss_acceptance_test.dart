@@ -131,6 +131,31 @@ void main() {
     await resumesBy5s(w, 2, Duration.zero);
   });
 
+  scenario(
+    '斷網時這首播完：預載的下一首有多少播多少，再停在那裡等',
+    [
+      Song('BV1ab411c7i1', 20), // 一次給完，播放器才會去抓下一首。
+      song('i2'),
+    ],
+    (w, l) async {
+      w.play(l);
+      await w.sounding(0, from: const Duration(seconds: 12));
+      w.disconnect(Outage.refused);
+      await w.sounding(1, seconds: 20);
+      await w.until(
+        () => w.s.status == SliceStatus.loading,
+        '預載的播完',
+        seconds: 60,
+      );
+      final at = w.s.position;
+      // ignore: avoid_print
+      print('MEASURE preload_played_ms ${at.inMilliseconds}');
+      expect(at, greaterThan(const Duration(seconds: 1)));
+      await waits(w, 1, at, 5);
+      await resumesBy5s(w, 1, at);
+    },
+  );
+
   scenario('斷網時點一首新的：停在那首等，回來播', [song('e1')], (w, l) async {
     w.disconnect(Outage.silent);
     w.play(l);

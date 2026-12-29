@@ -36,8 +36,8 @@ void main() {
     (
       'network',
       failed(const NetworkError()),
-      '沒有網路，「晴天」無法播放。音樂庫與佇列照常可用。',
-      FmpIcons.wifi,
+      '連不上「晴天」的音源，無法播放。',
+      FmpIcons.warn,
       true,
     ),
     (

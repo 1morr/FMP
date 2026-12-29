@@ -50,9 +50,10 @@ ToastMessage _reasonToast(
   final title = state.track.title;
   final retryAction = ToastAction(t.toast.retry, retry);
   return switch (state.error) {
+    // 有網路、只有這一首連不上；整個沒有網路是在原地等（[waitingToastProvider]）。
     NetworkError() => ToastMessage(
       s.network(title: title),
-      icon: FmpIcons.wifi,
+      icon: FmpIcons.warn,
       action: retryAction,
     ),
     RateLimited() => ToastMessage(
