@@ -85,3 +85,9 @@ macOS 的可用高度小於 560（視窗最小高度）才會遇到，例如 128
 - from: agent
 
 `dependabot_config_test.dart` 只認 `rxdart: ^0.28.0` 這種單行版本，`version:` 寫在下一行就讀不到。現在沒有依賴這樣寫。票 047 審查發現。
+
+## 14: 播完一組分 P 的自動測試偶爾失敗
+- status: open
+- from: agent
+
+`app/integration_test/parts_test.dart` 第 243 行，在 macOS 單獨跑三次會失敗一次，票 076 改之前的程式也一樣。原因沒查：可能是測試等得不夠，也可能是播放真的偶爾接不上。
