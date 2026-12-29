@@ -24,6 +24,15 @@ bool isCorruptDatabase(Object error) {
   return cause is SqliteException && const {11, 26}.contains(cause.resultCode);
 }
 
+/// 能寫進 log 的資料庫錯誤：型別與 SQLite 的結果碼。例外本身的內文帶著整句
+/// SQL 與參數（曲名、網址）。
+String describeDatabaseError(Object error) {
+  final cause = error is DriftRemoteException ? error.remoteCause : error;
+  return cause is SqliteException
+      ? 'SqliteException, SQLite code ${cause.extendedResultCode}'
+      : '${cause.runtimeType}';
+}
+
 /// 新版的 drift 資料庫。檔案位置由 `platform/` 決定（architecture〈依賴規則〉），這裡只管
 /// schema 與升級。
 ///
