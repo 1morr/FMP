@@ -40,7 +40,8 @@ class GlassMenuItem<T> extends GlassMenuEntry<T> {
   /// 桌面列尾的鍵盤提示（`.k`）。
   final String? shortcut;
 
-  /// 會刪掉東西的動作：`--danger` 字色。
+  /// 會刪掉東西的動作：圖示是 `--danger`。字照常，紅字壓在很亮或很暗的封面上
+  /// 讀不清楚。
   final bool destructive;
 
   /// 停用時 40% 透明、點不了。
@@ -420,7 +421,6 @@ class _ItemState<T> extends State<_Item<T>> {
     final touch = widget.touch;
     final colors = context.fmpColors;
     final lit = _highlighted && item.enabled;
-    final ink = item.destructive ? colors.danger : colors.glassInk;
     // 亮起來的底比較淺，次要的字跟著用主要的字色才讀得清楚。
     final ink2 = lit ? colors.glassInk : colors.glassInk2;
     final iconSize = touch ? 20.0 : 15.0;
@@ -442,7 +442,7 @@ class _ItemState<T> extends State<_Item<T>> {
         fontSize: touch ? 16 : 13,
         height: touch ? 21 / 16 : 17 / 13,
         letterSpacing: 0,
-        color: ink,
+        color: colors.glassInk,
       ),
     );
     final label = Expanded(

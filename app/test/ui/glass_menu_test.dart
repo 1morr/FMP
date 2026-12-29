@@ -309,6 +309,29 @@ void main() {
     });
   }
 
+  testMac('a destructive item is red in its icon only', (tester) async {
+    await start(tester);
+    showGlassMenu<int>(
+      context: page,
+      at: press,
+      entries: const [
+        GlassMenuItem(
+          value: 1,
+          label: 'Remove',
+          icon: FmpIcons.trash,
+          destructive: true,
+        ),
+      ],
+    ).ignore();
+    await tester.pumpAndSettle();
+    final colors = FmpColors.of(Brightness.dark);
+    expect(
+      tester.widget<Text>(find.text('Remove')).style!.color,
+      colors.glassInk,
+    );
+    expect(tester.widget<FmpIcon>(find.byType(FmpIcon)).color, colors.danger);
+  });
+
   // 折射與模糊過後，全白與全黑的封面還是全白與全黑：最壞的情況。
   for (final under in const [Color(0xFFFFFFFF), Color(0xFF000000)]) {
     testMac('text on the glass over $under has a contrast of 4.5', (
