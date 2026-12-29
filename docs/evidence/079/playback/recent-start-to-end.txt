@@ -1,0 +1,30 @@
+Running build hooks...Running build hooks...Waiting for the shared-device lock <路徑>, held by worktree <路徑>, pid 66775
+Holding the shared-device lock <路徑> audio output active for this app: yes
+t+30s audio output active for this app: yes
+t+50s audio output active for this app: yes
+t+70s audio output active for this app: yes
+t+90s audio output active for this app: yes
+flutter: The Dart VM service is listening on http://127.0.0.1:55021/***
+[   0.0s] pid
+[   0.1s] engine ready in 129ms
+[   0.7s]   POST /youtubei/v1/player 200 31519B
+[   0.8s] recent, IOS_PRODUCER: load
+[   1.2s]   loaded, duration 0:03:19.645160
+[   1.7s]   sound from the start after 470ms, position 0:00:00.409698
+[  21.7s]   playing 0:00:20.364154 ready
+[  41.8s]   playing 0:00:40.365155 ready
+[  61.9s]   playing 0:01:00.564516 ready
+[  81.7s]   playing 0:01:20.363690 ready
+[ 101.4s]   reached the middle 0:01:39.963995 without a seek, stalled 110ms
+[ 103.5s]   sound after seeking to the end 0:03:13.645160 after 2048ms, position 0:03:15.649239
+[ 107.5s]   completed after 3988ms, position 0:03:19.612000
+[ 108.0s] SAVED <暫存目錄>/fmp-079-0wCBO6iRuTA-start.mp4
+[ 108.1s] SAVED <暫存目錄>/fmp-079-0wCBO6iRuTA-middle.mp4
+[ 108.3s] SAVED <暫存目錄>/fmp-079-0wCBO6iRuTA-end.mp4
+[ 108.5s]   POST /youtubei/v1/player 200 33870B
+[ 108.5s] two hours, IOS_PRODUCER: load
+[ 108.8s]   loaded, duration 2:03:07.312102
+[ 108.8s] FAILED Bad state: sound from the start: failed AudioBackendError(NetworkError: ended at 0:00:00.000000 of 2:03:07.312102)
+fmp-079-0wCBO6iRuTA-start.mp4: aac (LC) (mp4a / 0x6134706D), 44100 Hz, stereo, fltp, 128 kb/s, start 9.984580 (default) | mean -13.8 dB, max -0.3 dB
+fmp-079-0wCBO6iRuTA-middle.mp4: aac (LC) (mp4a / 0x6134706D), 44100 Hz, stereo, fltp, 127 kb/s, start 99.845805 (default) | mean -10.7 dB, max -0.0 dB
+fmp-079-0wCBO6iRuTA-end.mp4: aac (LC) (mp4a / 0x6134706D), 44100 Hz, stereo, fltp, 127 kb/s, start 179.722449 (default) | mean -13.5 dB, max -0.3 dB

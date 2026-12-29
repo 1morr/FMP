@@ -1,0 +1,6 @@
+made for kids | VISIONOS | HTTP 200 | UNPLAYABLE | This video is not available |  | isLive=false plainAudio=0 hls=false
+made for kids | IOS_PRODUCER | HTTP 200 | OK |  |  | isLive=false plainAudio=2 hls=true
+live now | VISIONOS | HTTP 200 | UNPLAYABLE | This live stream recording is not available. |  | isLive=false plainAudio=0 hls=false
+no such video | VISIONOS | HTTP 200 | ERROR | This video is unavailable |  | isLive=false plainAudio=0 hls=false
+browse FEmusic_charts | WEB_REMIX | HTTP 200 293571B |  musicCarouselShelfRenderer:2 musicTwoRowItemRenderer:3 musicResponsiveListItemRenderer:40 playlistVideoRenderer:0 lockupViewModel:0 videoRenderer:0
+  chart playlists: 2（id 看得出地區，沒有留）

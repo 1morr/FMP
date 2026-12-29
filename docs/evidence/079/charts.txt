@@ -1,0 +1,4 @@
+HTTP 200，依網路位置決定的某個地區的每日音樂影片榜
+playlistVideoRenderer:0 lockupViewModel:100
+前 3 筆的欄位：contentId、contentType（LOCKUP_CONTENT_TYPE_VIDEO）、標題、頻道、播放數、發佈時間、時長
+（播放清單 id、榜名與曲名看得出地區，沒有留）

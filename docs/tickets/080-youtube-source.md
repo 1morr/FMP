@@ -28,17 +28,23 @@ needs: [077, 079]
 - 首頁拿得到 YouTube 的音樂榜（怎麼排在首頁由 081 做）；匿名拿不到就寫清楚，由大腦問擁有者。
 
 ## Approach
-1. 寫 `youtube` 插件，能力是搜尋、解析串流、曲目資訊、排行榜；用現成函式庫還是自己呼叫 InnerTube，由 079 定。
-2. 解析串流只用 079 定的那一個 client，沒有備援（[決定 0160](../decisions/0160-no-youtube-fallback.md)）；四個平台都選 AAC。
+1. 寫 `youtube` 插件，能力是搜尋、解析串流、曲目資訊、排行榜；自己呼叫 InnerTube，不用現成函式庫（決定 0161）。
+2. 解析串流只用 IOS_PRODUCER，沒有備援（[決定 0160](../decisions/0160-no-youtube-fallback.md)）；四個平台都選 AAC。
 3. 錄下真的回應，去掉個人資訊當 fixture，契約測試照它跑；另留一支平常不跑的 `live` 測試，用來發現 YouTube 又改了。
 
 ## References
-- 票 079 的答案與它的決定。
+- [決定 0161](../decisions/0161-youtube-client-and-own-innertube.md)、[0160](../decisions/0160-no-youtube-fallback.md)，[`docs/evidence/079/README.md`](../evidence/079/README.md)。
 - `docs/research/facts-sources.md` 的 F8、F10、F11，`docs/research/facts-platforms.md` 的 M5。
 - `lib/data/sources/youtube_source.dart`：舊版的搜尋、榜與錯誤分類；只當線索。
 - `app/plugins/bilibili/`、`app/plugins/host.d.ts`。
 
 ## Notes
+- 發現被擋：解析時 `playabilityStatus` 不是 `OK`，或沒有帶 `url` 的 AAC；播放中媒體回 403 而網址離過期還久。`LOGIN_REQUIRED` 可能是要求驗證，不能一律當成「要登入」。
+- `live` 測試對一首固定的歌解析一次，從頭連續讀過 90 秒的量（約 1.5 MB）再抓結尾：只抓三小段會漏掉播到約 60 秒才斷的那種。
+- 長片有兩條 itag 140，跳過標 `isDrc` 的那條（壓縮過音量）。
+- 榜用 YT Music 的 `FEmusic_charts`，匿名、100 首，依網路位置決定地區；證據、fixture 與 log 不能看得出擁有者的地區。
+- 網址約 6 小時過期，「過期後接得下去」用假的 CDN 驗。
+- 連續播多首會不會被擋沒有驗過：照平常聽歌的次數試，被擋就停，不換身分。
 - 全程匿名。真的連線只做最少次，其餘用 fixture 與假的 CDN。
 - 四個平台各播一首真的；Windows 在 `winpc`。
 - 音源的標記顏色照 `DESIGN.md`：YouTube `#E8372C`，符號自繪，不用官方 logo。

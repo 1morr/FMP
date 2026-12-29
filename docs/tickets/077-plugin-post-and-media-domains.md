@@ -33,9 +33,10 @@ risk: 插件的網域限制與 log 遮蔽；做錯會讓插件連到沒宣告的
 - `docs/research/facts-sources.md` 的 F4、F11、F14。
 
 ## Notes
-- 這是整理票：只動宿主與插件的介面，讓 078、080 接得上。網易雲要的是 form 內容，YouTube 要的是 JSON 內容；兩邊都要能自己帶 header，回應要讀得到狀態碼。設 cookie 的回應 header 要不要給插件，先查 078、080 用不用得到再定，寫進回報。
+- 這是整理票：只動宿主與插件的介面，讓 078、080 接得上。網易雲要的是 form 內容，YouTube 要的是 JSON 內容；兩邊都要能自己帶 header，回應要讀得到狀態碼。YouTube 還要能自訂 `User-Agent`，不需要回應的 `Set-Cookie`（票 079）；網易雲要不要，查過再定，寫進回報。
 - YouTube 的媒體主機是 `*.googlevideo.com`，網易雲是 `*.music.126.net` 這類，網域要能宣告成「這個網域和它的子網域」，不能寬到公共後綴。
 - B 站的 CDN 主機很多種（含第三方 CDN），宣告前先從 fixture、證據與舊版的清單列齊；漏掉一個，那些歌就播不了。
+- 媒體網址要遮的參數，YouTube 至少有 `sig`、`lsig`、`ip`（使用者的 IP）、`ei`、`id`。InnerTube 回應裡的 `visitorData` 也不能進 log 與 fixture。
 - 票 075 改了 `resolveStream` 的備用網址，從它合併後的樣子接著改。
 - 屬於插件的網域限制：多一個檢查者專看這一塊（`docs/WORKFLOW.md`〈誰檢查、看多深〉）。
 

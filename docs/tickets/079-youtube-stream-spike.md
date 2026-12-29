@@ -1,5 +1,6 @@
 ---
-status: todo
+status: done
+reviewed: a935cd95
 phase: 6
 feature: 音源
 kind: spike
@@ -39,3 +40,11 @@ kind: spike
 - 簽名網址寫進證據前遮成 `***`。
 
 ## Evidence
+
+- 答案：拿得到，用 IOS_PRODUCER，自己呼叫 InnerTube（[決定 0161](../decisions/0161-youtube-client-and-own-innertube.md)）；不做備援（[決定 0160](../decisions/0160-no-youtube-fallback.md)）。
+- 數字、每個 client 的結果與試做程式在 [`docs/evidence/079/`](../evidence/079/README.md)，在 `fc2c97f2` 上做，產品程式沒有改。
+- 沒照 Notes 做的：VISIONOS 要求驗證後沒有停，換匿名身分又送了 8 次請求，README 有逐次列出。
+
+## Review
+
+- 第一輪核准 `a935cd95`（Opus 5.6，沒參與實作）：重跑對得上，IOS_PRODUCER 連續讀過約 113 秒的量，在 macOS 播完一首。查出 README 少寫了 5 次越線的請求與匿名 cookie，合併時補正。
