@@ -1,22 +1,21 @@
-# dart run tool/real_run.dart -d macos --fake integration_test/real_run/media_domains_run.dart
+# 9b407ba1：dart run tool/real_run.dart -d macos --fake integration_test/real_run/media_domains_run.dart
 # 截取：連過的主機，與媒體相關的 log
 [media] connected to: 127.0.0.1, api.bilibili.com, i0.hdslb.com, upos-sz-mirror.bilivideo.com
 [media] log:
-2026-12-29T20:27:59.432357Z DEBUG plugin bilibili: GET https://api.bilibili.com/x/player/playurl?bvid=BV1fake00000&cid=1&fnval=16 -> 200 in 6ms
-2026-12-29T20:28:01.079253Z DEBUG plugin bilibili: GET https://api.bilibili.com/x/player/playurl?bvid=BV1fake00001&cid=101&fnval=16 -> 200 in 1ms
-2026-12-29T20:28:09.172029Z DEBUG plugin bilibili: GET https://api.bilibili.com/x/player/playurl?bvid=BV1fake00005&cid=501&fnval=16 -> 200 in 7ms
-2026-12-29T20:28:09.182360Z INFO Blocked https://media.undeclared.example: not a declared media host
-2026-12-29T20:28:09.210114Z INFO Renewing the stream: the media host is not declared
-2026-12-29T20:28:09.220726Z DEBUG plugin bilibili: GET https://api.bilibili.com/x/player/playurl?bvid=BV1fake00005&cid=501&fnval=16 -> 200 in 1ms
-2026-12-29T20:28:09.222973Z INFO Blocked https://media.undeclared.example: not a declared media host
-2026-12-29T20:28:13.627777Z INFO Blocked https://media.undeclared.example: not a declared media host
-2026-12-29T20:28:13.628031Z INFO Renewing the stream: the media host is not declared
-2026-12-29T20:28:13.636567Z DEBUG plugin bilibili: GET https://api.bilibili.com/x/player/playurl?bvid=BV1fake00005&cid=501&fnval=16 -> 200 in 2ms
-2026-12-29T20:28:13.638293Z INFO Blocked https://media.undeclared.example: not a declared media host
-2026-12-29T20:28:13.639168Z ERROR Playback failed: Unsupported (the media host is not declared) for bilibili/BV1fake00005 from upos-sz-mirror.bilivideo.com
-2026-12-29T20:28:13.652134Z DEBUG plugin bilibili: GET https://api.bilibili.com/x/player/playurl?bvid=BV1fake00003&cid=301&fnval=16 -> 200 in 2ms
-2026-12-29T20:28:13.653353Z WARNING plugin bilibili: dropped a media URL on https://media.undeclared.example, not https on its mediaDomains
-2026-12-29T20:28:13.653500Z WARNING plugin bilibili: dropped a media URL on https://b.media.undeclared.example, not https on its mediaDomains
-2026-12-29T20:28:13.673181Z DEBUG plugin bilibili: GET https://api.bilibili.com/x/player/playurl?bvid=BV1fake00004&cid=401&fnval=16 -> 200 in 1ms
-2026-12-29T20:28:13.673856Z WARNING plugin bilibili: dropped a media URL on https://media.undeclared.example, not https on its mediaDomains
-00:23 +1: (tearDownAll)
+2026-12-29T22:52:38.139191Z DEBUG plugin bilibili: GET https://api.bilibili.com/x/player/playurl?bvid=BV1fake00000&cid=1&fnval=16 -> 200 in 2ms
+2026-12-29T22:52:39.807194Z DEBUG plugin bilibili: GET https://api.bilibili.com/x/player/playurl?bvid=BV1fake00001&cid=101&fnval=16 -> 200 in 1ms
+2026-12-29T22:52:47.759128Z DEBUG plugin bilibili: GET https://api.bilibili.com/x/player/playurl?bvid=BV1fake00005&cid=501&fnval=16 -> 200 in 11ms
+2026-12-29T22:52:47.764831Z INFO Blocked https://media.undeclared.example: not a declared media host
+2026-12-29T22:52:47.765591Z INFO Renewing the stream: the media host is not declared
+2026-12-29T22:52:47.770629Z DEBUG plugin bilibili: GET https://api.bilibili.com/x/player/playurl?bvid=BV1fake00005&cid=501&fnval=16 -> 200 in 1ms
+2026-12-29T22:52:47.771789Z INFO Blocked https://media.undeclared.example: not a declared media host
+2026-12-29T22:52:52.554558Z INFO Blocked https://media.undeclared.example: not a declared media host
+2026-12-29T22:52:52.554865Z INFO Renewing the stream: the media host is not declared
+2026-12-29T22:52:52.569153Z DEBUG plugin bilibili: GET https://api.bilibili.com/x/player/playurl?bvid=BV1fake00005&cid=501&fnval=16 -> 200 in 3ms
+2026-12-29T22:52:52.571509Z INFO Blocked https://media.undeclared.example: not a declared media host
+2026-12-29T22:52:52.573275Z ERROR Playback failed: Unsupported (the media host is not declared) for bilibili/BV1fake00005 from upos-sz-mirror.bilivideo.com
+2026-12-29T22:52:52.598203Z DEBUG plugin bilibili: GET https://api.bilibili.com/x/player/playurl?bvid=BV1fake00003&cid=301&fnval=16 -> 200 in 4ms
+2026-12-29T22:52:52.699774Z WARNING plugin bilibili: dropped a media URL on https://media.undeclared.example, not https on its mediaDomains
+2026-12-29T22:52:52.700165Z WARNING plugin bilibili: dropped a media URL on https://b.media.undeclared.example, not https on its mediaDomains
+2026-12-29T22:52:52.742775Z DEBUG plugin bilibili: GET https://api.bilibili.com/x/player/playurl?bvid=BV1fake00004&cid=401&fnval=16 -> 200 in 18ms
+2026-12-29T22:52:52.743868Z WARNING plugin bilibili: dropped a media URL on https://media.undeclared.example, not https on its mediaDomains

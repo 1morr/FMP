@@ -1,12 +1,13 @@
 # 票 077 的證據
 
-2026-12-30，macOS，假的 B 站。每一項驗在哪個 commit：
+最後的檢查都在 `9b407ba1`（併了 main 之後）上跑，2026-12-30，輸出在 [final.txt](final.txt)：
 
-| 項目 | commit |
+| 項目 | 結果 |
 | --- | --- |
-| Done when 的實跑、5 個真播放器的 integration_test | `6f696951` 加上隨 `455dc40a` 提交的情境 |
-| 單元測試、快速閘門、網域與遮蔽的測試 | `50cf8434` |
-| 併最新的 main 之後的完整閘門、`perf.dart`、假 B 站重跑、真 B 站一次 | 還沒跑 |
+| 完整閘門 `--skip-windows` | macOS、iOS 模擬器、Android 模擬器全過；Windows 沒跑 |
+| `perf.dart` | 9 項都是 ok |
+| 假 B 站走完 Done when（macOS） | 過 |
+| 真 B 站一次（macOS） | 搜尋與播放都成功；首頁排行榜（`-352`）與查分 P 數的請求（412）被限流，沒有重試，搜尋結果因此沒有分 P 數 |
 
 ## Done when
 
