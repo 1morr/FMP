@@ -17,6 +17,7 @@ import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
+import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/selection_action_bar.dart';
@@ -680,6 +681,80 @@ void main() {
       expect(queue.calls.last, 'next demo2 demo4');
       expect(bar, findsNothing);
     });
+
+    for (final locale in AppLocale.values) {
+      testMac('${locale.languageTag}: the action bar and the volume slider '
+          'never overlap, whichever comes first, and neither moves', (
+        tester,
+      ) async {
+        LocaleSettings.setLocaleSync(locale);
+        final bar = find.byType(SelectionActionBar);
+        final panel = find
+            .ancestor(
+              of: find.byKey(const Key('volume-slider')),
+              matching: find.byType(Glass),
+            )
+            .first;
+        for (final width in [
+          600.0, 640.0, 680.0, 720.0, 800.0, 960.0, 1200.0, 1280.0, 1600.0, //
+        ]) {
+          for (final volumeFirst in [true, false]) {
+            await start(
+              tester,
+              Size(width, 560),
+              playback: PlaybackState(
+                track: ten().first,
+                status: PlaybackStatus.paused,
+                duration: const Duration(minutes: 3),
+              ),
+            );
+            final reason = '$width, ${volumeFirst ? 'volume' : 'bar'} first';
+            final mouse = await tester.createGesture(
+              kind: PointerDeviceKind.mouse,
+            );
+            await mouse.addPointer(location: Offset.zero);
+            Future<void> hover() async {
+              await mouse.moveTo(
+                tester.getCenter(find.byKey(const Key('volume-button'))),
+              );
+              await _settle(tester);
+            }
+
+            Future<void> select() async {
+              await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+              for (final title in ['Song demo1', 'Song demo2']) {
+                await tester.tap(rowTitled(title));
+              }
+              await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+              await _settle(tester);
+            }
+
+            await (volumeFirst ? hover : select)();
+            final first = tester.getRect(volumeFirst ? panel : bar);
+            await (volumeFirst ? select : hover)();
+            expect(bar, findsOneWidget, reason: reason);
+            expect(panel, findsOneWidget, reason: reason);
+            expect(
+              tester.getRect(bar).overlaps(tester.getRect(panel)),
+              isFalse,
+              reason:
+                  '$reason: ${tester.getRect(bar)} '
+                  '${tester.getRect(panel)}',
+            );
+            expect(
+              tester.getRect(volumeFirst ? panel : bar),
+              first,
+              reason: reason,
+            );
+            final all = tester.getRect(bar);
+            expect(all.left, greaterThanOrEqualTo(0), reason: reason);
+            expect(all.right, lessThanOrEqualTo(width), reason: reason);
+            await mouse.removePointer();
+            await tester.pumpWidget(const SizedBox());
+          }
+        }
+      });
+    }
 
     testMac('resizing across the width classes with a row selected keeps the '
         'semantics intact and the menu key working', (tester) async {

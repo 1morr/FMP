@@ -48,7 +48,7 @@ class VolumeButton extends ConsumerStatefulWidget {
   static const _ends = FmpSpace.s4;
 
   /// 浮層離 [VolumeEdge] 的上緣，與離視窗邊緣至少多遠。
-  static const _gap = FmpSpace.s2;
+  static const gap = FmpSpace.s2;
 
   @override
   ConsumerState<VolumeButton> createState() => _VolumeButtonState();
@@ -234,13 +234,13 @@ class _VolumeButtonState extends ConsumerState<VolumeButton>
         );
         final edge = _edgeRect() ?? button;
         final Size(:width, :height) = VolumeButton.panel;
-        final top = edge.top - VolumeButton._gap - height;
+        final top = edge.top - VolumeButton.gap - height;
         return Positioned(
           left: (edge.right - width).clamp(
-            VolumeButton._gap,
+            VolumeButton.gap,
             math.max(
-              VolumeButton._gap,
-              info.overlaySize.width - width - VolumeButton._gap,
+              VolumeButton.gap,
+              info.overlaySize.width - width - VolumeButton.gap,
             ),
           ),
           top: top,

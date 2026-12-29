@@ -952,6 +952,88 @@ void main() {
       }
     });
 
+    Future<void> pick(WidgetTester tester, String title) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.tap(rowOf(title));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+    }
+
+    /// 選取的底色與焦點外框都在 [title] 上，而且只有它。
+    void expectSelected(WidgetTester tester, String title) {
+      expectRinged(tester, title);
+      expect(
+        [
+          for (final row in tester.widgetList<TrackRow>(
+            inQueue(find.byType(TrackRow)),
+          ))
+            if (row.selected) row.track.title,
+        ],
+        [title],
+      );
+    }
+
+    queueTest('Delete keeps going after rows apart were removed together, '
+        'whichever was clicked first', (tester) async {
+      for (final picks in [
+        ['Song 5', 'Song 3'],
+        ['Song 3', 'Song 5'],
+      ]) {
+        await start(tester, count: 8, current: 1);
+        for (final title in picks) {
+          await pick(tester, title);
+        }
+        await press(tester, LogicalKeyboardKey.delete);
+        final next = picks.last == 'Song 3' ? 'Song 4' : 'Song 6';
+        expectSelected(tester, next);
+        await press(tester, LogicalKeyboardKey.delete);
+        expect(shown(tester), isNot(contains(next)));
+        // 刪到空。
+        for (var i = 0; i < 8; i++) {
+          await press(tester, LogicalKeyboardKey.delete);
+        }
+        expect(find.text('沒有接下來的歌'), findsOneWidget);
+        expect(inQueue(find.byType(TrackRow)), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    queueTest('the same song twice: only the picked places go', (tester) async {
+      await start(tester, songs: [1, 2, 3, 2, 4, 2], current: 1);
+      await tabToList(tester);
+      await press(tester, LogicalKeyboardKey.delete);
+      expect(shown(tester), ['Song 3', 'Song 2', 'Song 4', 'Song 2']);
+      expectSelected(tester, 'Song 3');
+    });
+
+    queueTest('interrupted by a temporary play, deleting also the waiting '
+        'track keeps one row selected; so does a song change', (tester) async {
+      await start(tester, count: 6, current: 2, detoured: true);
+      await pick(tester, 'Song 4');
+      await pick(tester, 'Song 2');
+      await press(tester, LogicalKeyboardKey.delete);
+      expectSelected(tester, 'Song 3');
+      await container.read(queueProvider.notifier).next();
+      await tester.pumpAndSettle();
+      expectSelected(tester, 'Song 5');
+      await press(tester, LogicalKeyboardKey.delete);
+      expect(shown(tester), isNot(contains('Song 5')));
+    });
+
+    queueTest('after removing several from the right-click menu the keyboard '
+        'goes on from the next row', (tester) async {
+      await start(tester, count: 8, current: 1);
+      await pick(tester, 'Song 5');
+      await pick(tester, 'Song 3');
+      await tester.tap(rowOf('Song 3'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('移除 2 首'));
+      await tester.pumpAndSettle();
+      await press(tester, LogicalKeyboardKey.delete);
+      expect(shown(tester), isNot(contains('Song 4')));
+      expectSelected(tester, 'Song 6');
+    });
+
     queueTest('a right click on one of several selected rows removes them '
         'all; on another row it selects only that one', (tester) async {
       await start(tester, count: 8, current: 2);

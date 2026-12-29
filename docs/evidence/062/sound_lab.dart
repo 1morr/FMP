@@ -16,6 +16,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/app.dart';
 import 'package:fmp/app/audio_backend_lifecycle.dart';
+import 'package:fmp/app/i18n/language.dart';
+import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/storage.dart';
 import 'package:fmp/app/theme/appearance.dart';
 import 'package:fmp/core/log/log.dart';
@@ -33,6 +35,7 @@ import 'package:fmp/playback/volume.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
+import 'package:fmp/ui/common/selection_action_bar.dart';
 import 'package:fmp/ui/common/track_row.dart';
 import 'package:fmp/ui/now_playing/volume_button.dart';
 import 'package:fmp/ui/queue/up_next.dart';
@@ -300,6 +303,35 @@ Future<Object> _drive(
           .read(themeModeProvider.notifier)
           .set(ThemeMode.values.byName(q['m']!));
       await lab.wait(400);
+    case '/rows':
+      // 佇列裡選取的列；有焦點外框的加 *。
+      return [
+        for (final e in lab.all((e) => e.widget is TrackRow))
+          if ((e.widget as TrackRow).placeInQueue &&
+              (e.widget as TrackRow).selected)
+            '${(e.widget as TrackRow).track.title}'
+                '${(e.widget as TrackRow).focused ? '*' : ''}',
+      ].join(',');
+    case '/lang':
+      await c
+          .read(languageProvider.notifier)
+          .set(AppLocaleUtils.parse(q['v']!));
+      await lab.wait(300);
+    case '/frames':
+      // 動作列與音量浮層的框；沒有的不列。
+      return [
+        for (final (name, test) in [
+          ('bar', (Widget w) => w is SelectionActionBar),
+          ('slider', (Widget w) => w is VolumeSlider),
+        ])
+          for (final e in lab.all((e) => test(e.widget)))
+            if (e.renderObject case final RenderBox box when box.hasSize)
+              '$name '
+                  '${box.localToGlobal(Offset.zero).dx.toStringAsFixed(1)} '
+                  '${box.localToGlobal(Offset.zero).dy.toStringAsFixed(1)} '
+                  '${box.size.width.toStringAsFixed(1)} '
+                  '${box.size.height.toStringAsFixed(1)}',
+      ].join(';');
     case '/debug':
       return 'lifecycle $_lifecycle, focus '
           '${FocusManager.instance.primaryFocus?.debugLabel}, keys '

@@ -959,6 +959,56 @@ void main() {
     }
   });
 
+  testWidgets('the action bar stays clear of the volume slider in every '
+      'language', (tester) async {
+    for (final locale in AppLocale.values) {
+      for (final width in [640.0, 720.0, 1280.0]) {
+        LocaleSettings.setLocaleSync(locale);
+        await start(tester, Size(width, 560), state: _results(), mouse: true);
+        (container(tester).read(playbackProvider.notifier) as _FakePlayback)
+            .show(
+              PlaybackState(
+                track: _results().tracks.first,
+                status: PlaybackStatus.paused,
+                duration: const Duration(minutes: 3),
+              ),
+            );
+        await tester.pumpAndSettle();
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        for (final row in [0, 1]) {
+          await tester.tap(searchResultAt(row));
+        }
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+        await tester.pump(kDoubleTapTimeout);
+        await tester.pumpAndSettle();
+        final before = tester.getRect(find.byType(SelectionActionBar));
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(
+          location: tester.getCenter(find.byKey(const Key('volume-button'))),
+        );
+        await tester.pumpAndSettle();
+        final panel = tester.getRect(
+          find
+              .ancestor(
+                of: find.byKey(const Key('volume-slider')),
+                matching: find.byType(Glass),
+              )
+              .first,
+        );
+        final bar = tester.getRect(find.byType(SelectionActionBar));
+        expect(bar, before);
+        expect(
+          bar.overlaps(panel),
+          isFalse,
+          reason: '${locale.languageTag} $width: $bar $panel',
+        );
+        await mouse.removePointer();
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+    done();
+  });
+
   testWidgets('on a phone a long press starts picking several tracks, which '
       'the action bar adds to the queue in order', (tester) async {
     await start(tester, phone, state: _results());

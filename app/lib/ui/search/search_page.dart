@@ -422,7 +422,6 @@ class _SearchPageState extends ConsumerState<SearchPage>
       ],
     );
 
-    final playing = ref.watch(playbackProvider.select((s) => s != null));
     final count = _selected.length;
     Widget page = Stack(
       children: [
@@ -449,22 +448,17 @@ class _SearchPageState extends ConsumerState<SearchPage>
             ),
           )
         else
-          Positioned(
+          Positioned.fill(
             key: const ValueKey('selection bar slot'),
-            left: 0,
-            right: 0,
-            bottom: playing ? 94 : 24,
-            child: Center(
-              child: AppearSwitcher(
-                child: (table ? count >= 2 : _selecting && count > 0)
-                    ? SelectionActionBar(
-                        key: const ValueKey('selection bar'),
-                        count: count,
-                        onAction: (a) => _runSelection(a, tracks),
-                        onClear: _clearSelection,
-                      )
-                    : null,
-              ),
+            child: SelectionBarSlot(
+              bar: (table ? count >= 2 : _selecting && count > 0)
+                  ? SelectionActionBar(
+                      key: const ValueKey('selection bar'),
+                      count: count,
+                      onAction: (a) => _runSelection(a, tracks),
+                      onClear: _clearSelection,
+                    )
+                  : null,
             ),
           ),
       ],
