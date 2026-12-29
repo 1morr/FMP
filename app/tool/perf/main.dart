@@ -36,8 +36,13 @@ import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/playback/queue_saver.dart';
 import 'package:fmp/plugins/plugins.dart';
+import 'package:fmp/ui/common/equalizer.dart';
+import 'package:fmp/ui/common/loading_ring.dart';
+import 'package:fmp/ui/common/motion.dart' show Spinner;
 import 'package:fmp/ui/home/home_page.dart';
+import 'package:fmp/ui/player/player_background.dart';
 import 'package:fmp/ui/queue/up_next.dart';
+import 'package:fmp/ui/shell/destination.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../test/support/scratch_data.dart';
@@ -377,6 +382,7 @@ class _Run {
         if (now != null) tracks.add(now.track.ref);
       }, fireImmediately: true);
       _scrolled = null;
+      _alsoMoving = null;
       final from = Timeline.now;
       final cpu = cpuNanoseconds();
       await body();
@@ -396,6 +402,7 @@ class _Run {
           'wheel': wheel,
           'scrolled': scrolled,
         },
+        'alsoMoving': ?_alsoMoving,
         'cpu': used / 10 / (to - from),
         'from': from,
         'to': to,
@@ -435,18 +442,47 @@ class _Run {
   Future<void> _repeat(String name) =>
       _measure(name, () => _wait(1500), times: _windows);
 
-  /// 3 小時的長片，畫面上沒有等化器：只剩進度條在動。
+  /// 3 小時的長片。前提是畫面上只剩進度條在動，所以在音樂庫量：首頁的「最近播放」
+  /// 一定有正在播的這首，那一列的等化器一秒動 12 次。前提不成立時（[_decor]）
+  /// `judgePerf` 判 `VOID`。
   Future<void> _longTrack() async {
     final long = _track(9000, length: const Duration(hours: 3));
     unawaited(_queue.playTemporarily(long));
     if (!await _sounding(long.ref.trackId, 8000)) {
       throw StateError('the long track never played: $_playing');
     }
+    _router.go(Destination.library.path);
     await _wait(1500);
-    await _measure('long_track', () => _wait(5000));
+    await _measure('long_track', () async {
+      final before = _decor();
+      await _wait(5000);
+      _alsoMoving = {...before, ..._decor()}.toList();
+    });
+    _router.go(Destination.home.path);
     await _queue.next();
     await _wait(500);
   }
+
+  /// 進度條以外，畫面上正在動的裝飾：等化器、轉圈、播放頁的背景。
+  Set<String> _decor() {
+    final found = <String>{};
+    void visit(Element element) {
+      final widget = element.widget;
+      if (widget is Equalizer && widget.playing ||
+          widget is LoadingRing ||
+          widget is Spinner ||
+          widget is PlayerBackground) {
+        found.add('${widget.runtimeType}');
+      }
+      element.visitChildren(visit);
+    }
+
+    _binding.rootElement!.visitChildren(visit);
+    return found;
+  }
+
+  /// 這一次量的時候 [_decor] 看到的；沒看是 null。
+  List<String>? _alsoMoving;
 
   /// 上一次 [_scroll] 用滾輪要捲多遠，與清單真的走了多遠（邏輯像素）。
   (double, double)? _scrolled;
