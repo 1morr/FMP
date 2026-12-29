@@ -6,18 +6,17 @@
 | --- | --- |
 | `repro.txt` | 修之前：直接看 mpv 與 media_kit 報了什麼。第一段是自己接到下一項，第二段是跳到預載的那條，`[26639]` 到 `[46641]` 卡了 20 秒 |
 | `runs.txt` | 系統媒體控制、切歌時間、重開後還原、重新解析、真的 Tab 與 Shift+F10 的輸出 |
+| `bilibili.txt` | 真的 B 站在 Windows 與 Android 模擬器：搜尋、播、暫停、下一首；Windows 讀得了哪種封面；播放中關 App 三次 |
 | `cdn-range.txt` | 真的 B 站回 403 的原因：Akamai 不收沒寫結尾或超過約 60 MiB 的 `Range`。修正是 `e80fe7cc` |
 | `mouse.txt`、`mouse.jpg` | 真滑鼠：播放列膠囊與標題列。Snap Layouts 裡的 App 圖示塗掉了 |
 | `restore-and-parts.jpg`、`pages.jpg` | 重開後還原、分 P、選單、曲目資訊、設定、播放頁 |
 | `scenarios.dart`、`mouse.ps1` | 量法，見下 |
 
-## 還沒驗的（2026-12-29 晚上擁有者要用 `winpc`，停在這裡）
+## 真的 B 站，最後一個程式 commit
 
-- `e80fe7cc` 之後在 Windows 用真的 B 站搜尋、播一首、按下一首，與系統媒體控制的封面：`dart run tool/real_run.dart -d windows integration_test/real_run/playback_core_run.dart`。修正之前那次兩首都是 403。
-- 系統媒體控制編進去之後，播放中關掉 App 會不會當掉（真滑鼠那次還沒編進去）。
-- 改過的 `search_page_run.dart` 在 Windows 重跑（macOS 過）。
-- 完整閘門的 Windows 部分。
-- Akamai 上的小檔：第一段的結尾超過檔尾時給不給。
+`a43b106e`，2026-12-29 18:58，`winpc`：搜尋、播放（按下到出聲 2.4 秒，3 小時的長片）、暫停再繼續、按下一首 273 毫秒，系統媒體控制讀回兩首的曲名與封面（`cover=shown`）。修封面之前那次按下一首是 546 毫秒：長片沒有整個讀完，mpv 不會先開下一首（事實 K33），所以要等網路。
+
+還沒驗的：Akamai 上的小檔，第一段的結尾超過檔尾時給不給（另一家 CDN 給）。
 
 ## 真滑鼠怎麼重跑
 

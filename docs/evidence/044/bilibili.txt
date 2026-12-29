@@ -1,0 +1,23 @@
+# playback_core_run.dart on winpc, real Bilibili, 18:29, commit e80fe7cc plus the changes of e48b5acf (before the cover fix)
+2026-12-29T10:29:03.635951Z INFO Preloaded the next track: bilibili/BV1nhSAzpEoF
+[real run] playing: PlaybackState(bilibili/BV1J62EzDEpb, playing, 0:00:03.840961 / 2:59:59.554467, null); 859ms resolving, 2118ms loading, 2499ms playing
+2026-12-29T10:29:18.039074Z INFO Playing the preloaded stream: bilibili/BV1nhSAzpEoF
+[real run] next: PlaybackState(bilibili/BV1nhSAzpEoF, playing, 0:00:03.030045 / 0:37:25.188231, null); 7ms loading, 546ms playing
+00:29 +1: All tests passed!
+
+# one Bilibili cover given to Windows by URL
+original .jpg            shown
+@1080w_1080h_1c.jpg      shown
+@1080w_1080h_1c.png      shown
+@1080w_1080h_1c.webp     none
+@160w_160h_1c.webp       none
+
+# closing the window (WM_CLOSE) while playing, media controls built in
+close 1 smtc=True state=[playing 4160/180480 view=1264x712] sent=True exited=True code=0 stderr=
+close 2 smtc=True state=[playing 4390/180480 view=1264x712] sent=True exited=True code=0 stderr=
+close 3 smtc=True state=[playing 4560/180480 view=1264x712] sent=True exited=True code=0 stderr=
+
+# playback_core_run.dart on the Android emulator, real Bilibili, 18:49, commit a43b106e
+[real run] playing: PlaybackState(bilibili/BV1J62EzDEpb, playing, 0:00:03.155278 / 2:59:59.554000, null); 1553ms resolving, 13690ms loading, 15797ms playing
+[real run] next: PlaybackState(bilibili/BV1nhSAzpEoF, playing, 0:00:03.767285 / 0:37:25.188000, null); 32ms loading, 2305ms playing
+01:05 +1: All tests passed!
