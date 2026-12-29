@@ -20,9 +20,14 @@ Future<void> startAdbServer() async {
   }
 }
 
-/// 共用裝置鎖（docs/development.md〈開發環境與閘門〉）：`winpc` 的 `C:\fmp-wt`、iOS 與
-/// Android 模擬器、macOS 上的 `com.personal.fmp.dev` 同一時間只給一個
-/// worktree 用。
+/// 共用裝置鎖（docs/development.md〈開發環境與閘門〉），兩把互不阻擋，同一把同一時間
+/// 只給一個 worktree 用：
+///
+/// - Mac 的裝置（[fileName]）：iOS 與 Android 模擬器、macOS 上的
+///   `com.personal.fmp.dev`。
+/// - `winpc`（[winpcFileName]）：它的 `C:\fmp-wt` 與桌面。
+///
+/// 兩把都要時先拿 Mac 再拿 `winpc`，免得兩個 worktree 互等。
 ///
 /// 鎖是 [file] 上的 OS 檔案鎖（Dart 的 [RandomAccessFile.lock]，POSIX 是
 /// fcntl）。持有的行程結束（含 `kill -9`、當掉）時 OS 會放掉它，不會留下
@@ -31,7 +36,7 @@ Future<void> startAdbServer() async {
 /// 鎖是跨 worktree 的：同一個 worktree（同一張票）裡的行程用
 /// [heldByThisWorktree] 確認鎖已在自己這邊，不再自己拿，例如完整閘門呼叫的
 /// `sync.sh`、互動實跑時背景持鎖的包裝指令。完整閘門與包裝指令
-/// `tool/device_lock.dart` 都用這把鎖。
+/// `tool/device_lock.dart` 都用它。
 ///
 /// fcntl 鎖屬於整個行程：同一個行程裡另外打開 [file] 再關掉，鎖就會被放掉。
 /// 所以 [file] 除了持鎖的 handle 之外不碰，持有者資訊放另一個檔。
@@ -39,8 +44,8 @@ class DeviceLock {
   DeviceLock(this.file, {required this.worktree});
 
   /// [dir] 所在 repo 的鎖，放在 git common dir（所有 worktree 共用的 `.git`）
-  /// 底下。
-  factory DeviceLock.forRepo(Directory dir) {
+  /// 底下。[winpc] 時是 `winpc` 那把，否則是 Mac 的裝置那把。
+  factory DeviceLock.forRepo(Directory dir, {bool winpc = false}) {
     String git(List<String> args) {
       final result = Process.runSync('git', args, workingDirectory: dir.path);
       if (result.exitCode != 0) {
@@ -60,12 +65,13 @@ class DeviceLock {
       '--git-common-dir',
     ]);
     return DeviceLock(
-      File('$common/$fileName'),
+      File('$common/${winpc ? winpcFileName : fileName}'),
       worktree: git(['rev-parse', '--show-toplevel']),
     );
   }
 
   static const fileName = 'fmp-device.lock';
+  static const winpcFileName = 'fmp-winpc.lock';
 
   /// 非阻塞上鎖時「別人持有」的 errno：macOS 的 EAGAIN（35）；Linux 的
   /// EAGAIN（11）與 EACCES（13）。其他錯誤照常拋出。

@@ -2,7 +2,7 @@
 # 用法：run_task.sh <名稱> <遠端 .ps1 路徑> [參數…]
 # 以排程工作在互動桌面工作階段跑腳本，等它結束。winpc 要有人登入桌面；
 # 參數不能含雙引號。查詢狀態失敗（例如 SSH 逾時）就重試：工作還在跑時刪掉
-# 會連帶終止腳本。連續 12 次查詢失敗才以 1 結束。在共用裝置鎖裡跑（lock_guard.sh）。
+# 會連帶終止腳本。連續 12 次查詢失敗才以 1 結束。在 winpc 那把鎖裡跑（lock_guard.sh）。
 # PowerShell 經 `conhost.exe --headless` 啟動，不在擁有者的桌面跳出主控台視窗
 # （它和它開的子行程共用一個沒有視窗的主控台）；App 自己的視窗照常開。
 # `-WindowStyle Hidden` 會先閃一下（PowerShell/PowerShell#3028），wscript 包一層

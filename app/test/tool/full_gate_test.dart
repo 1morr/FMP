@@ -17,6 +17,7 @@ void main() {
   late _FakeShell shell;
   late Directory logs;
   late DeviceLock lock;
+  late DeviceLock winpcLock;
 
   setUp(() {
     out.clear();
@@ -25,10 +26,15 @@ void main() {
       File('${logs.path}/${DeviceLock.fileName}'),
       worktree: '/repo',
     );
-    shell = _FakeShell(lock);
+    winpcLock = DeviceLock(
+      File('${logs.path}/${DeviceLock.winpcFileName}'),
+      worktree: '/repo',
+    );
+    shell = _FakeShell(lock, winpcLock);
   });
   tearDown(() async {
     await lock.release();
+    await winpcLock.release();
     logs.deleteSync(recursive: true);
   });
 
@@ -42,6 +48,7 @@ void main() {
     out: out,
     winpcLogs: logs,
     deviceLock: lock,
+    winpcLock: winpcLock,
     skipWindows: skipWindows,
   );
 
@@ -179,7 +186,22 @@ void main() {
         ]),
       );
       expect(lock.isHeld, isFalse);
+      expect(winpcLock.isHeld, isFalse);
       expect(out.toString(), contains('ok   unlock shared devices'));
+    });
+
+    test('takes the Mac lock before the winpc lock, and with --skip-windows '
+        'only the Mac lock', () async {
+      List<String> held() => [
+        for (final line in '$out'.split('\n'))
+          if (line.startsWith('Holding')) line.split('/').last,
+      ];
+      expect(await runGate(), 0);
+      expect(held(), [DeviceLock.fileName, DeviceLock.winpcFileName]);
+
+      out.clear();
+      expect(await runGate(skipWindows: true), 0);
+      expect(held(), [DeviceLock.fileName]);
     });
 
     test('mutation: without the lock step, the check goes red', () async {
@@ -228,7 +250,8 @@ void main() {
           'flutter test integration_test/app_test.dart -d macos $_scratch',
           'flutter test integration_test/app_test.dart -d emulator-5554 '
               '--no-uninstall $_scratch',
-          'ssh winpc Get-Content -Raw C:\\fmp-wt\\test.log',
+          'ssh winpc powershell -NoProfile -Command '
+              '"Get-Content -Raw C:\\fmp-wt\\test.log"',
         ]) {
           expect(violations(unlockedAt((c) => c == command)), [
             command,
@@ -429,7 +452,7 @@ void main() {
     });
 
     test('a non-zero stage in the remote log fails the Windows step', () async {
-      shell.outputs['ssh winpc Get-Content'] =
+      shell.outputs['ssh winpc powershell -NoProfile -Command "Get-Content'] =
           'exit pubget=0\nexit build=1\n=== done\n';
 
       expect(await runGate(), isNot(0));
@@ -439,7 +462,8 @@ void main() {
     test(
       'a remote log that never reached the end fails the Windows step',
       () async {
-        shell.outputs['ssh winpc Get-Content'] = 'exit pubget=0\n';
+        shell.outputs['ssh winpc powershell -NoProfile -Command "Get-Content'] =
+            'exit pubget=0\n';
 
         expect(await runGate(), isNot(0));
         expect(out.toString(), contains('FAIL build windows'));
@@ -541,13 +565,20 @@ bool _touchesSharedDevice(String command) =>
     (command.startsWith('flutter test ') && command.contains(' -d '));
 
 class _FakeShell implements Shell {
-  _FakeShell(this.lock);
+  _FakeShell(this.lock, this.winpcLock);
 
   final DeviceLock lock;
+  final DeviceLock winpcLock;
   final ran = <String>[];
 
-  /// 每個指令跑的時候是否持有 [lock]。
+  /// 每個指令跑的時候是否持有它該拿的那把：碰 `winpc` 的是 [winpcLock]，其他是
+  /// [lock]。
   final ranWithLock = <(String, bool)>[];
+
+  DeviceLock _lockFor(String command) =>
+      command.startsWith('tool/winpc/') || command.startsWith('ssh ')
+      ? winpcLock
+      : lock;
 
   /// 指令以這些前綴開頭時回傳非零。
   final failing = <String>{};
@@ -556,7 +587,8 @@ class _FakeShell implements Shell {
   final outputs = <String, String>{
     'flutter devices --machine': _devicesJson,
     'xcrun simctl list devices --json': _simctlJson(booted: {'SIM-UDID'}),
-    'ssh winpc Get-Content': 'exit pubget=0\nexit build=0\n=== done\n',
+    'ssh winpc powershell -NoProfile -Command "Get-Content':
+        'exit pubget=0\nexit build=0\n=== done\n',
   };
 
   @override
@@ -567,7 +599,7 @@ class _FakeShell implements Shell {
   }) async {
     final command = [executable, ...arguments].join(' ');
     ran.add(command);
-    ranWithLock.add((command, lock.isHeld));
+    ranWithLock.add((command, _lockFor(command).isHeld));
     return failing.any(command.startsWith) ? 1 : 0;
   }
 
@@ -579,7 +611,7 @@ class _FakeShell implements Shell {
   }) async {
     final command = [executable, ...arguments].join(' ');
     ran.add(command);
-    ranWithLock.add((command, lock.isHeld));
+    ranWithLock.add((command, _lockFor(command).isHeld));
     for (final MapEntry(:key, :value) in outputs.entries) {
       if (command.startsWith(key)) return value;
     }

@@ -10,7 +10,8 @@ import 'steps.dart';
 ///
 /// - 碰共用裝置的步驟（`winpc` 的同步與建置、macOS 的原生測試、四平台的
 ///   integration_test）夾在 `lock shared devices` 與 `unlock shared devices` 之間，持有
-///   [deviceLock] 時才跑；沒拿到鎖就判失敗、不執行。Mac 上的建置（三個平台與 macOS 的原生
+///   自己那把鎖（`winpc` 是 [winpcLock]，其他是 [deviceLock]）時才跑；[skipWindows] 時
+///   不拿 [winpcLock]；沒拿到鎖就判失敗、不執行。Mac 上的建置（三個平台與 macOS 的原生
 ///   測試）只寫這個 worktree 的 `build/`，在鎖外先做，縮短持鎖時間。
 /// - 一次只給 `flutter test` 一個 integration_test 檔（docs/development.md〈平台〉 的怪癖）。
 /// - 每個 integration_test 都帶 `FMP_SCRATCH_DATA=`[integrationTestScratchData]：
@@ -30,6 +31,7 @@ List<CheckStep> platformSteps({
   required StringSink out,
   required Directory winpcLogs,
   required DeviceLock deviceLock,
+  required DeviceLock winpcLock,
   bool skipWindows = false,
 }) {
   CheckStep onWindows(String name, Future<bool> Function() run) => skipWindows
@@ -53,10 +55,10 @@ List<CheckStep> platformSteps({
       ], workingDirectory: app) ==
       0;
 
-  CheckStep locked(CheckStep step) => step.skipReason != null
+  CheckStep locked(CheckStep step, DeviceLock lock) => step.skipReason != null
       ? step
       : CheckStep(step.name, () async {
-          if (!deviceLock.isHeld) {
+          if (!lock.isHeld) {
             out.writeln('Skipped: the shared-device lock is not held.');
             return false;
           }
@@ -75,8 +77,7 @@ List<CheckStep> platformSteps({
     'build/macos',
   ];
   final windows = Winpc(app, shell, out, winpcLogs);
-  final sharedDeviceSteps = [
-    onWindows('build windows', windows.build),
+  final macSteps = [
     // macos/RunnerTests 跑在 Mac 的 App 裡，讀真的視窗（紅綠燈的位置，事實 M13）；
     // 建置在鎖外（[macosNativeTests] 的 build-for-testing）。
     commandStep('native tests macos', shell, 'xcodebuild', [
@@ -105,6 +106,8 @@ List<CheckStep> platformSteps({
         await shell.run('adb', ['start-server'], workingDirectory: app);
         return testOnEmulator(file, await androidEmulator(shell, app));
       }),
+  ];
+  final windowsTests = [
     for (final file in integrationTests)
       onWindows(
         'integration_test windows: $file',
@@ -124,11 +127,16 @@ List<CheckStep> platformSteps({
     flutter('build ios', ['build', 'ios', '--simulator', '--debug']),
     flutter('build android', ['build', 'apk', '--debug']),
     CheckStep('lock shared devices', () async {
+      // 每個人都照這個順序拿，才不會互等。
       await deviceLock.acquire(out);
+      if (!skipWindows) await winpcLock.acquire(out);
       return true;
     }),
-    ...sharedDeviceSteps.map(locked),
+    locked(onWindows('build windows', windows.build), winpcLock),
+    for (final step in macSteps) locked(step, deviceLock),
+    for (final step in windowsTests) locked(step, winpcLock),
     CheckStep('unlock shared devices', () async {
+      await winpcLock.release();
       await deviceLock.release();
       return true;
     }),

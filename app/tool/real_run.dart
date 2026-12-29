@@ -14,7 +14,7 @@ import 'src/steps.dart';
 /// `flutter test` 的輸出存到 `<目錄>/<平台>/`（預設 `build/real_run/`，不進
 /// git）。
 ///
-/// - 整段持有共用裝置鎖：這個 worktree 已持有時直接用，否則自己拿、跑完放。
+/// - 整段持有共用裝置鎖（Windows 是 `winpc` 那把，其他是 Mac 的裝置那把）：這個 worktree 已持有時直接用，否則自己拿、跑完放。
 ///   別包在 `tool/device_lock.dart` 裡，也別在背景持鎖時跑：外層一結束鎖就
 ///   沒人持有，這支卻還在用裝置。
 /// - macOS、iOS、Android：在 127.0.0.1 開截圖服務（[RealRunCaptureServer]），
@@ -40,11 +40,11 @@ Future<void> main(List<String> args) async {
   if (dir.existsSync()) dir.deleteSync(recursive: true);
   dir.createSync(recursive: true);
 
-  final lock = DeviceLock.forRepo(app);
+  final lock = DeviceLock.forRepo(app, winpc: platform == 'windows');
   final alreadyHeld = await lock.heldByThisWorktree();
   if (!alreadyHeld) {
     await lock.acquire(stderr);
-    await startAdbServer();
+    if (platform != 'windows') await startAdbServer();
   }
   int code;
   try {
