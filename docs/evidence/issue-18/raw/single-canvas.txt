@@ -1,0 +1,69 @@
+== clean 1
+ok   300 songs in a row: memory growth: 4.1 MB (Dart 0.5, malloc 3.5, graphics 0), limit 30 MB; physical memory 8.9 MB, limit 50 MB
+exit 0
+== clean 2
+ok   300 songs in a row: memory growth: 1.2 MB (Dart 0.6, malloc 0.6, graphics 0), limit 30 MB; physical memory 19.7 MB, limit 50 MB
+exit 0
+== clean 3
+ok   300 songs in a row: memory growth: 1.4 MB (Dart 0.5, malloc 0.9, graphics 0), limit 30 MB; physical memory 21.5 MB, limit 50 MB
+exit 0
+== clean 4
+ok   300 songs in a row: memory growth: 1.1 MB (Dart 0.5, malloc 0.5, graphics 0), limit 30 MB; physical memory 25.9 MB, limit 50 MB
+exit 0
+== clean 5
+ok   300 songs in a row: memory growth: 1.4 MB (Dart 0.6, malloc 0.8, graphics 0), limit 30 MB; physical memory 13.8 MB, limit 50 MB
+exit 0
+== leak dart 1
+FAIL 300 songs in a row: memory growth: 63.4 MB (Dart 60.6, malloc 2.8, graphics 0), limit 30 MB; physical memory 89.7 MB, limit 50 MB
+exit 1
+== leak native 1
+FAIL 300 songs in a row: memory growth: 68 MB (Dart 0.6, malloc 67.4, graphics 0), limit 30 MB; physical memory 99.6 MB, limit 50 MB
+exit 1
+== leak image 1
+FAIL 300 songs in a row: memory growth: 110.7 MB (Dart 0.7, malloc 1.9, graphics 108.2), limit 30 MB; physical memory 114.7 MB, limit 50 MB
+exit 1
+== clean 6, 8 busy loops
+ok   300 songs in a row: memory growth: 3.9 MB (Dart 0.6, malloc 3.3, graphics 0), limit 30 MB; physical memory 22.1 MB, limit 50 MB
+exit 0
+== clean 7, 8 busy loops
+ok   300 songs in a row: memory growth: 1.1 MB (Dart 0.6, malloc 0.5, graphics 0), limit 30 MB; physical memory 26.3 MB, limit 50 MB
+exit 0
+== clean 8, 8 busy loops
+ok   300 songs in a row: memory growth: 4.2 MB (Dart 0.6, malloc 3.7, graphics 0), limit 30 MB; physical memory 25.8 MB, limit 50 MB
+exit 0
+== leak dart 2, 8 busy loops
+FAIL 300 songs in a row: memory growth: 63.2 MB (Dart 60.6, malloc 2.6, graphics 0), limit 30 MB; physical memory 82.2 MB, limit 50 MB
+exit 1
+== leak native 2, 8 busy loops
+FAIL 300 songs in a row: memory growth: 64.9 MB (Dart 0.6, malloc 64.3, graphics 0), limit 30 MB; physical memory 73 MB, limit 50 MB
+exit 1
+== leak image 2, 8 busy loops
+FAIL 300 songs in a row: memory growth: 111.1 MB (Dart 0.7, malloc 2.3, graphics 108.2), limit 30 MB; physical memory 130.2 MB, limit 50 MB
+exit 1
+== clean 9, partly covered
+ok   300 songs in a row: memory growth: 2.4 MB (Dart 0.6, malloc 1.8, graphics 0), limit 30 MB; physical memory 18.8 MB, limit 50 MB
+exit 0
+== clean 10, partly covered
+ok   300 songs in a row: memory growth: 1.4 MB (Dart 0.6, malloc 0.8, graphics 0), limit 30 MB; physical memory 15.8 MB, limit 50 MB
+exit 0
+== clean 11, partly covered
+ok   300 songs in a row: memory growth: 1.8 MB (Dart 0.5, malloc 1.3, graphics 0), limit 30 MB; physical memory 6.8 MB, limit 50 MB
+exit 0
+== leak dart 3, partly covered
+FAIL 300 songs in a row: memory growth: 61.3 MB (Dart 60.6, malloc 0.7, graphics 0), limit 30 MB; physical memory 87.2 MB, limit 50 MB
+exit 1
+== leak native 3, partly covered
+FAIL 300 songs in a row: memory growth: 64.3 MB (Dart 0.8, malloc 63.5, graphics 0), limit 30 MB; physical memory 72.2 MB, limit 50 MB
+exit 1
+== leak image 3, partly covered
+FAIL 300 songs in a row: memory growth: 110.7 MB (Dart 0.6, malloc 1.8, graphics 108.2), limit 30 MB; physical memory 139.5 MB, limit 50 MB
+exit 1
+== leak pages 1
+FAIL 300 songs in a row: memory growth: 5 MB (Dart 0.7, malloc 4.3, graphics 0), limit 30 MB; physical memory 62.2 MB, limit 50 MB
+exit 1
+== leak pages 2
+FAIL 300 songs in a row: memory growth: song 1 of 300 never played
+exit 1
+== leak pages 3
+FAIL 300 songs in a row: memory growth: 3.6 MB (Dart 0.5, malloc 3.1, graphics 0), limit 30 MB; physical memory 88.7 MB, limit 50 MB
+exit 1

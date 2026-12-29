@@ -1,0 +1,32 @@
+== clean 1
+Load before: 19.99
+ok   300 songs in a row: memory growth: 1.5 MB (Dart 0.6, malloc 1.0, graphics 0), limit 30 MB; physical memory 20.1 MB, not judged
+exit 0
+== clean 2
+Load before: 18.18
+ok   300 songs in a row: memory growth: 1.5 MB (Dart 0.5, malloc 1.0, graphics 0), limit 30 MB; physical memory 17.0 MB, not judged
+exit 0
+== clean 3
+Load before: 15.88
+ok   300 songs in a row: memory growth: 1.3 MB (Dart 0.5, malloc 0.8, graphics 0), limit 30 MB; physical memory 21.2 MB, not judged
+exit 0
+== clean 4
+Load before: 18.46
+ok   300 songs in a row: memory growth: 1.5 MB (Dart 0.5, malloc 1.0, graphics 0), limit 30 MB; physical memory 17.9 MB, not judged
+exit 0
+== clean 5
+Load before: 13.60
+ok   300 songs in a row: memory growth: 1.5 MB (Dart 0.5, malloc 0.9, graphics 0), limit 30 MB; physical memory -2.9 MB, not judged
+exit 0
+== leak dart
+Load before: 11.03
+FAIL 300 songs in a row: memory growth: 61.3 MB (Dart 60.5, malloc 0.8, graphics 0), limit 30 MB; physical memory 61.7 MB, not judged
+exit 1
+== leak native
+Load before: 9.92
+FAIL 300 songs in a row: memory growth: 65.3 MB (Dart 0.5, malloc 64.8, graphics 0), limit 30 MB; physical memory 65.1 MB, not judged
+exit 1
+== leak image
+Load before: 12.33
+FAIL 300 songs in a row: memory growth: 110.7 MB (Dart 0.5, malloc 2.0, graphics 108.2), limit 30 MB; physical memory 103.4 MB, not judged
+exit 1

@@ -5,7 +5,7 @@
 // Flutter「在前景」，裝飾性動畫才會照平常的樣子跑。
 import 'dart:async';
 import 'dart:convert';
-import 'dart:developer' show Timeline;
+import 'dart:developer' show Service, Timeline;
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -41,17 +41,21 @@ import 'package:fmp/ui/queue/up_next.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../test/support/scratch_data.dart';
+import '../src/perf.dart';
 import 'mac_process.dart';
 
 final _env = Platform.environment;
 final _host = 'http://127.0.0.1:${_env['PERF_PORT']}';
 final _http = HttpClient();
 
-/// 告訴 `tool/perf.dart` 一件事，等它記完才往下。
-Future<void> _tell(String kind, [Map<String, Object?> data = const {}]) async {
+/// 告訴 `tool/perf.dart` 一件事，等它做完才往下；回來的是它的回答，多半是空的。
+Future<String> _tell(
+  String kind, [
+  Map<String, Object?> data = const {},
+]) async {
   final request = await _http.postUrl(Uri.parse('$_host/event'));
   request.write(jsonEncode({'kind': kind, ...data}));
-  await (await request.close()).drain<void>();
+  return utf8.decodeStream(await request.close());
 }
 
 Future<void> _wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
@@ -210,6 +214,7 @@ class _Run {
     final size = view.physicalSize / view.devicePixelRatio;
     await _tell('hello', {
       'pid': pid,
+      'service': '${(await Service.getInfo()).serverWebSocketUri}',
       'width': size.width,
       'height': size.height,
       'scale': view.devicePixelRatio,
@@ -242,7 +247,10 @@ class _Run {
     if (_wants('long')) await _longTrack();
     if (_wants('home_scroll')) {
       final home = _find((w) => w is HomePage)!;
-      await _measure('home_scroll', () => _scroll(4000, home));
+      // 分開量：GPU 是整組算一個數字，一組三次就只有一個（決定 0157）。
+      for (var i = 0; i < PerfLimits.fullScreenScrollTimes; i++) {
+        await _measure('home_scroll', () => _scroll(4000, home));
+      }
     }
     if (_wants('scroll')) await _queueScroll();
     if (_wants('memory')) await _changeSongs();
@@ -493,36 +501,30 @@ class _Run {
   }
 
   /// 連換歌：每次都要換到佇列的下一首並出聲，才換再下一首；有一首沒有就停下。前
-  /// [_warmUp] 首填滿圖片快取，不算。記憶體在換之前與換完各量一次。
+  /// [_warmUp] 首填滿圖片快取，不算。在換之前與換完各讀一次還留著的記憶體。
   Future<void> _changeSongs() async {
     await _queue.playAt(0);
     var at = 0;
-    Future<int> change(int count) async {
+    Future<int> change(int count, {bool leaking = false}) async {
       for (var i = 0; i < count; i++) {
         unawaited(_queue.next());
         if (!await _sounding(_id(++at), 3000)) return i;
+        if (leaking) await _leak();
       }
       return count;
-    }
-
-    Future<List<double>> footprints() async {
-      await _wait(1000);
-      return [
-        for (var i = 0; i < 9; i++)
-          await _wait(100).then((_) => footprintMegabytes(pid)),
-      ];
     }
 
     final drawn = await _drawing();
     final warm =
         await _sounding(_id(0), 3000) && await change(_warmUp) == _warmUp;
-    final start = await footprints();
+    final before = await _held();
+    _binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final watch = Stopwatch()..start();
-    final played = warm ? await change(_songs) : 0;
+    final played = warm ? await change(_songs, leaking: true) : 0;
     final seconds = watch.elapsedMilliseconds / 1000;
     await _tell('memory', {
-      'start': start,
-      'end': await footprints(),
+      'before': before,
+      'after': await _held(),
       'drawn': drawn && await _drawing(),
       'songs': _songs,
       'played': played,
@@ -531,4 +533,58 @@ class _Run {
   }
 
   static const _warmUp = 50;
+
+  /// 回收垃圾之後還留著的記憶體，MB。先跟 Flutter 說視窗看不見了，它就停畫：一直在
+  /// 畫時視窗畫布的張數會變，一張 15 MB，停下來才固定剩一張（`MacWindow.canvases`）。
+  /// 等不到就照實回報張數，由 `judgePerf` 算成不算。各讀十次取最低的：還沒收完的
+  /// 東西只會讓數字變高，真的漏掉的每一次都在。
+  Future<Map<String, num>> _held() async {
+    await _wait(1000);
+    final drawing = _window.canvases;
+    _binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    for (var i = 0; i < 100 && _window.canvases != 1; i++) {
+      await _wait(100);
+    }
+    final heap = jsonDecode(await _tell('collect')) as double;
+    returnFreedPages();
+    final reads = [
+      for (var i = 0; i < 10; i++)
+        await _wait(100).then(
+          (_) => {
+            'malloc': mallocMegabytes(),
+            'graphics': graphicsMegabytes(),
+            'physical': footprintMegabytes(pid),
+          },
+        ),
+    ];
+    return {
+      'drawing': drawing, // 停畫之前有幾張，只留著查
+      'canvases': _window.canvases,
+      'heap': heap,
+      for (final part in reads.first.keys)
+        part: [for (final read in reads) read[part]!].reduce(math.min),
+    };
+  }
+
+  final _leaked = <Object>[];
+
+  /// `--leak`：每首故意留住 200 KB，證明這項檢查抓得到。
+  Future<void> _leak() async {
+    const bytes = 200000;
+    switch (_env['PERF_LEAK']) {
+      case 'dart':
+        _leaked.add(Uint8List(bytes));
+      case 'native':
+        leakNative(bytes);
+      case 'pages':
+        leakPages(bytes);
+      case 'image':
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder).drawColor(const Color(0xff123456), BlendMode.src);
+        final picture = recorder.endRecording();
+        // 224 見方、每個像素 4 位元組。
+        _leaked.add(await picture.toImage(224, 224));
+        picture.dispose();
+    }
+  }
 }

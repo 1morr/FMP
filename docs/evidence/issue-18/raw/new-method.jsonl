@@ -1,0 +1,16 @@
+{"kind":"hello","pid":99112,"width":800.0,"height":600.0,"scale":2.0,"hz":160.0,"load":"19.99","theme":"dark"}
+{"kind":"memory","before":{"heap":18.561296,"malloc":30.94216,"graphics":78.659584,"physical":306.824536},"after":{"heap":19.125696,"malloc":31.900448,"graphics":78.659584,"physical":326.911368},"drawn":true,"songs":300,"played":300,"seconds":22.36,"load":"18.18","theme":"dark"}
+{"kind":"hello","pid":870,"width":800.0,"height":600.0,"scale":2.0,"hz":160.0,"load":"18.18","theme":"dark"}
+{"kind":"memory","before":{"heap":18.563216,"malloc":30.862704,"graphics":78.659584,"physical":320.668992},"after":{"heap":19.081648,"malloc":31.8292,"graphics":78.659584,"physical":337.675608},"drawn":true,"songs":300,"played":300,"seconds":22.311,"load":"16.65","theme":"dark"}
+{"kind":"hello","pid":2050,"width":800.0,"height":600.0,"scale":2.0,"hz":160.0,"load":"15.88","theme":"dark"}
+{"kind":"memory","before":{"heap":18.57152,"malloc":30.75544,"graphics":78.659584,"physical":311.6742},"after":{"heap":19.100224,"malloc":31.55352,"graphics":78.659584,"physical":332.842328},"drawn":true,"songs":300,"played":300,"seconds":22.655,"load":"18.46","theme":"dark"}
+{"kind":"hello","pid":3052,"width":800.0,"height":600.0,"scale":2.0,"hz":160.0,"load":"18.46","theme":"dark"}
+{"kind":"memory","before":{"heap":18.54552,"malloc":30.960752,"graphics":78.659584,"physical":318.735704},"after":{"heap":19.07152,"malloc":31.964064,"graphics":78.659584,"physical":336.594264},"drawn":true,"songs":300,"played":300,"seconds":21.942,"load":"13.60","theme":"dark"}
+{"kind":"hello","pid":4506,"width":800.0,"height":600.0,"scale":2.0,"hz":160.0,"load":"13.60","theme":"dark"}
+{"kind":"memory","before":{"heap":18.539296,"malloc":30.967456,"graphics":78.659584,"physical":309.544232},"after":{"heap":19.072416,"malloc":31.902128,"graphics":78.659584,"physical":306.627928},"drawn":true,"songs":300,"played":300,"seconds":21.569,"load":"11.03","theme":"dark"}
+{"kind":"hello","pid":10903,"width":800.0,"height":600.0,"scale":2.0,"hz":160.0,"load":"12.79","theme":"dark"}
+{"kind":"memory","before":{"heap":18.545904,"malloc":31.193152,"graphics":78.659584,"physical":334.562648},"after":{"heap":79.082928,"malloc":31.974432,"graphics":78.659584,"physical":396.215736},"drawn":true,"songs":300,"played":300,"seconds":21.651,"load":"9.92","theme":"dark"}
+{"kind":"hello","pid":12356,"width":800.0,"height":600.0,"scale":2.0,"hz":160.0,"load":"10.57","theme":"dark"}
+{"kind":"memory","before":{"heap":18.54384,"malloc":30.909696,"graphics":78.659584,"physical":327.468352},"after":{"heap":19.067776,"malloc":95.698704,"graphics":78.659584,"physical":392.611208},"drawn":true,"songs":300,"played":300,"seconds":21.662,"load":"11.83","theme":"dark"}
+{"kind":"hello","pid":13292,"width":800.0,"height":600.0,"scale":2.0,"hz":160.0,"load":"12.33","theme":"dark"}
+{"kind":"memory","before":{"heap":18.553216,"malloc":31.07488,"graphics":78.659584,"physical":317.392192},"after":{"heap":19.099184,"malloc":33.046064,"graphics":186.826752,"physical":420.775256},"drawn":true,"songs":300,"played":300,"seconds":22.06,"load":"11.76","theme":"dark"}
