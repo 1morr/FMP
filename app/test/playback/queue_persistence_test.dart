@@ -344,6 +344,22 @@ void main() {
     expect(loaded(), isEmpty);
   });
 
+  test('shuffle turned off after a restart still continues from the track '
+      'a queued one was put in front of', () async {
+    await queue().add([for (var i = 1; i <= 8; i++) track('$i')]);
+    await queue().playAt(4);
+    queue().toggleShuffle();
+    await queue().playTemporarily(track('x'));
+    await settle();
+    await queue().playNext([track('n')]);
+
+    await restart();
+    queue().toggleShuffle();
+
+    expect(ids(current()), ['1', '2', '3', '4', 'n', '5', '6', '7', '8']);
+    expect(current().current?.track, track('n'));
+  });
+
   test('a save of the previous version with temporary data this one cannot '
       'read keeps the queue, position and settings', () async {
     await queue().add([track('a'), track('b')]);

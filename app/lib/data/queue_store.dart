@@ -42,6 +42,7 @@ class QueueStore {
   static const _stateId = 0;
   static const _temporaryKey = 'playback.temporaryPlay';
   static const _temporaryPositionKey = 'playback.temporaryPlayPositionMs';
+  static const _resumeBeforeKey = 'playback.queueResumeBefore';
 
   /// 讀回上次的佇列與臨時播放；兩樣都沒存過時是 null。存的佇列對不起來
   /// （例如檔案被改壞）時丟例外，由呼叫的人另存一份再清掉
@@ -118,6 +119,7 @@ class QueueStore {
       originalOrder: original == null
           ? null
           : [for (final row in original) row.entryId],
+      resumeBefore: int.tryParse(await _read(_resumeBeforeKey) ?? ''),
     );
     return SavedQueue(
       queue,
@@ -132,6 +134,7 @@ class QueueStore {
     await _database.delete(_database.queueEntries).go();
     await _database.delete(_database.queueStates).go();
     await _clearTemporary();
+    await _delete(_resumeBeforeKey);
   });
 
   Future<void> _clearTemporary() =>
@@ -186,6 +189,11 @@ class QueueStore {
             positionMs: temporary == null ? position.inMilliseconds : 0,
           ),
         );
+    if (queue.resumeBefore case final id?) {
+      await _write(_resumeBeforeKey, '$id');
+    } else {
+      await _delete(_resumeBeforeKey);
+    }
     if (temporary == null) {
       if (temporaryChanged) await _clearTemporary();
       return;
@@ -206,6 +214,14 @@ class QueueStore {
         )..where((s) => s.id.equals(_stateId))).write(
           QueueStatesCompanion(positionMs: Value(position.inMilliseconds)),
         );
+
+  Future<String?> _read(String key) async => (await (_database.select(
+    _database.settingEntries,
+  )..where((s) => s.key.equals(key))).getSingleOrNull())?.value;
+
+  Future<void> _delete(String key) => (_database.delete(
+    _database.settingEntries,
+  )..where((s) => s.key.equals(key))).go();
 
   Future<void> _write(String key, String value) => _database
       .into(_database.settingEntries)
