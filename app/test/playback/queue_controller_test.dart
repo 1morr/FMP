@@ -1137,6 +1137,82 @@ void main() {
       });
     });
 
+    group('隨機開著時把歌排到最前面，再關掉隨機：接在被打斷的那首前面，不從頭重來', () {
+      const original = ['1', '2', '3', '4', '5', '6', '7', '8'];
+
+      /// 原順序裡的 8 首、播到第 5 首，開隨機、在打亂的順序裡往下走
+      /// [advance] 首，臨時播放別的。回傳被打斷的那首。
+      Future<String> interrupt({int advance = 0}) async {
+        await queue().add([for (final id in original) track(id)]);
+        await queue().playAt(4);
+        queue().toggleShuffle();
+        for (var i = 0; i < advance; i++) {
+          await queue().next();
+        }
+        final interrupted = currentInQueue()!;
+        await queue().playTemporarily(track('x'));
+        await settle();
+        return interrupted;
+      }
+
+      /// 關掉隨機後應有的整個順序：[front] 接在 [interrupted] 前面。
+      void expectOrder(String interrupted, List<String> front) {
+        final rest = [
+          for (final id in original)
+            if (!front.contains(id)) id,
+        ];
+        final at = rest.indexOf(interrupted);
+        expect(upNext(), [...front, ...rest.skip(at)]);
+        expect(ids(), [...rest.take(at), ...front, ...rest.skip(at)]);
+        expect(currentInQueue(), front.first);
+      }
+
+      final ways = <String, (String, Future<void> Function(String id))>{
+        '下一首播放': ('n', (id) => queue().playNext([track(id)])),
+        '拖到最前面': (
+          '7',
+          (id) async => queue().move(
+            ids().indexOf(id),
+            container.read(queueProvider).currentIndex!,
+          ),
+        ),
+        '移到下一首': ('7', (id) async => queue().moveToNext(ids().indexOf(id))),
+      };
+
+      for (final MapEntry(key: how, value: (id, put)) in ways.entries) {
+        for (final advance in [0, 2]) {
+          test('$how，在打亂的順序裡走了 $advance 首', () async {
+            final interrupted = await interrupt(advance: advance);
+            final n = id == interrupted ? '8' : id;
+            await put(n);
+            queue().toggleShuffle();
+            expectOrder(interrupted, [n]);
+          });
+        }
+
+        test('$how，歌已經開始播才關隨機', () async {
+          final interrupted = await interrupt();
+          await put(id);
+          await finishTemporary();
+          expect(playing(), id);
+
+          queue().toggleShuffle();
+          expectOrder(interrupted, [id]);
+          finishCurrent();
+          await settle();
+          expect(playing(), interrupted);
+        });
+      }
+
+      test('連續插入好幾首', () async {
+        final interrupted = await interrupt();
+        await queue().playNext([track('n1'), track('n2')]);
+        await queue().playNext([track('n3')]);
+        queue().toggleShuffle();
+        expectOrder(interrupted, ['n3', 'n1', 'n2']);
+      });
+    });
+
     test('放到停住的前一首前面、還沒播的歌照常播，不算播過的前一首', () async {
       await queue().add([track('p'), track('a')]);
       await queue().next();

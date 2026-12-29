@@ -1,5 +1,6 @@
 ---
-status: todo
+status: done
+reviewed: 04f867f2
 phase: 5
 feature: 開發閘門
 ---
@@ -24,17 +25,32 @@ feature: 開發閘門
 
 ## Done when
 
-- [ ] 完整版多一步依賴漏洞掃描，涵蓋兩個 lockfile，現在的 repo 上是綠的（或每條忽略都有理由與到期日）。
-- [ ] 把一個套件暫時改成有已知漏洞的版本時這一步會紅，還原後綠。
-- [ ] 找不到 osv-scanner 時，這一步失敗並印出安裝指令。
-- [ ] `docs/development.md`〈閘門〉的「依賴漏洞」換成指令或設定檔，「環境」記 osv-scanner 版本。
-- [ ] `dependabot.yml` 有 `/app`（pub）與 `/app/plugins`（npm）兩個條目，`app/pubspec.yaml` 裡 0.x 的直接依賴都排除在 minor-and-patch 群組外。
-- [ ] 新條目漏了一個 0.x 的直接依賴時，有一條測試會紅（新寫的，放在 `app/test/` 或 `scripts/tests/`）。
-- [ ] `docs/development.md`〈閘門〉的「依賴更新」換成 `.github/dependabot.yml`。
-- [ ] 全部檢查綠燈（`dart run tool/check.dart` 完整版）。
+- [x] 完整版多一步依賴漏洞掃描，涵蓋兩個 lockfile，現在的 repo 上是綠的（或每條忽略都有理由與到期日）。
+- [x] 把一個套件暫時改成有已知漏洞的版本時這一步會紅，還原後綠。
+- [x] 找不到 osv-scanner 時，這一步失敗並印出安裝指令。
+- [x] `docs/development.md`〈閘門〉的「依賴漏洞」換成指令或設定檔，「環境」記 osv-scanner 版本。
+- [x] `dependabot.yml` 有 `/app`（pub）與 `/app/plugins`（npm）兩個條目，`app/pubspec.yaml` 裡 0.x 的直接依賴都排除在 minor-and-patch 群組外。
+- [x] 新條目漏了一個 0.x 的直接依賴時，有一條測試會紅（新寫的，放在 `app/test/` 或 `scripts/tests/`）。
+- [x] `docs/development.md`〈閘門〉的「依賴更新」換成 `.github/dependabot.yml`。
+- [x] 全部檢查綠燈（`dart run tool/check.dart` 完整版）。
+
+## Approach
+
+1. 完整檢查多一步 `dependency audit (osv-scanner)`：一次掃 `app/pubspec.lock` 與 `app/plugins/package-lock.json`，有已知漏洞、缺 lockfile 或找不到工具都算失敗。
+2. 暫時升不上去的漏洞寫進 `app/osv-scanner.toml`，每條要有理由與到期日，過期就恢復擋下；現在一條都沒有。
+3. `.github/dependabot.yml` 加 `/app`（pub）與 `/app/plugins`（npm），每週一次；0.x 的直接依賴不併進群組，由測試比對 `pubspec.yaml` 與 `package.json`。
 
 ## Notes
 
 - 舊編號：gates 票 02、03
 - 舊版的 `test/workflows/dependabot_group_static_rule_test.dart` 也讀 `dependabot.yml`；舊版的測試平常不跑（決定 0146），不必管它。
 - 舊票要先讀的：spec〈共同規則〉；docs/development.md〈閘門〉〈開發環境與閘門〉
+
+## Evidence
+
+- 在 `62183b9b` 上驗：兩個 lockfile 共 203 個套件沒有已知漏洞；換成有漏洞的版本會紅、還原後綠；缺 osv-scanner 會失敗並印安裝指令；漏排除 0.x 依賴時測試會紅；完整檢查 42 步過、0 步失敗、9 步 Windows 跳過。輸出在 [`docs/evidence/047/`](../evidence/047/README.md)。
+- 沒驗的：Windows；GitHub 收下新的 `dependabot.yml` 之後會不會照預期開 PR，要 push 後才看得到。
+
+## Review
+
+- 第一輪核准 `04f867f2`：沒參與實作的 session（Opus 5.6）重跑每一條驗收，並用 schema 驗過 `dependabot.yml`。兩個不擋合併的漏洞記在 [`docs/ISSUES.md`](../ISSUES.md) 第 12、13 條。

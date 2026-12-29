@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -11,6 +12,7 @@ import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/database.dart';
 import 'package:fmp/data/settings_store.dart';
 import 'package:fmp/domain/queue.dart';
+import 'package:fmp/domain/temporary_play.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/audio_backend.dart';
 import 'package:fmp/playback/network_check.dart';
@@ -349,6 +351,22 @@ void main() {
     expect(loaded(), isEmpty);
   });
 
+  test('shuffle turned off after a restart still continues from the track '
+      'a queued one was put in front of', () async {
+    await queue().add([for (var i = 1; i <= 8; i++) track('$i')]);
+    await queue().playAt(4);
+    queue().toggleShuffle();
+    await queue().playTemporarily(track('x'));
+    await settle();
+    await queue().playNext([track('n')]);
+
+    await restart();
+    queue().toggleShuffle();
+
+    expect(ids(current()), ['1', '2', '3', '4', 'n', '5', '6', '7', '8']);
+    expect(current().current?.track, track('n'));
+  });
+
   test('a save of the previous version with temporary data this one cannot '
       'read keeps the queue, position and settings', () async {
     await queue().add([track('a'), track('b')]);
@@ -374,6 +392,9 @@ void main() {
       expect(container.read(temporaryPlayProvider), isNull, reason: '$index');
       expect(playback()?.track, track('a'), reason: '$index');
       expect(playback()?.position, const Duration(seconds: 42));
+      // 下一次存檔清掉。
+      queue().cycleRepeat();
+      await container.read(queueSaverProvider)!.idle;
       final stored = await SettingsStore(database).load();
       expect(stored['appearance.theme'], 'dark');
       expect(stored.keys, isNot(contains('playback.temporaryPlay')));
@@ -482,9 +503,12 @@ void main() {
     () async {
       await queue().add([track('a')]);
       await settle();
+      await container.read(queueSaverProvider)!.idle;
       // 後端照著播放一秒一秒回報。
       for (var second = 1; second <= 9; second++) {
         playedTo(Duration(seconds: second));
+        // 真的播放隔一秒才回報一次，前一筆早寫完了。
+        await container.read(queueSaverProvider)!.idle;
       }
 
       await restart();
@@ -568,5 +592,305 @@ void main() {
     expect(notice, isNull);
     expect(ids(current()), ['c']);
     expect(backup.readAsBytesSync(), bytes);
+  });
+
+  // 資料檢查（票 074）：寫入失敗、清理失敗、被硬關之後重開。
+
+  Future<void> idle() => container.read(queueSaverProvider)!.idle;
+
+  /// 讓寫 [table] 的 [operation] 失敗（整筆交易回滾）；[when] 是 SQL 條件。
+  Future<void> failWrites(
+    String name,
+    String operation,
+    String table, {
+    String? when,
+    bool temporary = true,
+  }) => database.customStatement(
+    'CREATE ${temporary ? 'TEMP ' : ''}TRIGGER $name BEFORE $operation ON '
+    "$table ${when == null ? '' : 'WHEN $when '}"
+    "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+  );
+
+  Future<void> heal(String name) =>
+      database.customStatement('DROP TRIGGER $name');
+
+  Future<Map<String, String>> stored() => SettingsStore(database).load();
+
+  TemporaryPlay? temporary() => container.read(temporaryPlayProvider);
+
+  test('failing to clear unreadable temporary data leaves the queue '
+      'alone', () async {
+    await queue().add([track('a'), track('b')]);
+    await settle();
+    playedTo(const Duration(seconds: 42));
+    await idle();
+    await SettingsStore(database).write('playback.temporaryPlay', '{"bad');
+    await failWrites(
+      'keep_keys',
+      'DELETE',
+      'setting_entries',
+      temporary: false,
+    );
+
+    await restart();
+
+    expect(notice, isNull);
+    expect(ids(current()), ['a', 'b']);
+    expect(playback()?.position, const Duration(seconds: 42));
+    // 之後的寫入清不掉也照樣只是沒寫進去。
+    playedTo(const Duration(seconds: 50));
+    await restart();
+    expect(ids(current()), ['a', 'b']);
+  });
+
+  test('a failed queue write followed at once by another never leaves a '
+      'queue that does not add up', () async {
+    await queue().add([track('a'), track('b'), track('c')]);
+    await settle();
+    await idle();
+    await failWrites('no_entries', 'INSERT', 'queue_entries');
+
+    unawaited(queue().add([track('d')]));
+    unawaited(queue().playAt(3));
+    await settle();
+    await restart();
+
+    expect(notice, isNull);
+    expect(ids(current()), ['a', 'b', 'c']);
+    expect(current().current?.track, track('a'));
+  });
+
+  test('after a failed write, the next progress update writes what is '
+      'missing, without another action', () async {
+    await queue().add([track('a'), track('b')]);
+    await settle();
+    await idle();
+    await failWrites('no_entries', 'INSERT', 'queue_entries');
+    await queue().add([track('c')]);
+    await idle();
+    await heal('no_entries');
+
+    // 不到平常會寫的 5 秒。
+    playedTo(const Duration(seconds: 1));
+    await restart();
+
+    expect(ids(current()), ['a', 'b', 'c']);
+    expect(playback()?.position, const Duration(seconds: 1));
+  });
+
+  test('when writing the next part fails, its progress is not written onto '
+      'the previous part', () async {
+    await queue().playGroupTemporarily([track('p1'), track('p2')]);
+    await settle();
+    playedTo(const Duration(seconds: 70));
+    await idle();
+    await failWrites(
+      'no_temporary',
+      'INSERT',
+      'setting_entries',
+      when: "NEW.key = 'playback.temporaryPlay'",
+    );
+
+    await queue().next();
+    await settle();
+    playedTo(const Duration(seconds: 10));
+    await restart();
+
+    expect(playback()?.track, track('p1'));
+    expect(playback()?.position, const Duration(seconds: 70));
+  });
+
+  test('choosing a queue track during temporary play is one write: cut off '
+      'after the first, nothing is half done', () async {
+    await queue().add([track('a'), track('b'), track('c')]);
+    await settle();
+    await queue().playTemporarily(track('x'));
+    await settle();
+    playedTo(const Duration(seconds: 120));
+    await idle();
+    // 第一筆交易之後的全部寫不進去，像在兩筆之間被強制結束。
+    await database.customStatement('CREATE TEMP TABLE written (n)');
+    await database.customStatement(
+      'CREATE TEMP TRIGGER count_writes AFTER UPDATE ON queue_states '
+      'BEGIN INSERT INTO written VALUES (1); END',
+    );
+    await failWrites(
+      'killed',
+      'INSERT',
+      'queue_states',
+      when: 'EXISTS (SELECT 1 FROM written)',
+    );
+
+    await queue().playAt(2);
+    await settle();
+    await restart();
+
+    expect(temporary(), isNull);
+    expect(current().current?.track, track('c'));
+  });
+
+  group('the temporary track is the queue track to go back to', () {
+    Future<void> detour() async {
+      await queue().add([track('a'), track('b')]);
+      await settle();
+      playedTo(const Duration(seconds: 102));
+      await queue().playTemporarily(track('a'));
+      await settle();
+      playedTo(const Duration(seconds: 120));
+    }
+
+    for (final (how, back) in <(String, Future<void> Function())>[
+      ('next', () => queue().next()),
+      ('previous', () => queue().previous()),
+      ('choosing it', () => queue().playAt(0)),
+    ]) {
+      test('after a restart, $how plays it from the beginning', () async {
+        await detour();
+        await restart();
+        expect(temporary(), isNotNull);
+        expect(playback()?.position, const Duration(seconds: 120));
+
+        await back();
+        await settle();
+
+        expect(backend.calls.where((c) => c.startsWith('seek')), isEmpty);
+        expect(backend.calls, contains('play'));
+      });
+    }
+
+    test('quitting while it is still resolving saves the beginning', () async {
+      await detour();
+      final hold = backend.holdLoad = Completer<void>();
+      unawaited(queue().next());
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      // 還卡著就關掉。
+      await restart();
+      hold.complete();
+
+      expect(temporary(), isNull);
+      expect(playback()?.position, Duration.zero);
+    });
+
+    test(
+      'starting it temporarily does not inherit the queue position',
+      () async {
+        await queue().add([track('a')]);
+        await settle();
+        playedTo(const Duration(seconds: 102));
+        final hold = backend.holdLoad = Completer<void>();
+        unawaited(queue().playTemporarily(track('a')));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        // 還卡著就關掉。
+        await restart();
+        hold.complete();
+
+        expect(temporary(), isNotNull);
+        expect(playback()?.position, Duration.zero);
+      },
+    );
+  });
+
+  for (final bad in ['-1', '9223372036854775807', '99999999999999999999']) {
+    test('a temporary position of $bad is unreadable', () async {
+      await queue().add([track('a')]);
+      await queue().playTemporarily(track('x'));
+      await settle();
+      await idle();
+      await SettingsStore(database)
+          .write('playback.temporaryPlayPositionMs', bad);
+
+      await restart();
+
+      expect(temporary(), isNull);
+      expect(ids(current()), ['a']);
+      expect(playback()?.position, Duration.zero);
+    });
+  }
+
+  for (final bad in [-5, 9223372036854775807]) {
+    test('a queue position of $bad opens the queue at the start', () async {
+      await queue().add([track('a')]);
+      await settle();
+      await idle();
+      await database.customStatement(
+        'UPDATE queue_states SET position_ms = $bad',
+      );
+
+      await restart();
+
+      expect(notice, isNull);
+      expect(ids(current()), ['a']);
+      expect(playback()?.position, Duration.zero);
+    });
+  }
+
+  test('left-over keys are ignored and cleared by the next save', () async {
+    await queue().add([track('a'), track('b')]);
+    await settle();
+    await idle();
+    final store = SettingsStore(database);
+    await store.write('playback.temporaryPlayPositionMs', '5000');
+    await store.write('playback.queueResumeBefore', '77');
+
+    await restart();
+    expect(temporary(), isNull);
+    expect(ids(current()), ['a', 'b']);
+
+    await queue().add([track('c')]);
+    await idle();
+    expect((await stored()).keys, isNot(anyElement(startsWith('playback.'))));
+  });
+
+  test('a failed write is logged without what was being written', () async {
+    await failWrites('no_entries', 'INSERT', 'queue_entries');
+    await queue().add([track('secret')]);
+    await settle();
+    await idle();
+    await log.close();
+    final text = File('${dir.path}/logs/${Log.fileName}').readAsStringSync();
+    log = await Log.open(
+      Directory('${dir.path}/logs'),
+      minimumLevel: LogLevel.debug,
+    );
+
+    expect(text, contains('Saving the queue failed'));
+    expect(text, contains('SQLite code'));
+    for (final part in ['Title secret', 'Author secret', 'img.example.com']) {
+      expect(text, isNot(contains(part)));
+    }
+  });
+
+  // 檢查者試過是好的，留成測試。
+  test('a progress update of a long queue does not rewrite its '
+      'entries', () async {
+    await queue().add([for (var i = 0; i < 1200; i++) track('$i')]);
+    await settle();
+    await idle();
+    await failWrites('entries_inserted', 'INSERT', 'queue_entries');
+    await failWrites('entries_deleted', 'DELETE', 'queue_entries');
+
+    playedTo(const Duration(seconds: 30));
+    await restart();
+
+    expect(current().entries, hasLength(1200));
+    expect(playback()?.position, const Duration(seconds: 30));
+  });
+
+  test('a write cut off part way leaves the previous state whole', () async {
+    await queue().add([track('a'), track('b')]);
+    await settle();
+    playedTo(const Duration(seconds: 42));
+    await idle();
+    await failWrites('late', 'INSERT', 'setting_entries');
+
+    // 佇列的位置先寫好，臨時播放那幾筆才失敗。
+    unawaited(queue().add([track('c')]));
+    unawaited(queue().playTemporarily(track('x')));
+    await settle();
+    await restart();
+
+    expect(ids(current()), ['a', 'b']);
+    expect(temporary(), isNull);
+    expect(playback()?.position, const Duration(seconds: 42));
   });
 }

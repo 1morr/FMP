@@ -1,0 +1,12 @@
+# osv-scanner 的設定（docs/development.md〈開發環境與閘門〉）：完整閘門的
+# `dependency audit (osv-scanner)` 以 `--config osv-scanner.toml` 套用到
+# `app/pubspec.lock` 與 `app/plugins/package-lock.json`。
+#
+# 有漏洞時優先升級套件；暫時升不上去才在這裡加一條 `[[IgnoredVulns]]`，
+# 每條都要寫 `id`、`effectiveUntil`（到期日，YYYY-MM-DD）與 `reason`
+# （`app/test/tool/dependency_audit_gate_test.dart` 守著這三個欄位）：
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# effectiveUntil = 2027-03-31
+# reason = "說明為什麼這個漏洞不影響本專案或暫時無法升級"

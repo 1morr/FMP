@@ -54,6 +54,8 @@ Future<T?> _choose<T>(
   final rect = box.localToGlobal(Offset.zero) & box.size;
   return showGlassMenu<T>(
     context: anchor,
+    // 按的是列尾的值：從它底下長出來。
+    origin: Offset(rect.right, rect.bottom + SettingsGroup.inset),
     at: Offset(
       rect.right - glassMenuWidth(touch: style.touch),
       rect.bottom + SettingsGroup.inset,

@@ -269,4 +269,228 @@ void main() {
       expect(() => restore(originalOrder: [0, 0]), throwsFormatException);
     });
   });
+
+  // 開關隨機夾在任意操作之間，整個順序對照 [_Model]：它不記「接著要播哪一
+  // 首」，而是在原順序裡放一個記號。
+  test('random operations, shuffle included, match a simple model', () {
+    for (var seed = 0; seed < 3000; seed++) {
+      final random = Random(seed);
+      var queue = queueOf(['0', '1', '2', '3', '4', '5']);
+      final model = _Model([for (final entry in queue.entries) entry.id]);
+      // 臨時播放中：目前那首還沒播。
+      var temporary = false;
+      var nextName = 6;
+      final history = <String>[];
+      for (var step = 0; step < 40; step++) {
+        final size = queue.entries.length;
+        final operation = random.nextInt(11);
+        final at = size == 0 ? 0 : random.nextInt(size);
+        final to = size == 0 ? 0 : random.nextInt(size);
+        switch (operation) {
+          case 0:
+            final id = queue.nextEntryId;
+            queue = queue.add([track('${nextName++}')]);
+            model.add(id);
+          case 1:
+            final first = queue.nextEntryId;
+            queue = queue.playNext([
+              track('${nextName++}'),
+              track('${nextName++}'),
+            ], currentIsUpNext: temporary);
+            model.playNext([first, first + 1], temporary);
+          case 2 when size > 0:
+            // 畫面上拖得到的：目前那首（臨時播放時）與它後面的，或播過的之間。
+            final current = queue.currentIndex!;
+            final first = temporary ? current : current + 1;
+            if (first >= size) continue;
+            final from = first + random.nextInt(size - first);
+            final target = first + random.nextInt(size - first);
+            queue = queue.move(from, target, currentIsUpNext: temporary);
+            model.move(from, target, temporary);
+          case 3 when size > 0:
+            queue = queue.moveToNext(at, currentIsUpNext: temporary);
+            model.moveToNext(at, temporary);
+          case 4 when size > 0:
+            // 移除目前那首而後面沒有歌、或列表循環繞回的規則另外測。
+            if (at == queue.currentIndex && at == size - 1) continue;
+            queue = queue.remove(at);
+            model.remove(at);
+          case 5 when size > 0:
+            temporary = false;
+            queue = queue.jumpTo(to);
+            model.jumpTo(to);
+          case 6 when queue.hasNext:
+            temporary = false;
+            queue = queue.next()!;
+            model.jumpTo(model.current! + 1);
+          case 7:
+            temporary = queue.current != null && !temporary;
+          case 8:
+            if (queue.shuffled) {
+              queue = queue.unshuffle();
+              model.unshuffle();
+            } else {
+              queue = queue.shuffle(random);
+              model.shuffle([for (final entry in queue.entries) entry.id]);
+            }
+          case 9:
+            // 存起來再讀回。
+            queue = Queue.restore(
+              entries: queue.entries,
+              currentEntryId: queue.current?.id,
+              nextEntryId: queue.nextEntryId,
+              repeat: queue.repeat,
+              originalOrder: queue.originalOrder,
+              resumeBefore: queue.resumeBefore,
+            );
+          default:
+            continue;
+        }
+        history.add('$operation($at,$to,$temporary)');
+        final reason = 'seed $seed: ${history.join(' ')}';
+        expect(
+          [for (final entry in queue.entries) entry.id],
+          model.play,
+          reason: reason,
+        );
+        expect(queue.currentIndex, model.current, reason: reason);
+      }
+    }
+  });
+}
+
+/// 佇列在隨機下該有的樣子，照規則直接寫：[play] 是播放順序；隨機時
+/// [original] 是原順序，裡面的 `null` 是記號，臨時播放中把歌排到還沒播的歌
+/// 前面時，放在那首前面。拖過、插進來的不在 [original] 裡。
+class _Model {
+  _Model(this.play) : current = 0;
+
+  List<int> play;
+  int? current;
+  List<int?>? original;
+
+  bool _pinned(int id) => original != null && !original!.contains(id);
+
+  /// 播到原順序裡的歌，記號就沒用了。
+  void _settle() {
+    if (current == null || !_pinned(play[current!])) original?.remove(null);
+  }
+
+  void add(int id) {
+    play.add(id);
+    current ??= play.length - 1;
+    original?.add(id);
+    _settle();
+  }
+
+  void playNext(List<int> ids, bool upNext) {
+    final at = current;
+    if (at == null) {
+      current = play.length;
+      play.addAll(ids);
+    } else if (!upNext) {
+      play.insertAll(at + 1, ids);
+    } else {
+      final was = play[at];
+      play.insertAll(at, ids);
+      _mark(was);
+    }
+    _settle();
+  }
+
+  void move(int from, int to, bool upNext) {
+    final index = current!;
+    final was = play[index];
+    final id = play.removeAt(from);
+    play.insert(to, id);
+    final wasPinned = _pinned(was);
+    if (upNext && !wasPinned) original?.insert(original!.indexOf(was), null);
+    if (upNext || id != was) original?.remove(id);
+    if (!upNext) current = play.indexOf(was);
+    _settle();
+  }
+
+  /// 在原順序的 [was] 前面放記號。
+  void _mark(int was) {
+    if (original != null && !_pinned(was)) {
+      original!
+        ..remove(null)
+        ..insert(original!.indexOf(was), null);
+    }
+  }
+
+  void moveToNext(int index, bool upNext) {
+    final at = current!;
+    if (index == at) return;
+    if (!upNext) {
+      final to = index > at ? at + 1 : at;
+      if (index != to) move(index, to, false);
+    } else if (index > at) {
+      move(index, at, true);
+    } else {
+      final was = play[at];
+      final id = play.removeAt(index);
+      play.insert(at - 1, id);
+      current = at - 1;
+      _mark(was);
+      original?.remove(id);
+      _settle();
+    }
+  }
+
+  void remove(int index) {
+    final id = play.removeAt(index);
+    original?.remove(id);
+    if (play.isEmpty) {
+      current = null;
+    } else if (index < current!) {
+      current = current! - 1;
+    }
+    _settle();
+  }
+
+  void jumpTo(int index) {
+    current = index;
+    _settle();
+  }
+
+  void shuffle(List<int> order) {
+    original = [...play];
+    play = order;
+    current = current == null ? null : 0;
+  }
+
+  void unshuffle() {
+    final kept = original!;
+    final restored = kept.nonNulls.toList();
+    final pinned = play.where(_pinned).toList();
+    final now = current == null ? null : play[current!];
+    final mark = kept.indexOf(null);
+    // 記號後面的那首（沒有就是最後面）還沒播到。
+    final waiting = mark < 0 ? null : kept.skip(mark + 1).firstOrNull;
+    final ahead =
+        mark >= 0 && (waiting == null || play.indexOf(waiting) > current!);
+    if (now == null) {
+      restored.addAll(pinned);
+    } else if (_pinned(now) && ahead) {
+      restored.insertAll(
+        waiting == null ? restored.length : restored.indexOf(waiting),
+        pinned,
+      );
+    } else if (_pinned(now)) {
+      final before = play.take(current!).where((id) => !_pinned(id));
+      restored.insertAll(
+        before.isEmpty ? 0 : restored.indexOf(before.last) + 1,
+        pinned,
+      );
+    } else {
+      final at = restored.indexOf(now);
+      restored
+        ..insertAll(at + 1, play.skip(current! + 1).where(_pinned))
+        ..insertAll(at, play.take(current!).where(_pinned));
+    }
+    play = restored;
+    current = now == null ? null : restored.indexOf(now);
+    original = null;
+  }
 }

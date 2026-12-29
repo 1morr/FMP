@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:fmp/app/audio_backend_lifecycle.dart';
 import 'package:fmp/app/i18n/language.dart';
 import 'package:fmp/app/i18n/plural_rules.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
@@ -25,7 +26,9 @@ Widget buildRoot({List<Override> overrides = const []}) {
   return ProviderScope(
     retry: noRetry,
     overrides: overrides,
-    child: TrafficLights(child: TranslationProvider(child: const FmpApp())),
+    child: ExitGuard(
+      child: TrafficLights(child: TranslationProvider(child: const FmpApp())),
+    ),
   );
 }
 

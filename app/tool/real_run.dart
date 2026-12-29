@@ -8,13 +8,16 @@ import 'src/steps.dart';
 
 /// 實跑一個情境（docs/development.md〈實跑驅動〉）。在 `app/` 裡跑：
 ///
-///     dart run tool/real_run.dart -d <macos|ios|android|windows> [--out <目錄>] <情境檔>
+///     dart run tool/real_run.dart -d <macos|ios|android|windows> [--out <目錄>] [--fake] <情境檔>
+///
+/// `--fake`：音源換成本機的假 B 站（`integration_test/real_run/fake_bilibili.dart`），
+/// 不聯網、不出聲；其他都是真的。
 ///
 /// 情境檔是 `integration_test/real_run/*_run.dart`。截圖、讀回的文字與
 /// `flutter test` 的輸出存到 `<目錄>/<平台>/`（預設 `build/real_run/`，不進
 /// git）。
 ///
-/// - 整段持有共用裝置鎖：這個 worktree 已持有時直接用，否則自己拿、跑完放。
+/// - 整段持有共用裝置鎖（Windows 是 `winpc` 那把，其他是 Mac 的裝置那把）：這個 worktree 已持有時直接用，否則自己拿、跑完放。
 ///   別包在 `tool/device_lock.dart` 裡，也別在背景持鎖時跑：外層一結束鎖就
 ///   沒人持有，這支卻還在用裝置。
 /// - macOS、iOS、Android：在 127.0.0.1 開截圖服務（[RealRunCaptureServer]），
@@ -31,26 +34,26 @@ Future<void> main(List<String> args) async {
   if (parsed == null) {
     stderr.writeln(
       'usage: dart run tool/real_run.dart -d <macos|ios|android|windows> '
-      '[--out <dir>] integration_test/real_run/<scenario>_run.dart',
+      '[--out <dir>] [--fake] integration_test/real_run/<scenario>_run.dart',
     );
     exit(64);
   }
-  final (:platform, :file, :out) = parsed;
+  final (:platform, :file, :out, :fake) = parsed;
   final dir = Directory('${out ?? '${app.path}/build/real_run'}/$platform');
   if (dir.existsSync()) dir.deleteSync(recursive: true);
   dir.createSync(recursive: true);
 
-  final lock = DeviceLock.forRepo(app);
+  final lock = DeviceLock.forRepo(app, winpc: platform == 'windows');
   final alreadyHeld = await lock.heldByThisWorktree();
   if (!alreadyHeld) {
     await lock.acquire(stderr);
-    await startAdbServer();
+    if (platform != 'windows') await startAdbServer();
   }
   int code;
   try {
     code = platform == 'windows'
-        ? await _windows(app, file, dir)
-        : await _local(app, platform, file, dir);
+        ? await _windows(app, file, dir, fake: fake)
+        : await _local(app, platform, file, dir, fake: fake);
   } finally {
     if (!alreadyHeld) await lock.release();
   }
@@ -75,16 +78,21 @@ Future<void> main(List<String> args) async {
 
 const _platforms = {'macos', 'ios', 'android', 'windows'};
 
-({String platform, String file, String? out})? _parse(List<String> args) {
+({String platform, String file, String? out, bool fake})? _parse(
+  List<String> args,
+) {
   String? platform;
   String? out;
   String? file;
+  var fake = false;
   for (var i = 0; i < args.length; i++) {
     switch (args[i]) {
       case '-d' when i + 1 < args.length:
         platform = args[++i];
       case '--out' when i + 1 < args.length:
         out = args[++i];
+      case '--fake':
+        fake = true;
       case final arg when !arg.startsWith('-') && file == null:
         file = arg;
       default:
@@ -101,7 +109,7 @@ const _platforms = {'macos', 'ios', 'android', 'windows'};
     );
     return null;
   }
-  return (platform: platform, file: file, out: out);
+  return (platform: platform, file: file, out: out, fake: fake);
 }
 
 const _shell = ProcessShell(environment: sharedDeviceEnvironment);
@@ -161,8 +169,9 @@ Future<int> _local(
   Directory app,
   String platform,
   String file,
-  Directory dir,
-) async {
+  Directory dir, {
+  required bool fake,
+}) async {
   final target = await _target(app, platform);
   final server = await RealRunCaptureServer.start(
     out: dir,
@@ -185,6 +194,7 @@ Future<int> _local(
         if (target.emulator) '--no-uninstall',
         '--dart-define=FMP_REAL_RUN_HOST=${server.url}',
         '--dart-define=FMP_SCRATCH_DATA=$scratchData',
+        if (fake) '--dart-define=FMP_REAL_RUN_FAKE=true',
       ],
       workingDirectory: app.path,
       environment: sharedDeviceEnvironment,
@@ -278,13 +288,21 @@ function run(argv) {
 
 /// Windows：同步、建置，再跑情境；截圖與文字在 `winpc` 的 [_winpcDir]，
 /// 跑完取回。
-Future<int> _windows(Directory app, String file, Directory dir) async {
+Future<int> _windows(
+  Directory app,
+  String file,
+  Directory dir, {
+  required bool fake,
+}) async {
   final winpc = Winpc(app, _shell, stdout, dir);
   if (!await winpc.build()) return 1;
-  await _shell.run('ssh', [
-    'winpc',
-    'Remove-Item -Recurse -Force $_winpcDir -EA SilentlyContinue',
-  ], workingDirectory: app);
+  await _shell.run(
+    'ssh',
+    winpcPowerShell(
+      'Remove-Item -Recurse -Force $_winpcDir -EA SilentlyContinue',
+    ),
+    workingDirectory: app,
+  );
   final passed = await winpc.integrationTest(
     file,
     extra: [
@@ -292,6 +310,7 @@ Future<int> _windows(Directory app, String file, Directory dir) async {
       _winpcDir.replaceAll(r'\', '/'),
       '-ScratchData',
       scratchData,
+      if (fake) '-Fake',
     ],
   );
   final copied = await _shell.run('scp', [

@@ -135,6 +135,78 @@ void main() {
     expect(events, isEmpty);
   });
 
+  group('in the middle of the second range', () {
+    const most = Upstream.mostAtOnce;
+    const brokeAt = most + 20000;
+    final big = Uint8List(most * 2 + 50000);
+    late bool down;
+
+    /// 主網址第二段給了 20000 個位元組就斷，之後照 [down] 都連不上。
+    CdnReply main(HttpRequest request) {
+      if (down) return const CdnReply(cutAfter: 0);
+      if (!request.headers.value('range')!.startsWith('bytes=$most-')) {
+        return const CdnReply();
+      }
+      down = true;
+      return const CdnReply(cutAfter: 20000);
+    }
+
+    /// 斷掉之後給得出資料的那些請求：從斷的位元組接，每段照樣有上限。
+    void expectGoesOn(Iterable<String> ranges) => expect(ranges, [
+      'bytes=$brokeAt-${brokeAt + most - 1}',
+      'bytes=${brokeAt + most}-${big.length - 1}',
+    ]);
+
+    setUp(() async {
+      down = false;
+      for (var i = 0; i < big.length; i += 997) {
+        big[i] = i % 251;
+      }
+      await cdn.close();
+      cdn = await FakeCdn.start(big);
+    });
+
+    test('losing the network and getting it back goes on from the same '
+        'byte', () async {
+      var lost = 0;
+      cdn.behave = main;
+      final relayed = await relay.open(
+        stream(''),
+        renew: () async {
+          lost++;
+          throw const NetworkAway();
+        },
+      );
+      final reading = get(relayed.url);
+      while (lost < 3) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(relayed.isAway, isTrue);
+      final before = cdn.requests.length;
+      cdn.behave = (_) => const CdnReply();
+
+      expect(await reading, big);
+      expectGoesOn(cdn.requests.skip(before).map((r) => r.range));
+      expect(relayed.isAway, isFalse);
+    });
+
+    test('a main URL that breaks hands over to the backup at the same '
+        'byte', () async {
+      cdn.behave = (r) => r.uri.query == 'main' ? main(r) : const CdnReply();
+      final relayed = await relay.open(
+        AudioStream(url: cdn.url('main'), backupUrls: [cdn.url('b1')]),
+        renew: renew,
+      );
+
+      expect(await get(relayed.url), big);
+      expectGoesOn([
+        for (final r in cdn.requests)
+          if (r.query == 'b1') r.range,
+      ]);
+      expect(renewals, 0);
+    });
+  });
+
   test('the ranges of one read share a connection', () async {
     final big = Uint8List(Upstream.mostAtOnce * 2 + 1000);
     final ports = <int>[];

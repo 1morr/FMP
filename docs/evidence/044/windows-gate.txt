@@ -1,0 +1,17 @@
+Windows gate, commit a43b106e, winpc, run one file at a time with the gate's commands.
+The first six ran 18:43-19:23; the machine hung at 19:13 and was powered off, so the last two ran 23:01-23:10.
+Before the last two, all 243 tracked files on winpc matched the commit by MD5.
+
+build: exit pubget=0 exit slang=0 exit codegen=0 exit build=0 
+=== start 2026-12-29T19:00:29 file=integration_test/app_test.dart 00:02 +2: All tests passed! exit test=0 === done 2026-12-29T19:02:55 
+=== start 2026-12-29T19:03:06 file=integration_test/parts_test.dart 00:11 +1: All tests passed! exit test=0 === done 2026-12-29T19:05:37 
+=== start 2026-12-29T19:05:48 file=integration_test/playback_acceptance_test.dart 02:27 +23: All tests passed! exit test=0 === done 2026-12-29T19:10:23 
+=== start 2026-12-29T19:10:34 file=integration_test/preload_test.dart 00:34 +5: All tests passed! exit test=0 === done 2026-12-29T19:13:22 
+=== start 2026-12-29T19:17:21 file=integration_test/search_and_play_test.dart 00:05 +1: All tests passed! exit test=0 === done 2026-12-29T19:19:48 
+=== start 2026-12-29T19:20:24 file=integration_test/stream_refresh_test.dart 00:05 +1: All tests passed! exit test=0 === done 2026-12-29T19:23:13 
+=== start 2026-12-29T23:01:45 file=integration_test/queue_test.dart 00:06 +1: All tests passed! exit test=0 === done 2026-12-29T23:05:56 
+=== start 2026-12-29T23:06:16 file=integration_test/stream_duration_test.dart 00:19 +4: All tests passed! exit test=0 === done 2026-12-29T23:10:35 
+
+GPU, before 23:00, after queue_test, after stream_duration_test: the same each time
+nvlddmkm total=35 latest=2026-12-29T00:20:54 id 14
+LiveKernelReports files=1

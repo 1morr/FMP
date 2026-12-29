@@ -363,6 +363,13 @@ class Playback extends Notifier<PlaybackState?> {
     return _start(track, from: from, preloaded: preloaded);
   }
 
+  /// 從頭播 [track]：換了要播的那一個（換臨時播放、回到佇列），就算是同一首
+  /// 曲目，重啟後還原的位置也不是它的。
+  Future<void> playFromStart(Track track) {
+    _resumeFrom = null;
+    return play(track);
+  }
+
   /// 解析 [track] 的串流（給了 [preloaded] 就用它）、交給後端開、跳到
   /// [from]，再照 [_wantsToPlay] 接著播或停在那裡。
   Future<void> _start(

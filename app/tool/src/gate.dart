@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'dependency_audit_gate.dart';
 import 'device_lock.dart';
 import 'full_gate.dart';
 import 'plugin_bundle_gate.dart';
@@ -47,6 +48,7 @@ List<CheckStep> gateSteps({
     ], workingDirectory: app.parent),
     if (!quick) ...[
       secretScanStep(repo: app.parent, shell: shell, out: out),
+      dependencyAuditStep(app: app, shell: shell, out: out),
       ...platformSteps(
         app: app,
         shell: shell,
@@ -54,6 +56,7 @@ List<CheckStep> gateSteps({
         out: out,
         winpcLogs: Directory('${app.path}/build/winpc'),
         deviceLock: DeviceLock.forRepo(app),
+        winpcLock: DeviceLock.forRepo(app, winpc: true),
         skipWindows: skipWindows,
       ),
       pluginBundleStep(app: app, shell: shell, out: out),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -47,7 +48,12 @@ void main() {
     canNext: true,
   );
 
+  late Map<String, Completer<Uint8List>> covers;
+  Future<Uint8List> loadCover(String url) =>
+      (covers[url] ??= Completer()).future;
+
   setUp(() async {
+    covers = {};
     logDir = Directory.systemTemp.createTempSync('fmp_smtc_');
     log = await Log.open(logDir, minimumLevel: LogLevel.debug);
     logClosed = false;
@@ -56,7 +62,7 @@ void main() {
       calls.add(call);
       return call.method == 'available' ? true : null;
     });
-    controls = (await WindowsMediaControls.start(log))!;
+    controls = (await WindowsMediaControls.start(log, loadCover: loadCover))!;
     startCalls = [...calls];
     calls.clear();
     commands = [];
@@ -103,11 +109,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(calls.map((c) => c.method), ['metadata', 'state']);
-    expect(calls[0].arguments, {
-      'title': 'Title a',
-      'artist': 'Author a',
-      'thumbnail': 'https://img.example.com/a.webp',
-    });
+    expect(calls[0].arguments, {'title': 'Title a', 'artist': 'Author a'});
     expect(calls[1].arguments, {
       'status': 'playing',
       'positionMs': 12000,
@@ -117,26 +119,47 @@ void main() {
     });
   });
 
-  test(
-    'a track with a large cover sends the large one as the thumbnail',
-    () async {
-      controls.show(
-        nowPlaying(
-          track(
-            'a',
-            cover: 'https://img.example.com/a-160.webp',
-            largeCover: 'https://img.example.com/a-720.webp',
-          ),
+  test('the cover follows as PNG once it is loaded, the large one if there '
+      'is one', () async {
+    controls.show(
+      nowPlaying(
+        track(
+          'a',
+          cover: 'https://img.example.com/a-160.webp',
+          largeCover: 'https://img.example.com/a-720.webp',
         ),
-      );
-      await Future<void>.delayed(Duration.zero);
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(covers.keys, ['https://img.example.com/a-720.webp']);
+    expect(calls.map((c) => c.method), isNot(contains('cover')));
 
-      expect(
-        calls[0].arguments['thumbnail'],
-        'https://img.example.com/a-720.webp',
-      );
-    },
-  );
+    covers.values.single.complete(Uint8List.fromList([1, 2, 3]));
+    await Future<void>.delayed(Duration.zero);
+    expect(calls.last.method, 'cover');
+    expect(calls.last.arguments, {
+      'png': [1, 2, 3],
+    });
+  });
+
+  test('a cover that arrives after the next track is dropped; one that '
+      'cannot be loaded is only logged, without its URL', () async {
+    controls
+      ..show(nowPlaying(track('a', cover: 'https://img.example.com/a')))
+      ..show(nowPlaying(track('b', cover: 'https://img.example.com/b')));
+    covers['https://img.example.com/a']!.complete(Uint8List(1));
+    covers['https://img.example.com/b']!.completeError(
+      const HttpException('no https://img.example.com/b'),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(calls.map((c) => c.method), isNot(contains('cover')));
+    await log.close();
+    logClosed = true;
+    final text = File('${logDir.path}/${Log.fileName}').readAsStringSync();
+    expect(text, contains('Loading the cover for the media controls failed'));
+    expect(text, isNot(contains('img.example.com')));
+  });
 
   test('the same track only sends the playback state again', () async {
     controls.show(nowPlaying(track('a')));
@@ -154,8 +177,7 @@ void main() {
     expect(calls[2].arguments['positionMs'], 20000);
   });
 
-  test('a track without a cover sends no thumbnail; another track sends '
-      'its metadata again', () async {
+  test('another track sends its metadata again', () async {
     controls.show(nowPlaying(track('a', cover: 'https://img.example.com/a')));
     controls.show(nowPlaying(track('b')));
     await Future<void>.delayed(Duration.zero);

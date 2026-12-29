@@ -113,8 +113,8 @@ void main() {
           ? LogicalKeyboardKey.metaLeft
           : LogicalKeyboardKey.controlLeft;
       await tester.sendKeyDownEvent(command);
+      // 剛才右鍵的那首已經選著，再點一首就是兩首。
       await tester.tap(searchResultAt(2), kind: PointerDeviceKind.mouse);
-      await tester.tap(searchResultAt(3), kind: PointerDeviceKind.mouse);
       await tester.sendKeyUpEvent(command);
     } else {
       await tester.longPress(searchResultAt(2));

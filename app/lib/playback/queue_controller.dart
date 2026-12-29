@@ -241,13 +241,13 @@ class QueueController extends Notifier<Queue> {
       previous: _temporary,
     );
     _temporary = temporary;
-    return _playback.play(temporary.track);
+    return _playback.playFromStart(temporary.track);
   }
 
   /// 臨時播放換到組內的 [part]（上一個或下一個分 P）。
   Future<void> _playPart(TemporaryPlay part) {
     _temporary = part;
-    return _playback.play(part.track);
+    return _playback.playFromStart(part.track);
   }
 
   /// 臨時播放走完了（播完、播不了、按上一首或下一首）：回到佇列，目前那首從頭
@@ -260,15 +260,18 @@ class QueueController extends Notifier<Queue> {
     _temporary = null;
     await (temporary.stopsAt(entry)
         ? _playback.stopAt(entry.track)
-        : _playback.play(entry.track));
+        : _playback.playFromStart(entry.track));
   }
 
   /// 從 [index] 那首開始播；臨時播放就結束。
   Future<void> playAt(int index) {
     _failures = 0;
+    final interrupted = _temporary != null;
     _temporary = null;
     state = state.jumpTo(index);
-    return _playCurrent();
+    return interrupted
+        ? _playback.playFromStart(state.current!.track)
+        : _playCurrent();
   }
 
   /// 下一首；沒有下一首時什麼都不做。臨時播放時是回到佇列。使用者自己

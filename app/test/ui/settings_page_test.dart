@@ -604,26 +604,24 @@ void main() {
       expect(brightness(tester), Brightness.dark);
     });
 
-    testWidgets('with reduced motion a settings menu only fades in', (
+    testWidgets('with reduced motion a settings menu appears at once', (
       tester,
     ) async {
       await start(tester, phone, reduceMotion: true);
 
       await tester.tap(find.text('玻璃效果'));
-      await tester.pump(const Duration(milliseconds: 40));
+      await tester.pump();
 
-      final menu = find.ancestor(
-        of: find.text('輕量'),
-        matching: find.byType(FadeTransition),
-      );
-      expect(menu, findsWidgets);
-      for (final type in [SlideTransition, ScaleTransition]) {
-        expect(
-          find.ancestor(of: find.text('輕量'), matching: find.byType(type)),
-          findsNothing,
-          reason: '$type',
-        );
-      }
+      expect(menuItem('輕量').hitTestable(), findsOneWidget);
+      final grow = tester.widget<Transform>(find.byKey(const Key('menu-grow')));
+      expect(grow.transform.getMaxScaleOnAxis(), 1);
+      final fade = tester.widget<GlassFade>(find.byType(GlassFade));
+      expect(fade.opacity.value, 1);
+
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('menu-grow')), findsNothing);
     });
   });
 

@@ -15,9 +15,18 @@ final queueStoreProvider = Provider<QueueStore?>(
   },
 );
 
-/// 上次關 App 時的佇列、臨時播放，與正在播的那首播到哪裡。
+/// 佇列、臨時播放，與正在播的那首播到哪裡：讀回來的上次狀態，也是
+/// [QueueStore.write] 要寫的狀態。
 class SavedQueue {
-  const SavedQueue(this.queue, this.position, {this.temporary});
+  const SavedQueue(
+    this.queue,
+    this.position, {
+    this.temporary,
+    this.stale = false,
+  });
+
+  /// 資料庫裡有讀不懂或沒人用的東西：下一次存檔整份重寫。
+  final bool stale;
 
   final Queue queue;
 
@@ -42,43 +51,52 @@ class QueueStore {
   static const _stateId = 0;
   static const _temporaryKey = 'playback.temporaryPlay';
   static const _temporaryPositionKey = 'playback.temporaryPlayPositionMs';
+  static const _resumeBeforeKey = 'playback.queueResumeBefore';
 
-  /// 讀回上次的佇列與臨時播放；兩樣都沒存過時是 null。存的佇列對不起來
-  /// （例如檔案被改壞）時丟例外，由呼叫的人另存一份再清掉
-  /// （`app/storage.dart`）。臨時播放讀不懂時只丟掉它、交給
-  /// [onUnreadableTemporary]。
+  /// 存的位置超過這個（或是負的）就是壞了。
+  static const _maxPositionMs = 365 * 24 * 60 * 60 * 1000;
+
+  /// 讀回上次的佇列與臨時播放；兩樣都沒存過時是 null。只讀不寫。
+  ///
+  /// 存的佇列對不起來（例如檔案被改壞）時丟例外，由呼叫的人另存一份再清掉
+  /// （`app/storage.dart`）。其他的壞資料不影響佇列，只在 [SavedQueue.stale]
+  /// 做記號、下一次存檔清掉：讀不懂的臨時播放（交給
+  /// [onUnreadableTemporary]）、不在合理範圍的位置、沒人用的鍵。
   Future<SavedQueue?> load({
     void Function(Object error)? onUnreadableTemporary,
   }) async {
     final saved = await _loadQueue();
-    final values = {
-      for (final row
-          in await (_database.select(_database.settingEntries)..where(
-                (s) => s.key.isIn(const [_temporaryKey, _temporaryPositionKey]),
-              ))
-              .get())
-        row.key: row.value,
-    };
-    final raw = values[_temporaryKey];
-    if (raw == null) return saved;
-    final TemporaryPlay temporary;
-    final Duration position;
+    TemporaryPlay? temporary;
+    var position = Duration.zero;
+    var stale = false;
     try {
-      temporary = _decode(raw);
-      position = Duration(
-        milliseconds: int.parse(values[_temporaryPositionKey]!),
-      );
+      final raw = await _read(_temporaryKey);
+      final rawPosition = await _read(_temporaryPositionKey);
+      if (raw == null) {
+        stale = rawPosition != null;
+      } else {
+        temporary = _decode(raw);
+        position = _position(int.parse(rawPosition!))!;
+      }
     } catch (error) {
       onUnreadableTemporary?.call(error);
-      await _clearTemporary();
-      return saved;
+      temporary = null;
+      stale = true;
     }
-    return SavedQueue(
-      saved?.queue ?? Queue.empty,
-      position,
-      temporary: temporary,
-    );
+    if (temporary != null) {
+      return SavedQueue(
+        saved?.queue ?? Queue.empty,
+        position,
+        temporary: temporary,
+        stale: saved?.stale ?? false,
+      );
+    }
+    if (saved == null || !stale) return saved;
+    return SavedQueue(saved.queue, saved.position, stale: true);
   }
+
+  static Duration? _position(int ms) =>
+      ms < 0 || ms > _maxPositionMs ? null : Duration(milliseconds: ms);
 
   Future<SavedQueue?> _loadQueue() async {
     final state = await (_database.select(
@@ -94,6 +112,14 @@ class QueueStore {
               if (row.originalOrder != null) row,
           ]..sort((a, b) => a.originalOrder!.compareTo(b.originalOrder!)))
         : null;
+    // 讀不到這個記號只是關掉隨機時少一個定位，不能讓整個佇列讀不回來。
+    String? resumeBefore;
+    var stale = false;
+    try {
+      resumeBefore = await _read(_resumeBeforeKey);
+    } catch (_) {
+      stale = true;
+    }
     final queue = Queue.restore(
       entries: [
         for (final row in rows)
@@ -118,12 +144,19 @@ class QueueStore {
       originalOrder: original == null
           ? null
           : [for (final row in original) row.entryId],
+      resumeBefore: int.tryParse(resumeBefore ?? ''),
     );
+    final position = state.currentEntryId == null
+        ? Duration.zero
+        : _position(state.positionMs);
     return SavedQueue(
       queue,
-      state.currentEntryId == null
-          ? Duration.zero
-          : Duration(milliseconds: state.positionMs),
+      position ?? Duration.zero,
+      // 記號沒用上（指到不存在的歌，或不是現在用得到的）。
+      stale:
+          stale ||
+          position == null ||
+          resumeBefore != null && queue.resumeBefore == null,
     );
   }
 
@@ -132,6 +165,7 @@ class QueueStore {
     await _database.delete(_database.queueEntries).go();
     await _database.delete(_database.queueStates).go();
     await _clearTemporary();
+    await _delete(_resumeBeforeKey);
   });
 
   Future<void> _clearTemporary() =>
@@ -140,72 +174,102 @@ class QueueStore {
           ))
           .go();
 
-  /// 存整個佇列、臨時播放與正在播的那首播到哪裡。[entriesChanged] 是 false 時
-  /// 不重寫每個位置，[temporaryChanged] 是 false 時不重寫臨時播放的曲目。臨時
-  /// 播放時 [position] 是臨時那首的，佇列的進度記零（回到它時從頭播）。
-  Future<void> save(
-    Queue queue,
-    TemporaryPlay? temporary,
-    Duration position, {
-    bool entriesChanged = true,
-    bool temporaryChanged = true,
-  }) => _database.transaction(() async {
-    if (entriesChanged) {
-      await _database.delete(_database.queueEntries).go();
-      final original = {
-        for (final (i, id) in (queue.originalOrder ?? const <int>[]).indexed)
-          id: i,
-      };
-      await _database.batch(
-        (batch) => batch.insertAll(_database.queueEntries, [
-          for (final (i, entry) in queue.entries.indexed)
-            QueueEntriesCompanion.insert(
-              entryId: Value(entry.id),
-              playOrder: i,
-              originalOrder: Value(original[entry.id]),
-              pluginId: entry.track.ref.pluginId,
-              trackId: entry.track.ref.trackId,
-              title: entry.track.title,
-              author: entry.track.author,
-              durationMs: Value(entry.track.duration?.inMilliseconds),
-              coverUrl: Value(entry.track.coverUrl),
-              coverLargeUrl: Value(entry.track.coverLargeUrl),
-            ),
-        ]),
-      );
-    }
-    await _database
-        .into(_database.queueStates)
-        .insertOnConflictUpdate(
-          QueueStatesCompanion.insert(
-            id: const Value(_stateId),
-            currentEntryId: Value(queue.current?.id),
-            nextEntryId: queue.nextEntryId,
-            shuffled: queue.shuffled,
-            repeat: queue.repeat,
-            positionMs: temporary == null ? position.inMilliseconds : 0,
-          ),
-        );
-    if (temporary == null) {
-      if (temporaryChanged) await _clearTemporary();
-      return;
-    }
-    if (temporaryChanged) {
-      await _write(_temporaryKey, _encode(temporary));
-    }
-    await savePosition(position, temporary: true);
-  });
+  /// 在一筆交易裡把資料庫從 [stored] 改成 [next]，只寫不一樣的部分；[stored]
+  /// 是 null（不知道資料庫裡有什麼）時整份重寫。
+  ///
+  /// [SavedQueue.position] 是正在播的那首的。臨時播放時佇列的進度記零（回到
+  /// 它時從頭播）。
+  Future<void> write(SavedQueue next, {SavedQueue? stored}) {
+    final queue = next.queue;
+    final temporary = next.temporary;
+    final entriesChanged =
+        stored == null ||
+        !identical(stored.queue.entries, queue.entries) ||
+        !identical(stored.queue.originalOrder, queue.originalOrder);
+    return _database.transaction(() async {
+      if (entriesChanged) await _writeEntries(queue);
+      if (stored == null || _state(stored) != _state(next)) {
+        final state = _state(next);
+        await _database
+            .into(_database.queueStates)
+            .insertOnConflictUpdate(
+              QueueStatesCompanion.insert(
+                id: const Value(_stateId),
+                currentEntryId: Value(state.current),
+                nextEntryId: state.nextId,
+                shuffled: state.shuffled,
+                repeat: state.repeat,
+                positionMs: state.positionMs,
+              ),
+            );
+      }
+      if (stored == null || stored.queue.resumeBefore != queue.resumeBefore) {
+        if (queue.resumeBefore case final id?) {
+          await _write(_resumeBeforeKey, '$id');
+        } else {
+          await _delete(_resumeBeforeKey);
+        }
+      }
+      final recordChanged =
+          stored == null || !identical(stored.temporary, temporary);
+      if (temporary == null) {
+        if (recordChanged) await _clearTemporary();
+        return;
+      }
+      if (recordChanged) await _write(_temporaryKey, _encode(temporary));
+      if (recordChanged || stored.position != next.position) {
+        await _write(_temporaryPositionKey, '${next.position.inMilliseconds}');
+      }
+    });
+  }
 
-  /// 只存正在播的那首播到哪裡；[temporary] 時是臨時播放的那首。存佇列的進度
-  /// 時還沒存過佇列就什麼都不做。
-  Future<void> savePosition(Duration position, {bool temporary = false}) =>
-      temporary
-      ? _write(_temporaryPositionKey, '${position.inMilliseconds}')
-      : (_database.update(
-          _database.queueStates,
-        )..where((s) => s.id.equals(_stateId))).write(
-          QueueStatesCompanion(positionMs: Value(position.inMilliseconds)),
-        );
+  static ({
+    int? current,
+    int nextId,
+    bool shuffled,
+    Repeat repeat,
+    int positionMs,
+  })
+  _state(SavedQueue saved) => (
+    current: saved.queue.current?.id,
+    nextId: saved.queue.nextEntryId,
+    shuffled: saved.queue.shuffled,
+    repeat: saved.queue.repeat,
+    positionMs: saved.temporary == null ? saved.position.inMilliseconds : 0,
+  );
+
+  Future<void> _writeEntries(Queue queue) async {
+    await _database.delete(_database.queueEntries).go();
+    final original = {
+      for (final (i, id) in (queue.originalOrder ?? const <int>[]).indexed)
+        id: i,
+    };
+    await _database.batch(
+      (batch) => batch.insertAll(_database.queueEntries, [
+        for (final (i, entry) in queue.entries.indexed)
+          QueueEntriesCompanion.insert(
+            entryId: Value(entry.id),
+            playOrder: i,
+            originalOrder: Value(original[entry.id]),
+            pluginId: entry.track.ref.pluginId,
+            trackId: entry.track.ref.trackId,
+            title: entry.track.title,
+            author: entry.track.author,
+            durationMs: Value(entry.track.duration?.inMilliseconds),
+            coverUrl: Value(entry.track.coverUrl),
+            coverLargeUrl: Value(entry.track.coverLargeUrl),
+          ),
+      ]),
+    );
+  }
+
+  Future<String?> _read(String key) async => (await (_database.select(
+    _database.settingEntries,
+  )..where((s) => s.key.equals(key))).getSingleOrNull())?.value;
+
+  Future<void> _delete(String key) => (_database.delete(
+    _database.settingEntries,
+  )..where((s) => s.key.equals(key))).go();
 
   Future<void> _write(String key, String value) => _database
       .into(_database.settingEntries)

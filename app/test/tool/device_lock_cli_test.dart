@@ -17,6 +17,7 @@ void main() {
       .path;
   late String repo;
   late DeviceLock lock;
+  late DeviceLock winpcLock;
   late File adbCalls;
   late Map<String, String> fakeAdbPath;
 
@@ -27,6 +28,7 @@ void main() {
     final init = Process.runSync('git', ['init', '-q'], workingDirectory: repo);
     expect(init.exitCode, 0);
     lock = DeviceLock.forRepo(Directory(repo));
+    winpcLock = DeviceLock.forRepo(Directory(repo), winpc: true);
     // 假的 adb：記下呼叫，不碰開發機上真的 adb server。
     final bin = Directory('$repo/.fake-bin')..createSync();
     adbCalls = File('$repo/.adb-calls');
@@ -39,6 +41,7 @@ void main() {
   });
   tearDown(() async {
     await lock.release();
+    await winpcLock.release();
     Directory(repo).deleteSync(recursive: true);
   });
 
@@ -52,9 +55,16 @@ void main() {
     ),
   );
 
-  /// 另一個行程以 [worktree] 的名義持有 [repo] 的鎖。
-  Future<_Child> holdElsewhere({String worktree = '/work/other-ticket'}) async {
-    final holder = await start('dart', [holdScript, lock.file.path, worktree]);
+  /// 另一個行程以 [worktree] 的名義持有 [repo] 的鎖（預設是 Mac 那把）。
+  Future<_Child> holdElsewhere({
+    String worktree = '/work/other-ticket',
+    DeviceLock? held,
+  }) async {
+    final holder = await start('dart', [
+      holdScript,
+      (held ?? lock).file.path,
+      worktree,
+    ]);
     await holder.waitFor('held');
     return holder;
   }
@@ -186,10 +196,65 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 1)));
   });
 
+  group('the Mac lock and the winpc lock', () {
+    for (final winpc in [true, false]) {
+      final wanted = winpc ? 'winpc' : 'Mac';
+      final flags = [if (winpc) '--winpc'];
+
+      test('$wanted: runs at once while another worktree holds the other '
+          'lock', () async {
+        final other = await holdElsewhere(held: winpc ? lock : winpcLock);
+        final child = await start('dart', [
+          tool,
+          ...flags,
+          '--',
+          'echo',
+          'ran',
+        ]);
+
+        expect(
+          await child.exitCode.timeout(const Duration(seconds: 30)),
+          0,
+          reason: child.output,
+        );
+        expect(child.output, contains('ran\n'));
+        expect(child.output, isNot(contains('Waiting')));
+        other.send('release');
+        await other.exitCode;
+      }, timeout: const Timeout(Duration(minutes: 1)));
+
+      test('$wanted: waits while another worktree holds the same '
+          'lock', () async {
+        final other = await holdElsewhere(held: winpc ? winpcLock : lock);
+        final child = await start('dart', [
+          tool,
+          ...flags,
+          '--',
+          'echo',
+          'ran',
+        ]);
+        await child.waitFor('Waiting');
+        await Future<void>.delayed(const Duration(seconds: 1));
+        expect(child.output, isNot(contains('ran\n')));
+
+        other.send('release');
+        expect(await child.exitCode, 0);
+        expect(child.output, contains('ran\n'));
+      }, timeout: const Timeout(Duration(minutes: 1)));
+    }
+
+    test('a winpc command leaves the adb server alone', () async {
+      final child = await start('dart', [tool, '--winpc', '--', 'true']);
+
+      expect(await child.exitCode, 0, reason: child.output);
+      expect(adbCalls.existsSync(), isFalse);
+    }, timeout: const Timeout(Duration(minutes: 1)));
+  });
+
   group('lock_guard.sh', () {
     test('a guarded script started without the lock takes it first: it '
         'waits for another worktree and only then does its work', () async {
-      final holder = await holdElsewhere();
+      final holder = await holdElsewhere(held: winpcLock);
       final script = await start(guardedScript(), ['a', 'b']);
       await script.waitFor('Waiting');
       await Future<void>.delayed(const Duration(seconds: 1));
@@ -213,7 +278,7 @@ void main() {
 
     test('called by a process that holds the lock (the full gate), a guarded '
         'script runs at once instead of waiting for its caller', () async {
-      await lock.acquire(StringBuffer());
+      await winpcLock.acquire(StringBuffer());
 
       final script = await start(guardedScript(), ['x']);
 

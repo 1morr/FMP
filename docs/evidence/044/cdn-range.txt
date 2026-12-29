@@ -1,0 +1,20 @@
+2026-12-29, one anonymous playurl per track, Referer and a browser User-Agent on every request.
+
+Before the fix, real Bilibili on winpc (playback_core_run.dart), same on the Mac with curl-like requests:
+  INFO Renewing the stream: status 403
+  ERROR Playback failed: NetworkError (status 403) for bilibili/BV1J62EzDEpb from upos-hz-mirrorakam.akamaized.net
+
+Range sent, status and server, on the Mac:
+upos-hz-mirrorakam.akamaized.net (BV1J62EzDEpb, 165,975,557 bytes)
+  bytes=0-1            206 openresty
+  bytes=0-             403 AkamaiGHost
+  no range             403 AkamaiGHost
+  bytes=0-1048575      206 openresty
+  bytes=0-165975556    403 AkamaiGHost
+  bytes=1000-          403 AkamaiGHost
+  60 MiB from 0        206    61 MiB from 0    403    60 MiB from 20 MiB    206
+upos-hz-mirrorakam.akamaized.net (BV14gQeBNEix, 1,618,244 bytes)
+  bytes=0-             403
+upos-sz-mirrorcosov.bilivideo.com (same tracks, another time)
+  bytes=0-             206 openresty
+  bytes=0-8388607      206 (1,618,244-byte file: the end past the file is fine here)
