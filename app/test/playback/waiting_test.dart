@@ -428,6 +428,111 @@ void main() {
     expect(backend.loaded, isEmpty);
   });
 
+  group('a request that was stuck when the network came back (ISSUES 33)', () {
+    /// 斷網時點 a，音源 [answerAfter] 後才報連不上；第一次檢查還沒回答，網路就
+    /// 回來了。
+    Future<void> tapAndGetTheNetworkBack() async {
+      disconnect();
+      answerAfter = const Duration(milliseconds: 400);
+      network.hold = Completer<void>();
+      unawaited(queue().add([a, b]));
+      await _until(() => asks == 1);
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      reconnect();
+      answerAfter = Duration.zero;
+      network.hold!.complete();
+      network.hold = null;
+    }
+
+    test('is asked once more, and the track plays', () async {
+      await tapAndGetTheNetworkBack();
+      await _until(playing);
+      expect(current()!.track, a);
+      expect(container.read(playbackFailureProvider), isNull);
+      expect(backend.loaded, hasLength(1));
+    });
+
+    test('also from the position to start at', () async {
+      container.dispose();
+      container = create(saved: SavedQueue(Queue.empty.add([a, b]), at));
+      container.read(queueProvider);
+      disconnect();
+      answerAfter = const Duration(milliseconds: 400);
+      network.hold = Completer<void>();
+      unawaited(playback().resume());
+      await _until(() => asks == 1);
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      reconnect();
+      answerAfter = Duration.zero;
+      network.hold!.complete();
+      await _until(playing);
+      expect(current()!.track, a);
+      expect(backend.calls, contains('seek ${at.inMilliseconds}'));
+    });
+
+    test('also when paused and played again meanwhile', () async {
+      disconnect();
+      answerAfter = const Duration(milliseconds: 400);
+      network.hold = Completer<void>();
+      unawaited(queue().add([a, b]));
+      await _until(() => asks == 1);
+      await playback().pause();
+      reconnect();
+      answerAfter = Duration.zero;
+      unawaited(playback().resume());
+      network.hold!.complete();
+      await _until(playing);
+      expect(current()!.track, a);
+      expect(container.read(playbackFailureProvider), isNull);
+    });
+
+    test('is not asked again after leaving the track or pausing', () async {
+      disconnect();
+      answerAfter = const Duration(milliseconds: 300);
+      unawaited(queue().add([a]));
+      await _until(() => asks == 1);
+      await playback().pause();
+      reconnect();
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect(asks, 1);
+      expect(current()!.status, PlaybackStatus.paused);
+    });
+  });
+
+  test('a source that stays unreachable with a network is asked twice, then '
+      'skipped', () async {
+    sourceUp = false;
+    PlaybackFailure? first;
+    int? askedForFirst;
+    container.listen(playbackFailureProvider, (_, next) {
+      first ??= next;
+      askedForFirst ??= asks;
+    });
+    unawaited(queue().add([a, b, c]));
+    await _until(() => first != null);
+    expect(first!.state.track, a);
+    expect(first!.outcome, FailureOutcome.skipped);
+    expect(askedForFirst, 2);
+  });
+
+  test('a slow source with a network is asked once', () async {
+    answerAfter = const Duration(milliseconds: 500);
+    unawaited(queue().add([a]));
+    await _until(playing);
+    expect(asks, 1);
+  });
+
+  test(
+    'without a network the source is asked once, and one check decides',
+    () async {
+      disconnect();
+      unawaited(queue().add([a]));
+      await _until(waiting);
+      expect(asks, 1);
+      expect(network.asked.length, lessThanOrEqualTo(2)); // 判斷一次，開始等一次。
+    },
+  );
+
   group('a source asked without a network that hangs until its connection '
       'times out: once the network is back, playing that track again plays '
       'it', () {
