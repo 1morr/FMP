@@ -212,6 +212,21 @@ void main() {
     await rest(tester);
   });
 
+  testWidgets('a slow trackpad scroll adds up', (tester) async {
+    await open(tester);
+    await container.read(volumeProvider.notifier).setLevel(.5);
+    final pad = TestPointer(2, PointerDeviceKind.trackpad);
+    await tester.sendEventToBinding(pad.panZoomStart(tester.getCenter(button)));
+    for (var i = 1; i <= 50; i++) {
+      await tester.sendEventToBinding(
+        pad.panZoomUpdate(tester.getCenter(button), pan: Offset(0, i * 2)),
+      );
+    }
+    expect(volume().level, closeTo(.62, .011));
+    await tester.sendEventToBinding(pad.panZoomEnd());
+    await rest(tester);
+  });
+
   testWidgets('the keyboard alone: Tab shows the slider, arrows change it, '
       'Enter mutes', (tester) async {
     await open(tester);

@@ -123,10 +123,16 @@ class _VolumeButtonState extends ConsumerState<VolumeButton>
     }
   }
 
+  /// 一格滾輪大約 5%，觸控板跟著手指走。音量以 1% 為單位，慢慢滑時一次不到
+  /// 1%，零頭留給下一次。
   void _scroll(double up) {
-    // 一格滾輪大約 5%，觸控板跟著手指走。
-    unawaited(_volume.changeBy((up * .0012).clamp(-_step, _step)));
+    final by = _scrolled + (up * .0012).clamp(-_step, _step);
+    final whole = (by * 100).truncateToDouble() / 100;
+    _scrolled = by - whole;
+    if (whole != 0) unawaited(_volume.changeBy(whole));
   }
+
+  double _scrolled = 0;
 
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
     final by = switch (event.logicalKey) {

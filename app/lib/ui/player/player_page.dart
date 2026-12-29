@@ -70,8 +70,7 @@ class PlayerQueueRequest extends Notifier<bool> {
 /// （頂列右端可關）。Esc、左上的收起或系統返回回原頁；手機也能往下拉收起。沒有
 /// 目前曲目時（佇列清空）自己收起。
 ///
-/// 還沒有的功能不出現入口：歌詞、加入歌單、存取等級與音質、桌面的音量（還沒有
-/// 音量控制）。
+/// 還沒有的功能不出現入口：歌詞、加入歌單、存取等級與音質。
 class PlayerPage extends ConsumerStatefulWidget {
   const PlayerPage({super.key});
 
