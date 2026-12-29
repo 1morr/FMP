@@ -37,6 +37,8 @@ needs: 077
 - `app/plugins/bilibili/`、`app/plugins/host.d.ts`、`docs/decisions/0038-*.md`、`0039-*.md`：插件怎麼寫。
 
 ## Notes
+- 先驗這件事：宿主的媒體只收 https（決定 0165），網易雲給的串流網址是 `http://`（事實 F18）。插件要自己改成 https，`music.126.net` 收不收還沒驗過；不收就停下來問大腦，不要放寬檢查。
+- 簽名在路徑裡，用 `redact.mediaPath`。宿主不把回應的 `Set-Cookie` 交給插件；舊版匿名時也沒有讀它。
 - 全程匿名，不用擁有者的帳號。真的連線只做最少次，其餘用 fixture 與假的 CDN。
 - 加密用的 JS 函式庫要先查授權與大小；加新依賴先問大腦。
 - 串流網址的有效期照回應的 `expi`；簽名在網址路徑裡，要照 077 宣告遮蔽。

@@ -39,6 +39,7 @@ needs: [077, 079]
 - `app/plugins/bilibili/`、`app/plugins/host.d.ts`。
 
 ## Notes
+- 遮蔽要宣告：`visitorData`、`X-Goog-Visitor-Id` 寫進 `redact.fields`，`sig`、`lsig`、`ip`、`ei`、`id` 寫進 `redact.mediaParams`（票 077）。
 - 發現被擋：解析時 `playabilityStatus` 不是 `OK`，或沒有帶 `url` 的 AAC；播放中媒體回 403 而網址離過期還久。`LOGIN_REQUIRED` 可能是要求驗證，不能一律當成「要登入」。
 - `live` 測試對一首固定的歌解析一次，從頭連續讀過 90 秒的量（約 1.5 MB）再抓結尾：只抓三小段會漏掉播到約 60 秒才斷的那種。
 - 長片有兩條 itag 140，跳過標 `isDrc` 的那條（壓縮過音量）。

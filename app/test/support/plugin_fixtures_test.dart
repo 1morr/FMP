@@ -222,6 +222,7 @@ export async function search({ query }) {
       'version': '1.0.0',
       'capabilities': ['resolveStream'],
       'domains': ['api.example.com'],
+      'mediaDomains': ['cdn.example.com'],
     });
 
     /// 回傳 [stream] 的 resolveStream。
@@ -589,6 +590,66 @@ export async function search({ query }) {
       expect(interaction.headers, {'content-type': 'application/json'});
       expect(interaction.body, '{"access_token":"***","n":1}');
       expect(unredactedValues(written), isEmpty);
+    });
+
+    test('a relative redirect is redacted by the host it leads to, and '
+        'replays', () async {
+      final bundle = PluginBundle(
+        manifest: jsonEncode({
+          'id': 'demo',
+          'name': 'Demo',
+          'version': '1.0.0',
+          'capabilities': ['search'],
+          'domains': ['m1.media.example.com'],
+          'mediaDomains': ['*.media.example.com'],
+          'redact': {'mediaPath': true},
+        }),
+        code: searching(['https://m1.media.example.com/start?q=']).code,
+      );
+      final rules = [PluginManifest.parse(bundle.manifest).redaction];
+      final recording = RecordingHttp(
+        FakeHttp(
+          (r) => r.uri.path == '/start'
+              ? const FakeResponse(302, '{}', {
+                  'location': ['/FAKE_SIGN/a.json'],
+                })
+              : FakeResponse(200, oneTrack),
+        ),
+        rules: rules,
+      );
+      const input = {'query': 'lemon'};
+      expect(
+        await runContract(
+          bundle,
+          PluginCapability.search,
+          input,
+          log: log,
+          httpAdapter: recording,
+        ),
+        isEmpty,
+      );
+      final written = PluginFixture(
+        input: input,
+        interactions: recording.recorded,
+      ).encode();
+      expect(written, isNot(contains('FAKE')));
+      expect(unredactedValues(written, rules), isEmpty);
+      expect(
+        await runContractCase(
+          bundle,
+          PluginCapability.search,
+          PluginFixture.parse(written),
+          log: log,
+        ),
+        isEmpty,
+      );
+
+      // 沒解析過的相對網址看不出是哪台主機的，不能提交。
+      final raw = written.replaceFirst(
+        RegExp('"location": "[^"]*"'),
+        '"location": "/FAKE_SIGN/a.json"',
+      );
+      expect(unredactedValues(raw, rules), isNotEmpty);
     });
 
     test('hands the plugin the unredacted response', () async {

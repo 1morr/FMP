@@ -92,6 +92,7 @@ class TemporaryApp {
       bundles: await loadBundledPlugins(rootBundle),
       log: log,
       httpAdapter: _source(server),
+      allowLoopbackMedia: true,
     );
     await tester.pumpWidget(
       buildRoot(

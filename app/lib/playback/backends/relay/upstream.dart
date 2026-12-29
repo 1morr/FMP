@@ -56,6 +56,9 @@ class Upstream {
 
   static const maxRenewals = 10;
 
+  /// 一次連線最多跟幾次轉址。
+  static const maxRedirects = 5;
+
   /// 一次最多向 CDN 要這麼多位元組，讀完接著要下一段（同一條連線）。B 站的
   /// Akamai（`upos-hz-mirrorakam`）對沒寫結尾的 `Range` 一律回 403，連
   /// 1.6 MB 的檔也是；寫了結尾的，166 MB 的檔一次要 60 MiB 給、61 MiB 不給
@@ -140,23 +143,45 @@ class Upstream {
       _failing ??= Stopwatch()..start();
       HttpClientRequest? request;
       try {
-        request = await _connect(url);
-        stream.headers.forEach(request.headers.set);
         final asked = min(end ?? at + mostAtOnce - 1, at + mostAtOnce - 1);
-        request.headers.set(HttpHeaders.rangeHeader, 'bytes=$at-$asked');
-        final response = await request.close().timeout(_timings.answer);
+        final response = await _get(
+          stream,
+          url,
+          'bytes=$at-$asked',
+          (opened) => request = opened,
+        );
         if (_dead case final dead?) throw dead;
         final length = _checkHead(response, at, url);
-        end = min(end ?? length - 1, length - 1);
-        // 不支援 Range 的伺服器一次給整個檔。
-        final stop = response.statusCode == HttpStatus.partialContent
-            ? min(asked, end)
-            : end;
-        onHead?.call(
-          UpstreamHead(length, response.headers.value('content-type')),
-        );
-        onHead = null;
-        await for (final chunk in response.timeout(_timings.answer)) {
+        int? stop;
+        var held = const <int>[];
+        await for (var chunk in response.timeout(_timings.answer)) {
+          if (chunk.isEmpty) continue;
+          if (held.isNotEmpty) {
+            chunk = [...held, ...chunk];
+          }
+          if (stop == null) {
+            // 要兩個位元組才認得出 UTF-16；只要一個時就看那一個。
+            if (at == 0 && chunk.length < 2 && min(asked, length - 1) > 0) {
+              held = chunk;
+              continue;
+            }
+            held = const [];
+            // 先看內容能不能用，才記下長度、告訴播放器：清單的長度記下去，之後備用
+            // 網址會被當成別的檔。
+            if (at == 0 && _isText(chunk)) {
+              throw const _Refused('it is a playlist', Unsupported());
+            }
+            _checkLength(length, url);
+            final whole = end = min(end ?? length - 1, length - 1);
+            // 不支援 Range 的伺服器一次給整個檔。
+            stop = response.statusCode == HttpStatus.partialContent
+                ? min(asked, whole)
+                : whole;
+            onHead?.call(
+              UpstreamHead(length, response.headers.value('content-type')),
+            );
+            onHead = null;
+          }
           _failures = _urlFailures = 0;
           _failing = null;
           _away = _refused = false;
@@ -166,12 +191,14 @@ class Upstream {
           // 給多了才中斷；剛好給完就讓它自己結束，連線留給下一段。
           if (wanted < chunk.length) break;
         }
-        if (at <= stop) throw const HttpException('closed early');
+        if (stop == null || at <= stop) {
+          throw const HttpException('closed early');
+        }
       } on _Refused catch (refused) {
         request?.abort();
         _refused = true;
         if (!_nextUrl(stream, url, refused.reason)) {
-          await _renewOrDie(stream, refused.reason);
+          await _renewOrDie(stream, refused.reason, refused.category);
         }
       } on PastTheEnd {
         request?.abort();
@@ -191,9 +218,67 @@ class Upstream {
   /// 整個檔的長度與型別；要不到時丟的同 [read]。
   Future<UpstreamHead> head() async {
     late UpstreamHead head;
-    await read(0, last: 0, onHead: (h) => head = h).drain<void>();
+    // 兩個位元組：清單要這麼多才認得出來（[_isText]）。
+    await read(0, last: 1, onHead: (h) => head = h).drain<void>();
     return head;
   }
+
+  /// 要 [url] 的 [range]。自己跟轉址，每一跳都先問 [AudioStream.allows]：只查
+  /// 第一個的話，CDN 可以把 App 帶到插件沒宣告的主機。
+  Future<HttpClientResponse> _get(
+    AudioStream stream,
+    Uri url,
+    String range,
+    void Function(HttpClientRequest request) onRequest,
+  ) async {
+    var target = url;
+    for (var hop = 0; ; hop++) {
+      if (!stream.allows(target)) {
+        // 只寫主機：多半是音源的新 CDN，看得到才補得了。
+        _onEvent?.call(
+          'Blocked ${target.scheme}://${target.host}: '
+          'not a declared media host',
+        );
+        throw const _Refused('the media host is not declared', Unsupported());
+      }
+      final request = await _connect(target);
+      onRequest(request);
+      request.followRedirects = false;
+      stream.headers.forEach(request.headers.set);
+      request.headers.set(HttpHeaders.rangeHeader, range);
+      final response = await request.close().timeout(_timings.answer);
+      final location = response.headers.value(HttpHeaders.locationHeader);
+      if (!_redirects.contains(response.statusCode) || location == null) {
+        return response;
+      }
+      unawaited(response.listen(null, onError: (Object _) {}).cancel());
+      final next = Uri.tryParse(location);
+      if (hop == maxRedirects || next == null) {
+        throw const _Refused('unusable redirects');
+      }
+      target = target.resolveUri(next);
+    }
+  }
+
+  static const _redirects = {301, 302, 303, 307, 308};
+
+  /// 音訊檔不會以這些位元組開頭；HLS（`#EXTM3U`）、DASH（`<?xml`、`<MPD`）與
+  /// 其他文字清單會，前面可能有 BOM 或空白。播放器讀到清單會自己去連裡面的
+  /// 網址，不經過這裡的檢查，所以不能交給它。不看 Content-Type：那是伺服器說的。
+  static bool _isText(List<int> start) =>
+      const {
+        0x23,
+        0x3c,
+        0x5b,
+        0xef,
+        0x20,
+        0x09,
+        0x0a,
+        0x0d,
+        0xfe,
+      }.contains(start.first) ||
+      // UTF-16 的 BOM；MP3 與 AAC 也以 0xFF 開頭，第二個位元組不同。
+      start.length > 1 && start[0] == 0xff && start[1] == 0xfe;
 
   Future<HttpClientRequest> _connect(Uri url) {
     final opening = _client().getUrl(url);
@@ -207,7 +292,8 @@ class Upstream {
     );
   }
 
-  /// 檢查回應是不是從 [at] 開始的那段，回傳整個檔的長度。
+  /// 檢查回應是不是從 [at] 開始的那段，回傳它說的整個檔的長度；還沒看過內容，先
+  /// 不記（[_checkLength]）。
   int _checkHead(HttpClientResponse response, int at, Uri url) {
     final int length;
     switch (response.statusCode) {
@@ -234,8 +320,13 @@ class Upstream {
       default:
         throw const HttpException('unusable status');
     }
+    return length;
+  }
+
+  /// 記下長度；和之前的不一樣就不是同一個檔。
+  void _checkLength(int length, Uri url) {
     if (_length != null && _length != length) _otherFile(url);
-    return _length = length;
+    _length = length;
   }
 
   /// [url] 給的不是同一個檔，接不下去：備用的就換下一個網址。
@@ -334,7 +425,11 @@ class Upstream {
 
   /// [used] 不能用了：換一個新的網址；已經有人換過就用那個。不能再換時算
   /// 這條串流壞了。
-  Future<void> _renewOrDie(AudioStream used, String reason) async {
+  Future<void> _renewOrDie(
+    AudioStream used,
+    String reason, [
+    AppError category = const NetworkError(),
+  ]) async {
     if (!identical(_stream, used)) return;
     final lastRenewal = _renewedAt;
     final first = _renewing == null;
@@ -342,7 +437,7 @@ class Upstream {
       if (!_mayRenew) {
         _die(
           AudioBackendError(
-            const NetworkError(),
+            category,
             reason,
             worthReopening: false,
             refused: _refused,
@@ -436,9 +531,10 @@ class PastTheEnd implements Exception {
 }
 
 /// 這個網址重試沒用，換網址才有用：CDN 明白拒絕（403 是網址失效），或備用網址
-/// 給的不是同一個檔。
+/// 給的不是同一個檔，或連過去不安全（[category] 是 [Unsupported]）。
 class _Refused implements Exception {
-  const _Refused(this.reason);
+  const _Refused(this.reason, [this.category = const NetworkError()]);
 
   final String reason;
+  final AppError category;
 }

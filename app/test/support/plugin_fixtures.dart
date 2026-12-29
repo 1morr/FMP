@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/core/redaction/redact.dart';
+import 'package:fmp/core/redaction/redaction_rules.dart';
 import 'package:fmp/domain/audio_stream.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/plugins/plugins.dart';
@@ -158,13 +159,16 @@ class Interaction {
 /// （fixture 裡的網址錄製時已遮蔽，[redact] 對遮過的文字結果不變），每筆只
 /// 用一次。對不上的請求記在 [unmatched]，那次請求失敗。
 ///
-/// 不比對請求的 header 與 body（目前宿主網路只有 GET）。網址裡每次都變、又
-/// 不遮的參數（例如 B 站 WBI 簽名的 `wts`、`w_rid`）會讓重播永遠對不上：
+/// 不比對請求的 header 與內容：同一個網址的好幾個 POST 照錄製的順序對上。網址裡
+/// 每次都變、又不遮的參數（例如 B 站 WBI 簽名的 `wts`、`w_rid`）會讓重播永遠對不上：
 /// 用到這種端點的插件能力要先決定怎麼比對。
 class FixtureReplay implements HttpClientAdapter {
-  FixtureReplay(this.fixture);
+  FixtureReplay(this.fixture, {this.rules = const []});
 
   final PluginFixture fixture;
+
+  /// 插件宣告的遮蔽（manifest 的 `redact`），和錄製時一樣。
+  final Iterable<RedactionRules> rules;
   final unmatched = <String>[];
   final _used = <int>{};
 
@@ -180,7 +184,7 @@ class FixtureReplay implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
-    final url = redact(options.uri.toString());
+    final url = redact(options.uri.toString(), rules);
     for (final (i, interaction) in fixture.interactions.indexed) {
       if (!_used.contains(i) &&
           interaction.method == options.method &&
@@ -464,7 +468,10 @@ Future<List<String>> runContractCase(
   PluginFixture fixture, {
   required Log log,
 }) async {
-  final replay = FixtureReplay(fixture);
+  final replay = FixtureReplay(
+    fixture,
+    rules: [PluginManifest.parse(bundle.manifest).redaction],
+  );
   final problems = await runContract(
     bundle,
     capability,
@@ -485,11 +492,14 @@ Future<List<String>> runContractCase(
 /// [recorded]。回應的 header 只留宿主讀的 [recordedHeaders]：其他的
 /// （`set-cookie`、CDN 的追蹤 header）宿主用不到，也可能帶著 IP。
 class RecordingHttp implements HttpClientAdapter {
-  RecordingHttp(this.inner);
+  RecordingHttp(this.inner, {this.rules = const []});
 
   static const recordedHeaders = {'content-type', 'location'};
 
   final HttpClientAdapter inner;
+
+  /// 插件宣告的遮蔽（manifest 的 `redact`）。
+  final Iterable<RedactionRules> rules;
   final recorded = <Interaction>[];
 
   @override
@@ -507,14 +517,19 @@ class RecordingHttp implements HttpClientAdapter {
     recorded.add(
       Interaction(
         method: options.method,
-        url: redact(options.uri.toString()),
+        url: redact(options.uri.toString(), rules),
         status: response.statusCode,
         headers: {
           for (final MapEntry(:key, :value) in response.headers.entries)
             if (recordedHeaders.contains(key.toLowerCase()))
-              key.toLowerCase(): redact(value.join(', ')),
+              key.toLowerCase(): redact(
+                key.toLowerCase() == 'location'
+                    ? _absolute(options.uri, value.join(', '))
+                    : value.join(', '),
+                rules,
+              ),
         },
-        body: redact(utf8.decode(body, allowMalformed: true)),
+        body: redact(utf8.decode(body, allowMalformed: true), rules),
       ),
     );
     return ResponseBody.fromBytes(
@@ -534,9 +549,17 @@ class RecordingHttp implements HttpClientAdapter {
   void close({bool force = false}) => inner.close(force: force);
 }
 
-/// 打真實網路的 [RecordingHttp]，只給 `live` tag 的測試用。
-RecordingHttp liveRecording() =>
-    RecordingHttp(IOHttpClientAdapter(createHttpClient: realHttpClient));
+/// 轉址去哪，以 [from] 解析成絕對網址：遮蔽要看得到主機。解析不了的整個遮掉。
+String _absolute(Uri from, String location) {
+  final target = Uri.tryParse(location);
+  return target == null ? mask : '${from.resolveUri(target)}';
+}
+
+/// 打真實網路的 [RecordingHttp]，照 [manifest] 遮蔽，只給 `live` tag 的測試用。
+RecordingHttp liveRecording(PluginManifest manifest) => RecordingHttp(
+  IOHttpClientAdapter(createHttpClient: realHttpClient),
+  rules: [manifest.redaction],
+);
 
 /// 只留 [paths] 列的欄位，key 的順序照原本的（照 MongoDB projection 的
 /// 慣例）：路徑以 `.` 分隔，遇到陣列就套到每個元素；路徑指到物件時整個留下；
@@ -588,11 +611,14 @@ List<String> untrimmedResponses(PluginFixture fixture, List<String> keep) {
 /// 一次，抓到值不是字串、或敏感名稱是 JSON 鍵的情況（例如
 /// `"set-cookie": "…"`）。字串裡的 JSON（回應內文）要解開來查，跳脫的引號
 /// 會讓整份文字的檢查看不到它。
-List<String> unredactedValues(String source) {
+List<String> unredactedValues(
+  String source, [
+  Iterable<RedactionRules> rules = const [],
+]) {
   final found = <String>[];
   void walk(Object? value, String path) {
     switch (value) {
-      case String s when redact(s) != s:
+      case String s when redact(s, rules) != s:
         found.add(path);
       case Map<String, dynamic> m:
         for (final MapEntry(:key, :value) in m.entries) {
@@ -605,8 +631,20 @@ List<String> unredactedValues(String source) {
     }
   }
 
-  walk(jsonDecode(source), '');
-  final redacted = redact(source);
+  final json = jsonDecode(source);
+  walk(json, '');
+  // 相對的 `location` 看不出是哪台主機，宣告的遮蔽套不到它；錄製工具會先解析。
+  if (json case {'interactions': final List<dynamic> interactions}) {
+    for (final (i, interaction) in interactions.indexed) {
+      if (interaction
+          case {'response': {'headers': {'location': final String location}}}
+          when location != mask &&
+              !(Uri.tryParse(location)?.hasScheme ?? false)) {
+        found.add('interactions[$i].response.headers.location');
+      }
+    }
+  }
+  final redacted = redact(source, rules);
   if (found.isEmpty && redacted != source) {
     // 遮蔽可能把多行的值換成一行，之後的行號就對不上，所以只報第一處。
     final before = source.split('\n');
