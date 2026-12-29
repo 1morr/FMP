@@ -93,9 +93,9 @@ abstract final class PerfLimits {
   static const memoryGrowth = 30.0;
 
   /// 實體記憶體最多多幾 MB：寬的後備，抓直接向系統要頁、不經過上面三塊的。它本來
-  /// 就會跳（量到最多 26），所以比正常的跳動寬；剛好往下跳時，60 MB 的漏也可能放過
+  /// 就會跳（量到最多 45），所以比正常的跳動寬；剛好往下跳時，60 MB 的漏也可能放過
   /// （docs/evidence/issue-18）。
-  static const physicalGrowth = 50.0;
+  static const physicalGrowth = 55.0;
   static const fullScreenScrollGpu = 30.0;
 
   /// 首頁捲動的 GPU 要量幾次才判（決定 0157）。
@@ -324,8 +324,8 @@ PerfResult _judgeMemory(PerfSample memory) {
   final [heap, malloc, graphics, physical] = [
     for (final part in parts) (after[part] as num) - (before[part] as num),
   ];
-  // 判的就是印出來的那個數字。
-  double shown(num value) => (value * 10).round() / 10;
+  // 判的就是印出來的那個數字：往上進到 0.1，超過門檻一點點也看得出來。
+  double shown(num value) => (value * 10 - 1e-6).ceil() / 10;
   final growth = shown(heap + malloc + graphics);
   final pages = shown(physical);
   final ok =

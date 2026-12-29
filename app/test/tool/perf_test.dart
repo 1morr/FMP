@@ -331,6 +331,17 @@ void main() {
       }
     });
 
+    test('a hair over a limit fails and shows it', () {
+      final total = of(reading(18.6, 30.5, 77.92));
+      expect(total.verdict, PerfVerdict.fail);
+      expect(total.detail, startsWith('30.1 MB'));
+      const over = PerfLimits.physicalGrowth + .020352;
+      expect(
+        of(reading(18.6, 30.5, 47.9, physical: 320 + over)).verdict,
+        PerfVerdict.fail,
+      );
+    });
+
     test('pages from outside the three are caught by physical memory', () {
       const limit = PerfLimits.physicalGrowth;
       PerfResult at(double more) =>
