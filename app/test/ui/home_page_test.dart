@@ -22,6 +22,7 @@ import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/selection_action_bar.dart';
 import 'package:fmp/ui/common/track_row.dart';
 import 'package:fmp/ui/home/home_page.dart';
+import 'package:fmp/ui/queue/up_next.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/a11y.dart';
@@ -607,6 +608,46 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       expect(charts.refreshes, ['demo']);
+    });
+
+    testMac('Tab leaves the charts, walks everything with one ring at every '
+        'step, and reaches the queue', (tester) async {
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(
+        () => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic,
+      );
+      await start(
+        tester,
+        desktop,
+        initialQueue: Queue.empty.add(ten().take(4).toList()).jumpTo(0),
+        playback: PlaybackState(
+          track: ten().first,
+          status: PlaybackStatus.paused,
+          duration: const Duration(minutes: 3),
+        ),
+      );
+      final ring = find.byWidgetPredicate((w) => w is FocusRing && w.visible);
+      final inQueue = find.ancestor(of: ring, matching: find.byType(UpNext));
+      final rows = find.ancestor(of: ring, matching: find.byType(TrackRow));
+      var reached = false;
+      for (var i = 0; i < 30 && !reached; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await _settle(tester);
+        // 側欄的搜尋欄用自己的框，不畫外框。
+        final inField =
+            FocusManager.instance.primaryFocus?.context
+                ?.findAncestorWidgetOfExactType<TextField>() !=
+            null;
+        expect(
+          ring,
+          inField ? findsNothing : findsOneWidget,
+          reason: 'step ${i + 1}',
+        );
+        reached = inQueue.evaluate().isNotEmpty && rows.evaluate().isNotEmpty;
+      }
+      expect(reached, isTrue);
     });
 
     testMac('selecting several brings up the action bar, and the menu acts on '

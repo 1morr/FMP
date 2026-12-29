@@ -39,6 +39,7 @@ class TrackRow extends ConsumerStatefulWidget {
     this.onSelect,
     this.selected = false,
     this.focused = false,
+    this.focusInset = false,
     this.selectedRow,
     this.rank,
     this.dim = false,
@@ -77,6 +78,9 @@ class TrackRow extends ConsumerStatefulWidget {
 
   /// 清單有鍵盤焦點、這列是選取的那列（`table_focus.dart`）。
   final bool focused;
+
+  /// 外框畫在列裡面，給和清單一樣寬的列（[FocusableTableRow.inset]）。
+  final bool focusInset;
   final SelectedRow? selectedRow;
 
   final int? rank;
@@ -175,6 +179,7 @@ class _TrackRowState extends ConsumerState<TrackRow> {
         onSecondaryTapUp: (details) => _menu(details.globalPosition),
         child: FocusableTableRow(
           focused: widget.focused,
+          inset: widget.focusInset,
           radius: 10,
           selectedRow: widget.selectedRow,
           onActivate: () => unawaited(_play()),

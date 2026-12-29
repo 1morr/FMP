@@ -76,9 +76,11 @@ def main():
     # 只用鍵盤。
     call('size', w=1280, h=800)
     time.sleep(1)
+    walked = []
     for _ in range(30):
         key('tab', .08)
-        if call('ring') == 'queue row':
+        walked.append(call('ring'))
+        if walked[-1] == 'queue row':
             break
     check('Tab walks into the queue', call('ring') == 'queue row', queue())
     shot('keys-1-tab')
@@ -102,12 +104,14 @@ def main():
     far = queue()
     call('click', key='up-next-title')
     time.sleep(1)
-    check('the title scrolls back to the start', queue(1) == ['d'] and far[0] != 'd', f'{far[:2]} -> {queue(2)}')
+    check('the title scrolls back to the start', 'd' in queue(2) and 'd' not in far, f'{far[:2]} -> {queue(2)}')
 
     # 首頁多選。
+    call('click', x=700, y=30)
+    key('escape')
     call('hold', k='meta', down=1)
     call('click', text='示範歌曲 4', first=1)
-    call('click', text='示範歌曲 1', first=1)
+    call('click', text='示範歌曲 7', first=1)
     call('hold', k='meta', down=0)
     time.sleep(.8)
     check('selecting two shows the action bar', '已選擇 2 首' in call('texts'))
@@ -118,7 +122,7 @@ def main():
     call('click', text='加入佇列', last=1)
     time.sleep(.7)
     n = call('count')
-    check('the menu adds both', n.endswith('示範歌曲 1,示範歌曲 4'), n)
+    check('the menu adds both', n.endswith('示範歌曲 4,示範歌曲 7'), n)
     key('escape')
     call('click', x=700, y=30)
 
@@ -126,8 +130,8 @@ def main():
     call('hover', x=700, y=30)
     time.sleep(.3)
     shot('flex-0-rest')
-    call('down', x=560, y=756)
-    call('move', x=620, y=730)
+    call('down', x=745, y=752)
+    call('move', x=790, y=735)
     time.sleep(.4)
     shot('flex-1-held')
     print('     bar at rest / held:', call('bar'))
@@ -135,7 +139,7 @@ def main():
     time.sleep(.8)
     print('     bar after release: ', call('bar'))
     # 拖進度經過按鈕：只有時間。
-    call('down', x=560, y=756)
+    call('down', x=745, y=752)
     call('move', key='volume-button')
     time.sleep(1)
     check('dragging the position over the speaker shows only the time', call('open') == '0')
@@ -150,7 +154,11 @@ def main():
 
 signal.signal(signal.SIGALRM, lambda *_: sys.exit('timed out'))
 signal.alarm(110)
-if subprocess.run(['pgrep', '-x', 'FMP Dev'], capture_output=True).stdout:
+for _ in range(20):
+    if not subprocess.run(['pgrep', '-x', 'FMP Dev'], capture_output=True).stdout:
+        break
+    time.sleep(1)
+else:
     sys.exit('another FMP Dev is open')
 subprocess.run(['open', '-g', '-n', APP], check=True)
 try:

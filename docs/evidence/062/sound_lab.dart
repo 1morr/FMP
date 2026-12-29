@@ -86,7 +86,9 @@ Future<void> main() async {
     final path = request.uri.path;
     if (path.startsWith('/cover/')) {
       request.response.headers.contentType = ContentType('image', 'png');
-      request.response.add(covers[int.parse(path.split('/')[2]) % 8]);
+      // 插件會在後面加上要的尺寸。
+      final i = int.parse(RegExp(r'\d+').firstMatch(path)![0]!);
+      request.response.add(covers[i % 8]);
       await request.response.close();
       continue;
     }
@@ -94,14 +96,24 @@ Future<void> main() async {
       unawaited(_serve(request, path.contains('badx') ? null : tone));
       continue;
     }
-    try {
-      request.response.write(
-        '${await _command(request.uri, container, server)}\n',
-      );
-    } on Object catch (e, s) {
-      request.response.write('ERROR $e\n$s');
-    }
-    await request.response.close();
+    // 不等它：加歌、換歌要載入音訊，音訊也是這個伺服器給的。
+    unawaited(() async {
+      try {
+        // 視窗在背景，改大小時系統會再說一次「不在前景」，焦點就停了。
+        final before = WidgetsBinding.instance.lifecycleState;
+        if (before != AppLifecycleState.resumed) {
+          _lifecycle.add('${before?.name}');
+          WidgetsBinding.instance.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+        }
+        final reply = await _command(request.uri, container, server);
+        request.response.write('$reply\n');
+      } on Object catch (e, s) {
+        request.response.write('ERROR $e\n$s');
+      }
+      await request.response.close();
+    }());
   }
 }
 
@@ -189,7 +201,90 @@ Offset _at(Map<String, String> q) {
   return Offset(double.parse(q['x']!), double.parse(q['y']!));
 }
 
+Rect _bar() {
+  final box =
+      lab.all((e) => e.widget is VolumeEdge).last.renderObject! as RenderBox;
+  return box.localToGlobal(Offset.zero) & box.size;
+}
+
+/// 滑鼠在播放列上來回 [seconds] 秒，記下每一格。
+Future<String> _sweep(double seconds) => _whileWatching(() async {
+  final bar = _bar();
+  final watch = Stopwatch()..start();
+  for (var i = 0; watch.elapsedMilliseconds < seconds * 1000; i++) {
+    lab.hover(
+      bar.center +
+          Offset(
+            math.sin(i / 90) * bar.width * .47,
+            math.sin(i / 31) * bar.height * .4,
+          ),
+    );
+    await lab.wait(8);
+  }
+});
+
+/// [act] 期間 Flutter 畫的每一格，播放列切成 16×2 格後各格的平均亮度，一格一行，
+/// 開頭是毫秒。
+Future<String> _whileWatching(Future<void> Function() act) async {
+  final bar = _bar();
+  final view = RendererBinding.instance.renderViews.first;
+  final ratio = view.flutterView.devicePixelRatio;
+  final size = view.flutterView.physicalSize;
+  final watch = Stopwatch()..start();
+  final lines = <String>[];
+  var reading = Future<void>.value();
+  var on = true;
+  WidgetsBinding.instance.addPersistentFrameCallback((_) {
+    if (!on) return;
+    final at = watch.elapsedMilliseconds;
+    // ignore: invalid_use_of_protected_member
+    final scene = view.layer!.buildScene(ui.SceneBuilder());
+    final image = scene.toImageSync(size.width.round(), size.height.round());
+    scene.dispose();
+    reading = reading.then((_) async {
+      final bytes = (await image.toByteData())!;
+      image.dispose();
+      final row = size.width.round() * 4;
+      final cells = [
+        for (var r = 0; r < 2; r++)
+          for (var c = 0; c < 16; c++)
+            _luma(
+              bytes,
+              row,
+              Rect.fromLTWH(
+                (bar.left + bar.width * c / 16) * ratio,
+                (bar.top + bar.height * r / 2) * ratio,
+                bar.width / 16 * ratio,
+                bar.height / 2 * ratio,
+              ),
+            ).toStringAsFixed(1),
+      ];
+      lines.add('$at ${cells.join(' ')}');
+    });
+  });
+  await act();
+  on = false;
+  await reading;
+  return lines.join('\n');
+}
+
+double _luma(ByteData bytes, int row, Rect cell) {
+  var (sum, n) = (0.0, 0);
+  for (var y = cell.top.round(); y < cell.bottom.round(); y += 4) {
+    for (var x = cell.left.round(); x < cell.right.round(); x += 4) {
+      final at = y * row + x * 4;
+      sum +=
+          .21 * bytes.getUint8(at) +
+          .72 * bytes.getUint8(at + 1) +
+          .07 * bytes.getUint8(at + 2);
+      n++;
+    }
+  }
+  return sum / n;
+}
+
 int _pointer = 900;
+final _lifecycle = <String>[];
 
 Future<Object> _drive(
   String path,
@@ -209,6 +304,10 @@ Future<Object> _drive(
           .read(themeModeProvider.notifier)
           .set(ThemeMode.values.byName(q['m']!));
       await lab.wait(400);
+    case '/debug':
+      return 'lifecycle $_lifecycle, focus '
+          '${FocusManager.instance.primaryFocus?.debugLabel}, keys '
+          '${_keyboard.logicalKeysPressed.map((k) => k.keyLabel)}';
     case '/slow':
       timeDilation = double.parse(q['v']!);
       return 'ok';
@@ -239,7 +338,24 @@ Future<Object> _drive(
         return true;
       });
       return place;
+    case '/sweep':
+      return _sweep(double.parse(q['s']!));
+    case '/flip':
+      return _whileWatching(() async {
+        timeDilation = .001;
+        final mode = c.read(themeModeProvider.notifier);
+        await mode.set(ThemeMode.values.byName(q['m']!));
+        await lab.wait(500);
+        timeDilation = 1;
+      });
     case '/key':
+      final focus = FocusManager.instance.primaryFocus?.context;
+      if (q['k'] == 'tab' &&
+          focus?.findAncestorStateOfType<EditableTextState>() != null) {
+        // 輸入欄裡的 Tab 在 macOS 由系統的輸入法交給 App，叫的是這個。
+        Actions.invoke(focus!, const NextFocusIntent());
+        break;
+      }
       final names = q['k']!.split('+');
       for (final name in names) {
         _key(_keys[name]!, down: true);

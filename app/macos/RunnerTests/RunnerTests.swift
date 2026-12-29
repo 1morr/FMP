@@ -701,11 +701,14 @@ final class QueueMenuTests: XCTestCase {
     ])
     let main = try XCTUnwrap(NSApp.mainMenu)
     XCTAssertEqual(main.items.filter { $0 === queue.item }.count, 1)
-    let rows = try XCTUnwrap(queue.item.submenu).items
+    let menu = try XCTUnwrap(queue.item.submenu)
+    let rows = menu.items
+    queue.menuWillOpen(menu)
     XCTAssertEqual(rows.map(\.keyEquivalent), ["\r", "\u{F700}"])
     XCTAssertEqual(rows.map(\.keyEquivalentModifierMask), [[], .option])
     XCTAssertEqual(rows.map(\.isEnabled), [true, false])
 
+    queue.menuDidClose(menu)
     let enter = try XCTUnwrap(
       NSEvent.keyEvent(
         with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,

@@ -671,6 +671,7 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
       dim: played,
       selected: state.selected,
       focused: state.focused,
+      focusInset: true,
       selectedRow: state.selectedRow,
       onSelect: ({required toggle, required range}) =>
           _list.click(id, toggle: toggle, range: range),

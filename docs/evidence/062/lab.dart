@@ -40,9 +40,16 @@ Future<Object> command(Uri uri) async {
     case '/slider':
       // 看得到的滑桿在哪裡；沒有是空的。
       return [
-        for (final e in lab.all((e) => e.widget is VolumeSlider))
+        for (final e in lab.all(
+          (e) => e.widget is VolumeSlider || e.widget is VolumeEdge,
+        ))
           if (e.renderObject case final RenderBox box)
-            '${box.localToGlobal(Offset.zero)} ${box.size}',
+            [
+              box.localToGlobal(Offset.zero).dx,
+              box.localToGlobal(Offset.zero).dy,
+              box.size.width,
+              box.size.height,
+            ].map((v) => v.toStringAsFixed(1)).join(' '),
       ];
     case '/hover-volume':
       final box =

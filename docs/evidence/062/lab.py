@@ -6,7 +6,7 @@ import os, signal, subprocess, sys, time, json, urllib.parse, urllib.request
 
 APP, OUT, PART = sys.argv[1:4]
 os.makedirs(OUT, exist_ok=True)
-MINE = {'look', 'volume', 'hover-volume', 'player', 'slider'}
+MINE = {'volume', 'hover-volume', 'player', 'slider'}
 
 
 def call(path, timeout=20, **q):
@@ -22,49 +22,34 @@ def shot(name):
     open(f'{OUT}/{name}.png', 'wb').write(call('shot'))
 
 
-def drafts():
-    call('demo', covers='mixed')
-    call('volume', v='0.6')
-    for w, h in ((1280, 800), (720, 560)):
-        call('size', w=w, h=h)
-        for mode in ('dark', 'light'):
-            call('theme', m=mode)
-            for look in ('inline', 'popover'):
-                call('hover', x=2, y=h // 2)
-                time.sleep(.5)
-                call('look', v=look)
-                call('hover-volume')
-                time.sleep(.7)
-                shot(f'{look}-{w}-{mode}')
-    call('hover', x=2, y=200)
-    time.sleep(.5)
-    shot('rest-720-light')
-
-
-def boc():
-    """B（直）與 C（橫）：四張加播放頁。"""
+def volume():
+    """定案的音量浮層：1280×800、720×560、播放頁，深淺色；印出實際的框。"""
     call('demo', covers='mixed')
     call('volume', v='0.6')
 
-    def pair(name):
-        for look in ('vertical', 'horizontal'):
-            call('hover', x=2, y=300)
-            time.sleep(.6)
-            call('look', v=look)
-            call('hover-volume')
-            time.sleep(.6)
-            print(name, look, call('slider').decode().strip())
-            shot(f'{look}-{name}')
+    def one(name):
+        call('hover', x=2, y=300)
+        time.sleep(.5)
+        call('hover-volume')
+        time.sleep(.5)
+        print(name, call('slider').decode().strip())
+        shot(name)
 
-    for w, h in ((1280, 800), (720, 560)):
+    for w, h in ((2560, 1440), (1280, 800), (720, 560)):
         call('size', w=w, h=h)
         for mode in ('dark', 'light'):
             call('theme', m=mode)
-            pair(f'{w}-{mode}')
+            one(f'volume-{w}-{mode}')
     call('size', w=1280, h=800)
-    call('theme', m='dark')
     call('player')
-    pair('player')
+    for mode in ('dark', 'light'):
+        call('theme', m=mode)
+        one(f'volume-player-{mode}')
+    # 圖示：小聲、靜音。
+    call('volume', v='0.3')
+    one('volume-player-low')
+    call('volume', v='0.3', muted='1')
+    one('volume-player-muted')
 
 
 running = subprocess.run(['pgrep', '-x', 'FMP Dev'], capture_output=True, text=True).stdout.split()

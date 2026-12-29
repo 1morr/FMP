@@ -104,6 +104,7 @@ class FocusableTableRow extends StatefulWidget {
     required this.child,
     required this.onActivate,
     this.selectedRow,
+    this.inset = false,
   });
 
   final bool focused;
@@ -113,6 +114,9 @@ class FocusableTableRow extends StatefulWidget {
   final VoidCallback onActivate;
   final double radius;
   final SelectedRow? selectedRow;
+
+  /// 外框畫在列裡面（[FocusRing.inset]）：列和清單一樣寬時，畫在外面會被清單裁掉。
+  final bool inset;
   final Widget child;
 
   @override
@@ -136,6 +140,7 @@ class _FocusableTableRowState extends State<FocusableTableRow> {
       child: FocusRing(
         visible: widget.focused,
         radius: widget.radius,
+        inset: widget.inset,
         child: widget.child,
       ),
     );

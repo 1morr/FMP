@@ -909,6 +909,24 @@ void main() {
       }
     });
 
+    queueTest(
+      'the ring stays inside the list, the first and the last row too',
+      (tester) async {
+        await start(tester, count: 4, current: 2);
+        await tabToList(tester);
+        final ring = find.byWidgetPredicate((w) => w is FocusRing && w.visible);
+        final list = tester.getRect(find.byType(CustomScrollView).last);
+        for (var i = 0; i < 2; i++) {
+          final row = tester.getRect(ring);
+          // 畫在外面時會多出 4。
+          final out = tester.widget<FocusRing>(ring).inset ? 0.0 : 4.0;
+          final drawn = row.inflate(out);
+          expect(list.expandToInclude(drawn), list, reason: 'row ${i + 1}');
+          await press(tester, LogicalKeyboardKey.arrowDown);
+        }
+      },
+    );
+
     queueTest('an arrow key redraws only the two rows it touches', (
       tester,
     ) async {

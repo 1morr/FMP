@@ -89,7 +89,11 @@ def report(log):
 
 signal.signal(signal.SIGALRM, lambda *_: sys.exit('timed out'))
 signal.alarm(150)
-if subprocess.run(['pgrep', '-x', 'FMP Dev'], capture_output=True).stdout:
+for _ in range(20):
+    if not subprocess.run(['pgrep', '-x', 'FMP Dev'], capture_output=True).stdout:
+        break
+    time.sleep(1)
+else:
     sys.exit('another FMP Dev is open')
 before = system_volume()
 ok = True
