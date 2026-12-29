@@ -750,6 +750,7 @@ void main() {
             initialization: ByteRange(0, 836),
             index: ByteRange(837, 9432),
           ),
+          mediaHosts: stream.mediaHosts,
         ),
       );
     });
@@ -800,16 +801,19 @@ void main() {
       (
         'backupUrl',
         {
-          'backupUrl': ['https://b.example/1', 'https://c.example/1'],
+          'backupUrl': [
+            'https://b.bilivideo.com/1',
+            'https://c.bilivideo.com/1',
+          ],
         },
-        ['https://b.example/1', 'https://c.example/1'],
+        ['https://b.bilivideo.com/1', 'https://c.bilivideo.com/1'],
       ),
       (
         'the snake_case backup_url',
         {
-          'backup_url': ['https://b.example/1'],
+          'backup_url': ['https://b.bilivideo.com/1'],
         },
-        ['https://b.example/1'],
+        ['https://b.bilivideo.com/1'],
       ),
       ('no backup', <String, Object?>{}, <String>[]),
       (
@@ -821,7 +825,7 @@ void main() {
       ),
       (
         'a backupUrl that is not a list',
-        {'backupUrl': 'https://b.example/1'},
+        {'backupUrl': 'https://b.bilivideo.com/1'},
         <String>[],
       ),
     ]) {
@@ -1013,5 +1017,41 @@ void main() {
         await expectError('BV1xx411c7mD', isA<ParseFailure>());
       });
     });
+  });
+
+  group('media hosts', () {
+    final manifest = PluginManifest.parse(
+      File('plugins/bilibili/manifest.json').readAsStringSync(),
+    );
+    final hosts = MediaHosts(manifest.mediaDomains);
+
+    // 每一個的來源在 docs/evidence/077/。
+    for (final url in [
+      'https://upos-hz-mirrorakam.akamaized.net/upgcxcode/a.m4s',
+      'https://upos-bstar1-mirrorakam.akamaized.net/upgcxcode/a.m4s',
+      'https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/a.m4s',
+      'https://cn-hk-eq-bcache-01.bilivideo.com/upgcxcode/a.m4s',
+      'https://upos-sz-302ppio.bilivideo.com/upgcxcode/a.m4s',
+      'https://xy1x2x3x4xy.mcdn.bilivideo.cn:8082/v1/resource/a.m4s',
+      'https://809a643l.edge.mountaintoys.cn:4483/upgcxcode/a.m4s',
+      'https://aecggy4l.nexusedgeio.com:35672/upgcxcode/a.m4s',
+    ]) {
+      test('${Uri.parse(url).host} is declared', () {
+        expect(hosts.allows(Uri.parse(url)), isTrue);
+      });
+    }
+
+    for (final url in [
+      'https://someone-else.akamaized.net/a.m4s',
+      'https://other.bilivideo.cn/a.m4s',
+      'https://other.mountaintoys.cn/a.m4s',
+      'https://192.0.2.1:9810/v1/resource/a.m4s',
+      'http://upos-sz-mirrorcos.bilivideo.com/a.m4s',
+      'http://127.0.0.1:8080/a.m4s',
+    ]) {
+      test('$url is not', () {
+        expect(hosts.allows(Uri.parse(url)), isFalse);
+      });
+    }
   });
 }

@@ -10,6 +10,17 @@
     "zh-CN": "音乐区排行榜"
   },
   "domains": ["api.bilibili.com"],
+  "mediaDomains": [
+    "*.bilivideo.com",
+    "upos-hz-mirrorakam.akamaized.net",
+    "upos-bstar1-mirrorakam.akamaized.net",
+    "*.mcdn.bilivideo.cn",
+    "*.edge.mountaintoys.cn",
+    "*.nexusedgeio.com"
+  ],
+  "redact": {
+    "mediaParams": ["upsig", "uparams", "e", "mid", "oi", "trid", "buvid", "uipk", "hdnts"]
+  },
   "mark": {
     "short": "B站",
     "color": "#FB7299",

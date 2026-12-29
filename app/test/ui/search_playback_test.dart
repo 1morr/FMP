@@ -38,6 +38,7 @@ void main() {
       'version': '1.0.0',
       'capabilities': capabilities,
       'domains': ['api.example.com'],
+      'mediaDomains': ['cdn.example.com'],
     });
     host = PluginHost(
       bundles: [

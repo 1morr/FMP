@@ -1,3 +1,7 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:fmp/core/redaction/encoded_names.dart';
+import 'package:fmp/core/redaction/redaction_rules.dart';
+
 /// 遮蔽後的值。
 const mask = '***';
 
@@ -7,8 +11,24 @@ const mask = '***';
 /// 只用通用的命名慣例判斷，不列音源專屬的名稱或網域（ADR 0038：宿主不含
 /// 音源專屬的邏輯）；Cookie 整段遮，所以音源的 cookie 名稱不必列。寧可多遮
 /// 也不漏：解析不了的地方往多遮的方向走。對已遮過的文字再呼叫一次結果不變。
-String redact(String text) {
-  return _redactJsonMembers(text)
+///
+/// 音源專屬的由插件宣告：[rules] 在通用的之後套，只會多遮。最後
+/// [redactEncodedNames] 補上名稱換了寫法的；它只把還沒遮的換成 [mask]，前面遮掉的
+/// 不會再出現。
+String redact(String text, [Iterable<RedactionRules> rules = const []]) =>
+    redactEncodedNames(
+      redactPlainNames(text, rules),
+      original: text,
+      rules: rules,
+    );
+
+/// [redact] 的第一步：平常寫法的名稱。
+@visibleForTesting
+String redactPlainNames(String text, Iterable<RedactionRules> rules) =>
+    rules.fold(_redactCommon(text), (text, rules) => rules.apply(text));
+
+String _redactCommon(String text) {
+  return redactJsonMembers(text, isSensitiveName)
       .replaceAllMapped(_url, (m) => _redactSignedUrl(m[0]!))
       .replaceAllMapped(_colonPair, (m) => '${m[1]}${m[2]}$mask')
       .replaceAllMapped(_keyValue, (m) {
@@ -51,13 +71,14 @@ const _sensitiveNameEndings = [
 final _sensitiveName =
     '[\\w.-]*(?:${_sensitiveNameEndings.map(RegExp.escape).join('|')})';
 
-bool _isSensitiveName(String name) {
+/// [name] 是憑證一類的名稱嗎（header、參數、JSON 的鍵）。
+bool isSensitiveName(String name) {
   final lower = name.toLowerCase();
   return _sensitiveNameEndings.any(lower.endsWith);
 }
 
 /// 敏感名稱的 `名稱: 值`：header 行，或印出來的 Map（`{a: 1, b: 2}`，鍵可以帶
-/// 單引號）。雙引號的鍵是 JSON，由 [_redactJsonMembers] 處理。值到
+/// 單引號）。雙引號的鍵是 JSON，由 [redactJsonMembers] 處理。值到
 /// 行尾為止；Map 裡到下一個 `, 鍵:` 或右括號為止。
 final _colonPair = RegExp(
   '(?<![\\w-])($_sensitiveName)(?![\\w.-])'
@@ -81,11 +102,12 @@ final _bearer = RegExp(r'\b(bearer\s+)[\w.~+/=-]{8,}', caseSensitive: false);
 /// 結束（用「分組＋重複」的樣式，很長的值會讓 regex 堆疊溢位）。
 final _jsonKey = RegExp(r'"([^"\\\r\n]{1,128})"\s*:\s*');
 
-String _redactJsonMembers(String text) {
+/// 遮掉名稱符合 [sensitive] 的 JSON 成員的值。
+String redactJsonMembers(String text, bool Function(String name) sensitive) {
   final out = StringBuffer();
   var copied = 0;
   for (final m in _jsonKey.allMatches(text)) {
-    if (m.start < copied || !_isSensitiveName(m[1]!)) continue;
+    if (m.start < copied || !sensitive(m[1]!)) continue;
     final end = _jsonValueEnd(text, m.end);
     if (end == m.end) continue;
     // 不論原本是什麼型別都寫成字串，遮過的 JSON 仍然可以解析。

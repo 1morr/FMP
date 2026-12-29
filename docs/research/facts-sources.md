@@ -24,6 +24,26 @@
 - **F28** B 站匿名排行榜：`GET https://api.bilibili.com/x/web-interface/ranking/v2?rid=1003&type=all`（帶事實 F21 的瀏覽器 header 與指紋 cookie，不簽 WBI）回 200、`code: 0`，`data.list` 是 100 筆、依名次排，`data.note` 是一句說明（「根据稿件内容质量、近期的数据综合展示，动态更新」）。每筆有 `bvid`、`title`（純文字，不像搜尋結果用 `<em>` 標關鍵字；看到的 `&` 是字面上的）、`owner.name`、`duration`（秒，整數）、`videos`（分 P 數，同 wbi/view 的 `videos`）、`pic`（`http://` 開頭的原圖，事實 F23 的縮圖參數可用）、`stat.view`（播放數）。`rid=1003` 是舊版用的「音樂區」：2026-11-20 那份 100 筆裡 82 筆的 `pid_name_v2` 是「音乐」，其餘是音 MAD、音樂綜合這類分到別區的音樂影片。沒量過 `videos` 和 pagelist 筆數是否一定相同、多久更新一次、限流門檻（舊版註記 2026-09-15 一分鐘內打十幾次就開始回 `-352`）。出處：`legacy:lib/data/sources/bilibili_source.dart:860-915`；M1 票 18 的實測（curl，2026-11-20）與錄製（`app/plugins/bilibili/fixtures/charts/music.json`）。可信度：端點與欄位 2026-11-20 匿名實測兩次；`rid=1003` 對到網頁的音樂排行是舊版程式碼的註解。
 - **F29** 充電專屬的影片（付費支持 UP 主才看得到完整版），匿名打 playurl（事實 F21，`fnval=16`）照樣回 200、`code: 0`，但沒有 `dash`，只有 `durl`：一段 MP4，`length`（毫秒）比 `timelength`（全片）短。2026-12-27 匿名查一支 4:41 的影片：`length` 94993、`timelength` 280984、`format` 是 `mp4`；同一支在 `wbi/view` 的 `is_upower_exclusive`、`is_upower_preview` 都是 true，`is_upower_play` 是 false。只查過一支；有沒有完全不給試看的、付費後的回應長怎樣，都沒查。出處：匿名實測。
 - **F30** B 站的媒體 CDN 限制一次能要的範圍：`upos-hz-mirrorakam.akamaized.net` 對沒有 `Range` 或沒寫結尾的請求回 403，1.6 MB 的檔也是；166 MB 的檔一次要 60 MiB 給、61 MiB 不給。`upos-sz-mirrorcosov.bilivideo.com` 沒寫結尾照給，沒有 `Range` 回 567。App 每次最多要 8 MiB。沒驗過：Akamai 對「結尾超過檔尾」的請求給不給。出處：`docs/evidence/044/cdn-range.txt`。可信度：2026-12-29 匿名實測。
+- **F31** B 站 playurl 的 `baseUrl`、`backupUrl` 會落在好幾家的主機。同一條音訊軌的主網址常派給 P2P 節點（PCDN），備用的才是一般鏡像；P2P 節點用非 443 的連接埠，`upos-*302*` 這種主機用 302 轉到別的網域。插件宣告的 `mediaDomains` 與來源：
+
+  | 宣告 | 是什麼 | 來源 | 我們實際連過 |
+  | --- | --- | --- | --- |
+  | `*.bilivideo.com` | 一般鏡像 `upos-*`、自建節點 `cn-*`、`*-gotcha*` | fixture `resolveStream/first-part.json`、事實 F22、F30、`docs/evidence/044/cdn-range.txt`；外部清單 [1] | 有 |
+  | `upos-hz-mirrorakam.akamaized.net` | Akamai（海外） | 同一份 fixture、事實 F21、F22、F30、044；[1] | 有 |
+  | `upos-bstar1-mirrorakam.akamaized.net` | Akamai（東南亞） | [1] | 沒有 |
+  | `*.mcdn.bilivideo.cn` | PCDN，看過埠 8082 | 舊的重寫版（tag `archive/trellis-rewrite-20261106`）的 `redaction_lists.dart` 與 bilibili 插件筆記；[2] | 沒有 |
+  | `*.edge.mountaintoys.cn` | PCDN，看過埠 4483 | [2]、[3] | 沒有 |
+  | `*.nexusedgeio.com` | `upos-sz-302ppio.bilivideo.com` 轉過去的 PCDN，看過埠 35672 | [4]，只有這一個公開實例（完整的 https 網址）；沒有資料說整個網域只給 B 站用 | 沒有 |
+
+  兩個 PCDN 網域只宣告看過實例的那一層，不含同網域的其他子網域。沒列進去、看過有人提的：`*.szbdyd.com`（說已少見）、`*.ahdohpiechei.com`（只在分類清單裡，沒有完整網址）、`*.bilivideo.net`（[2] 的維護者說沒看過）、`*.smtcdns.net`（只有一篇部落格）、直接寫 IP 的（[5] 說是 App 端沒要 https 時才給）。`akamaized.net` 是大家共用的 CDN，只列得到的那兩台。
+
+  舊版 App（`lib/`）沒有媒體主機的清單，不限制網域。漏列時：有別的網址就用別的，都沒有那首就跳過；log 有 `dropped a media URL on <主機>` 或 `Blocked <主機>`。可信度：前兩列實測，其餘是外部來源（2026-12-30 查）。
+
+  1. <https://github.com/WhiteSevs/TamperMonkeyScript>，`BilibiliCDNServerList.ts`
+  2. <https://github.com/SukkaW/Make-Bilibili-Great-Than-Ever-Before/issues/26>
+  3. <https://github.com/z-mio/ParseHub/pull/212>
+  4. <https://linux.do/t/topic/642419?page=3>
+  5. <https://github.com/the1812/Bilibili-Evolved/issues/3234>
 
 ### YouTube
 

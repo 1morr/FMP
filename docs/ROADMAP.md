@@ -96,8 +96,7 @@ flowchart LR
 
 M0 留下的（票 12 歸屬與 2026-11-14 回顧）：
 
-- 串流網址比對 manifest 宣告的媒體網域並限 https：現在 `resolveStream` 回傳的網址只檢查是 http(s) 絕對網址，header 照單全收；媒體由 App 的本機轉送去抓（[決定 0145](decisions/0145-local-relay-for-all-platforms.md)），同樣不經宿主網路的網域白名單（ADR 0038）。三個插件的 CDN 一起定 manifest 的格式。封面圖片的網址也由插件給、不經宿主網路層（ARCHITECTURE〈快取〉），一起處理。
-- 網易雲的串流簽名在路徑裡，`redact` 只看 query：由插件宣告網址哪一段要遮（票 06）。YouTube 的簽名參數（`s=`、`key=` 這類名稱）同樣遮不到，一起做。
+- 封面圖片的網址由插件給、不經宿主網路層（ARCHITECTURE〈快取〉），也沒有網域檢查。串流網址的檢查與簽名的遮蔽由票 077 做好。
 - CDN 回 `application/octet-stream` 時 Apple 平台能不能播（事實 M5 沒重驗的部分），YouTube 重驗。
 
 M1 驗收歸過來的（2026-11-20）：
@@ -124,8 +123,7 @@ M1 驗收歸過來的（2026-11-20）：
 M0 留下的（票 12 歸屬）：
 
 - `flutter_inappwebview` 的平台設定清單（票 04 的 Comments）與 Apple 端退回 CocoaPods（事實 K17）：docs/development.md〈平台〉、§4 的前置條件跟著改。
-- 登入憑證的遮蔽：插件宣告額外的敏感名稱交給 `redact`（例如 B 站單獨出現的 `SESSDATA=`，票 06）。
-- 宿主擋掉插件給的串流 header 裡的憑證（Cookie、Authorization；事實 F4）。
+- 登入憑證的遮蔽：插件在 manifest 的 `redact.fields` 宣告額外的敏感名稱（例如 B 站單獨出現的 `SESSDATA=`，票 06）。
 
 驗收：四個平台上，三個音源都登入成功；VIP、試聽歌曲的標示與播放行為照 brief §5.4。
 

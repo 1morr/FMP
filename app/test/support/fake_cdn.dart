@@ -46,6 +46,9 @@ class FakeCdn {
     }
     if (reply.status case final status?) {
       response.statusCode = status;
+      if (reply.location case final location?) {
+        response.headers.set('location', location);
+      }
       await response.close();
       return;
     }
@@ -93,10 +96,18 @@ class FakeCdn {
 
 /// [FakeCdn] 怎麼回一個請求。
 class CdnReply {
-  const CdnReply({this.status, this.hang = false, this.cutAfter});
+  const CdnReply({
+    this.status,
+    this.location,
+    this.hang = false,
+    this.cutAfter,
+  });
 
   /// 只回這個狀態碼。
   final int? status;
+
+  /// 和 [status] 一起給：轉址去哪。
+  final String? location;
 
   /// 接了連線卻不給任何資料。
   final bool hang;

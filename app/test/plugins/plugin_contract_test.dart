@@ -30,6 +30,24 @@ void main() {
 
   test('there are plugins to check', () => expect(plugins, isNotEmpty));
 
+  test('no bundled plugin may reach this device or a bare IP address', () {
+    for (final plugin in plugins) {
+      final hosts = [
+        ...plugin.manifest.domains,
+        ...plugin.manifest.mediaDomains.patterns,
+      ];
+      expect(hosts, isNotEmpty);
+      for (final host in hosts) {
+        expect(host, matches(RegExp(r'\.[a-z]{2,}$')), reason: plugin.id);
+        expect(
+          host,
+          isNot(matches(RegExp(r'(^|\.)(localhost|local|internal|lan|arpa)$'))),
+          reason: plugin.id,
+        );
+      }
+    }
+  });
+
   for (final plugin in plugins) {
     group(plugin.id, () {
       test('every declared capability has fixtures', () {
@@ -56,7 +74,12 @@ void main() {
           });
 
           test('${capability.name} fixture $name has no secrets', () {
-            expect(unredactedValues(file.readAsStringSync()), isEmpty);
+            expect(
+              unredactedValues(file.readAsStringSync(), [
+                plugin.manifest.redaction,
+              ]),
+              isEmpty,
+            );
           });
 
           test('${capability.name} fixture $name keeps only listed fields', () {
