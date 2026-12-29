@@ -52,11 +52,14 @@ class TemporaryApp {
 
   static String bvid(int i) => 'BV1it411c7m${'ABCXG'[i]}';
 
-  /// [beforeOpen] 在開資料庫前動手（塞舊資料）。
+  /// [beforeOpen] 在開資料庫前動手（塞舊資料）。[audio] 換掉無聲的檔（200 秒的
+  /// WAV）；[refuse] 對某個網址回真就一律 403，那首播不了。
   static Future<TemporaryApp> open(
     WidgetTester tester, {
     required bool fresh,
     Future<void> Function()? beforeOpen,
+    Uint8List? audio,
+    bool Function(Uri url)? refuse,
   }) async {
     await useScratchData(
       fresh: fresh,
@@ -66,9 +69,10 @@ class TemporaryApp {
     final server = (await tester.runAsync(
       () => LocalAudioServer.start(
         length: const Duration(seconds: 200),
+        body: audio,
         refuse: (url) {
           requested.add(url.query);
-          return false;
+          return refuse?.call(url) ?? false;
         },
       ),
     ))!;

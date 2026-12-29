@@ -107,7 +107,11 @@ def main():
     check('the title scrolls back to the start', 'd' in queue(2) and 'd' not in far, f'{far[:2]} -> {queue(2)}')
 
     # 首頁多選。
-    call('click', x=700, y=30)
+    # 先前 Tab 選到的那首不算：走回首頁的清單按 Esc 清掉。
+    for _ in range(30):
+        key('tab', .08)
+        if call('ring') == 'row':
+            break
     key('escape')
     call('hold', k='meta', down=1)
     call('click', text='示範歌曲 4', first=1)
@@ -124,7 +128,7 @@ def main():
     n = call('count')
     check('the menu adds both', n.endswith('示範歌曲 4,示範歌曲 7'), n)
     key('escape')
-    call('click', x=700, y=30)
+    key('escape')
 
     # 按住播放列與圓鈕，放慢看。
     call('hover', x=700, y=30)

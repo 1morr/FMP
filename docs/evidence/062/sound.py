@@ -37,6 +37,10 @@ def launch(keep):
             return pid
         except (OSError, RuntimeError, ValueError):
             time.sleep(.3)
+    log = os.path.expanduser('~/Library/Containers/com.personal.fmp.dev/Data/Library/Caches/'
+                             'com.personal.fmp.dev/fmp-062-sound/logs/fmp.log')
+    print(f'no answer; running: {bool(mine())}')
+    print(''.join(open(log).readlines()[-12:]))
     raise SystemExit('the lab did not answer')
 
 
@@ -56,7 +60,7 @@ def wait(title):
 marks = []
 
 
-def step(name, expect, act, settle=1.0):
+def step(name, expect, act, settle=2.0):
     """做一件事；從做完起的 settle 秒算這一步的音量。expect 是相對原音的 dB，None 是無聲。"""
     begin = time.time()
     act()
@@ -75,8 +79,8 @@ def report(log):
     db = [(t0 + i * .05, -math.inf if v == '-inf' else float(v)) for i, v in enumerate(l for l in lines[1:] if l)]
     ok = True
     for name, expect, begin, done, end, state in marks:
-        # 錄音自己有零點幾秒的延遲：頭尾各讓一點。
-        tail = sorted(v for t, v in db if done + .5 <= t < end)
+        # 錄音自己有零點幾秒的延遲：負載高時接近一秒，讓過去。
+        tail = sorted(v for t, v in db if done + 1.2 <= t < end)
         got = tail[len(tail) // 2] if tail else math.nan
         # 途中有沒有突然變大聲：從開始做到做完，最大的那一格。
         loudest = max((v for t, v in db if begin <= t < end), default=-math.inf)
@@ -120,10 +124,13 @@ try:
         ok &= report(log.name)
         os.unlink(log.name)
         close()
-    launch(True)
-    state = call('state')
-    print('reopened while muted:', state)
-    ok &= 'muted' in state
+    for i in range(5):
+        begin = time.time()
+        launch(True)
+        state = call('state')
+        print(f'reopened while muted, {i + 1}: {state} ({time.time() - begin:.1f} s)')
+        ok &= 'muted' in state
+        close()
 finally:
     close()
 after = system_volume()

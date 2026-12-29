@@ -59,7 +59,7 @@ try:
     call('add', ids='a')
     call('resume')
     time.sleep(1)
-    call('wheel', x=400, y=300, dy=30)
+    call('wheel', x=400, y=300, dy=60)
     time.sleep(.8)
     os.makedirs(OUT, exist_ok=True)
     open(f'{OUT}/flicker-{THEME}.png', 'wb').write(base64.b64decode(call('shot')))

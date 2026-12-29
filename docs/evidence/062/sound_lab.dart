@@ -71,7 +71,11 @@ Future<void> main() async {
             httpAdapter: _FakeSource(),
           ),
         ),
-        coverImageLoaderProvider.overrideWithValue(NetworkImage.new),
+        // 插件把封面網址改成 https 並加上尺寸，本機的伺服器接不了：直接照號碼給。
+        coverImageLoaderProvider.overrideWithValue((url) {
+          final i = RegExp(r'cover/(\d+)').firstMatch(url)![1]!;
+          return MemoryImage(covers[int.parse(i) % 8]);
+        }),
         audioBackendOverride(() => createAudioBackend(log)),
       ],
     ),
@@ -84,14 +88,6 @@ Future<void> main() async {
   late final container = ProviderScope.containerOf(lab.navigator);
   await for (final request in server) {
     final path = request.uri.path;
-    if (path.startsWith('/cover/')) {
-      request.response.headers.contentType = ContentType('image', 'png');
-      // 插件會在後面加上要的尺寸。
-      final i = int.parse(RegExp(r'\d+').firstMatch(path)![0]!);
-      request.response.add(covers[i % 8]);
-      await request.response.close();
-      continue;
-    }
     if (path.startsWith('/audio/')) {
       unawaited(_serve(request, path.contains('badx') ? null : tone));
       continue;
