@@ -48,6 +48,12 @@ class Upstream {
 
   static const maxRenewals = 10;
 
+  /// 一次最多向 CDN 要這麼多位元組，讀完接著要下一段（同一條連線）。B 站的
+  /// Akamai（`upos-hz-mirrorakam`）對沒寫結尾的 `Range` 一律回 403，連
+  /// 1.6 MB 的檔也是；寫了結尾的，166 MB 的檔一次要 60 MiB 給、61 MiB 不給
+  /// （2026-12-29 實測）。取遠低於界線的大小，約 8 分鐘的音訊。
+  static const mostAtOnce = 8 * 1024 * 1024;
+
   AudioStream _stream;
   final HttpClient Function() _client;
   final DateTime Function() _now;
@@ -105,10 +111,15 @@ class Upstream {
       try {
         request = await _connect(stream.url);
         stream.headers.forEach(request.headers.set);
-        request.headers.set(HttpHeaders.rangeHeader, 'bytes=$at-${end ?? ''}');
+        final asked = min(end ?? at + mostAtOnce - 1, at + mostAtOnce - 1);
+        request.headers.set(HttpHeaders.rangeHeader, 'bytes=$at-$asked');
         final response = await request.close().timeout(_timings.answer);
         final length = _checkHead(response, at);
-        final stop = end = min(end ?? length - 1, length - 1);
+        end = min(end ?? length - 1, length - 1);
+        // 不支援 Range 的伺服器一次給整個檔。
+        final stop = response.statusCode == HttpStatus.partialContent
+            ? min(asked, end)
+            : end;
         onHead?.call(
           UpstreamHead(length, response.headers.value('content-type')),
         );
@@ -119,7 +130,8 @@ class Upstream {
           final wanted = min(chunk.length, stop - at + 1);
           at += wanted;
           yield wanted == chunk.length ? chunk : chunk.sublist(0, wanted);
-          if (at > stop) break;
+          // 給多了才中斷；剛好給完就讓它自己結束，連線留給下一段。
+          if (wanted < chunk.length) break;
         }
         if (at <= stop) throw const HttpException('closed early');
       } on _Refused catch (refused) {
