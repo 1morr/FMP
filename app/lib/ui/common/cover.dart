@@ -119,7 +119,7 @@ class Cover extends ConsumerWidget {
           : Stack(
               fit: StackFit.expand,
               children: [
-                if (url == this.url)
+                if (url == this.url || url == previewUrl)
                   if (_preview(load, context) case final preview?)
                     Image(
                       image: preview,
@@ -130,30 +130,13 @@ class Cover extends ConsumerWidget {
               ],
             ),
       // 有 errorBuilder 時失敗不報成 Flutter 錯誤。
-      errorBuilder: (context, _, _) => url == this.url
-          ? _small(load, context, pixels)
-          : const SizedBox.expand(),
-    ),
-  };
-
-  /// [url] 載入失敗時畫的 [previewUrl]；它也沒有時留著底色。
-  Widget _small(
-    ImageProvider Function(String url) load,
-    BuildContext context,
-    int pixels,
-  ) => switch (previewUrl) {
-    null => const SizedBox.expand(),
-    final small => Image(
-      image: _preview(load, context) ?? _provider(load, small, pixels),
-      fit: BoxFit.cover,
-      width: size,
-      height: size,
-      gaplessPlayback: true,
-      excludeFromSemantics: true,
-      frameBuilder: (_, child, frame, synchronous) => synchronous
-          ? child
-          : _FadeInOnce(url: small, ready: frame != null, child: child),
-      errorBuilder: (_, _, _) => const SizedBox.expand(),
+      // 換成小的那張，照同樣的大小重新解碼（記憶體裡的可能小得多）；它也沒有時
+      // 留著底色。
+      errorBuilder: (_, _, _) =>
+          (url == this.url && url != previewUrl
+              ? _image(load, pixels, url: previewUrl)
+              : null) ??
+          const SizedBox.expand(),
     ),
   };
 }

@@ -177,16 +177,32 @@ void main() {
           .where((image) => image.image != null)
           .length;
 
+      /// 大封面那一格用到的解碼大小。
+      Iterable<int?> decoded() => tester
+          .widgetList<Image>(
+            find.descendant(
+              of: find.byType(Cover).last,
+              matching: find.byType(Image),
+            ),
+          )
+          .map((image) => (image.image as ResizeImage).width)
+          .toList();
+
       await tester.pumpWidget(app(null));
       await load();
       await tester.pumpWidget(app('https://example.com/a/large'));
       await load();
-      expect(shown(), 1, reason: 'on its first song');
+      expect(shown(), isPositive, reason: 'on its first song');
+      // 照需要的大小解碼，不是把清單上那張小圖放大。
+      expect(
+        decoded(),
+        contains(Cover.decodeSize(300 * tester.view.devicePixelRatio)),
+      );
 
       // 換歌：另一張大封面也失敗。
       await tester.pumpWidget(app('https://example.com/b/large'));
       await load();
-      expect(shown(), 1, reason: 'after changing songs');
+      expect(shown(), isPositive, reason: 'after changing songs');
 
       // 連小封面都沒有：照舊是底色。
       await tester.pumpWidget(app('https://example.com/c/large', small: null));
