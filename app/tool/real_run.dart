@@ -281,10 +281,13 @@ function run(argv) {
 Future<int> _windows(Directory app, String file, Directory dir) async {
   final winpc = Winpc(app, _shell, stdout, dir);
   if (!await winpc.build()) return 1;
-  await _shell.run('ssh', [
-    'winpc',
-    'Remove-Item -Recurse -Force $_winpcDir -EA SilentlyContinue',
-  ], workingDirectory: app);
+  await _shell.run(
+    'ssh',
+    winpcPowerShell(
+      'Remove-Item -Recurse -Force $_winpcDir -EA SilentlyContinue',
+    ),
+    workingDirectory: app,
+  );
   final passed = await winpc.integrationTest(
     file,
     extra: [
