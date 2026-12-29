@@ -163,6 +163,11 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 100)),
         );
       }
+      if (!condition()) {
+        final file = File('${logDir.path}/${Log.fileName}');
+        // ignore: avoid_print -- 等不到時把狀態與 App 的 log 留在輸出裡查原因。
+        print('[parts log] ${backend.state}\n${file.readAsStringSync()}');
+      }
       expect(condition(), isTrue, reason: reason);
     }
 
@@ -240,9 +245,9 @@ void main() {
     await openQueue(tester);
     await waitFor(find.byType(UpNext));
     final page = find.byType(UpNext);
-    expect(
+    // 用等的：面板本來就開著時，回到佇列那首之後可能還沒重畫過。
+    await waitFor(
       find.descendant(of: page, matching: find.text(t.player.nothingNext)),
-      findsOneWidget,
     );
     expect(find.descendant(of: page, matching: find.text('第一段')), findsNothing);
     expect(container.read(queueProvider).entries, hasLength(1));
