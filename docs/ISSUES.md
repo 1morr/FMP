@@ -73,3 +73,15 @@ macOS 的可用高度小於 560（視窗最小高度）才會遇到，例如 128
 - ticket: 076
 
 右側面板或播放頁：小封面已經在了，大封面的網址回錯誤，畫面就變灰底；應該留著小封面。之前也是灰底，不是新改壞的。位置在 `app/lib/ui/common/cover.dart` 的 `errorBuilder`。補審 2026-12-26、27 的 commit 時用一次性的測試重現，沒有在 App 裡用真的壞網址試。
+
+## 12: 依賴漏洞的檢查可以用另一種設定整個略過某個套件，不必寫理由與到期日
+- status: open
+- from: agent
+
+在 `app/osv-scanner.toml` 寫 `[[PackageOverrides]]` 加 `ignore = true`，有漏洞的套件照樣過，`dependency_audit_gate_test.dart` 也不會紅。現在設定檔沒有任何忽略。修法：測試禁止這種寫法。票 047 審查發現。
+
+## 13: 新加的 0.x 套件用多行寫法時，忘了排除在更新群組外，測試不會提醒
+- status: open
+- from: agent
+
+`dependabot_config_test.dart` 只認 `rxdart: ^0.28.0` 這種單行版本，`version:` 寫在下一行就讀不到。現在沒有依賴這樣寫。票 047 審查發現。
