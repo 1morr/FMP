@@ -1,0 +1,20 @@
+== pilot clean 1
+Load before: 20.39
+ok   300 songs in a row: memory growth: 1.6 MB (Dart 0.5, malloc 1.1, graphics 0), limit 30 MB; physical memory 25.7 MB, limit 50 MB
+exit 0
+== pilot clean 2
+Load before: 16.48
+ok   300 songs in a row: memory growth: 1.6 MB (Dart 0.6, malloc 1.1, graphics 0), limit 30 MB; physical memory 8.7 MB, limit 50 MB
+exit 0
+== pilot clean 3
+Load before: 20.77
+ok   300 songs in a row: memory growth: 1.7 MB (Dart 0.6, malloc 1.1, graphics 0), limit 30 MB; physical memory 15.7 MB, limit 50 MB
+exit 0
+== pilot clean 4
+Load before: 24.51
+ok   300 songs in a row: memory growth: 1.2 MB (Dart 0.6, malloc 0.6, graphics 0), limit 30 MB; physical memory -24.9 MB, limit 50 MB
+exit 0
+== pilot leak pages
+Load before: 82.55
+FAIL 300 songs in a row: memory growth: 1.4 MB (Dart 0.6, malloc 0.8, graphics 0), limit 30 MB; physical memory 69.3 MB, limit 50 MB
+exit 1
