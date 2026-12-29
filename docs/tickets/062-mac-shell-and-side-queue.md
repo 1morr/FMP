@@ -2,7 +2,7 @@
 status: todo
 phase: 5
 feature: 佇列
-needs: [061, 075, 076]
+needs: [061, 075]
 ---
 # Mac 外殼收尾：音量與佇列的鍵盤操作
 
