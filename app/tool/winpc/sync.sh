@@ -14,5 +14,5 @@ trap 'rm -rf "$tmp"' EXIT
 # -EA SilentlyContinue 也讓 PowerShell 以 1 結束，所以先 Test-Path。
 # 明寫 powershell：OpenSSH 的預設 shell 是 cmd，不靠那台改過設定。
 ssh winpc 'powershell -NoProfile -Command "New-Item -ItemType Directory -Force C:\fmp-wt | Out-Null; if (Test-Path C:\fmp-wt\app) { Remove-Item -Recurse -Force C:\fmp-wt\app }"'
-scp -q "$tmp/app.tar" "$here/build.ps1" "$here/test.ps1" "$here/shot.ps1" winpc:C:/fmp-wt/
+scp -q "$tmp/app.tar" "$here/build.ps1" "$here/test.ps1" "$here/shot.ps1" "$here/system.ps1" winpc:C:/fmp-wt/
 ssh winpc 'powershell -NoProfile -Command "cd C:\fmp-wt; tar -xf app.tar; Remove-Item app.tar"'

@@ -9,13 +9,15 @@
 # 要靠已 deprecated 的 VBScript，所以不用。`--headless` 沒有官方文件，來源是
 # microsoft/terminal 的 src/host/ConsoleArguments.cpp。/TR 全長不能超過 261 字。
 source "$(cd "$(dirname "$0")" && pwd)/lock_guard.sh"
+# 網路斷掉時約 15 秒就放棄那次連線，不然會一直等，走不到下面的重試。
+ssh() { command ssh -o ConnectTimeout=20 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 "$@"; }
 NAME=$1; PS1=$2; shift 2; ARGS="$*"
 ssh winpc "schtasks /Create /F /TN $NAME /SC ONCE /ST 00:00 /RL LIMITED /IT /TR \"conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File $PS1 $ARGS\"" || exit 1
 ssh winpc "schtasks /Run /TN $NAME" || exit 1
 failures=0
 while true; do
   sleep 5
-  S=$(ssh -o ConnectTimeout=20 winpc "schtasks /Query /TN $NAME /FO LIST" | iconv -c -f cp950 -t utf-8 | grep -iE 'Status|狀態' | head -1)
+  S=$(ssh winpc "schtasks /Query /TN $NAME /FO LIST" | iconv -c -f cp950 -t utf-8 | grep -iE 'Status|狀態' | head -1)
   if [ -z "$S" ]; then
     failures=$((failures + 1))
     echo "status query failed ($failures)"

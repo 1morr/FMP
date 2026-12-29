@@ -11,6 +11,7 @@ import 'package:fmp/playback/playback.dart';
 import 'package:fmp/ui/home/home_page.dart';
 
 import '../../test/support/scratch_data.dart';
+import 'fake_bilibili.dart';
 
 /// 實跑驅動（docs/development.md〈實跑驅動〉）：在真的平台上開真的 App、打真的
 /// 音源，用 `tester` 在 Flutter 裡點擊與打字（系統游標不動），每一步請系統的
@@ -37,6 +38,7 @@ class RealRun {
   /// App 的資料用隔離的目錄（`FMP_SCRATCH_DATA`，[useScratchData]），開 App
   /// 前先清空，不碰 dev 版的資料庫、log 與快取；沒帶就不跑，免得刪到真的資料。
   /// [keepData] 時不清空，接著上一個情境留下的資料開，像重開 App。
+  /// 帶了 `FMP_REAL_RUN_FAKE`（`--fake`）時音源換成本機的 [FakeBilibili]。
   /// [wrapAudioBackend] 包住這個平台的音訊後端（`runFmp`）。
   static Future<RealRun> launch(
     WidgetTester tester, {
@@ -50,6 +52,9 @@ class RealRun {
           'Real runs keep their data apart from the dev app: run this file '
           'with `dart run tool/real_run.dart` (docs/development.md〈實跑驅動〉).',
     );
+    if (const bool.fromEnvironment('FMP_REAL_RUN_FAKE')) {
+      HttpOverrides.global = await tester.runAsync(FakeBilibili.start);
+    }
     await app.runFmp(wrapAudioBackend: wrapAudioBackend);
     await run.waitFor(find.byType(HomePage));
     await run.step('launch');
@@ -113,7 +118,7 @@ class RealRun {
   /// 請宿主做一件系統的事（`tool/real_run_system.sh` 的 [action]，例如
   /// `background`、`notification`、`tap Pause`），記成一步 `NN-<name>`：
   /// 讀回的文字存成 `.txt`，要截系統畫面的動作存成 `.png`。不 pump：App 在
-  /// 背景時不出幀，pump 會卡住。Windows 只接了 `resize`。
+  /// 背景時不出幀，pump 會卡住。Windows 是 `system.ps1`。
   Future<String> system(
     String name,
     String action, [
@@ -297,15 +302,33 @@ final class _LocalCapture implements _Capture {
     File('${dir.path}/$name.txt').writeAsStringSync(body);
   }
 
-  /// Windows 只接了 `resize <寬>x<高>`：經 `shot.ps1 -AppPid -Size` 調整 App
-  /// 的視窗（含邊框，同 macOS 的 `resize`），不動游標、不拉前景；它順手截的
-  /// 圖不留。其他動作還沒接。
+  /// `resize <寬>x<高>` 經 `shot.ps1 -AppPid -Size` 調整 App 的視窗（含邊框，同
+  /// macOS 的 `resize`），不拉前景；它順手截的圖不留。其他動作交給 `shot.ps1`
+  /// 旁邊的 `system.ps1`。都不動游標。
   @override
   Future<String> system(String name, String action, List<String> args) async {
-    if (action != 'resize' || args.length != 1) {
-      throw UnsupportedError(
-        'Only `resize <w>x<h>` is wired up on Windows; `$action` is not.',
-      );
+    if (action != 'resize') {
+      final result = await Process.run('powershell.exe', [
+        '-NoProfile',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        shotPs1.replaceFirst('shot.ps1', 'system.ps1'),
+        '-AppPid',
+        '$pid',
+        '-Action',
+        action,
+        if (args.isNotEmpty) ...['-Arg', args.single],
+      ], stdoutEncoding: utf8);
+      if (result.exitCode != 0) {
+        throw StateError(
+          'system.ps1 $action ${args.join(' ')} failed (${result.exitCode}): '
+          '${result.stdout}${result.stderr}',
+        );
+      }
+      final body = '${result.stdout}';
+      await text(name, body);
+      return body;
     }
     final size = args.single.replaceAll('x', ',');
     final out = '${Directory.systemTemp.path}/fmp-real-run-resize.png';

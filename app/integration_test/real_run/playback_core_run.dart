@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
@@ -65,6 +67,8 @@ void main() {
     }
     await sounding('playing');
     await run.step('playing');
+    // 真的封面只有真的音源給得到。
+    if (Platform.isWindows) await run.system('panel', 'panel');
 
     await tester.tap(find.byTooltip(t.nowPlaying.pause).first);
     await run.waitForStatus(PlaybackStatus.paused);
@@ -91,5 +95,6 @@ void main() {
     await sounding('next');
     expect(playback().track.title, second);
     await run.step('next');
+    if (Platform.isWindows) await run.system('panel-next', 'panel');
   });
 }

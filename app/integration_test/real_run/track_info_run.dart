@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
@@ -42,9 +43,12 @@ void main() {
         .evaluate()
         .isNotEmpty;
     if (desktop) {
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      final command = defaultTargetPlatform == TargetPlatform.macOS
+          ? LogicalKeyboardKey.metaLeft
+          : LogicalKeyboardKey.controlLeft;
+      await tester.sendKeyDownEvent(command);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyUpEvent(command);
       await run.waitFor(find.text(t.trackInfo.published));
       await run.step('shortcut-info');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);

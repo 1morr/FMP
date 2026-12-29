@@ -14,7 +14,7 @@ import 'driver.dart';
 
 /// 票 13 的實跑情境：背景播放與系統媒體控制。匿名搜一次「lofi」，前 2 首
 /// 加入佇列（第 1 首開始播），把 App 送到背景（Android 按 Home、iOS 切到
-/// 設定、macOS 縮到 Dock），確認聲音沒停（位置照走），再用系統的媒體控制
+/// 設定、macOS 縮到 Dock、Windows 縮到工作列），確認聲音沒停（位置照走），再用系統的媒體控制
 /// 按暫停、播放、下一首、上一首、拖進度，每一下讀回播放層的狀態。系統那一
 /// 側的動作與讀回經宿主（`RealRun.system`、`tool/real_run_system.sh`），不動
 /// Mac 的游標：
@@ -23,6 +23,8 @@ import 'driver.dart';
 ///   `dumpsys media_session`、媒體鍵（`cmd media_session dispatch`）。
 /// - macOS：選單列的「正在播放」面板（`scripts/experiments/macos-now-playing/
 ///   np-panel.sh`，輔助使用）與合成的媒體鍵（`mediakey.sh`）。
+/// - Windows：這個 App 的系統媒體工作階段（`tool/winpc/system.ps1`，媒體浮層讀的
+///   就是它）與媒體鍵。
 /// - iOS 模擬器：沒有讀控制中心、送遠端指令的工具，只驗背景播放（事實 I5）。
 ///
 ///     dart run tool/real_run.dart -d android integration_test/real_run/media_run.dart
@@ -205,11 +207,53 @@ void main() {
     } else if (Platform.isIOS) {
       // iOS 模擬器：只截背景時的畫面（事實 I5，控制中心與鎖屏讀不到）。
       await run.system('home', 'screen');
-    } else {
-      fail(
-        'The system side of this scenario is not wired up on Windows yet '
-        '(Windows is skipped for now, docs/decisions/0091).',
+    } else if (Platform.isWindows) {
+      final panel = await run.system('panel', 'panel');
+      expect(panel, contains('title=$first'));
+      expect(panel, contains('status=Playing'));
+      // 第一首沒有上一首。
+      expect(panel, contains('previous=False next=True'));
+
+      await run.system('pause', 'press', ['pause']);
+      await until('paused', (s) => s?.status == PlaybackStatus.paused);
+      await run.system('play', 'press', ['play']);
+      await until('playing', (s) => playingTitle(s, first));
+      await run.system('seek', 'seek', ['60']);
+      await until(
+        'seeked to 1:00',
+        (s) =>
+            s != null &&
+            (s.position - const Duration(seconds: 60)).abs() <
+                const Duration(seconds: 5),
       );
+      // 時間軸：馬上讀與 4 秒後再讀，看系統有沒有自己往前算。
+      await run.system('panel-seeked', 'panel');
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(seconds: 4)),
+      );
+      await run.system('panel-later', 'panel');
+      await run.system('next', 'press', ['next']);
+      await until('next track', (s) => playingTitle(s, second));
+      await run.system('panel-next', 'panel');
+      await run.system('previous', 'press', ['previous']);
+      await until('previous track', (s) => playingTitle(s, first));
+      await run.system('key-pause', 'key', ['play']);
+      await until('paused by the media key', (s) {
+        return s?.status == PlaybackStatus.paused;
+      });
+      await run.system('panel-paused', 'panel');
+      await run.system('key-play', 'key', ['play']);
+      await until('playing by the media key', (s) => playingTitle(s, first));
+      await run.system('key-next', 'key', ['next']);
+      await until('next track by the media key', (s) {
+        return playingTitle(s, second);
+      });
+      await run.system('key-previous', 'key', ['previous']);
+      await until('previous track by the media key', (s) {
+        return playingTitle(s, first);
+      });
+      await run.system('foreground', 'foreground');
+      await run.step('back');
     }
   });
 }
