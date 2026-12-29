@@ -4,8 +4,7 @@
 
 Windows 播放修好了，補驗清單做完，除了下面這些：
 
-- **還沒跑**：`queue_test`、`stream_duration_test` 在最後一個程式 commit（`a43b106e`）上的 Windows 閘門。`winpc` 在 19:13 顯示卡驅動卡死、被硬關機，打斷了前一個；後一個因為連線失敗沒開始。兩個在修正 `27d6efcd` 的程式上跑過、是綠的（合成一次建置），那之後改過轉送、媒體控制與封面，所以要補。約 6 分鐘，各開一次視窗。
-- 閘門的 Windows 部分是照 `check.dart` 的指令一條條跑，不是 `check.dart` 自己跑的。
+- 閘門的 Windows 部分是照 `check.dart` 的指令一條條跑，不是 `check.dart` 自己跑的，而且分兩次：`winpc` 在 19:13 顯示卡驅動卡死、被硬關機，`queue_test` 與 `stream_duration_test` 是 23:01 補跑的（`windows-gate.txt`）。
 - `parts_test` 在 Windows 紅過兩次、斷在不同地方：一次是測試少等一幀（已改），一次是「加入佇列後開始播」等了 30 秒。後者之後 18 次、加閘門一次都沒再出現，原因沒查到；那段時間有人在用 `winpc`。測試現在失敗時會印出 App 的 log。
 - 播完接下一首量到 322 毫秒，目標 300。mpv 在上一首的聲音還剩約 0.24 秒時就報換歌，聽得到的空檔比較短，沒有錄音量過。
 - Akamai 對「結尾超過檔尾」的請求（小檔的第一段）給不給，沒碰到機會驗；另一家 CDN 給。
@@ -20,7 +19,7 @@ Windows 播放修好了，補驗清單做完，除了下面這些：
 | 例子 | 結果 |
 | --- | --- |
 | 修之前的 repro 與根因 | 下面〈根因〉，輸出在 `repro.txt`、`cdn-range.txt` |
-| 完整閘門 | macOS、iOS、Android 全綠（`a43b106e`，`--skip-windows`）。Windows 建置過，8 個測試檔過 6 個，2 個還沒跑。票寫的 `HLS 那條`在 `preload_test` 裡，過 |
+| 完整閘門 | macOS、iOS、Android 全綠（`a43b106e`，`--skip-windows`）。Windows 同一個 commit 建置過、8 個測試檔全過（`windows-gate.txt`）。票寫的 `HLS 那條`在 `preload_test` 裡，過 |
 | Windows 實跑（真的 B 站） | `a43b106e` 過：搜尋、播放、暫停再繼續、按下一首 273 毫秒。在這之前同一支跑過兩次：17:33 被 403 擋住，18:29 過 |
 | 23 項播放驗收 | `a43b106e` 上 23／23；數字在 `README.md` |
 | 擁有者聽過 | 沒做 |
@@ -92,6 +91,7 @@ Windows 播放修好了，補驗清單做完，除了下面這些：
 | 15:22–15:40 之間 | SSH 斷一次，機器沒重開。同一段 RustDesk 服務（15:34）與 `Sunshine.exe`（15:36，`0x80000003`）異常終止 |
 | 16:41 前後 | 又疑似斷一次：Mac 這邊的 SSH 卡住，`winpc` 的工作照常跑完 |
 | 19:13 | 擁有者切換解析度後畫面卡住，19:15:46 按電源鍵。沒有藍屏代碼。大腦查到顯示卡看門狗的傾印與 `nvlddmkm` 事件 14 共 35 筆 |
+| 23:01–23:10 | 補跑兩個測試，前後 `nvlddmkm` 都是 35 筆、`LiveKernelReports` 都是 1 個檔，沒有新的 |
 
 `fmp.exe`、Dart 與編譯器全天沒有當掉。
 

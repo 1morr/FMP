@@ -7,6 +7,7 @@
 | `repro.txt` | 修之前：直接看 mpv 與 media_kit 報了什麼。第一段是自己接到下一項，第二段是跳到預載的那條，`[26639]` 到 `[46641]` 卡了 20 秒 |
 | `runs.txt` | 系統媒體控制、切歌時間、重開後還原、重新解析、真的 Tab 與 Shift+F10 的輸出 |
 | `bilibili.txt` | 真的 B 站在 Windows 與 Android 模擬器：搜尋、播、暫停、下一首；Windows 讀得了哪種封面；播放中關 App 三次 |
+| `windows-gate.txt` | Windows 閘門：建置與 8 個測試檔 |
 | `cdn-range.txt` | 真的 B 站回 403 的原因：Akamai 不收沒寫結尾或超過約 60 MiB 的 `Range`。修正是 `e80fe7cc` |
 | `mouse.txt`、`mouse.jpg` | 真滑鼠：播放列膠囊與標題列。Snap Layouts 裡的 App 圖示塗掉了 |
 | `restore-and-parts.jpg`、`pages.jpg` | 重開後還原、分 P、選單、曲目資訊、設定、播放頁 |
