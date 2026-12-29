@@ -127,7 +127,13 @@ Future<Storage> _restore(
   try {
     return (
       database: database,
-      saved: await store.load(),
+      // 只記錯誤的型別：讀不懂的內容裡有曲名。
+      saved: await store.load(
+        onUnreadableTemporary: (error) => log.warning(
+          'The saved temporary play is unreadable (${error.runtimeType}); '
+          'dropped it',
+        ),
+      ),
       settings: settings,
       notice: null,
     );

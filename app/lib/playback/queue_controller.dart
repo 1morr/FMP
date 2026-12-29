@@ -3,7 +3,6 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/core/errors/app_error.dart';
-import 'package:fmp/data/settings_store.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/temporary_play.dart';
 import 'package:fmp/domain/track.dart';
@@ -19,8 +18,8 @@ final queueProvider = NotifierProvider<QueueController, Queue>(
 /// 打亂佇列用的亂數；測試換成固定種子的。
 final queueRandomProvider = Provider<Random>((_) => Random());
 
-/// 正在臨時播放的那首與離開佇列時的位置；不在臨時播放時是 null。只有
-/// [QueueController] 改它，畫面只讀。
+/// 正在臨時播放的那首；不在臨時播放時是 null。只有 [QueueController] 改它，
+/// 畫面只讀。
 final temporaryPlayProvider =
     NotifierProvider<TemporaryPlayHolder, TemporaryPlay?>(
       TemporaryPlayHolder.new,
@@ -29,43 +28,9 @@ final temporaryPlayProvider =
 /// [temporaryPlayProvider] 的持有者；只給 [QueueController] 用。
 class TemporaryPlayHolder extends Notifier<TemporaryPlay?> {
   @override
-  TemporaryPlay? build() => null;
+  TemporaryPlay? build() => ref.read(savedQueueProvider)?.temporary;
 
   void set(TemporaryPlay? value) => state = value;
-}
-
-/// 臨時播放結束、回到佇列時倒退多少（brief〈播放〉，預設 10 秒），設定
-/// 「播放 › 臨時播放結束後」。
-final temporaryPlayRewindProvider =
-    NotifierProvider<TemporaryPlayRewind, Duration>(TemporaryPlayRewind.new);
-
-class TemporaryPlayRewind extends SavedSetting<Duration> {
-  /// 從頭播：倒退得比任何一首都長。佇列裡被打斷的那首也不寫停在哪裡。
-  static const fromStart = Duration(days: 365);
-
-  /// 可選的：從頭播，再來是秒數由小到大，照舊版。
-  static const options = [
-    fromStart,
-    Duration.zero,
-    Duration(seconds: 3),
-    Duration(seconds: 5),
-    Duration(seconds: 10),
-    Duration(seconds: 15),
-    Duration(seconds: 30),
-  ];
-
-  @override
-  String get key => 'playback.temporaryPlayRewindSeconds';
-
-  @override
-  Duration get fallback => const Duration(seconds: 10);
-
-  @override
-  ({Duration value})? decode(String raw) => decodeAmong(options, raw);
-
-  @override
-  String encode(Duration value) =>
-      value == fromStart ? 'start' : '${value.inSeconds}';
 }
 
 /// 連續幾首播不了就停止（brief〈播放〉）。
@@ -135,11 +100,10 @@ final skipAvailableProvider = Provider<({bool previous, bool next})>((ref) {
 /// 循環時重播同一首），清空或移除後沒有可播的就停止（brief〈播放〉）。
 /// 開關隨機、換循環都不打斷正在播的那首。
 ///
-/// 臨時播放（[temporaryPlayProvider]）時佇列的目前那首是要回去的地方：播完
-/// 或按上一首、下一首就回到它，從離開的地方倒退
-/// [temporaryPlayRewindProvider] 接著播；臨時播放一組分 P 時，播完、上一首、
-/// 下一首先在組內移動，整組播完或走出兩端才回去。臨時播放時改佇列（加入、拖動、
-/// 移除）都不打斷正在播的臨時曲目。
+/// 臨時播放（[temporaryPlayProvider]）時佇列的目前那首是「接下來」的第一首
+/// （決定 0154）：播完或按上一首、下一首就回到它，從頭播；臨時播放一組分 P
+/// 時，播完、上一首、下一首先在組內移動，整組播完或走出兩端才回去。臨時播放時
+/// 改佇列（加入、拖動、移除）都不打斷正在播的臨時曲目。
 ///
 /// 一首播不了（[Playback] 已重新解析過一次）就跳下一首，臨時曲目回到佇列；
 /// 連續 [maxConsecutiveFailures] 首播不了、沒有下一首、或音源要求驗證時
@@ -179,34 +143,32 @@ class QueueController extends Notifier<Queue> {
         );
       }
     });
-    // 臨時播放開始或結束：要存的位置換了（離開時的位置、或回到佇列）。
-    ref.listen(temporaryPlayProvider, (_, _) {
-      if (_positionToSave() case final position?) {
-        ref.read(queueSaverProvider)?.positionChanged(position, now: true);
-      }
+    // 臨時播放開始、換分 P 或結束：正在播的換了。
+    ref.listen(temporaryPlayProvider, (_, temporary) {
+      ref
+          .read(queueSaverProvider)
+          ?.changed(state, temporary, _positionToSave());
       _preloadUpcoming();
     });
     listenSelf((_, queue) {
-      ref.read(queueSaverProvider)?.queueChanged(queue, _positionToSave());
+      ref
+          .read(queueSaverProvider)
+          ?.changed(queue, _temporary, _positionToSave());
       _preloadUpcoming();
     });
     return ref.read(savedQueueProvider)?.queue ?? Queue.empty;
   }
 
-  /// 重啟後要回到的位置（brief〈播放〉）：目前那首正在播、暫停或還原時的
-  /// 位置；臨時播放時是離開佇列時的位置（不倒退）；播完、停止時從頭。
-  /// 還不知道時是 null，沿用上次存的：解析、載入中、失敗，以及播放還停在
-  /// 別首（剛結束臨時播放、剛換曲還沒開始播）時；換曲時從頭由
-  /// [QueueSaver.queueChanged] 處理。
+  /// 重啟後要回到的位置（決定 0154）：正在播的那首（臨時播放的，否則佇列的
+  /// 目前那首）正在播、暫停或還原時的位置；播完、停止時從頭。還不知道時是
+  /// null，沿用上次存的：解析、載入中、失敗，以及播放還停在別首（剛結束臨時
+  /// 播放、剛換曲還沒開始播）時；換曲時從頭由 [QueueSaver.changed] 處理。
   Duration? _positionToSave() {
-    final entry = state.current;
-    if (entry == null) return Duration.zero;
-    if (_temporary case final temporary?) {
-      return temporary.resumeAt(entry, Duration.zero);
-    }
+    final track = _temporary?.track ?? state.current?.track;
+    if (track == null) return Duration.zero;
     final playback = ref.read(playbackProvider);
     if (playback == null) return Duration.zero;
-    if (playback.track != entry.track) return null;
+    if (playback.track != track) return null;
     return switch (playback.status) {
       PlaybackStatus.resolving ||
       PlaybackStatus.loading ||
@@ -256,12 +218,13 @@ class QueueController extends Notifier<Queue> {
   /// （播放中、暫停、播完、重啟後還原）不換、不自動播。
   Future<void> add(List<Track> tracks) => _insert((queue) => queue.add(tracks));
 
-  /// 下一首播放：插在目前那首後面；沒有目前那首時排在最後並開始播。
-  Future<void> playNext(List<Track> tracks) =>
-      _insert((queue) => queue.playNext(tracks));
+  /// 下一首播放：插在目前那首後面（臨時播放中是「接下來」的最前面）；沒有
+  /// 目前那首時排在最後並開始播。
+  Future<void> playNext(List<Track> tracks) => _insert(
+    (queue) => queue.playNext(tracks, currentIsUpNext: _temporary != null),
+  );
 
-  /// 臨時播放 [track]：在佇列之外播它，佇列不動。已在臨時播放中時只換
-  /// 曲目，回去的地方仍是最早離開的那個位置。
+  /// 臨時播放 [track]：在佇列之外播它，佇列不動。
   Future<void> playTemporarily(Track track) => playGroupTemporarily([track]);
 
   /// 把一組分 P [group] 整組當成一首臨時播放，從第 [start] 個開始：組內播完
@@ -269,65 +232,43 @@ class QueueController extends Notifier<Queue> {
   /// [playTemporarily]。
   Future<void> playGroupTemporarily(List<Track> group, {int start = 0}) {
     _failures = 0;
-    final playback = ref.read(playbackProvider);
-    final leaving = state.current;
-    // 正在播的就是佇列的目前那首時，才記下它播到哪裡；失敗、已播完、還沒
-    // 播過的回來時從頭。
-    final position =
-        leaving != null &&
-            playback != null &&
-            playback.track == leaving.track &&
-            playback.status != PlaybackStatus.failed &&
-            playback.status != PlaybackStatus.completed
-        ? playback.position
-        : Duration.zero;
     final temporary = TemporaryPlay.start(
       group,
       start: start,
       previous: _temporary,
-      leaving: leaving,
-      position: position,
     );
     _temporary = temporary;
-    return _playback.play(temporary.track);
+    return _playback.playFromStart(temporary.track);
   }
 
   /// 臨時播放換到組內的 [part]（上一個或下一個分 P）。
   Future<void> _playPart(TemporaryPlay part) {
     _temporary = part;
-    return _playback.play(part.track);
+    return _playback.playFromStart(part.track);
   }
 
-  /// 臨時播放走完了（播完、播不了、按上一首或下一首）：回到佇列。該停住時
-  /// （[TemporaryPlay.stopsAt]）停在那首的開頭，否則 [returnToQueue]。
+  /// 臨時播放走完了（播完、播不了、按上一首或下一首）：回到佇列，目前那首從頭
+  /// 播。該停住時（[TemporaryPlay.stopsAt]）停在它的開頭。佇列沒有目前那首時
+  /// 回不去，照舊臨時播放。
   Future<void> _backToQueue() async {
-    final entry = state.current;
-    if (entry == null || !(_temporary?.stopsAt(entry) ?? false)) {
-      return returnToQueue();
-    }
-    _temporary = null;
-    await _playback.stopAt(entry.track);
-  }
-
-  /// 使用者點了要回去的那首：結束臨時播放、回到佇列的目前那首，倒退後接著播。
-  /// 佇列沒有目前那首時回不去，照舊臨時播放。
-  Future<void> returnToQueue() async {
     final temporary = _temporary;
     final entry = state.current;
     if (temporary == null || entry == null) return;
     _temporary = null;
-    await _playback.play(
-      entry.track,
-      from: temporary.resumeAt(entry, ref.read(temporaryPlayRewindProvider)),
-    );
+    await (temporary.stopsAt(entry)
+        ? _playback.stopAt(entry.track)
+        : _playback.playFromStart(entry.track));
   }
 
   /// 從 [index] 那首開始播；臨時播放就結束。
   Future<void> playAt(int index) {
     _failures = 0;
+    final interrupted = _temporary != null;
     _temporary = null;
     state = state.jumpTo(index);
-    return _playCurrent();
+    return interrupted
+        ? _playback.playFromStart(state.current!.track)
+        : _playCurrent();
   }
 
   /// 下一首；沒有下一首時什麼都不做。臨時播放時是回到佇列。使用者自己
@@ -365,10 +306,12 @@ class QueueController extends Notifier<Queue> {
   }
 
   /// 拖動排序，不打斷播放。
-  void move(int from, int to) => state = state.move(from, to);
+  void move(int from, int to) =>
+      state = state.move(from, to, currentIsUpNext: _temporary != null);
 
-  /// 把 [index] 那首移到目前那首後面，不打斷播放。
-  void moveToNext(int index) => state = state.moveToNext(index);
+  /// 把 [index] 那首移到下一個要播的位置，不打斷播放。
+  void moveToNext(int index) =>
+      state = state.moveToNext(index, currentIsUpNext: _temporary != null);
 
   /// 移除 [index] 那首。移除的是正在播的那首時接著播下一首；後面沒有歌時停在
   /// 前一首的開頭（[Queue.stepsBackOnRemove]），整個空了就停止。臨時播放時不動

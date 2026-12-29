@@ -2,7 +2,7 @@
 status: todo
 phase: 5
 feature: 手機
-needs: [064, 065, 070]
+needs: [064, 065, 070, 076]
 ---
 # iPhone 和 Android 換成新樣子
 

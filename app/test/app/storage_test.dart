@@ -79,7 +79,7 @@ void main() {
       startsWith('not a database'),
     );
     final store = QueueStore(database);
-    await store.save(Queue.empty.add([track('a')]), Duration.zero);
+    await store.write(SavedQueue(Queue.empty.add([track('a')]), Duration.zero));
     expect((await store.load())!.queue.current?.track, track('a'));
     await log.close();
     expect(logText(), contains('ERROR The database file is corrupt'));

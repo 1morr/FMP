@@ -81,11 +81,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   if (!phone)
                     GlassSection(style: style, twoColumns: twoColumns),
-                  PlaybackSection(
-                    style: style,
-                    twoColumns: twoColumns,
-                    phone: phone,
-                  ),
                 ],
               );
             },

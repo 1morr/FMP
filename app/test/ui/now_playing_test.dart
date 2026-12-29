@@ -16,6 +16,7 @@ import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
+import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/ui/now_playing/mini_player.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
 import 'package:fmp/ui/now_playing/spine.dart';
@@ -132,13 +133,8 @@ void main() {
     await _settle(tester);
   }
 
-  /// 臨時播放 [track]，從 [from] 佇列的目前那首離開。
-  TemporaryPlay temporaryFrom(Queue from) => TemporaryPlay.start(
-    [track],
-    previous: null,
-    leaving: from.current,
-    position: Duration.zero,
-  );
+  /// 臨時播放 [track]。
+  TemporaryPlay temporaryTrack() => TemporaryPlay.start([track]);
 
   Future<void> set(WidgetTester tester, PlaybackState next) async {
     playback.set(next);
@@ -421,7 +417,7 @@ void main() {
         phone,
         initial: state(PlaybackStatus.playing),
         initialQueue: single,
-        temporary: temporaryFrom(single),
+        temporary: temporaryTrack(),
       );
 
       expect(find.text('臨時'), findsNothing);
@@ -436,7 +432,7 @@ void main() {
         tester,
         phone,
         initial: state(PlaybackStatus.playing),
-        temporary: temporaryFrom(Queue.empty),
+        temporary: temporaryTrack(),
       );
 
       await tester.tap(find.byTooltip('下一首'), warnIfMissed: false);
@@ -517,7 +513,7 @@ void main() {
           size,
           initial: state(PlaybackStatus.playing),
           initialQueue: single,
-          temporary: temporaryFrom(single),
+          temporary: temporaryTrack(),
         );
 
         expect(find.text('臨時'), findsNothing);
@@ -633,6 +629,120 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.getRect(shuffle), closed);
         debugDefaultTargetPlatformOverride = null;
+      });
+    }
+  });
+
+  /// 膠囊在各種視窗寬度、面板開著關著與過場的途中都放得下，曲名看得到。
+  /// 中寬度開著面板時膠囊可以窄到 136（平板 96）。
+  group('the capsule at every width', () {
+    const long = Track(
+      ref: TrackRef(pluginId: 'demo', trackId: 'long'),
+      title: '這是一首名字非常非常長的歌曲完整版官方高畫質音訊收藏紀念版',
+      author: '一個名字也很長很長的 UP 主頻道官方帳號',
+      duration: Duration(hours: 12, minutes: 34, seconds: 56),
+    );
+    final widths = [for (var w = 560.0; w <= 1300; w += 10) w, 599.0, 1199.0]
+      ..sort();
+
+    for (final (name, platform) in [
+      ('desktop', TargetPlatform.macOS),
+      ('tablet', TargetPlatform.android),
+    ]) {
+      testWidgets('$name: nothing overflows and the title shows', (
+        tester,
+      ) async {
+        debugDefaultTargetPlatformOverride = platform;
+        await start(
+          tester,
+          const Size(1280, 800),
+          initial: PlaybackState(
+            track: long,
+            status: PlaybackStatus.paused,
+            position: const Duration(hours: 10),
+            duration: long.duration,
+          ),
+          initialQueue: middle,
+        );
+        final bar = find.byType(TransportBar);
+        Finder inBar(Finder f) => find.descendant(of: bar, matching: f);
+        final title = inBar(find.text(long.title));
+
+        // 同一個排版物件的溢出框架只回報一次，所以每一幀自己看。每個寬度
+        // 只記第一次。
+        final overflowing = <double, String>{};
+        final hidden = <double, String>{};
+        var at = '';
+        final report = FlutterError.onError;
+        FlutterError.onError = (_) {};
+        void check(double width) {
+          if (bar.evaluate().isEmpty) return;
+          final box = tester.getRect(bar);
+          final text = tester.getRect(title);
+          final play = inBar(find.byTooltip('播放'));
+          // 面板旁邊最窄的平板膠囊只剩曲名。
+          final right = play.evaluate().isEmpty
+              ? box.right
+              : tester.getRect(play).left;
+          final whole =
+              inBar(find.byType(Cover)).evaluate().isNotEmpty &&
+              play.evaluate().isNotEmpty &&
+              inBar(find.byTooltip('下一首')).evaluate().isNotEmpty;
+          // 760 以上什麼都不少；桌面任何寬度都能暫停。
+          if (width >= 760 && !whole ||
+              platform == TargetPlatform.macOS && play.evaluate().isEmpty) {
+            hidden.putIfAbsent(width, () => '$at: capsule ${box.width}, gone');
+          }
+          for (final flex in tester.renderObjectList(
+            inBar(find.byWidgetPredicate((w) => w is Flex)),
+          )) {
+            if (flex.toStringShort().contains('OVERFLOWING')) {
+              overflowing.putIfAbsent(
+                width,
+                () => '$at: capsule ${box.width}, a row overflows',
+              );
+            }
+          }
+          // 兩個字：測試的字型一個字和字級一樣寬。
+          if (text.width < (platform == TargetPlatform.macOS ? 26 : 30) ||
+              text.left < box.left ||
+              text.right > right ||
+              right > box.right) {
+            hidden.putIfAbsent(
+              width,
+              () => '$at: capsule ${box.width}, title ${text.width}',
+            );
+          }
+        }
+
+        Future<void> frames(double width, String phase) async {
+          for (var i = 0; i < 45; i++) {
+            at = '${width.toInt()} $phase frame $i';
+            await tester.pump(const Duration(milliseconds: 16));
+            check(width);
+          }
+        }
+
+        try {
+          for (final width in widths) {
+            tester.view.physicalSize = Size(width, 800);
+            await frames(width, 'resized');
+            if (width < 600) continue;
+            // 寬級的面板本來就開著：按一次關、再按一次開。中寬度是開、關。
+            for (final step in ['toggle', 'toggle back']) {
+              if (queueButton.evaluate().isNotEmpty) {
+                await tester.tap(queueButton);
+              } else {
+                await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+              }
+              await frames(width, step);
+            }
+          }
+        } finally {
+          FlutterError.onError = report;
+          debugDefaultTargetPlatformOverride = null;
+        }
+        expect([...overflowing.values, ...hidden.values].join('\n'), isEmpty);
       });
     }
   });

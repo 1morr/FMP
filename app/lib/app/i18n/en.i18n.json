@@ -217,7 +217,6 @@
   },
   "settings": {
     "appearance": "Appearance",
-    "playback": "Playback",
     "theme": "Theme",
     "themeSystem": "System",
     "themeLight": "Light",
@@ -231,12 +230,7 @@
     "glassLite": "Light",
     "glassLiteHint": "Blur only, no refraction",
     "glassOff": "Off",
-    "glassOffHint": "Solid background",
-    "rewind": "After temporary play",
-    "rewindHint": "Where the queue picks up again",
-    "rewindSeconds": "Back $seconds s",
-    "rewindNone": "Where you left off",
-    "rewindStart": "From the start"
+    "glassOffHint": "Solid background"
   },
   "shelf": {
     "back": "Previous",
