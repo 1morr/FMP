@@ -1,0 +1,153 @@
+從截圖量，contrast.py。改前 05070c28，改後 60c69c83。
+
+== 改前
+board-clear-dark-black | 清空佇列 6.6
+board-clear-dark-color | 清空佇列 3.7
+board-clear-dark-white | 清空佇列 2.1
+board-clear-light-black | 清空佇列 3.0
+board-clear-light-color | 清空佇列 4.3
+board-clear-light-white | 清空佇列 5.7
+board-confirm-dark-black | 清空佇列？ 17.8  會移除佇列裡全部 24 首曲 15.5  取消 12.8  清空 5.4
+board-confirm-dark-color | 清空佇列？ 13.3  會移除佇列裡全部 24 首曲 11.8  取消 9.4  清空 4.1
+board-confirm-dark-white | 清空佇列？ 9.8  會移除佇列裡全部 24 首曲 8.7  取消 7.0  清空 3.1
+board-confirm-light-black | 清空佇列？ 9.7  會移除佇列裡全部 24 首曲 6.4  取消 8.6  清空 2.6
+board-confirm-light-color | 清空佇列？ 12.6  會移除佇列裡全部 24 首曲 7.8  取消 11.1  清空 3.2
+board-confirm-light-white | 清空佇列？ 15.8  會移除佇列裡全部 24 首曲 9.0  取消 13.8  清空 4.0
+board-menu-dark-black | 示範歌曲 2：很長的測試曲名 17.8  B站 · 示範作者 15.5  播放 17.8  下一首播放 17.8  從佇列移除 6.6  Delete 15.5
+board-menu-dark-color | 示範歌曲 2：很長的測試曲名 9.8  B站 · 示範作者 8.7  播放 9.8  下一首播放 9.8  從佇列移除 3.7  Delete 9.0
+board-menu-dark-white | 示範歌曲 2：很長的測試曲名 5.5  B站 · 示範作者 5.0  播放 5.4  下一首播放 5.4  從佇列移除 2.1  Delete 5.3
+board-menu-light-black | 示範歌曲 2：很長的測試曲名 9.6  B站 · 示範作者 6.4  播放 9.6  下一首播放 9.6  從佇列移除 3.0  Delete 6.4
+board-menu-light-color | 示範歌曲 2：很長的測試曲名 13.6  B站 · 示範作者 8.1  播放 13.6  下一首播放 13.6  從佇列移除 4.3  Delete 8.1
+board-menu-light-white | 示範歌曲 2：很長的測試曲名 18.1  B站 · 示範作者 9.8  播放 18.1  下一首播放 18.1  從佇列移除 5.7  Delete 9.8
+board-menu-lit-dark-black | 示範歌曲 2：很長的測試曲名 17.8  B站 · 示範作者 15.5  播放 17.8  下一首播放 16.6  從佇列移除 6.6  Delete 15.5
+board-menu-lit-dark-color | 示範歌曲 2：很長的測試曲名 9.8  B站 · 示範作者 8.7  播放 9.8  下一首播放 16.6  從佇列移除 3.7  Delete 9.0
+board-menu-lit-dark-white | 示範歌曲 2：很長的測試曲名 5.5  B站 · 示範作者 5.0  播放 5.4  下一首播放 16.6  從佇列移除 2.1  Delete 5.3
+board-menu-lit-light-black | 示範歌曲 2：很長的測試曲名 9.6  B站 · 示範作者 6.4  播放 9.6  下一首播放 18.2  從佇列移除 3.0  Delete 6.4
+board-menu-lit-light-color | 示範歌曲 2：很長的測試曲名 13.6  B站 · 示範作者 8.1  播放 13.6  下一首播放 18.2  從佇列移除 4.3  Delete 8.1
+board-menu-lit-light-white | 示範歌曲 2：很長的測試曲名 18.1  B站 · 示範作者 9.8  播放 18.1  下一首播放 18.2  從佇列移除 5.7  Delete 9.8
+board-menu-litred-dark-black | 示範歌曲 2：很長的測試曲名 17.8  B站 · 示範作者 15.5  播放 17.8  下一首播放 17.8  從佇列移除 16.6  Delete 16.6
+board-menu-litred-dark-color | 示範歌曲 2：很長的測試曲名 9.8  B站 · 示範作者 8.7  播放 9.8  下一首播放 9.8  從佇列移除 16.6  Delete 16.6
+board-menu-litred-dark-white | 示範歌曲 2：很長的測試曲名 5.5  B站 · 示範作者 5.0  播放 5.4  下一首播放 5.4  從佇列移除 16.6  Delete 16.6
+board-menu-litred-light-black | 示範歌曲 2：很長的測試曲名 9.6  B站 · 示範作者 6.4  播放 9.6  下一首播放 9.6  從佇列移除 18.2  Delete 18.2
+board-menu-litred-light-color | 示範歌曲 2：很長的測試曲名 13.6  B站 · 示範作者 8.1  播放 13.6  下一首播放 13.6  從佇列移除 18.2  Delete 18.2
+board-menu-litred-light-white | 示範歌曲 2：很長的測試曲名 18.1  B站 · 示範作者 9.8  播放 18.1  下一首播放 18.1  從佇列移除 18.2  Delete 18.2
+board-toast-dark-black | 這首歌播不了，已經跳到下一首 17.8  重試 10.9
+board-toast-dark-color | 這首歌播不了，已經跳到下一首 8.7  重試 6.2
+board-toast-dark-white | 這首歌播不了，已經跳到下一首 5.7  重試 4.0
+board-toast-light-black | 這首歌播不了，已經跳到下一首 9.6  重試 8.2
+board-toast-light-color | 這首歌播不了，已經跳到下一首 14.6  重試 11.6
+board-toast-light-white | 這首歌播不了，已經跳到下一首 18.0  重試 15.1
+
+每張圖最低的：
+OK   6.61  clear-dark-black  清空佇列  底 (23, 24, 25)
+LOW  3.69  clear-dark-color  清空佇列  底 (36, 73, 69)
+LOW  2.11  clear-dark-white  清空佇列  底 (102, 103, 104)
+LOW  3.03  clear-light-black  清空佇列  底 (187, 188, 188)
+LOW  4.27  clear-light-color  清空佇列  底 (198, 228, 224)
+OK   5.66  clear-light-white  清空佇列  底 (252, 253, 253)
+OK   5.38  confirm-dark-black  清空  底 (55, 37, 36)
+LOW  4.11  confirm-dark-color  清空  底 (62, 60, 56)
+LOW  3.10  confirm-dark-white  清空  底 (92, 74, 72)
+LOW  2.56  confirm-light-black  清空  底 (189, 168, 167)
+LOW  3.24  confirm-light-color  清空  底 (196, 194, 190)
+LOW  4.00  confirm-light-white  清空  底 (230, 210, 208)
+OK   6.61  menu-dark-black  從佇列移除  底 (23, 24, 25)
+LOW  3.72  menu-dark-color  從佇列移除  底 (36, 72, 68)
+LOW  2.13  menu-dark-white  從佇列移除  底 (101, 102, 103)
+LOW  3.03  menu-light-black  從佇列移除  底 (187, 188, 188)
+LOW  4.27  menu-light-color  從佇列移除  底 (198, 228, 224)
+OK   5.66  menu-light-white  從佇列移除  底 (252, 253, 253)
+OK   6.61  menu-lit-dark-black  從佇列移除  底 (23, 24, 25)
+LOW  3.72  menu-lit-dark-color  從佇列移除  底 (36, 72, 68)
+LOW  2.13  menu-lit-dark-white  從佇列移除  底 (101, 102, 103)
+LOW  3.03  menu-lit-light-black  從佇列移除  底 (187, 188, 188)
+LOW  4.27  menu-lit-light-color  從佇列移除  底 (198, 228, 224)
+OK   5.66  menu-lit-light-white  從佇列移除  底 (252, 253, 253)
+OK  15.46  menu-litred-dark-black  B站 · 示範作者  底 (23, 24, 25)
+OK   8.72  menu-litred-dark-color  B站 · 示範作者  底 (36, 74, 70)
+OK   5.05  menu-litred-dark-white  B站 · 示範作者  底 (104, 105, 106)
+OK   6.39  menu-litred-light-black  B站 · 示範作者  底 (187, 188, 188)
+OK   8.15  menu-litred-light-color  B站 · 示範作者  底 (198, 228, 225)
+OK   9.82  menu-litred-light-white  B站 · 示範作者  底 (253, 254, 254)
+OK  10.89  toast-dark-black  重試  底 (60, 61, 62)
+OK   6.22  toast-dark-color  重試  底 (120, 90, 83)
+LOW  3.98  toast-dark-white  重試  底 (126, 128, 128)
+OK   8.17  toast-light-black  重試  底 (173, 174, 174)
+OK  11.62  toast-light-color  重試  底 (228, 201, 194)
+OK  15.14  toast-light-white  重試  底 (234, 234, 234)
+
+== 改後
+board-clear-dark-black | 清空佇列 17.4
+board-clear-dark-color | 清空佇列 10.1
+board-clear-dark-white | 清空佇列 6.8
+board-clear-light-black | 清空佇列 9.6
+board-clear-light-color | 清空佇列 13.9
+board-clear-light-white | 清空佇列 18.1
+board-confirm-dark-black | 清空佇列？ 17.4  會移除佇列裡全部 24 首曲 15.2  取消 12.5  清空 6.8
+board-confirm-dark-color | 清空佇列？ 13.4  會移除佇列裡全部 24 首曲 11.8  取消 9.5  清空 6.8
+board-confirm-dark-white | 清空佇列？ 10.7  會移除佇列裡全部 24 首曲 9.6  取消 7.5  清空 6.8
+board-confirm-light-black | 清空佇列？ 9.7  會移除佇列裡全部 24 首曲 6.5  取消 8.6  清空 5.8
+board-confirm-light-color | 清空佇列？ 12.9  會移除佇列裡全部 24 首曲 7.8  取消 11.4  清空 5.8
+board-confirm-light-white | 清空佇列？ 15.8  會移除佇列裡全部 24 首曲 9.0  取消 13.9  清空 5.8
+board-menu-dark-black | 示範歌曲 2：很長的測試曲名 17.4  B站 · 示範作者 15.2  播放 17.4  下一首播放 17.4  從佇列移除 17.4  Delete 15.2
+board-menu-dark-color | 示範歌曲 2：很長的測試曲名 10.0  B站 · 示範作者 8.9  播放 10.0  下一首播放 10.0  從佇列移除 10.2  Delete 9.0
+board-menu-dark-white | 示範歌曲 2：很長的測試曲名 6.6  B站 · 示範作者 6.0  播放 6.6  下一首播放 6.6  從佇列移除 6.7  Delete 6.1
+board-menu-light-black | 示範歌曲 2：很長的測試曲名 9.6  B站 · 示範作者 6.4  播放 9.6  下一首播放 9.6  從佇列移除 9.6  Delete 6.4
+board-menu-light-color | 示範歌曲 2：很長的測試曲名 14.0  B站 · 示範作者 8.3  播放 14.0  下一首播放 14.0  從佇列移除 13.9  Delete 8.3
+board-menu-light-white | 示範歌曲 2：很長的測試曲名 18.1  B站 · 示範作者 9.8  播放 18.1  下一首播放 18.1  從佇列移除 18.1  Delete 9.8
+board-menu-lit-dark-black | 示範歌曲 2：很長的測試曲名 17.4  B站 · 示範作者 15.2  播放 17.4  下一首播放 10.9  從佇列移除 17.4  Delete 15.2
+board-menu-lit-dark-color | 示範歌曲 2：很長的測試曲名 10.0  B站 · 示範作者 8.9  播放 10.0  下一首播放 6.6  從佇列移除 10.2  Delete 9.0
+board-menu-lit-dark-white | 示範歌曲 2：很長的測試曲名 6.6  B站 · 示範作者 6.0  播放 6.6  下一首播放 4.6  從佇列移除 6.7  Delete 6.1
+board-menu-lit-light-black | 示範歌曲 2：很長的測試曲名 9.6  B站 · 示範作者 6.4  播放 9.6  下一首播放 8.1  從佇列移除 9.6  Delete 6.4
+board-menu-lit-light-color | 示範歌曲 2：很長的測試曲名 14.0  B站 · 示範作者 8.3  播放 14.0  下一首播放 11.7  從佇列移除 13.9  Delete 8.3
+board-menu-lit-light-white | 示範歌曲 2：很長的測試曲名 18.1  B站 · 示範作者 9.8  播放 18.1  下一首播放 15.1  從佇列移除 18.1  Delete 9.8
+board-menu-litred-dark-black | 示範歌曲 2：很長的測試曲名 17.4  B站 · 示範作者 15.2  播放 17.4  下一首播放 17.4  從佇列移除 10.9  Delete 10.9
+board-menu-litred-dark-color | 示範歌曲 2：很長的測試曲名 10.0  B站 · 示範作者 8.9  播放 10.0  下一首播放 10.0  從佇列移除 6.6  Delete 6.6
+board-menu-litred-dark-white | 示範歌曲 2：很長的測試曲名 6.6  B站 · 示範作者 6.0  播放 6.6  下一首播放 6.6  從佇列移除 4.7  Delete 4.7
+board-menu-litred-light-black | 示範歌曲 2：很長的測試曲名 9.6  B站 · 示範作者 6.4  播放 9.6  下一首播放 9.6  從佇列移除 8.1  Delete 8.1
+board-menu-litred-light-color | 示範歌曲 2：很長的測試曲名 14.0  B站 · 示範作者 8.3  播放 14.0  下一首播放 14.0  從佇列移除 11.7  Delete 11.7
+board-menu-litred-light-white | 示範歌曲 2：很長的測試曲名 18.1  B站 · 示範作者 9.8  播放 18.1  下一首播放 18.1  從佇列移除 15.1  Delete 15.0
+board-toast-dark-black | 這首歌播不了，已經跳到下一首 17.4  重試 10.6
+board-toast-dark-color | 這首歌播不了，已經跳到下一首 9.7  重試 6.6
+board-toast-dark-white | 這首歌播不了，已經跳到下一首 6.7  重試 4.6
+board-toast-light-black | 這首歌播不了，已經跳到下一首 9.6  重試 8.2
+board-toast-light-color | 這首歌播不了，已經跳到下一首 14.5  重試 11.5
+board-toast-light-white | 這首歌播不了，已經跳到下一首 18.1  重試 15.2
+
+每張圖最低的：
+OK  17.43  clear-dark-black  清空佇列  底 (25, 26, 27)
+OK  10.14  clear-dark-color  清空佇列  底 (22, 73, 68)
+OK   6.76  clear-dark-white  清空佇列  底 (90, 92, 92)
+OK   9.63  clear-light-black  清空佇列  底 (187, 188, 188)
+OK  13.93  clear-light-color  清空佇列  底 (183, 234, 228)
+OK  18.06  clear-light-white  清空佇列  底 (252, 254, 254)
+OK   6.76  confirm-dark-black  清空  底 (255, 113, 103)
+OK   6.76  confirm-dark-color  清空  底 (255, 113, 103)
+OK   6.76  confirm-dark-white  清空  底 (255, 113, 103)
+OK   5.76  confirm-light-black  清空  底 (194, 42, 30)
+OK   5.76  confirm-light-color  清空  底 (194, 42, 30)
+OK   5.76  confirm-light-white  清空  底 (194, 42, 30)
+OK  15.16  menu-dark-black  B站 · 示範作者  底 (25, 26, 27)
+OK   8.90  menu-dark-color  B站 · 示範作者  底 (21, 74, 68)
+OK   6.03  menu-dark-white  B站 · 示範作者  底 (91, 93, 93)
+OK   6.39  menu-light-black  B站 · 示範作者  底 (187, 188, 188)
+OK   8.28  menu-light-color  Delete  底 (183, 234, 228)
+OK   9.81  menu-light-white  Delete  底 (252, 254, 254)
+OK  10.93  menu-lit-dark-black  下一首播放  底 (59, 61, 61)
+OK   6.57  menu-lit-dark-color  下一首播放  底 (56, 101, 96)
+OK   4.62  menu-lit-dark-white  下一首播放  底 (116, 117, 117)
+OK   6.39  menu-lit-light-black  B站 · 示範作者  底 (187, 188, 188)
+OK   8.28  menu-lit-light-color  Delete  底 (183, 234, 228)
+OK   9.81  menu-lit-light-white  Delete  底 (252, 254, 254)
+OK  10.93  menu-litred-dark-black  從佇列移除  底 (59, 61, 61)
+OK   6.61  menu-litred-dark-color  從佇列移除  底 (56, 100, 96)
+OK   4.69  menu-litred-dark-white  從佇列移除  底 (115, 116, 116)
+OK   6.39  menu-litred-light-black  B站 · 示範作者  底 (187, 188, 188)
+OK   8.32  menu-litred-light-color  B站 · 示範作者  底 (183, 235, 229)
+OK   9.82  menu-litred-light-white  B站 · 示範作者  底 (253, 254, 254)
+OK  10.55  toast-dark-black  重試  底 (62, 63, 64)
+OK   6.64  toast-dark-color  重試  底 (124, 82, 72)
+OK   4.58  toast-dark-white  重試  底 (116, 118, 118)
+OK   8.24  toast-light-black  重試  底 (173, 175, 175)
+OK  11.49  toast-light-color  重試  底 (242, 195, 183)
+OK  15.22  toast-light-white  重試  底 (234, 235, 235)
