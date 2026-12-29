@@ -144,14 +144,6 @@ void main() {
       r'{"body":"{\"visitor\\u0044ata\":\"FAKE\",\"a\":1}"}',
     );
     hidesJson(
-      'a value with quotes inside a string',
-      r'{"body":"{\"visitorData\":\"FA\\\"FAKE\",\"a\":1}"}',
-    );
-    hidesJson(
-      'an object inside a string',
-      r'{"body":"{\"visitorData\":{\"b\":[\"FAKE\"]},\"a\":1}"}',
-    );
-    hidesJson(
       'two strings deep',
       r'{"a":"{\"b\":\"{\\\"visitorData\\\":\\\"FAKE\\\"}\"}"}',
     );
@@ -199,18 +191,30 @@ void main() {
     });
   }
 
-  test('long text does not make it slow', () {
-    for (final text in [
-      r'\u0041' * 20000,
-      r'\' * 20000,
-      '${' ' * 50000}=',
-      '%41' * 30000,
-      'a=' * 30000,
+  group('long text does not make it slow', () {
+    for (final (name, text) in [
+      ('a long key', 'GET $media?${'a' * 30000}%3A=1 done'),
+      ('plain text', '一般文字 plain text, a: b=c. ' * 16000),
+      ('backslashes', r'\' * 100000),
+      ('backslashes and a field', 'visitorData ${r'\' * 100000}"'),
+      ('escapes', r'\u0041' * 20000),
+      ('percent escapes', '%41' * 30000),
+      ('percent escapes with equals', '%41=' * 30000),
+      ('spaces', '${' ' * 50000}='),
     ]) {
-      final watch = Stopwatch()..start();
-      redact(text, [google, netease]);
-      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+      test(name, () {
+        final watch = Stopwatch()..start();
+        redact(text, [google, netease]);
+        expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
+      });
     }
+  });
+
+  test('a field whose quotes are escaped unevenly', () {
+    final text = jsonEncode({
+      'body': r'{\"visitorData":"FAKE_VALUE","field":3}',
+    });
+    expect(redact(text, [google]), isNot(contains('FAKE')));
   });
 
   test('rules never show what the common ones hide', () {

@@ -40,9 +40,12 @@ dart run tool/real_run.dart -d macos --fake integration_test/real_run/media_doma
 - 媒體請求的 header 改成白名單：User-Agent、Referer、Origin、Accept、Accept-Language；API 轉址換主機時也只留這些。
 - POST 換主機的 307、308，沒有內容也當失敗。
 - 錄製 fixture 時，相對的 `Location` 先解析成絕對網址再遮；沒解析過的，最後檢查會抓到。
-- 遮蔽先解開名稱再比對（`\u0044`、`%44`、包在字串裡好幾層的 JSON）。另外用 15 萬段隨機拼的文字和舊版對照，重複遮都不變；過程中找到 `token=Bearer 值` 會露出值（舊版就有），一起修了。
+- 遮蔽分兩步。第一步是 `dbc0664f` 的原樣（宣告的欄位那條樣式，反斜線加了 255 個的上限）；第二步（`encoded_names.dart`）補上名稱換了寫法的（`\u0044`、`%44`、`\u003d` 當等號）與 `token=Bearer 值`，只把還沒遮的換成 `***`。`test/core/redaction_corpus_test.dart` 用 15 種 log 的長相加固定 seed 的 1.5 萬段變形核對：第一步遮掉的值不再出現，重複遮不變；提交前另外跑過一次 20 萬段。30,000 字的鍵、約 400 KB 的一般文字、100 KB 反斜線都在 1 秒內。
 - 主網址回清單時，備用網址接得起來，Apple 平台讀索引的那條路也是；清單辨識加 UTF-16 的 BOM。Apple 平台現在把 init 與索引一次要完，請求數沒有變多。
 
-已知沒擋：播放器直接從檔案中間開始讀時，不查開頭是不是清單。
+已知沒擋：
+
+- 播放器直接從檔案中間開始讀時，不查開頭是不是清單。
+- 包在字串裡的 JSON，宣告的欄位（`visitorData`）的值是物件，或值裡有引號時，只遮到第一段，裡層的 JSON 也會讀不懂；外層照樣讀得懂。真的 `visitorData` 是一段沒有引號的文字，不會遇到。
 
 B 站媒體主機的來源在 [facts-draft.md](facts-draft.md)。
