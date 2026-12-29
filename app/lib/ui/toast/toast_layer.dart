@@ -60,9 +60,8 @@ class ToastLayer extends ConsumerWidget {
               context.t,
               failure,
               source: manifest?.name ?? track.ref.pluginId,
-              retry: () => ref
-                  .read(playbackProvider.notifier)
-                  .play(track, from: failure.state.position),
+              retry: () =>
+                  ref.read(playbackProvider.notifier).retry(failure.state),
               showQueue: showQueue,
             ),
           );

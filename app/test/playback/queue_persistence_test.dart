@@ -967,10 +967,44 @@ void main() {
     await pumpEventQueue();
     await settle();
     expect(playback()?.status, PlaybackStatus.failed);
+    final failed = playback()!;
     backend.failLoadOf = null;
     await player().resume();
     await settle();
     expect(playback()?.status, PlaybackStatus.playing);
+    expect(await plays(), ['a']);
+
+    // 換過歌之後才按那個提示的「重試」：重新播它。
+    await queue().playTemporarily(track('b'));
+    await settle();
+    await player().retry(failed);
+    await settle();
+    expect(await plays(), ['a', 'b', 'a']);
+  });
+
+  test('retrying from the notice after it had sounded is the same play, from '
+      'where it stopped', () async {
+    await queue().add([track('a')]);
+    await settle();
+    playedTo(const Duration(seconds: 30));
+    backend.failLoadOf = (_) =>
+        const AudioBackendError(ParseFailure(), 'broken');
+    backend.emit(
+      backend.state.copyWith(
+        status: AudioBackendStatus.failed,
+        error: () => const AudioBackendError(ParseFailure(), 'broken'),
+      ),
+    );
+    await pumpEventQueue();
+    await settle();
+    backend.failLoadOf = null;
+    backend.calls.clear();
+
+    // 提示拿到的是這一份。
+    await player().retry(container.read(playbackFailureProvider)!.state);
+    await settle();
+    expect(playback()?.status, PlaybackStatus.playing);
+    expect(backend.calls, contains('seek 30000'));
     expect(await plays(), ['a']);
   });
 

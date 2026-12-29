@@ -992,7 +992,7 @@ void main() {
         expect(find.text('連不上「晴天」的音源，無法播放。'), findsOneWidget);
         await tester.tap(find.text('重試'));
         await tester.pumpAndSettle();
-        expect(playback.played, [track]);
+        expect(playback.retried, [track]);
         expect(find.text('重試'), findsNothing);
       });
     }
@@ -1080,6 +1080,7 @@ class _FakePlayback extends Playback {
   final PlaybackState? _initial;
   int playPauses = 0;
   final played = <Track>[];
+  final retried = <Track>[];
   final seeks = <Duration>[];
 
   @override
@@ -1096,6 +1097,9 @@ class _FakePlayback extends Playback {
   @override
   Future<void> play(Track track, {Duration from = Duration.zero}) async =>
       played.add(track);
+
+  @override
+  Future<void> retry(PlaybackState failed) async => retried.add(failed.track);
 }
 
 /// 佇列由測試給定；記下按了上一首、下一首。

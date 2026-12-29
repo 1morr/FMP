@@ -367,6 +367,12 @@ class Playback extends Notifier<PlaybackState?> {
     return _play(track, from: from);
   }
 
+  /// 再試一次播不了的 [failed]，從它停下的位置。還停在那一次失敗時是同一次播放；
+  /// 已經換過別首，就是重新播它。
+  Future<void> retry(PlaybackState failed) => identical(state, failed)
+      ? resume()
+      : play(failed.track, from: failed.position);
+
   Future<void> _play(Track track, {required Duration from}) {
     if (from == Duration.zero && _resumeFrom?.track == track) {
       from = _resumeFrom!.position;
