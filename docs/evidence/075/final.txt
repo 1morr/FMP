@@ -1,0 +1,89 @@
+# commit df93dba7（併了 074、044 之後）
+
+## macOS 驗收
+== network_loss_acceptance
+MEASURE network_back_ms 942
+MEASURE network_back_ms 591
+MEASURE network_back_ms 2019
+MEASURE preload_played_ms 29946
+MEASURE network_back_ms 1562
+MEASURE network_back_ms 546
+05:49 +10: All tests passed!
+== playback_acceptance
+MEASURE long_start_ms 435
+MEASURE next_gap_ms 69
+MEASURE auto_gap_ms 18
+MEASURE auto_gap_ms 7
+MEASURE hang_recover_ms 20397
+02:34 +23: All tests passed!
+
+## 完整閘門（--skip-windows）
+ok   i18n (slang)
+ok   codegen (build_runner)
+ok   format
+ok   analyze
+ok   test
+ok   schema snapshot (drift)
+ok   doc gate
+ok   doc gate tests
+ok   secret scan (gitleaks)
+ok   dependency audit (osv-scanner)
+ok   build macos
+ok   build macos native tests
+ok   build ios
+ok   build android
+ok   lock shared devices
+ok   native tests macos
+ok   integration_test macos: integration_test/app_test.dart
+ok   integration_test macos: integration_test/network_loss_acceptance_test.dart
+ok   integration_test macos: integration_test/parts_test.dart
+ok   integration_test macos: integration_test/playback_acceptance_test.dart
+ok   integration_test macos: integration_test/preload_test.dart
+ok   integration_test macos: integration_test/queue_test.dart
+ok   integration_test macos: integration_test/search_and_play_test.dart
+ok   integration_test macos: integration_test/stream_duration_test.dart
+ok   integration_test macos: integration_test/stream_refresh_test.dart
+ok   integration_test ios: integration_test/app_test.dart
+ok   integration_test ios: integration_test/network_loss_acceptance_test.dart
+ok   integration_test ios: integration_test/parts_test.dart
+ok   integration_test ios: integration_test/playback_acceptance_test.dart
+ok   integration_test ios: integration_test/preload_test.dart
+ok   integration_test ios: integration_test/queue_test.dart
+ok   integration_test ios: integration_test/search_and_play_test.dart
+ok   integration_test ios: integration_test/stream_duration_test.dart
+ok   integration_test ios: integration_test/stream_refresh_test.dart
+ok   integration_test android: integration_test/app_test.dart
+ok   integration_test android: integration_test/network_loss_acceptance_test.dart
+ok   integration_test android: integration_test/parts_test.dart
+ok   integration_test android: integration_test/playback_acceptance_test.dart
+ok   integration_test android: integration_test/preload_test.dart
+ok   integration_test android: integration_test/queue_test.dart
+ok   integration_test android: integration_test/search_and_play_test.dart
+ok   integration_test android: integration_test/stream_duration_test.dart
+ok   integration_test android: integration_test/stream_refresh_test.dart
+ok   unlock shared devices
+ok   plugin bundles (esbuild)
+
+## perf.dart
+Window 800×600 @2.0x, 160 Hz
+ok   home, playing: CPU: 6.9% (5.2–8.5, n=5), limit 12%
+ok   home, playing: frames per second: 14.0 (12.6–14.6, n=5), limit 30
+ok   player page, playing: CPU: 9.5% (8.5–11.8, n=5), limit 18%
+ok   player page, paused: CPU: 9.6% (9.1–10.0, n=5), limit 12%
+ok   home, paused: CPU: 0.0% (0.0–0.2, n=5), limit 12%
+ok   another app in front: frames per second: 0 (0–0, n=1), limit 0
+ok   3-hour track: frames per second: 1.0 (1.0–1.0, n=1), under 2
+ok   scrolling a queue of 1,200: frames over 16.7 ms: 0 (0–0, n=1), limit 0
+ok   300 songs in a row: memory growth: 3.9 MB (345.9 → 349.8), limit 30 MB
+
+## 真的 App 與 iOS 背景
+[real run] went on by itself: sound 496 ms after the network came back, at 0:00:14.906791 (stopped at 0:00:14.906000)
+[real run] went on after waking up: sound 3061 ms after the network came back, at 0:00:55.018046 (stopped at 0:00:55.012000)
+[real run] pressed next while waiting: PlaybackState(bilibili/BV1ab411c7x2, waitingForNetwork, 0:00:00.000000 / 0:15:02.399940, null)
+[real run] the preload had 0:00:00.000000
+[real run] the next one went on: sound 579 ms after the network came back, at 0:00:00.022637 (stopped at 0:00:00.000000)
+[real run] retried from 0:00:39.879975: PlaybackState(bilibili/BV1ab411c7x3, playing, 0:00:40.483551 / 0:15:02.399940, null)
+[real run] left at 0:00:40.476000
+02:55 +1: All tests passed!
+[real run] in the background (AppLifecycleState.paused): paused after null, longest gap 230 ms, PlaybackState(bilibili/BV1ab411c7x1, waitingForNetwork, 0:00:14.907000 / 0:15:02.399940, null)
+01:26 +1: All tests passed!
