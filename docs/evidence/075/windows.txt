@@ -1,0 +1,46 @@
+Windows (winpc), code cf4cccc0, debug, 2026-12-30 05:20-05:39
+Result: no test ran. The build is red because Windows Defender quarantined two build helpers of a dependency.
+
+1. First try, 05:20: no result.
+   The sync hit our own 5 minute limit while Windows was still deleting the old app folder.
+   The build then had no project. A mistake in how we ran it, not in the app.
+
+2. Second try, 05:26: sync ok, exit pubget=0 slang=0 codegen=0 build=1
+   flutter build windows --debug stopped after 183 s in the fjs plugin (Rust, built by cargokit):
+     error: failed to run custom build command for `llrt_json v0.9.0-beta
+            (https://github.com/awslabs/llrt?rev=89941ae1...)`
+     error MSB8066 ... fjs_cargokit.rule
+
+Why
+   build_script_build.exe is missing for exactly two crates; its .pdb and .d are still there.
+     cargokit_build\debug\build\llrt_encoding\...\out\build_script_build.exe
+     cargokit_build\debug\build\llrt_json\...\out\build_script_build.exe
+   The other 27 build scripts still have their exe.
+   Defender history: 05:36:39 llrt_encoding, 05:37:00 llrt_encoding and llrt_json,
+     Trojan:Win32/Cloxer (id 2147726362), severity 5, action succeeded.
+   Defender operational log: 1116 (detected) and 1117 (acted) from 05:36:39 to 05:38:19.
+
+Is it a false alarm? Likely, not proven.
+   - Source at that revision, read on the Mac: both build scripts only call
+     llrt_build::set_nightly_cfg(), which asks rustc for its version and prints two cfg lines.
+   - fjs 3.3.2 pins this revision; it was not changed by ticket 074, 075 or issue 33.
+   - The same machine built the app at 00:45 the same day (docs/evidence/044/after-merge.txt).
+   - Not checked: the quarantined files themselves, and whether a rebuild is flagged again.
+
+Reproduce
+   tool/winpc/sync.sh
+   tool/winpc/run_task.sh fmpbuild C:/fmp-wt/build.ps1 -Mode debug
+   then Get-MpThreatDetection on winpc.
+   Each sync starts from an empty folder, so every run compiles these helpers again.
+
+Not done on purpose
+   No file was restored, no exclusion was added, Defender was not changed, no further rebuild.
+
+Not run
+   playback_acceptance, network_loss_acceptance, parts, queue, preload, stream_refresh,
+   stream_duration, search_and_play, app, and the restart case of ticket 074.
+
+Machine, before and after: the same
+   nvlddmkm total=35 latest=2026-12-29T00:20:54
+   LiveKernelReports files=1
+   no fmp.exe running, winpc lock released, no restart
