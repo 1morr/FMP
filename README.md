@@ -142,6 +142,7 @@ Written in Traditional Chinese; they describe the rewrite in `app/`.
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modules, dependency rules, technology |
 | [docs/design-brief.md](docs/design-brief.md) | What the product does and why |
 | [docs/tickets/](docs/tickets/), [docs/decisions/](docs/decisions/) | Tickets and decisions, one file each |
+| [docs/ISSUES.md](docs/ISSUES.md) | Known problems and where each one is scheduled |
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Verified facts, measurements, similar products |
 | [docs/development.md](docs/development.md) | Building and running the rewrite on each platform |
 | [GLOSSARY.md](GLOSSARY.md), [CHANGELOG.md](CHANGELOG.md), [AGENTS.md](AGENTS.md) | Terms, changes, notes for agents |
