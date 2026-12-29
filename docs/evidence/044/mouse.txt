@@ -1,0 +1,28 @@
+=== start 2026-12-29T16:30:49
+16:30:50.3 idle 94.078s
+16:31:03.8 raised=True
+16:31:04.9 scale 1.5 window 15,15 1920x1080 zoomed=False
+16:31:05.1 blank at x=781.49999999999995 gap=179.6666666666667
+16:31:05.2 A0 playing 2840/180480 view=1265x713
+16:31:06.3 A1 hover cursor=left-right playing 3920/180480 view=1265x713
+16:31:07.7 A2 click expect about 0.782 of the track: playing 141772/180480 view=1265x713
+16:31:08.7 A3 dragging cursor=hand playing 142781/180480 view=1265x713
+16:31:09.5 A4 released expect about 0.602: playing 109265/180480 view=1265x713
+16:31:10.5 A5 left cursor=hand
+16:31:11.3 B hover caption 0
+16:31:12.1 B hover caption 2
+16:31:15.0 B2 rested on maximize, foreground is fmp: True
+16:31:18.3 B3 maximize: 15,15 1920x1080 zoomed=False -> -11,-11 3862x2110 zoomed=True playing 118055/180480 view=2560x1392
+16:31:21.3 B4 restore: 15,15 1920x1080 zoomed=False
+16:31:24.2 B5 drag strip by 90,60: 15,15 1920x1080 zoomed=False -> 99,71 1920x1080 zoomed=False
+16:31:25.4 B5b a click after dragging still reaches the app: playing 141615/180480 view=1265x713
+16:31:26.9 B6 double click: -11,-11 3862x2110 zoomed=True
+16:31:28.4 B7 double click again: 99,71 1920x1080 zoomed=False
+16:31:30.7 B8 right edge by -120 cursor=left-right: 99,71 1920x1080 zoomed=False -> 99,71 1800x1080 zoomed=False
+16:31:32.9 B9 top edge by 45 cursor=up-down: 99,71 1800x1080 zoomed=False -> 99,116 1800x1035 zoomed=False
+16:31:35.2 B10 corner far in cursor=diagonal: 99,116 1800x1035 zoomed=False -> 99,116 1102x851 zoomed=False client=720x560 playing 151462/180480 view=720x560
+16:31:36.6 B11 minimize: iconic=True playing 151982/180480 view=720x560
+16:31:39.6 B11b still playing while minimized: playing 151982/180480 view=720x560
+16:31:40.9 B12 restored iconic=False
+16:31:41.8 B13 close: exited=True code=0
+=== done 2026-12-29T16:31:41

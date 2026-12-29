@@ -12,7 +12,7 @@ import '../../test/support/fragmented_mp4.dart';
 ///
 /// 只聽 127.0.0.1。排行榜、搜尋（每次 20 首）、分 P、影片資訊、playurl、封面都
 /// 有；音訊是無聲的 fragmented MP4，網址照 CDN 的規矩：沒帶 Referer 與瀏覽器的
-/// User-Agent 就回 403。
+/// User-Agent，或 `Range` 沒寫結尾，就回 403。
 class FakeBilibili extends HttpOverrides {
   FakeBilibili._(this._server) {
     _server.listen((r) => unawaited(_handle(r).catchError((Object _) {})));
@@ -133,27 +133,24 @@ class FakeBilibili extends HttpOverrides {
   Future<void> _audio(HttpRequest request) async {
     final response = request.response;
     final headers = request.headers;
-    if (headers.value('referer') != 'https://www.bilibili.com' ||
+    // 沒寫結尾的 Range 也是 403，像它的 Akamai。
+    final range = RegExp(r'^bytes=(\d+)-(\d+)$')
+        .firstMatch(headers.value('range') ?? '');
+    if (range == null ||
+        headers.value('referer') != 'https://www.bilibili.com' ||
         !(headers.value('user-agent') ?? '').startsWith('Mozilla/')) {
       response.statusCode = HttpStatus.forbidden;
       return response.close();
     }
     final bytes = _file.bytes;
-    final range = RegExp(r'^bytes=(\d+)-(\d*)$')
-        .firstMatch(headers.value('range') ?? '');
-    final first = int.parse(range?[1] ?? '0');
-    final last = min(
-      int.tryParse(range?[2] ?? '') ?? bytes.length - 1,
-      bytes.length - 1,
-    );
-    if (range != null) {
-      response.statusCode = HttpStatus.partialContent;
-      response.headers.set(
+    final first = int.parse(range[1]!);
+    final last = min(int.parse(range[2]!), bytes.length - 1);
+    response
+      ..statusCode = HttpStatus.partialContent
+      ..headers.set(
         HttpHeaders.contentRangeHeader,
         'bytes $first-$last/${bytes.length}',
-      );
-    }
-    response
+      )
       ..headers.contentType = ContentType('video', 'mp4')
       ..headers.set(HttpHeaders.acceptRangesHeader, 'bytes')
       ..contentLength = last - first + 1
