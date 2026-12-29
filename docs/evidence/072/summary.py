@@ -1,9 +1,11 @@
 """把 lab.dart 的 JSON 行整理成表。python3 -I summary.py <檔…>
 
 作廢的不算，但列出作廢幾次。每列是中位數（最低–最高）：
-  gpu    這個 App 用掉的 GPU 時間佔比
-  work   換算成 GPU 全速時的佔比：gpu × 平均時脈 ÷ 1735 MHz，去掉時脈高低的影響
-  frame  每一格的 GPU 工作量，單位百萬個時脈週期
+  gpu    這個 App 用掉的 GPU 時間佔比；比較各開關看這一欄
+  work   gpu × 平均時脈 ÷ 1735 MHz
+  frame  每一格的 GPU 時脈週期，單位百萬
+  work 與 frame 跟著時脈變（slope.py：時脈高一成，每格週期數也高約一成，每格 GPU 時間
+  幾乎不變），不是工作量，不能拿來說哪一項佔多少
   mW     整台機器的 GPU 耗電（含別的程式與 WindowServer）；讀到 0 的是系統還沒更新，不算
 """
 import json, statistics as st, sys
@@ -40,7 +42,7 @@ for (app, name), rs in groups.items():
     print(f"| {app} | {name} | {len(ok)}（{bad}） | {c('gpu')} | {c('work')} | {c('fps', 0)} | {c('frame', 2)} | {c('mhz', 0)} | {c('mW', 0)} | {sum(o['slow'] for o in ok)} | {c('load')} |")
 
 # 同一輪裡和 base 相減（配對），時脈與背景的飄移比較小
-print('\n和同一輪 base 的差（配對，work 百分點；frame 是百萬週期）\n')
+print('\n和同一輪 base 的差（配對，gpu、work 是百分點，frame 是百萬週期；看 gpu，另外兩欄跟著時脈變）\n')
 print('| app | 段落 | 輪數 | gpu 差 | work 差 | frame 差 |\n| --- | --- | --- | --- | --- | --- |')
 for (app, name), rs in groups.items():
     if name == 'base':
