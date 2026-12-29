@@ -38,7 +38,7 @@ Future<void> showTrackInfo(BuildContext context, Track track) {
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: context.fmpColors.scrim,
       transitionDuration: FmpMotion.fast,
-      transitionBuilder: (context, animation, _, child) => FadeTransition(
+      transitionBuilder: (context, animation, _, child) => GlassFade(
         key: const Key('track-info-fade'),
         opacity: CurvedAnimation(parent: animation, curve: FmpMotion.outCurve),
         child: child,

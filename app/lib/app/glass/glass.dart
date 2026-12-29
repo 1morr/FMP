@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/glass/glass_effect.dart';
 import 'package:fmp/app/theme/theme.dart';
@@ -53,9 +54,18 @@ enum GlassVariant {
     ),
   ),
 
-  /// 承載文字的浮層：選單、sheet、對話框、警示框、提示。不折射，每一級
-  /// 都一樣厚（minimal 時一樣是實心）。
-  thick(_VariantSpec(refracts: false, liteBlur: 28));
+  /// 承載文字的浮層：選單、sheet、對話框、警示框、提示。填色固定、模糊得多，
+  /// 字壓在什麼封面上都讀得到。
+  thick(
+    _VariantSpec(
+      bezel: (.42, 18),
+      bend: (.7, 30),
+      blur: 13,
+      saturation: 1.7,
+      dispersion: 1.2,
+      liteBlur: 28,
+    ),
+  );
 
   const GlassVariant(this._spec);
 
@@ -74,19 +84,15 @@ class _GlowSpec {
 /// 跟深淺色走。
 class _VariantSpec {
   const _VariantSpec({
-    this.refracts = true,
-    this.bezel = (0, 0),
-    this.bend = (0, 0),
-    this.blur = 0,
-    this.saturation = 1,
-    this.dispersion = 0,
+    required this.bezel,
+    required this.bend,
+    required this.blur,
+    required this.saturation,
+    required this.dispersion,
     required this.liteBlur,
     this.adaptive = false,
     this.glow = const _GlowSpec(depth: 12, intensity: .13),
   });
-
-  /// false 時折射級也畫 lite glass。
-  final bool refracts;
 
   /// 會彎的邊緣有多寬、最外緣把底下的東西移多遠：都是（短邊的比例, 上限），
   /// 邏輯像素。
@@ -146,6 +152,22 @@ class GlassStage extends StatelessWidget {
     ),
     child: child,
   );
+}
+
+/// 讓底下的 [Glass] 淡入淡出（[FadeTransition] 的用法）。玻璃不能放進
+/// `Opacity`：那會先畫在一張空的圖上，折射與模糊讀不到底下的畫面，淡完那一刻才
+/// 跳出來。這裡把進度交給玻璃，填色、折射、邊光、陰影與內容一起淡。[child] 看得到
+/// 的東西都要在 [Glass] 裡面。
+class GlassFade extends InheritedWidget {
+  const GlassFade({super.key, required this.opacity, required super.child});
+
+  final Animation<double> opacity;
+
+  static Animation<double>? _of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<GlassFade>()?.opacity;
+
+  @override
+  bool updateShouldNotify(GlassFade old) => old.opacity != opacity;
 }
 
 /// 浮在內容上的玻璃（根目錄 `DESIGN.md` 第 6 節）。三級都藏在這個元件後面：
@@ -230,6 +252,25 @@ class _GlassState extends ConsumerState<Glass> {
     _Palette palette, {
     required double? onDark,
   }) {
+    final fade = GlassFade._of(context);
+    if (fade == null) {
+      return _faded(context, tier, palette, onDark: onDark, fade: null);
+    }
+    return AnimatedBuilder(
+      animation: fade,
+      builder: (context, _) =>
+          _faded(context, tier, palette, onDark: onDark, fade: fade),
+    );
+  }
+
+  Widget _faded(
+    BuildContext context,
+    GlassTier tier,
+    _Palette palette, {
+    required double? onDark,
+    required Animation<double>? fade,
+  }) {
+    final shown = (fade?.value ?? 1).clamp(0.0, 1.0);
     final spec = widget.variant._spec;
     final theme = Theme.of(context);
     final base = context.fmpColors;
@@ -255,13 +296,19 @@ class _GlassState extends ConsumerState<Glass> {
         child: content,
       );
     }
+    if (fade != null) {
+      content = FadeTransition(opacity: fade, child: content);
+    }
     // 深色側欄的邊是一條均勻的細線，不畫粗細不一的邊光（決定 0137）。
     final flatEdge =
         widget.variant == GlassVariant.side &&
         theme.brightness == Brightness.dark;
 
     return CustomPaint(
-      painter: _ShadowPainter(cornerRadius, palette.shadow),
+      painter: _ShadowPainter(cornerRadius, [
+        for (final shadow in palette.shadow)
+          shadow.copyWith(color: _dim(shadow.color, shown)),
+      ]),
       child: ClipRRect(
         clipper: _RRectClipper(cornerRadius),
         child: Stack(
@@ -275,6 +322,7 @@ class _GlassState extends ConsumerState<Glass> {
                   onDark,
                   _clampRadius(cornerRadius, box.biggest),
                   box.biggest.shortestSide,
+                  shown,
                 ),
               ),
             ),
@@ -285,7 +333,9 @@ class _GlassState extends ConsumerState<Glass> {
                     ? DecoratedBox(
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(cornerRadius),
-                          border: Border.all(color: const Color(0x14FFFFFF)),
+                          border: Border.all(
+                            color: _dim(const Color(0x14FFFFFF), shown),
+                          ),
                         ),
                       )
                     : CustomPaint(
@@ -294,7 +344,8 @@ class _GlassState extends ConsumerState<Glass> {
                           light: palette.rimLight,
                           white: palette.rimWhite,
                           // 實心底上只留淡淡一道。
-                          strength: tier == GlassTier.minimal ? .4 : 1,
+                          strength:
+                              shown * (tier == GlassTier.minimal ? .4 : 1),
                           glow: spec.glow,
                         ),
                       ),
@@ -313,17 +364,23 @@ class _GlassState extends ConsumerState<Glass> {
     double? onDark,
     double cornerRadius,
     double shortSide,
+    double shown,
   ) {
-    if (tier == GlassTier.minimal) return ColoredBox(color: minimalFill);
+    if (tier == GlassTier.minimal) {
+      return ColoredBox(color: _dim(minimalFill, shown));
+    }
     // 播放頁的底是平滑的色場，折射與模糊看不出來：只疊那層薄填色。
     if (widget.variant == GlassVariant.clear) {
-      return ColoredBox(color: palette.clearFill);
+      return ColoredBox(color: _dim(palette.clearFill, shown));
     }
     if (widget.still) {
       return ColoredBox(
-        color: Color.alphaBlend(
-          palette.fillOf(widget.variant),
-          context.fmpColors.bg,
+        color: _dim(
+          Color.alphaBlend(
+            palette.fillOf(widget.variant),
+            context.fmpColors.bg,
+          ),
+          shown,
         ),
       );
     }
@@ -332,18 +389,26 @@ class _GlassState extends ConsumerState<Glass> {
     final shape = lg.LiquidGlassShape.roundedRectangle(
       cornerRadius: cornerRadius,
     );
-    if (tier == GlassTier.standard || !spec.refracts) {
+    if (tier == GlassTier.standard) {
       return lg.LiquidGlassLite(
         shape: shape,
         // 邊光由 [_RimPainter] 畫，關掉套件自己的。
         borderAlpha: 0,
-        blur: spec.liteBlur,
-        color: spec.adaptive
-            ? Color.lerp(palette.liteOnLight, palette.liteOnDark, onDark ?? 1)!
-            : fill,
+        blur: spec.liteBlur * shown,
+        color: _dim(
+          spec.adaptive
+              ? Color.lerp(
+                  palette.liteOnLight,
+                  palette.liteOnDark,
+                  onDark ?? 1,
+                )!
+              : fill,
+          shown,
+        ),
       );
     }
-    return lg.LiquidGlassLens(
+    final lens = lg.LiquidGlassLens(
+      opacity: shown,
       style: lg.LiquidGlassStyle(
         shape: shape,
         // 邊光由 [_RimPainter] 畫，關掉套件自己的。
@@ -360,8 +425,15 @@ class _GlassState extends ConsumerState<Glass> {
         color: fill,
       ),
     );
+    // 浮層可能疊在別的玻璃或面板上：自己讀畫面，不用 [GlassStage] 共用的那一次。
+    return widget.variant == GlassVariant.thick
+        ? lg.LiquidGlassBatch.exclude(child: lens)
+        : lens;
   }
 }
+
+Color _dim(Color color, double shown) =>
+    shown == 1 ? color : color.withValues(alpha: color.a * shown);
 
 /// 玻璃自己的色值（根目錄 `DESIGN.md` 6.2、6.4、6.6）；實心底與字色在主題的
 /// [FmpColors]。
@@ -391,7 +463,8 @@ class _Palette {
     liteOnLight: Color.fromRGBO(22, 23, 24, .72),
     sideFill: Color.fromRGBO(25, 26, 27, .62),
     clearFill: Color.fromRGBO(255, 255, 255, .11),
-    thickFill: Color.fromRGBO(34, 36, 37, .68),
+    // 再薄，壓在全白的封面上時，亮起的那一列與提示的按鈕就過不了 4.5。
+    thickFill: Color.fromRGBO(34, 36, 37, .74),
     rimLight: 1.8,
     rimWhite: .34,
     shadow: [
@@ -509,7 +582,7 @@ class _ShadowPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ShadowPainter old) =>
-      old.radius != radius || old.shadows != shadows;
+      old.radius != radius || !listEquals(old.shadows, shadows);
 }
 
 /// 邊光（根目錄 `DESIGN.md` 6.4）：光從左上來，左上那道最亮，右下是它的七成；

@@ -5,13 +5,13 @@ import 'package:flutter/foundation.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/ui/common/confirm_dialog.dart';
 import 'package:fmp/ui/common/fmp_button.dart';
-import 'package:fmp/ui/common/glass_menu.dart';
 import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/now_playing/now_playing.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
@@ -316,21 +316,8 @@ void main() {
       open(context);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
-      return tester.widget<FadeTransition>(find.byKey(fade)).opacity.value;
+      return tester.widget<GlassFade>(find.byKey(fade)).opacity.value;
     }
-
-    testWidgets('a glass menu fades in over its full duration', (tester) async {
-      final opacity = await overlayOpacityHalfway(
-        tester,
-        (context) => showGlassMenu<int>(
-          context: context,
-          at: const Offset(20, 20),
-          entries: const [GlassMenuItem(value: 1, label: 'One')],
-        ),
-        const Key('menu-fade'),
-      );
-      expect(opacity, inExclusiveRange(0, 1));
-    });
 
     testWidgets('a confirm dialog fades in over its full duration', (
       tester,

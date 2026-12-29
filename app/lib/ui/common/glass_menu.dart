@@ -40,7 +40,8 @@ class GlassMenuItem<T> extends GlassMenuEntry<T> {
   /// 桌面列尾的鍵盤提示（`.k`）。
   final String? shortcut;
 
-  /// 會刪掉東西的動作：`--danger` 字色。
+  /// 會刪掉東西的動作：圖示是 `--danger`。字照常，紅字壓在很亮或很暗的封面上
+  /// 讀不清楚。
   final bool destructive;
 
   /// 停用時 40% 透明、點不了。
@@ -61,27 +62,28 @@ double glassMenuWidth({required bool touch}) => touch ? 252 : 236;
 /// 〈選單〉）：厚玻璃、跟主題走；觸控與滑鼠兩種密度照 `platform/` 的密度。
 /// 選了回傳那個項目的值，點外面或按 Esc 回傳 null。方向鍵移動、↩ 選取。用鍵盤
 /// 打開時先亮一項；用滑鼠或手指打開時什麼都不亮（和 macOS 原生的選單一樣）。
+/// 從 [origin] 長出來、縮回去（全域座標，不給就是 [at]）；減少動態效果時直接
+/// 出現與消失。
 /// [header] 是頂端的摘要（`.mh`：動作作用在哪首曲目），下面接一條細分隔。
 Future<T?> showGlassMenu<T>({
   required BuildContext context,
   required Offset at,
+  Offset? origin,
   required List<GlassMenuEntry<T>> entries,
   Widget? header,
 }) {
   final touch = FormFactor.of(context).density == Density.touch;
   final byKeyboard = _openingKeyPressed();
-  // 減少動態效果時淡入照原本的時長（DESIGN.md〈狀態變化對照〉）。
+  final reduced = FmpMotion.reduced(context);
   return Navigator.of(context, rootNavigator: true).push(
     PreservedDialogRoute<T>(
       barrierDismissible: true,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: const Color(0x00000000),
-      transitionDuration: FmpMotion.fast,
-      transitionBuilder: (context, animation, _, child) => FadeTransition(
-        key: const Key('menu-fade'),
-        opacity: animation,
-        child: child,
-      ),
+      transitionDuration: reduced ? Duration.zero : FmpMotion.menuOpen,
+      closeDuration: reduced ? Duration.zero : FmpMotion.menuClose,
+      transitionBuilder: (context, animation, _, child) =>
+          _Grow(animation: animation, origin: origin ?? at, child: child),
       pageBuilder: (context, _, _) => CustomSingleChildLayout(
         delegate: _MenuPosition(at),
         child: _CloseOnResize(
@@ -93,6 +95,63 @@ Future<T?> showGlassMenu<T>({
           ),
         ),
       ),
+    ),
+  );
+}
+
+/// 選單的過場：以 [origin] 為原點放大到原本的大小，關的時候縮回去。[child] 鋪滿
+/// 整個視窗，所以 [origin] 就是它的座標。
+class _Grow extends StatefulWidget {
+  const _Grow({
+    required this.animation,
+    required this.origin,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final Offset origin;
+  final Widget child;
+
+  @override
+  State<_Grow> createState() => _GrowState();
+}
+
+class _GrowState extends State<_Grow> {
+  /// 剛出現時的大小（比例）。
+  static const _from = .2;
+
+  // 開到一半就關時，[CurvedAnimation] 沿著原本的曲線退回去，不會跳。
+  late final _size = CurvedAnimation(
+    parent: widget.animation,
+    curve: FmpMotion.springCurve,
+    reverseCurve: FmpMotion.morphCurve.flipped,
+  );
+  late final _fade = CurvedAnimation(
+    parent: widget.animation,
+    curve: const Interval(0, .3),
+    reverseCurve: const Interval(0, .7),
+  );
+
+  @override
+  void dispose() {
+    _size.dispose();
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => GlassFade(
+    opacity: _fade,
+    child: AnimatedBuilder(
+      animation: _size,
+      builder: (context, child) => Transform.scale(
+        key: const Key('menu-grow'),
+        scale: _from + (1 - _from) * _size.value,
+        alignment: Alignment.topLeft,
+        origin: widget.origin,
+        child: child,
+      ),
+      child: widget.child,
     ),
   );
 }
@@ -349,7 +408,12 @@ class _ItemState<T> extends State<_Item<T>> {
     }
   }
 
-  void _choose() => Navigator.of(context).pop(widget.item.value);
+  /// 連點時第二下已經在關了：再關一次會把底下的頁面也關掉。
+  void _choose() {
+    if (ModalRoute.isCurrentOf(context) ?? false) {
+      Navigator.of(context).pop(widget.item.value);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -357,13 +421,8 @@ class _ItemState<T> extends State<_Item<T>> {
     final touch = widget.touch;
     final colors = context.fmpColors;
     final lit = _highlighted && item.enabled;
-    // 桌面滑過是強調色實心底；觸控是 `--glass-press`。
-    final ink = lit && !touch
-        ? colors.accentInk
-        : item.destructive
-        ? colors.danger
-        : colors.glassInk;
-    final ink2 = lit && !touch ? colors.accentInk : colors.glassInk2;
+    // 亮起來的底比較淺，次要的字跟著用主要的字色才讀得清楚。
+    final ink2 = lit ? colors.glassInk : colors.glassInk2;
     final iconSize = touch ? 20.0 : 15.0;
     final glyph = switch (item.checked) {
       true => FmpIcons.check,
@@ -375,7 +434,7 @@ class _ItemState<T> extends State<_Item<T>> {
         : FmpIcon(
             glyph,
             size: iconSize,
-            color: item.destructive && !(lit && !touch) ? colors.danger : ink2,
+            color: item.destructive ? colors.danger : ink2,
           );
     final title = Text(
       item.label,
@@ -383,7 +442,7 @@ class _ItemState<T> extends State<_Item<T>> {
         fontSize: touch ? 16 : 13,
         height: touch ? 21 / 16 : 17 / 13,
         letterSpacing: 0,
-        color: ink,
+        color: colors.glassInk,
       ),
     );
     final label = Expanded(
@@ -454,20 +513,27 @@ class _ItemState<T> extends State<_Item<T>> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: item.enabled ? _choose : null,
-            child: Container(
-              constraints: BoxConstraints(minHeight: touch ? 44 : 28),
-              // 觸控的選單上下留 6、圓角 22：亮起來的那塊左右也留 6，圓角同心。
-              margin: EdgeInsets.symmetric(horizontal: touch ? 6 : 0),
-              padding: EdgeInsets.symmetric(horizontal: touch ? 10 : 9),
-              decoration: BoxDecoration(
-                color: !lit
-                    ? null
-                    : touch
-                    ? colors.glassPress
-                    : colors.accentFill,
-                borderRadius: BorderRadius.circular(touch ? 16 : 8),
+            // 亮起來的那塊是半透明的，玻璃與底下的顏色照樣透得出來。
+            child: PreservedTweenBuilder(
+              value: lit ? 1.0 : 0.0,
+              duration: FmpMotion.fast,
+              lerp: (a, b, t) => a + (b - a) * t,
+              builder: (context, shown, child) => Container(
+                constraints: BoxConstraints(minHeight: touch ? 44 : 28),
+                // 觸控的選單上下留 6、圓角 22：亮起來的那塊左右也留 6，圓角同心。
+                margin: EdgeInsets.symmetric(horizontal: touch ? 6 : 0),
+                padding: EdgeInsets.symmetric(horizontal: touch ? 10 : 9),
+                decoration: BoxDecoration(
+                  color: shown == 0
+                      ? null
+                      : colors.glassPress.withValues(
+                          alpha: colors.glassPress.a * shown,
+                        ),
+                  borderRadius: BorderRadius.circular(touch ? 16 : 8),
+                ),
+                alignment: Alignment.centerLeft,
+                child: child,
               ),
-              alignment: Alignment.centerLeft,
               child: row,
             ),
           ),

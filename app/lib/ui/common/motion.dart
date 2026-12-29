@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/ui/common/inert.dart';
 import 'package:material_ui/material_ui.dart';
@@ -193,9 +194,13 @@ class AppearSwitcher extends StatelessWidget {
     required this.child,
     this.rise = 20,
     this.alignment = Alignment.bottomCenter,
+    this.glass = false,
   });
 
   final Widget? child;
+
+  /// [child] 看得到的東西都在一塊玻璃裡：用 [GlassFade] 淡，途中照樣折射。
+  final bool glass;
   final double rise;
   final AlignmentGeometry alignment;
 
@@ -203,17 +208,19 @@ class AppearSwitcher extends StatelessWidget {
   Widget build(BuildContext context) {
     final rise = FmpMotion.reduced(context) ? 0.0 : this.rise;
     return PreservedSwitcher(
-      transition: (child, animation) => FadeTransition(
-        opacity: animation,
-        child: AnimatedBuilder(
+      transition: (child, animation) {
+        final moved = AnimatedBuilder(
           animation: animation,
           builder: (context, child) => Transform.translate(
             offset: Offset(0, (1 - animation.value) * rise),
             child: child,
           ),
           child: child,
-        ),
-      ),
+        );
+        return glass
+            ? GlassFade(opacity: animation, child: moved)
+            : FadeTransition(opacity: animation, child: moved);
+      },
       alignment: alignment,
       child: child,
     );
@@ -356,10 +363,17 @@ class PreservedDialogRoute<T> extends RawDialogRoute<T>
     super.barrierDismissible,
     super.barrierLabel,
     super.barrierColor,
+    this.closeDuration,
   });
+
+  /// 關掉的時長；null 是和打開一樣。
+  final Duration? closeDuration;
+
+  @override
+  Duration get reverseTransitionDuration => closeDuration ?? transitionDuration;
 }
 
-/// 手機從底部升起的 sheet（曲目 ⋮、曲目資訊）：morph 520 從底邊滑入；減少
+/// 手機從底部升起的 sheet（曲目 ⋮、曲目資訊）：[builder] 是一塊玻璃，morph 520 從底邊滑入；減少
 /// 動態效果時只淡入淡出（`DESIGN.md`〈狀態變化對照〉的浮層）。
 Future<T?> showBottomSheetRoute<T>(
   BuildContext context, {
@@ -374,7 +388,7 @@ Future<T?> showBottomSheetRoute<T>(
       transitionDuration: FmpMotion.morph,
       transitionBuilder: (context, animation, _, child) {
         if (reduced) {
-          return FadeTransition(
+          return GlassFade(
             key: const Key('sheet-fade'),
             opacity: CurvedAnimation(
               parent: animation,

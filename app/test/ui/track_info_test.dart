@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/app.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/core/errors/app_error.dart';
@@ -392,7 +393,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.byKey(const Key('sheet-slide')), findsNothing);
-      final fade = tester.widget<FadeTransition>(
+      final fade = tester.widget<GlassFade>(
         find.byKey(const Key('sheet-fade')),
       );
       expect(fade.opacity.value, inExclusiveRange(0, 1));

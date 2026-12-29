@@ -27,6 +27,7 @@ class Cover extends ConsumerWidget {
 
   /// 同一首歌較小的那張封面。[url] 還沒載入時，它要是已經在記憶體裡（播放列正
   /// 畫著）就先墊著，不露出底色：視窗變寬、右側面板剛出現時大封面不會先灰一格。
+  /// [url] 載入失敗時就用它；它也沒有或也失敗才是底色。
   final String? previewUrl;
   final double size;
   final double radius;
@@ -63,6 +64,7 @@ class Cover extends ConsumerWidget {
             child: crossFade
                 ? _CrossFadeCover(
                     url: url,
+                    fallbackUrl: previewUrl,
                     provider: (url) => _provider(load, url, pixels),
                     image: (url) => _image(load, pixels, url: url),
                   )
@@ -117,7 +119,7 @@ class Cover extends ConsumerWidget {
           : Stack(
               fit: StackFit.expand,
               children: [
-                if (url == this.url)
+                if (url == this.url || url == previewUrl)
                   if (_preview(load, context) case final preview?)
                     Image(
                       image: preview,
@@ -127,8 +129,14 @@ class Cover extends ConsumerWidget {
                 _FadeInOnce(url: url, ready: frame != null, child: child),
               ],
             ),
-      // 有 errorBuilder 時失敗不報成 Flutter 錯誤；留著底色。
-      errorBuilder: (_, _, _) => const SizedBox.expand(),
+      // 有 errorBuilder 時失敗不報成 Flutter 錯誤。
+      // 換成小的那張，照同樣的大小重新解碼（記憶體裡的可能小得多）；它也沒有時
+      // 留著底色。
+      errorBuilder: (_, _, _) =>
+          (url == this.url && url != previewUrl
+              ? _image(load, pixels, url: previewUrl)
+              : null) ??
+          const SizedBox.expand(),
     ),
   };
 }
@@ -174,16 +182,20 @@ class _FadeInOnceState extends State<_FadeInOnce> {
 }
 
 /// 換歌時的封面：新封面解碼出第一個 frame 才 out 280 交叉淡出（之前舊封面
-/// 完整留著，不先淡到底色）；已經在記憶體裡的直接換；新封面載入失敗才淡到
-/// 底色。減少動態效果時照樣。
+/// 完整留著，不先淡到底色）；已經在記憶體裡的直接換；新封面載入失敗就換成
+/// [fallbackUrl]，連它也沒有才淡到底色。減少動態效果時照樣。
 class _CrossFadeCover extends StatefulWidget {
   const _CrossFadeCover({
     required this.url,
+    required this.fallbackUrl,
     required this.provider,
     required this.image,
   });
 
   final String? url;
+
+  /// 同一首歌較小的那張（[Cover.previewUrl]）。
+  final String? fallbackUrl;
   final ImageProvider Function(String url) provider;
   final Widget? Function(String? url) image;
 
@@ -216,13 +228,25 @@ class _CrossFadeCoverState extends State<_CrossFadeCover> {
       _shown = url;
       return;
     }
-    var failed = false;
-    precacheImage(provider, context, onError: (_, _) => failed = true).then((
-      _,
-    ) {
+    _load(url, widget.fallbackUrl).then((loaded) {
       if (!mounted || generation != _generation) return;
-      setState(() => _shown = failed ? null : url);
+      setState(() => _shown = loaded);
     });
+  }
+
+  /// 載入 [url]，失敗就載入 [fallback]；回傳載好的那張，都失敗是 null。
+  Future<String?> _load(String url, String? fallback) async {
+    for (final candidate in [url, ?fallback]) {
+      if (!mounted) return null;
+      var failed = false;
+      await precacheImage(
+        widget.provider(candidate),
+        context,
+        onError: (_, _) => failed = true,
+      );
+      if (!failed) return candidate;
+    }
+    return null;
   }
 
   @override
