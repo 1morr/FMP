@@ -56,7 +56,8 @@ bool _isLocal(String pattern) {
 }
 
 /// 不是完整的 Public Suffix List，只擋常見的寫錯：`com.cn`、`co.uk` 這種兩段的
-/// 國家後綴，與大家共用的 CDN。
+/// 國家後綴，與大家共用的 CDN、儲存空間（它們底下的也算，例如
+/// `s3.amazonaws.com`）。
 bool _isShared(String base) {
   final labels = base.split('.');
   if (labels.length == 2 &&
@@ -83,16 +84,25 @@ bool _isShared(String base) {
     'amazonaws.com',
     'appspot.com',
     'azureedge.net',
+    'b-cdn.net',
+    'blogspot.com',
     'cloudfront.net',
+    'digitaloceanspaces.com',
     'edgekey.net',
     'edgesuite.net',
     'fastly.net',
+    'firebaseapp.com',
     'github.io',
     'googleapis.com',
+    'herokuapp.com',
     'myqcloud.com',
     'netlify.app',
     'pages.dev',
+    'qiniucdn.com',
+    'r2.dev',
     'vercel.app',
+    'web.app',
+    'windows.net',
     'workers.dev',
-  }.contains(base);
+  }.any((shared) => base == shared || base.endsWith('.$shared'));
 }

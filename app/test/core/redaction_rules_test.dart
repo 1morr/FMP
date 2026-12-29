@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/core/host_patterns.dart';
 import 'package:fmp/core/redaction/redact.dart';
@@ -116,6 +118,99 @@ void main() {
       'https://www.example.com/a?visitorData=FAKE&b=1',
       'https://www.example.com/a?visitorData=***&b=1',
     );
+  });
+
+  group('names written another way', () {
+    /// 遮完還是同樣形狀的 JSON，而且沒有假值。
+    void hidesJson(String name, String text) => test(name, () {
+      final once = redact(text, [google, netease]);
+      expect(once, isNot(contains('FAKE')));
+      expect(once, isNot(contains('192.0.2.1')));
+      expect(redact(once, [google, netease]), once);
+      Object? shape(Object? v) => switch (v) {
+        final Map<String, Object?> m => {
+          for (final e in m.entries) e.key: shape(e.value),
+        },
+        final String s when s.startsWith('{') => shape(jsonDecode(s)),
+        _ => '',
+      };
+      expect(shape(jsonDecode(once)).toString(), isNotEmpty);
+    });
+
+    hidesJson('a unicode escape in a key', r'{"visitor\u0044ata":"FAKE"}');
+    hidesJson('in a common key', r'{"access\u005ftoken":"FAKE","a":1}');
+    hidesJson(
+      'in a key inside a string',
+      r'{"body":"{\"visitor\\u0044ata\":\"FAKE\",\"a\":1}"}',
+    );
+    hidesJson(
+      'a value with quotes inside a string',
+      r'{"body":"{\"visitorData\":\"FA\\\"FAKE\",\"a\":1}"}',
+    );
+    hidesJson(
+      'an object inside a string',
+      r'{"body":"{\"visitorData\":{\"b\":[\"FAKE\"]},\"a\":1}"}',
+    );
+    hidesJson(
+      'two strings deep',
+      r'{"a":"{\"b\":\"{\\\"visitorData\\\":\\\"FAKE\\\"}\"}"}',
+    );
+    hidesJson(
+      'escapes in a url',
+      r'{"url":"https:\u002F\u002Fa.googlevideo.com\u002Fv?i\u0070\u003d192.0.2.1'
+          r'\u0026i%64=FAKE\u003dFAKE\u0026s%69g=FAKE"}',
+    );
+    hidesJson(
+      'a signed path with escaped slashes',
+      r'{"url":"https:\u002F\u002Fm7.music.126.net\u002F2026\u002FFAKE\u002Fa.mp3"}',
+    );
+    hides(
+      'percent encoding in the query',
+      google,
+      '$media?%69d=FAKE&%49P=192.0.2.1&n=1',
+      '$media?%69d=***&%49P=***&n=1',
+    );
+    hides(
+      'percent encoding in the path',
+      google,
+      '$media/%69d/FAKE/a.m4a',
+      '$media/%69d/***/a.m4a',
+    );
+    hides(
+      'percent encoding in a field',
+      google,
+      'https://www.example.com/a?visitor%44ata=FAKE&b=1',
+      'https://www.example.com/a?visitor%44ata=***&b=1',
+    );
+    hides(
+      'percent encoding in a common name',
+      google,
+      'POST access%5Ftoken=FAKE&b=1',
+      'POST access%5Ftoken=***&b=1',
+    );
+  });
+
+  for (final equals in ['=', r'\u003d']) {
+    test('a bearer token behind $equals does not stay', () {
+      expect(
+        redact('auth_token${equals}Bearer FAKEFAKE next'),
+        isNot(contains('FAKE')),
+      );
+    });
+  }
+
+  test('long text does not make it slow', () {
+    for (final text in [
+      r'\u0041' * 20000,
+      r'\' * 20000,
+      '${' ' * 50000}=',
+      '%41' * 30000,
+      'a=' * 30000,
+    ]) {
+      final watch = Stopwatch()..start();
+      redact(text, [google, netease]);
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    }
   });
 
   test('rules never show what the common ones hide', () {

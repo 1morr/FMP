@@ -522,7 +522,12 @@ class RecordingHttp implements HttpClientAdapter {
         headers: {
           for (final MapEntry(:key, :value) in response.headers.entries)
             if (recordedHeaders.contains(key.toLowerCase()))
-              key.toLowerCase(): redact(value.join(', '), rules),
+              key.toLowerCase(): redact(
+                key.toLowerCase() == 'location'
+                    ? _absolute(options.uri, value.join(', '))
+                    : value.join(', '),
+                rules,
+              ),
         },
         body: redact(utf8.decode(body, allowMalformed: true), rules),
       ),
@@ -542,6 +547,12 @@ class RecordingHttp implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) => inner.close(force: force);
+}
+
+/// 轉址去哪，以 [from] 解析成絕對網址：遮蔽要看得到主機。解析不了的整個遮掉。
+String _absolute(Uri from, String location) {
+  final target = Uri.tryParse(location);
+  return target == null ? mask : '${from.resolveUri(target)}';
 }
 
 /// 打真實網路的 [RecordingHttp]，照 [manifest] 遮蔽，只給 `live` tag 的測試用。
@@ -620,7 +631,19 @@ List<String> unredactedValues(
     }
   }
 
-  walk(jsonDecode(source), '');
+  final json = jsonDecode(source);
+  walk(json, '');
+  // 相對的 `location` 看不出是哪台主機，宣告的遮蔽套不到它；錄製工具會先解析。
+  if (json case {'interactions': final List<dynamic> interactions}) {
+    for (final (i, interaction) in interactions.indexed) {
+      if (interaction
+          case {'response': {'headers': {'location': final String location}}}
+          when location != mask &&
+              !(Uri.tryParse(location)?.hasScheme ?? false)) {
+        found.add('interactions[$i].response.headers.location');
+      }
+    }
+  }
   final redacted = redact(source, rules);
   if (found.isEmpty && redacted != source) {
     // 遮蔽可能把多行的值換成一行，之後的行號就對不上，所以只報第一處。

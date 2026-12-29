@@ -152,29 +152,48 @@ class Upstream {
         );
         if (_dead case final dead?) throw dead;
         final length = _checkHead(response, at, url);
-        end = min(end ?? length - 1, length - 1);
-        // 不支援 Range 的伺服器一次給整個檔。
-        final stop = response.statusCode == HttpStatus.partialContent
-            ? min(asked, end)
-            : end;
-        onHead?.call(
-          UpstreamHead(length, response.headers.value('content-type')),
-        );
-        onHead = null;
-        await for (final chunk in response.timeout(_timings.answer)) {
+        int? stop;
+        var held = const <int>[];
+        await for (var chunk in response.timeout(_timings.answer)) {
+          if (chunk.isEmpty) continue;
+          if (held.isNotEmpty) {
+            chunk = [...held, ...chunk];
+          }
+          if (stop == null) {
+            // 要兩個位元組才認得出 UTF-16；只要一個時就看那一個。
+            if (at == 0 && chunk.length < 2 && min(asked, length - 1) > 0) {
+              held = chunk;
+              continue;
+            }
+            held = const [];
+            // 先看內容能不能用，才記下長度、告訴播放器：清單的長度記下去，之後備用
+            // 網址會被當成別的檔。
+            if (at == 0 && _isText(chunk)) {
+              throw const _Refused('it is a playlist', Unsupported());
+            }
+            _checkLength(length, url);
+            final whole = end = min(end ?? length - 1, length - 1);
+            // 不支援 Range 的伺服器一次給整個檔。
+            stop = response.statusCode == HttpStatus.partialContent
+                ? min(asked, whole)
+                : whole;
+            onHead?.call(
+              UpstreamHead(length, response.headers.value('content-type')),
+            );
+            onHead = null;
+          }
           _failures = _urlFailures = 0;
           _failing = null;
           _away = _refused = false;
-          if (at == 0 && chunk.isNotEmpty && _isText(chunk.first)) {
-            throw const _Refused('it is a playlist', Unsupported());
-          }
           final wanted = min(chunk.length, stop - at + 1);
           at += wanted;
           yield wanted == chunk.length ? chunk : chunk.sublist(0, wanted);
           // 給多了才中斷；剛好給完就讓它自己結束，連線留給下一段。
           if (wanted < chunk.length) break;
         }
-        if (at <= stop) throw const HttpException('closed early');
+        if (stop == null || at <= stop) {
+          throw const HttpException('closed early');
+        }
       } on _Refused catch (refused) {
         request?.abort();
         _refused = true;
@@ -199,7 +218,8 @@ class Upstream {
   /// 整個檔的長度與型別；要不到時丟的同 [read]。
   Future<UpstreamHead> head() async {
     late UpstreamHead head;
-    await read(0, last: 0, onHead: (h) => head = h).drain<void>();
+    // 兩個位元組：清單要這麼多才認得出來（[_isText]）。
+    await read(0, last: 1, onHead: (h) => head = h).drain<void>();
     return head;
   }
 
@@ -245,8 +265,20 @@ class Upstream {
   /// 音訊檔不會以這些位元組開頭；HLS（`#EXTM3U`）、DASH（`<?xml`、`<MPD`）與
   /// 其他文字清單會，前面可能有 BOM 或空白。播放器讀到清單會自己去連裡面的
   /// 網址，不經過這裡的檢查，所以不能交給它。不看 Content-Type：那是伺服器說的。
-  static bool _isText(int first) =>
-      const {0x23, 0x3c, 0x5b, 0xef, 0x20, 0x09, 0x0a, 0x0d}.contains(first);
+  static bool _isText(List<int> start) =>
+      const {
+        0x23,
+        0x3c,
+        0x5b,
+        0xef,
+        0x20,
+        0x09,
+        0x0a,
+        0x0d,
+        0xfe,
+      }.contains(start.first) ||
+      // UTF-16 的 BOM；MP3 與 AAC 也以 0xFF 開頭，第二個位元組不同。
+      start.length > 1 && start[0] == 0xff && start[1] == 0xfe;
 
   Future<HttpClientRequest> _connect(Uri url) {
     final opening = _client().getUrl(url);
@@ -260,7 +292,8 @@ class Upstream {
     );
   }
 
-  /// 檢查回應是不是從 [at] 開始的那段，回傳整個檔的長度。
+  /// 檢查回應是不是從 [at] 開始的那段，回傳它說的整個檔的長度；還沒看過內容，先
+  /// 不記（[_checkLength]）。
   int _checkHead(HttpClientResponse response, int at, Uri url) {
     final int length;
     switch (response.statusCode) {
@@ -287,8 +320,13 @@ class Upstream {
       default:
         throw const HttpException('unusable status');
     }
+    return length;
+  }
+
+  /// 記下長度；和之前的不一樣就不是同一個檔。
+  void _checkLength(int length, Uri url) {
     if (_length != null && _length != length) _otherFile(url);
-    return _length = length;
+    _length = length;
   }
 
   /// [url] 給的不是同一個檔，接不下去：備用的就換下一個網址。

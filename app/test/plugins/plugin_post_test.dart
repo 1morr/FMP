@@ -174,7 +174,8 @@ void main() {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json', Cookie: 'a=1',
-        Authorization: 'Basic x', Accept: 'text/html',
+        Authorization: 'Basic x', Accept: 'text/html', 'X-Auth-Key': 'k',
+        'X-Goog-Visitor-Id': 'v', 'User-Agent': 'Demo/1.0',
       },
       body: 'secret',
     }''';
@@ -203,15 +204,34 @@ void main() {
         expect(await send(post, http), 'network');
         expect(http.requests, hasLength(1));
       });
+
+      test('$status to another host fails without a body too', () async {
+        final http = redirecting(status, 'https://other.example.com/next');
+        expect(
+          await send(
+            "{ url: 'https://api.example.com/start', method: 'POST' }",
+            http,
+          ),
+          'network',
+        );
+        expect(http.requests, hasLength(1));
+      });
     }
 
-    test('to another host drops the credentials', () async {
+    test('to another host keeps only the plain headers', () async {
       final http = redirecting(302, 'https://other.example.com/next');
       expect(await send(post, http), '200 done');
       final headers = http.requests.last.headers;
       expect(headers['Accept'], 'text/html');
-      expect(headers, isNot(contains('Cookie')));
-      expect(headers, isNot(contains('Authorization')));
+      expect(headers['User-Agent'], 'Demo/1.0');
+      for (final name in [
+        'Cookie',
+        'Authorization',
+        'X-Auth-Key',
+        'X-Goog-Visitor-Id',
+      ]) {
+        expect(headers, isNot(contains(name)));
+      }
     });
 
     test('to a domain the manifest does not list is blocked', () async {

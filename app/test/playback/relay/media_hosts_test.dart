@@ -240,4 +240,56 @@ void main() {
       expect(got, isEmpty);
     });
   }
+
+  for (final hls in [false, true]) {
+    test('a main url that answers with a playlist hands over to the backup'
+        '${hls ? ', with HLS' : ''}', () async {
+      final playlist = await FakeCdn.start(utf8.encode('#EXTM3U\n'));
+      addTearDown(playlist.close);
+      final relayed = await open(
+        stream(
+          playlist.url(),
+          backups: [cdn.url('b')],
+          segmentBase: file.segmentBase,
+        ),
+        hls: hls,
+      );
+      if (hls) {
+        final init = file.segmentBase.initialization;
+        expect(
+          await get(relayed.url.resolve('init.mp4')),
+          file.bytes.sublist(init.first, init.last + 1),
+        );
+      } else {
+        final response = await (await player.getUrl(relayed.url)).close();
+        expect(response.contentLength, file.bytes.length);
+        final got = BytesBuilder(copy: false);
+        await response.forEach(got.add);
+        expect(got.takeBytes(), file.bytes);
+      }
+      expect(relayed.error, isNull);
+    });
+  }
+
+  for (final bom in [
+    [0xFF, 0xFE],
+    [0xFE, 0xFF],
+  ]) {
+    test('a UTF-16 manifest starting with $bom is refused', () async {
+      final manifest = await FakeCdn.start(
+        Uint8List.fromList([...bom, 0x3C, 0, 0x4D, 0]),
+      );
+      addTearDown(manifest.close);
+      final relayed = await open(stream(manifest.url()));
+      get(relayed.url).ignore();
+      expect(await relayed.broken, unplayable);
+    });
+  }
+
+  test('an MP3 frame is not taken for text', () async {
+    final body = Uint8List.fromList([0xFF, 0xFB, 0x90, 0, 1, 2, 3]);
+    final mp3 = await FakeCdn.start(body);
+    addTearDown(mp3.close);
+    expect(await get((await open(stream(mp3.url()))).url), body);
+  });
 }

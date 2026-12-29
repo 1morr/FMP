@@ -1,6 +1,5 @@
 import 'package:dio/dio.dart';
 import 'package:fmp/core/log/log.dart';
-import 'package:fmp/core/redaction/redact.dart';
 import 'package:fmp/plugins/src/manifest.dart';
 import 'package:fmp/plugins/src/plugin_error.dart';
 
@@ -9,7 +8,7 @@ import 'package:fmp/plugins/src/plugin_error.dart';
 /// - 只放行 https 的 443 埠，且主機要在插件 manifest 的 `domains` 裡；轉址由這裡逐跳
 ///   跟（最多 [maxRedirects] 次），每一跳都檢查，不讓 dio 自己跟到別的網域。
 /// - GET 與 POST，轉址時怎麼換方法照 Fetch 標準；POST 的內容只送到插件給的那台
-///   主機，憑證一類的 header 也不帶到別台。失敗不重送。
+///   主機，換主機時 header 只留 [plainHeaders]。失敗不重送。
 /// - 任何狀態碼都照實交回插件，由插件判斷（例如音源的限流碼）；連不上、
 ///   逾時才算失敗，丟 [PluginFailure]（代碼 `network`）。
 /// - 每個請求與失敗都經 [Log] 寫 log（不含 header 與內容），log 門面負責遮蔽（brief〈錯誤、log 與診斷〉）。
@@ -87,16 +86,18 @@ class HostNetwork {
       }
       if (next.host != uri.host) {
         _checkAllowed(plugin, next);
-        if (body != null) {
+        if (method == 'POST') {
           _log.warning(
-            'plugin ${plugin.id}: did not send the body on to ${next.host}',
+            'plugin ${plugin.id}: did not send the POST on to ${next.host}',
           );
           throw const PluginFailure(
             PluginErrorCode.network,
             'a POST was redirected to another host',
           );
         }
-        sent.removeWhere((name, _) => isSensitiveName(name));
+        sent.removeWhere(
+          (name, _) => !plainHeaders.contains(name.toLowerCase()),
+        );
       }
       uri = next;
     }
@@ -150,5 +151,15 @@ const _redirects = {301, 302, 303, 307, 308};
 
 /// 這兩種轉址照原本的方法與內容再送一次（RFC 9110 §15.4）。
 const _keepsMethod = {307, 308};
+
+/// 不會帶憑證、可以給別台主機的 header（小寫）：媒體請求與換主機的轉址只收這些。
+/// 用白名單：憑證的 header 名稱各家自訂，列不完。
+const plainHeaders = {
+  'user-agent',
+  'referer',
+  'origin',
+  'accept',
+  'accept-language',
+};
 
 const _managed = ['host', 'content-length', 'transfer-encoding', 'connection'];

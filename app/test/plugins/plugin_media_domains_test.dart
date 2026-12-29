@@ -112,6 +112,10 @@ void main() {
     'authorization',
     'Proxy-Authorization',
     'X-Csrf-Token',
+    'X-Auth-Key',
+    'hOsT',
+    'Range',
+    'X-Anything',
   ]) {
     test('a $header header: the track cannot be played', () async {
       await expectLater(
@@ -125,13 +129,14 @@ void main() {
     });
   }
 
-  test('Referer, Origin and User-Agent are kept', () async {
+  test('the headers a player may need are kept, in any case', () async {
     final s = await stream('''{
       url: 'https://a.cdn.example.com/x',
       headers: { Referer: 'https://www.example.com', Origin: 'https://e.com',
-                 'User-Agent': 'Mozilla/5.0' },
+                 'user-agent': 'Mozilla/5.0', ACCEPT: '*/*',
+                 'Accept-Language': 'en' },
     }''');
-    expect(s.headers, hasLength(3));
+    expect(s.headers, hasLength(5));
   });
 
   group('a manifest is not loaded', () {
@@ -142,6 +147,8 @@ void main() {
       ('with a public suffix', ['*.com.cn']),
       ('with another public suffix', ['*.co.uk']),
       ('with a shared CDN', ['*.akamaized.net']),
+      ('with a bucket host', ['*.s3.amazonaws.com']),
+      ('with a regional bucket host', ['*.s3.us-east-1.amazonaws.com']),
       ('with an IP address', ['127.0.0.1']),
       ('with a wildcard over an IP address', ['*.0.0.1']),
       ('with a local name', ['*.localhost']),

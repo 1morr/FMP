@@ -5,7 +5,6 @@ import 'package:fjs/fjs.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode, visibleForTesting;
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
-import 'package:fmp/core/redaction/redact.dart';
 import 'package:fmp/domain/audio_stream.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/domain/track_info.dart';
@@ -151,7 +150,7 @@ class Plugin {
   /// [ArgumentError]。
   ///
   /// 不在 [PluginManifest.mediaDomains] 的網址丟掉，用剩下的；一個都不剩，或
-  /// header 帶了登入憑證，就是這個插件播不了它，丟 [Unsupported]。
+  /// header 有 [plainHeaders] 以外的，就是這個插件播不了它，丟 [Unsupported]。
   Future<AudioStream> resolveStream(TrackRef ref) async {
     if (ref.pluginId != manifest.id) {
       throw ArgumentError.value(
@@ -182,7 +181,7 @@ class Plugin {
       if (urls.isEmpty) throw const Unsupported();
       final headers = json['headers'] as Map? ?? const {};
       for (final name in headers.keys) {
-        if (isSensitiveName(name as String)) {
+        if (!plainHeaders.contains((name as String).toLowerCase())) {
           _log.warning(
             'plugin ${manifest.id}: blocked a stream with a $name header',
           );

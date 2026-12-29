@@ -14,8 +14,8 @@
     "*.bilivideo.com",
     "upos-hz-mirrorakam.akamaized.net",
     "upos-bstar1-mirrorakam.akamaized.net",
-    "*.bilivideo.cn",
-    "*.mountaintoys.cn",
+    "*.mcdn.bilivideo.cn",
+    "*.edge.mountaintoys.cn",
     "*.nexusedgeio.com"
   ],
   "redact": {

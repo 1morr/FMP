@@ -56,8 +56,9 @@ declare const host: {
     /**
      * 欄位名照 Fetch API。連不上、逾時丟 PluginError('network')，宿主不重送。
      * 轉址照 Fetch：301、302、303 的 POST 改成不帶內容的 GET；307、308 照原樣
-     * 再送，但換了主機就丟 PluginError('network')。換主機時不帶 Cookie、
-     * Authorization 這類憑證。回應的 header（例如 Set-Cookie）不交給插件。
+     * 再送，但換了主機就丟 PluginError('network')，沒有內容也一樣。換主機時 header
+     * 只留 User-Agent、Referer、Origin、Accept、Accept-Language，其他的（Cookie、
+     * Authorization、X-Goog-Visitor-Id 等）都丟掉。回應的 header（例如 Set-Cookie）不交給插件。
      */
     request(req: HostHttpRequest): Promise<HostHttpResponse>;
   };
@@ -137,7 +138,11 @@ interface ResolveStreamResponse {
    * 失敗。
    */
   backupUrls?: string[];
-  /** 播放時請求 url 要帶的 header；帶登入憑證（Cookie、Authorization 等）這首就播不了。 */
+  /**
+   * 播放時請求 url 要帶的 header。只能是 User-Agent、Referer、Origin、Accept、
+   * Accept-Language（不分大小寫）；給了別的，例如 Cookie、Authorization，這首就
+   * 播不了。Range 由宿主加。
+   */
   headers?: Record<string, string>;
   /** 網址失效的時間（unix 毫秒）；不知道就不給。 */
   expiresAtMs?: number;

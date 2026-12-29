@@ -1043,6 +1043,8 @@ void main() {
 
     for (final url in [
       'https://someone-else.akamaized.net/a.m4s',
+      'https://other.bilivideo.cn/a.m4s',
+      'https://other.mountaintoys.cn/a.m4s',
       'https://192.0.2.1:9810/v1/resource/a.m4s',
       'http://upos-sz-mirrorcos.bilivideo.com/a.m4s',
       'http://127.0.0.1:8080/a.m4s',
