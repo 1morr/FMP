@@ -1,0 +1,26 @@
+== after 0 songs
+Physical footprint:         307.8M
+REGION TYPE                        SIZE     SIZE     SIZE     SIZE     SIZE     SIZE     SIZE    COUNT (non-coalesced)
+IOAccelerator (graphics)          47.6M    42.2M    42.2M       0K    2368K    39.9M       0K      403
+IOSurface                         44.1M    44.0M    44.0M       0K       0K    44.0M       0K       12
+Malloc Large (empty)              27.3M    27.3M    27.3M       0K       0K       0K       0K        3         see MALLOC ZONE table below
+Malloc Small                      67.3M    44.7M    44.7M       0K       0K       0K       0K       67         see MALLOC ZONE table below
+Malloc Small (empty)              20.7M    15.0M    15.0M       0K       0K       0K       0K       11         see MALLOC ZONE table below
+Untagged                          51.1M    49.4M    49.4M       0K       0K       0K       0K      109
+Untagged (media)                  10.0M      16K      16K       0K       0K       0K       0K        1
+owned unmapped                    7168K    7168K    7168K       0K       0K       0K       0K       14
+owned unmapped (graphics)         63.2M    60.2M    60.2M       0K       0K       0K       0K       73
+TOTAL                            389.2G   981.9M   315.1M       0K    2368K    84.1M       0K     8311
+== after 300 songs
+Physical footprint:         306.9M
+REGION TYPE                        SIZE     SIZE     SIZE     SIZE     SIZE     SIZE     SIZE    COUNT (non-coalesced)
+IOAccelerator (graphics)          53.2M    42.3M    42.3M       0K    2368K    40.0M       0K      444
+IOSurface                         44.1M    44.0M    44.0M       0K       0K    44.0M       0K       12
+Malloc Large (empty)              27.3M    27.3M    27.3M       0K       0K       0K       0K        3         see MALLOC ZONE table below
+Malloc Small                      71.3M    51.6M    51.6M       0K       0K       0K       0K       68         see MALLOC ZONE table below
+Malloc Small (empty)              24.7M    13.3M    13.3M       0K       0K       0K       0K       12         see MALLOC ZONE table below
+Untagged                          43.1M    41.9M    41.9M       0K       0K       0K       0K       93
+Untagged (media)                  10.0M      16K      16K       0K       0K       0K       0K        1
+owned unmapped                    7168K    7168K    7168K       0K       0K       0K       0K       14
+owned unmapped (graphics)         63.2M    60.2M    60.2M       0K       0K       0K       0K       73
+TOTAL                            389.2G   983.7M   314.5M       0K    2368K    84.1M       0K     8388

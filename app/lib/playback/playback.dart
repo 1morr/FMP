@@ -449,7 +449,16 @@ class Playback extends Notifier<PlaybackState?> {
         },
       );
       try {
-        stream = await _resolver.resolve(track);
+        stream = await _resolver.resolve(
+          track,
+          askAgain: () async {
+            // 已經換了一首、在等網路或按了暫停：不用再問。
+            bool wanted() => _isCurrent(generation) && _wantsToPlay;
+            if (!wanted()) return false;
+            if (!await _networkUp(track)) throw const NetworkAway();
+            return wanted();
+          },
+        );
       } catch (error, stackTrace) {
         return _onBroken(
           generation,
@@ -814,7 +823,7 @@ class Playback extends Notifier<PlaybackState?> {
     var current = state!;
     final track = current.track;
     switch (error) {
-      case AudioBackendError(networkAway: true):
+      case NetworkAway() || AudioBackendError(networkAway: true):
         break; // 開始等的時候記一筆。
       case AudioBackendError():
         // 只記 CDN 的主機，不記簽名網址。
@@ -828,7 +837,8 @@ class Playback extends Notifier<PlaybackState?> {
         _log.error(programErrorMessage, error: error, stackTrace: stackTrace);
     }
     if (!_wantsToPlay) return _putDown();
-    if (error is AudioBackendError && error.networkAway) {
+    if (error is NetworkAway ||
+        error is AudioBackendError && error.networkAway) {
       return _waitForNetwork(track, current.position);
     }
     if (error is NetworkError ||
