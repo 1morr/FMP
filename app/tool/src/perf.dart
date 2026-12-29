@@ -88,9 +88,13 @@ abstract final class PerfLimits {
   static const slowScrollFrames = 0;
 
   /// 換完 300 首後，回收過的 heap、malloc 與圖形加起來最多多幾 MB。正常是幾 MB，
-  /// 再加上時有時無的一張視窗畫布（15 MB）；每首漏 200 KB 是 60 MB，少一張畫布也
-  /// 還有 45。30 在兩者中間。
+  /// 每首漏 200 KB 是 60 MB，30 在兩者中間。視窗畫布的張數不在這個差裡：頭尾都等
+  /// 到只剩一張才讀（docs/evidence/issue-18）。
   static const memoryGrowth = 30.0;
+
+  /// 實體記憶體最多多幾 MB：寬的後備，抓直接向系統要頁、不經過上面三塊的。它本來
+  /// 就會跳，所以比正常的跳動寬（docs/evidence/issue-18）。
+  static const physicalGrowth = 50.0;
   static const fullScreenScrollGpu = 30.0;
 
   /// 首頁捲動的 GPU 要量幾次才判（決定 0157）。
@@ -195,9 +199,19 @@ List<PerfResult> judgePerf({
   return results;
 }
 
+/// 這一筆的 [key] 讀不讀得到。該在播的段落一定有畫面在動，CPU 與 GPU 也一定用掉
+/// 一點：一格都沒有、零或負的是沒讀到，拿去比只會更容易過。
+bool _unread(PerfSample sample, String key) {
+  final (value, fps) = (sample[key], sample['fps']);
+  if (value is! num || !value.isFinite || fps is! num) return true;
+  if (value < 0 || (value == 0 && (key == 'cpu' || key == 'gpu'))) return true;
+  return fps <= 0 && !pausedSegments.contains(sample['name']);
+}
+
 /// 一項的幾次合成一個結果。中位數只在每一次都算數時才拿來比，不會丟掉壞的那次、
-/// 用剩下的算：有一次沒有畫面或讀不到，整項 `VOID`；有一次沒在播、沒在捲，整項
-/// `FAIL`；不到 [times] 次，或數字太散（有東西在干擾），整項 `VOID`。
+/// 用剩下的算。有畫面而沒在播、沒在捲的只要一次，整項 `FAIL`，不管別次怎樣；再來
+/// 有一次沒有畫面或讀不到，整項 `VOID`；不到 [times] 次，或數字太散（有東西在
+/// 干擾），整項 `VOID`。
 PerfResult _judge(
   String title,
   List<PerfSample> samples, {
@@ -207,6 +221,19 @@ PerfResult _judge(
   required bool below,
   required int times,
 }) {
+  // 音源是本機的：播不下去是播放壞了，不是環境，所以是不過，不是不算。沒有畫面的
+  // 那次本來就捲不動，不拿它判不過。
+  final problems = [
+    for (final s in samples)
+      if (s['drawn'] == true && !_isOlder(s)) ?sampleProblem(s),
+  ];
+  if (problems.isNotEmpty) {
+    return PerfResult(
+      title,
+      PerfVerdict.fail,
+      '${problems.first} (${problems.length} of ${samples.length})',
+    );
+  }
   final hidden = samples.where((s) => s['drawn'] != true).length;
   if (hidden > 0) {
     return PerfResult(
@@ -216,7 +243,7 @@ PerfResult _judge(
       '(covered, or the display is off)',
     );
   }
-  if (samples.any((s) => s[key] == null)) {
+  if (samples.any((s) => _unread(s, key))) {
     return PerfResult(title, PerfVerdict.void_, 'it could not be read');
   }
   final values = [for (final s in samples) (s[key]! as num).toDouble()]..sort();
@@ -229,15 +256,6 @@ PerfResult _judge(
       '$limit ${_n(max)}$unit';
   if (samples.any(_isOlder)) {
     return PerfResult(title, PerfVerdict.void_, '$_older: $shown');
-  }
-  // 音源是本機的：播不下去是播放壞了，不是環境，所以是不過，不是不算。
-  final problems = [for (final s in samples) ?sampleProblem(s)];
-  if (problems.isNotEmpty) {
-    return PerfResult(
-      title,
-      PerfVerdict.fail,
-      '${problems.first} (${problems.length} of ${samples.length})',
-    );
   }
   if (samples.length < times) {
     return PerfResult(
@@ -260,7 +278,7 @@ PerfResult _judge(
 
 /// 換完歌還留著的記憶體多了多少：Dart heap、malloc 與圖形三塊，都是回收過垃圾、
 /// 只算還沒放掉的（怎麼讀在 `tool/perf/main.dart` 的 `_held`）。實體記憶體連放掉了
-/// 還沒還給系統的也算，靜止時就會跳幾十 MB，所以只列出來。
+/// 還沒還給系統的也算，所以另有一條寬的門檻，只用來抓三塊以外的。
 PerfResult _judgeMemory(PerfSample memory) {
   final songs = memory['songs']! as int;
   final title = '$songs songs in a row: memory growth';
@@ -272,7 +290,11 @@ PerfResult _judgeMemory(PerfSample memory) {
     );
   }
   final (before, after) = (memory['before'], memory['after']);
-  if (before is! Map || after is! Map || memory['played'] == null) {
+  if (before is! Map ||
+      after is! Map ||
+      before['canvases'] == null ||
+      after['canvases'] == null ||
+      memory['played'] == null) {
     return PerfResult(title, PerfVerdict.void_, _older);
   }
   final played = memory['played']! as int;
@@ -284,20 +306,35 @@ PerfResult _judgeMemory(PerfSample memory) {
     );
   }
   const parts = ['heap', 'malloc', 'graphics', 'physical'];
-  if (parts.any((part) => before[part] == null || after[part] == null)) {
+  bool read(Object? value) => value is num && value.isFinite && value > 0;
+  if (parts.any((part) => !read(before[part]) || !read(after[part]))) {
     return PerfResult(title, PerfVerdict.void_, 'it could not be read');
+  }
+  // 一張 15 MB：頭尾的張數不同，差出來的就不是換歌留下的。
+  final canvases = (before['canvases'], after['canvases']);
+  if (canvases != (1, 1)) {
+    return PerfResult(
+      title,
+      PerfVerdict.void_,
+      'read with ${canvases.$1} and ${canvases.$2} window canvases, '
+      'it has to be 1 and 1',
+    );
   }
   final [heap, malloc, graphics, physical] = [
     for (final part in parts) (after[part] as num) - (before[part] as num),
   ];
   // 判的就是印出來的那個數字。
-  final growth = ((heap + malloc + graphics) * 10).round() / 10;
+  double shown(num value) => (value * 10).round() / 10;
+  final growth = shown(heap + malloc + graphics);
+  final pages = shown(physical);
+  final ok =
+      growth <= PerfLimits.memoryGrowth && pages <= PerfLimits.physicalGrowth;
   return PerfResult(
     title,
-    growth <= PerfLimits.memoryGrowth ? PerfVerdict.pass : PerfVerdict.fail,
+    ok ? PerfVerdict.pass : PerfVerdict.fail,
     '${_n(growth)} MB (Dart ${_n(heap)}, malloc ${_n(malloc)}, '
     'graphics ${_n(graphics)}), limit ${_n(PerfLimits.memoryGrowth)} MB; '
-    'physical memory ${_n(physical)} MB, not judged',
+    'physical memory ${_n(pages)} MB, limit ${_n(PerfLimits.physicalGrowth)} MB',
   );
 }
 

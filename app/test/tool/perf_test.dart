@@ -45,20 +45,23 @@ void main() {
     for (final cpu in values) sample(name, cpu: cpu),
   ];
 
-  /// 一次讀數，MB：heap、malloc、圖形三塊；`physical` 只列出來，不判。
+  /// 一次讀數，MB：heap、malloc、圖形三塊與實體記憶體；`canvases` 是讀的時候有幾張
+  /// 視窗畫布。
   Map<String, num> reading(
     num heap,
     num malloc,
     num graphics, {
     num physical = 320,
+    int canvases = 1,
   }) => {
+    'canvases': canvases,
     'heap': heap,
     'malloc': malloc,
     'graphics': graphics,
     'physical': physical,
   };
 
-  final before = reading(18.6, 30.5, 63.3);
+  final before = reading(18.6, 30.5, 47.9);
 
   PerfSample memory(
     Map<String, num?> start,
@@ -265,6 +268,19 @@ void main() {
     expect(at(2), PerfVerdict.fail);
   });
 
+  test('playing without a single frame was not read', () {
+    for (final name in ['home_playing', 'player_playing', 'queue_scroll']) {
+      for (final result in judge([sample(name, fps: 0)])) {
+        expect(result.verdict, PerfVerdict.void_, reason: '$result');
+        expect(result.detail, contains('could not be read'));
+      }
+    }
+    // 暫停著、別的 App 在前面時，一格都不畫才是對的。
+    for (final name in ['player_paused', 'home_paused', 'away']) {
+      expect(judge([sample(name, fps: 0)]).single.verdict, PerfVerdict.pass);
+    }
+  });
+
   test('one slow frame while scrolling fails', () {
     PerfVerdict at(int slow) =>
         judge([sample('queue_scroll', slow: slow)]).single.verdict;
@@ -276,36 +292,58 @@ void main() {
     PerfResult of(Map<String, num?> end) =>
         judge([], changed: memory(before, end)).single;
 
-    test('one more window surface is not a leak', () {
-      final result = of(reading(19.2, 31.8, 78.7));
+    test('what one build normally adds passes', () {
+      final result = of(reading(19.2, 31.8, 47.9, physical: 335));
       expect(result.verdict, PerfVerdict.pass);
       expect(
         result.detail,
-        contains('17.3 MB (Dart 0.6, malloc 1.3, graphics 15.4)'),
+        contains('1.9 MB (Dart 0.6, malloc 1.3, graphics 0)'),
       );
     });
 
     test('200 KB a song fails, wherever it is held', () {
       for (final end in [
-        reading(78.6, 30.5, 63.3),
-        reading(18.6, 90.5, 63.3),
-        reading(18.6, 30.5, 123.3),
-        // 剛好少一張視窗畫布，也蓋不掉。
+        reading(78.6, 30.5, 47.9),
         reading(18.6, 90.5, 47.9),
+        reading(18.6, 30.5, 107.9),
+        reading(38.6, 50.5, 67.9),
       ]) {
         expect(of(end).verdict, PerfVerdict.fail, reason: '$end');
       }
     });
 
     test('the limit is 30 MB for the three together', () {
-      expect(of(reading(28.6, 40.5, 73.3)).verdict, PerfVerdict.pass);
-      expect(of(reading(29.6, 40.5, 73.3)).verdict, PerfVerdict.fail);
+      expect(of(reading(28.6, 40.5, 57.9)).verdict, PerfVerdict.pass);
+      expect(of(reading(29.6, 40.5, 57.9)).verdict, PerfVerdict.fail);
     });
 
-    test('physical memory is shown, not judged', () {
-      final result = of(reading(18.6, 30.5, 63.3, physical: 400));
-      expect(result.verdict, PerfVerdict.pass);
-      expect(result.detail, contains('physical memory 80 MB, not judged'));
+    test('a reading with spare window canvases does not count', () {
+      // 少兩張畫布（−30.7 MB）剛好蓋掉一半的漏。
+      final leaking = reading(18.6, 90.5, 47.9);
+      for (final (start, end) in [
+        (reading(18.6, 30.5, 78.6, canvases: 3), leaking),
+        (before, reading(18.6, 30.5, 63.3, canvases: 2)),
+        (before, reading(18.6, 30.5, 32.5, canvases: 0)),
+      ]) {
+        final result = judge([], changed: memory(start, end)).single;
+        expect(result.verdict, PerfVerdict.void_, reason: '$start $end');
+        expect(result.detail, contains('window canvases'));
+      }
+    });
+
+    test('pages from outside the three are caught by physical memory', () {
+      const limit = PerfLimits.physicalGrowth;
+      PerfResult at(double more) =>
+          of(reading(18.6, 30.5, 47.9, physical: 320 + more));
+      expect(at(limit).verdict, PerfVerdict.pass);
+      expect(at(limit + 1).verdict, PerfVerdict.fail);
+      expect(at(75.1).verdict, PerfVerdict.fail);
+      expect(at(75.1).detail, contains('physical memory 75.1 MB, limit'));
+      // 實體記憶體變少也不能抵掉三塊的漏。
+      expect(
+        of(reading(78.6, 30.5, 47.9, physical: 250)).verdict,
+        PerfVerdict.fail,
+      );
     });
 
     test('a part that could not be read does not count', () {
@@ -313,7 +351,14 @@ void main() {
         final result = of({...before, part: null});
         expect(result.verdict, PerfVerdict.void_);
         expect(result.detail, contains('could not be read'));
+        expect(of({...before, part: 0}).verdict, PerfVerdict.void_);
       }
+    });
+
+    test('a reading from before the canvases were counted is not judged', () {
+      final result = of({...before}..remove('canvases'));
+      expect(result.verdict, PerfVerdict.void_);
+      expect(result.detail, contains('older perf tool'));
     });
   });
 
@@ -397,6 +442,38 @@ void main() {
       final result = of([scroll(20), scroll(5, scrolled: 0), scroll(20)]);
       expect(result.verdict, PerfVerdict.fail);
       expect(result.detail, contains('1 of 3'));
+    });
+
+    test('a GPU number no scroll can have is one that was not read', () {
+      for (final gpu in [0.0, -4.0, double.nan]) {
+        final result = of([scroll(20), scroll(gpu), scroll(20)]);
+        expect(result.verdict, PerfVerdict.void_, reason: '$gpu');
+        expect(result.detail, contains('could not be read'));
+        // 另外兩次都超過門檻時，也不能靠它變成別的結果。
+        expect(
+          of([scroll(35), scroll(gpu), scroll(35)]).verdict,
+          PerfVerdict.void_,
+        );
+      }
+    });
+
+    test('a scroll without a single frame was not read', () {
+      final result = of([scroll(20), scroll(20)..['fps'] = 0, scroll(20)]);
+      expect(result.verdict, PerfVerdict.void_);
+      expect(result.detail, contains('could not be read'));
+    });
+
+    test('one that did not scroll fails, whatever happened to the others', () {
+      for (final other in [
+        scroll(null),
+        scroll(-1),
+        scroll(1, drawn: false),
+        scroll(20)..remove('wheel'),
+      ]) {
+        final result = of([scroll(5, scrolled: 0), other, scroll(20)]);
+        expect(result.verdict, PerfVerdict.fail, reason: '$other');
+        expect(result.detail, contains('the list moved'));
+      }
     });
 
     test('fewer than three never pass', () {

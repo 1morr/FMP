@@ -53,6 +53,31 @@ void leakNative(int bytes) {
   }
 }
 
+final _mmap = _process
+    .lookupFunction<
+      Pointer<Uint8> Function(Pointer<Void>, Size, Int32, Int32, Int32, Int64),
+      Pointer<Uint8> Function(Pointer<Void>, int, int, int, int, int)
+    >('mmap');
+
+/// 同 [leakNative]，但直接向系統要頁，不經過 `malloc`。
+void leakPages(int bytes) {
+  // PROT_READ | PROT_WRITE、MAP_PRIVATE | MAP_ANON
+  final block = _mmap(nullptr, bytes, 3, 0x1002, -1, 0);
+  if (block.address == -1) throw StateError('mmap failed');
+  for (var i = 0; i < bytes; i++) {
+    block[i] = i;
+  }
+}
+
+final _pressureRelief = _process
+    .lookupFunction<
+      Size Function(Pointer<Void>, Size),
+      int Function(Pointer<Void>, int)
+    >('malloc_zone_pressure_relief');
+
+/// 叫 `malloc` 把放掉的頁還給系統，實體記憶體才不會連它們一起算。
+void returnFreedPages() => _pressureRelief(nullptr, 0);
+
 typedef _Id = Pointer<Void>;
 final _msgSend = _process.lookup<Void>('objc_msgSend');
 final _getClass = _process
@@ -139,6 +164,30 @@ class MacWindow {
       .asFunction<
         void Function(_Id, _Id, double, double, double, double, bool)
       >()(_window, _sel('setFrame:display:'), x, 0, width, height, true);
+
+  /// Flutter 替這個視窗留著幾張畫布：畫面上的，加上輪流用的。一直在畫時是 2 到 4
+  /// 張，停畫 1 秒後引擎清到只剩畫面上那張。引擎沒有公開這個數字；升級後若拿掉，會
+  /// 丟錯，量測就不會過。
+  int get canvases {
+    final view = _own(_object(_window, 'contentViewController'), 'flutterView');
+    final surfaces = _own(view, 'surfaceManager');
+    return _integer(_own(surfaces, 'frontSurfaces'), 'count') +
+        _integer(_own(surfaces, 'backBufferCache'), 'count');
+  }
+
+  /// [target] 的 [name]；沒有這個方法時丟錯，不讓 Objective-C runtime 直接當掉。
+  static _Id _own(_Id target, String name) {
+    final has =
+        _msgSend
+            .cast<NativeFunction<Bool Function(_Id, _Id, _Id)>>()
+            .asFunction<bool Function(_Id, _Id, _Id)>()(
+          target,
+          _sel('respondsToSelector:'),
+          _sel(name),
+        );
+    if (!has) throw StateError('the engine has no $name any more');
+    return _object(target, name);
+  }
 
   /// 系統認為這個視窗看得到（沒有整個被蓋住）。
   bool get visible => _integer(_window, 'occlusionState') & 2 != 0;

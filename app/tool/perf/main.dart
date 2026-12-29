@@ -518,6 +518,7 @@ class _Run {
     final warm =
         await _sounding(_id(0), 3000) && await change(_warmUp) == _warmUp;
     final before = await _held();
+    _binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final watch = Stopwatch()..start();
     final played = warm ? await change(_songs, leaking: true) : 0;
     final seconds = watch.elapsedMilliseconds / 1000;
@@ -533,11 +534,19 @@ class _Run {
 
   static const _warmUp = 50;
 
-  /// 回收垃圾之後還留著的記憶體，MB。各讀十次取最低的：多出來的一張視窗畫布、還沒
-  /// 收完的東西只會讓數字變高，真的漏掉的每一次都在。
-  Future<Map<String, double>> _held() async {
+  /// 回收垃圾之後還留著的記憶體，MB。先跟 Flutter 說視窗看不見了，它就停畫：一直在
+  /// 畫時視窗畫布的張數會變，一張 15 MB，停下來才固定剩一張（`MacWindow.canvases`）。
+  /// 等不到就照實回報張數，由 `judgePerf` 算成不算。各讀十次取最低的：還沒收完的
+  /// 東西只會讓數字變高，真的漏掉的每一次都在。
+  Future<Map<String, num>> _held() async {
     await _wait(1000);
+    final drawing = _window.canvases;
+    _binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    for (var i = 0; i < 100 && _window.canvases != 1; i++) {
+      await _wait(100);
+    }
     final heap = jsonDecode(await _tell('collect')) as double;
+    returnFreedPages();
     final reads = [
       for (var i = 0; i < 10; i++)
         await _wait(100).then(
@@ -549,6 +558,8 @@ class _Run {
         ),
     ];
     return {
+      'drawing': drawing, // 停畫之前有幾張，只留著查
+      'canvases': _window.canvases,
       'heap': heap,
       for (final part in reads.first.keys)
         part: [for (final read in reads) read[part]!].reduce(math.min),
@@ -565,6 +576,8 @@ class _Run {
         _leaked.add(Uint8List(bytes));
       case 'native':
         leakNative(bytes);
+      case 'pages':
+        leakPages(bytes);
       case 'image':
         final recorder = ui.PictureRecorder();
         Canvas(recorder).drawColor(const Color(0xff123456), BlendMode.src);

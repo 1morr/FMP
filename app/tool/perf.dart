@@ -28,7 +28,8 @@ import 'src/perf.dart';
 ///   捲動量三次取中位數，有一次不算就整項不算。
 /// - `--theme light`：淺色主題；預設深色。
 /// - `--windows <n>`：CPU 每項量幾次（預設 5）。`--songs <n>`：換幾首（預設 300）。
-/// - `--leak dart|native|image`：換歌時每首故意漏 200 KB，試記憶體那項真的會不過。
+/// - `--leak dart|native|image|pages`：換歌時每首故意漏 200 KB，試記憶體那項真的會
+///   不過。`pages` 直接向系統要頁，只有實體記憶體看得到。
 /// - `--out <檔>`：每一段的原始數字接在這個檔後面，一行一筆 JSON。
 /// - `--cover`：故意把視窗排到桌布底下整個蓋住，試「這次不算」。
 Future<void> main(List<String> args) async {
