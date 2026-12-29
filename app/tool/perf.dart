@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../test/support/fragmented_mp4.dart';
+import 'src/dart_heap.dart';
 import 'src/device_lock.dart';
 import 'src/perf.dart';
 
@@ -27,6 +28,7 @@ import 'src/perf.dart';
 ///   捲動量三次取中位數，有一次不算就整項不算。
 /// - `--theme light`：淺色主題；預設深色。
 /// - `--windows <n>`：CPU 每項量幾次（預設 5）。`--songs <n>`：換幾首（預設 300）。
+/// - `--leak dart|native|image`：換歌時每首故意漏 200 KB，試記憶體那項真的會不過。
 /// - `--out <檔>`：每一段的原始數字接在這個檔後面，一行一筆 JSON。
 /// - `--cover`：故意把視窗排到桌布底下整個蓋住，試「這次不算」。
 Future<void> main(List<String> args) async {
@@ -100,12 +102,16 @@ _Options? _parse(List<String> args) {
               '--theme' ||
               '--windows' ||
               '--songs' ||
+              '--leak' ||
               '--out'
           when i + 1 < args.length:
         values[args[i].substring(2)] = args[++i];
       default:
         return null;
     }
+  }
+  if (!const {null, 'dart', 'native', 'image'}.contains(values['leak'])) {
+    return null;
   }
   return (flags: flags, values: values);
 }
@@ -121,6 +127,8 @@ Future<int> _measure(Directory bundle, _Options options) async {
   final done = Completer<String?>();
   final samples = <PerfSample>[];
   PerfSample? hello;
+  String? service;
+  DartHeap? heap;
   PerfSample? memory;
   (int?, DateTime)? gpuBefore;
   double? gpu;
@@ -138,9 +146,12 @@ Future<int> _measure(Directory bundle, _Options options) async {
     );
   }
 
-  Future<void> event(PerfSample e) async {
+  /// 做 App 要的事；有回答的才不是 null。
+  Future<Object?> event(PerfSample e) async {
     switch (e['kind']) {
       case 'hello':
+        // 連 VM service 的網址帶著一次性的密碼，不寫進 `--out`。
+        service = e.remove('service') as String?;
         hello = e;
       case 'begin':
         gpuBefore = await gpuNow();
@@ -153,6 +164,13 @@ Future<int> _measure(Directory bundle, _Options options) async {
       case 'sample':
         e['gpu'] = gpu;
         samples.add(e);
+      case 'collect':
+        final dart = heap ??= await DartHeap.open(service!);
+        // 第一次放掉的 Dart 物件，手上的圖與 malloc 要等收尾跑完才放。
+        await dart.collect();
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        await dart.collect();
+        return dart.usedMegabytes();
       case 'memory':
         memory = e;
       case 'failed':
@@ -166,13 +184,17 @@ Future<int> _measure(Directory bundle, _Options options) async {
       out?.writeAsStringSync('${jsonEncode(e)}\n', mode: FileMode.append);
       if (e['kind'] == 'sample') stderr.writeln(_line(e));
     }
+    return null;
   }
 
   server.listen((request) async {
     final path = request.uri.path;
     try {
       if (path == '/event') {
-        await event(jsonDecode(await utf8.decodeStream(request)) as PerfSample);
+        final answer = await event(
+          jsonDecode(await utf8.decodeStream(request)) as PerfSample,
+        );
+        if (answer != null) request.response.write(jsonEncode(answer));
         await request.response.close();
       } else if (path.startsWith('/cover/')) {
         final i = int.parse(path.split('/').last.split('.').first);
@@ -182,7 +204,9 @@ Future<int> _measure(Directory bundle, _Options options) async {
       }
     } on Object catch (error) {
       // 播放器讀到一半就斷線不是錯誤；App 等不到回應時由期限收掉。
-      if (path == '/event') stderr.writeln('$path: $error');
+      if (path != '/event') return;
+      stderr.writeln('$path: $error');
+      if (!done.isCompleted) done.complete('$error');
     }
   });
 
@@ -202,6 +226,7 @@ Future<int> _measure(Directory bundle, _Options options) async {
       'PERF_THEME': options.values['theme'] ?? 'dark',
       'PERF_WINDOWS': options.values['windows'] ?? '5',
       'PERF_SONGS': options.values['songs'] ?? '300',
+      'PERF_LEAK': options.values['leak'] ?? '',
       'PERF_COVER': options.flags.contains('cover') ? '1' : '0',
     }.entries) ...['--env', '$key=$value'],
     bundle.path,
@@ -215,6 +240,7 @@ Future<int> _measure(Directory bundle, _Options options) async {
     _deadline,
     onTimeout: () => 'no answer within ${_deadline.inMinutes} minutes',
   );
+  await heap?.close();
   await server.close(force: true);
   if (hello case final hello?) await _closeApp(hello['pid']! as int);
   stderr.writeln('Load after: ${_load()}');

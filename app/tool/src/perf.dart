@@ -86,6 +86,10 @@ abstract final class PerfLimits {
   /// 3 小時的長片一秒畫不到幾格。
   static const longTrackFps = 2.0;
   static const slowScrollFrames = 0;
+
+  /// 換完 300 首後，回收過的 heap、malloc 與圖形加起來最多多幾 MB。正常是幾 MB，
+  /// 再加上時有時無的一張視窗畫布（15 MB）；每首漏 200 KB 是 60 MB，少一張畫布也
+  /// 還有 45。30 在兩者中間。
   static const memoryGrowth = 30.0;
   static const fullScreenScrollGpu = 30.0;
 
@@ -254,8 +258,9 @@ PerfResult _judge(
   return PerfResult(title, ok ? PerfVerdict.pass : PerfVerdict.fail, shown);
 }
 
-/// 換完歌記憶體多了多少：最後一首減第 0 首，兩頭各取好幾次的中位數，一次垃圾回收
-/// 不會左右結果。
+/// 換完歌還留著的記憶體多了多少：Dart heap、malloc 與圖形三塊，都是回收過垃圾、
+/// 只算還沒放掉的（怎麼讀在 `tool/perf/main.dart` 的 `_held`）。實體記憶體連放掉了
+/// 還沒還給系統的也算，靜止時就會跳幾十 MB，所以只列出來。
 PerfResult _judgeMemory(PerfSample memory) {
   final songs = memory['songs']! as int;
   final title = '$songs songs in a row: memory growth';
@@ -266,17 +271,9 @@ PerfResult _judgeMemory(PerfSample memory) {
       'the window was not being drawn (covered, or the display is off)',
     );
   }
-  if (['played', 'start', 'end'].any((field) => memory[field] == null)) {
-    final seen = [
-      for (final v in [...?memory['megabytes'] as List?]) (v as num).toDouble(),
-    ];
-    return PerfResult(
-      title,
-      PerfVerdict.void_,
-      seen.isEmpty
-          ? _older
-          : '$_older: ${_n(seen.first)} → ${_n(seen.last)} MB',
-    );
+  final (before, after) = (memory['before'], memory['after']);
+  if (before is! Map || after is! Map || memory['played'] == null) {
+    return PerfResult(title, PerfVerdict.void_, _older);
   }
   final played = memory['played']! as int;
   if (played < songs) {
@@ -286,15 +283,21 @@ PerfResult _judgeMemory(PerfSample memory) {
       'song ${played + 1} of $songs never played',
     );
   }
-  double at(String key) =>
-      median([for (final v in memory[key]! as List) (v as num).toDouble()]);
-  final (start, end) = (at('start'), at('end'));
-  final growth = end - start;
+  const parts = ['heap', 'malloc', 'graphics', 'physical'];
+  if (parts.any((part) => before[part] == null || after[part] == null)) {
+    return PerfResult(title, PerfVerdict.void_, 'it could not be read');
+  }
+  final [heap, malloc, graphics, physical] = [
+    for (final part in parts) (after[part] as num) - (before[part] as num),
+  ];
+  // 判的就是印出來的那個數字。
+  final growth = ((heap + malloc + graphics) * 10).round() / 10;
   return PerfResult(
     title,
     growth <= PerfLimits.memoryGrowth ? PerfVerdict.pass : PerfVerdict.fail,
-    '${_n(growth)} MB (${_n(start)} → ${_n(end)}), '
-    'limit ${_n(PerfLimits.memoryGrowth)} MB',
+    '${_n(growth)} MB (Dart ${_n(heap)}, malloc ${_n(malloc)}, '
+    'graphics ${_n(graphics)}), limit ${_n(PerfLimits.memoryGrowth)} MB; '
+    'physical memory ${_n(physical)} MB, not judged',
   );
 }
 
@@ -306,7 +309,7 @@ double median(List<double> values) {
       : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-String _n(double v) => v.toStringAsFixed(v == v.roundToDouble() ? 0 : 1);
+String _n(num v) => v.toStringAsFixed(v == v.roundToDouble() ? 0 : 1);
 
 /// 全部過是 0，有一項不過是 1；沒有不過、但有的不算是 2。
 int perfExitCode(List<PerfResult> results) {

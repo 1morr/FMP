@@ -24,11 +24,33 @@ final _rusage = _process
     >('proc_pid_rusage');
 final Pointer<Uint8> _usage = _malloc(1024);
 
-/// 這個行程的實體記憶體（活動監視器「記憶體」那一欄），MB。
+/// 這個行程的實體記憶體（活動監視器「記憶體」那一欄），MB。放掉了、還沒還給系統的
+/// 也算在內，靜止時就會跳幾十 MB，只拿來參考。
 double footprintMegabytes(int pid) {
   if (_rusage(pid, 2, _usage) != 0) throw StateError('proc_pid_rusage failed');
   // rusage_info_v2：16 位元組的 uuid，接著 ri_phys_footprint 是第 8 個 uint64。
   return (_usage + 72).cast<Uint64>().value / 1e6;
+}
+
+final _mallocStatistics = _process
+    .lookupFunction<
+      Void Function(Pointer<Void>, Pointer<Uint8>),
+      void Function(Pointer<Void>, Pointer<Uint8>)
+    >('malloc_zone_statistics');
+
+/// `malloc` 配出去還沒放掉的，MB。放掉了、還沒還給系統的不算。
+double mallocMegabytes() {
+  _mallocStatistics(nullptr, _usage);
+  // malloc_statistics_t：blocks_in_use 補到 8 位元組，接著是 size_in_use。
+  return (_usage.cast<Uint64>() + 1).value / 1e6;
+}
+
+/// 留住 [bytes] 位元組不放，每一頁都寫過：故意漏的那一種。
+void leakNative(int bytes) {
+  final block = _malloc(bytes);
+  for (var i = 0; i < bytes; i++) {
+    block[i] = i;
+  }
 }
 
 typedef _Id = Pointer<Void>;
@@ -69,6 +91,13 @@ void _setBool(_Id target, String name, bool value) => _msgSend
 void _setDouble(_Id target, String name, double value) => _msgSend
     .cast<NativeFunction<Void Function(_Id, _Id, Double)>>()
     .asFunction<void Function(_Id, _Id, double)>()(target, _sel(name), value);
+
+final _Id _metal = _process.lookupFunction<_Id Function(), _Id Function()>(
+  'MTLCreateSystemDefaultDevice',
+)();
+
+/// 這個行程的圖與畫布在 Metal 那邊還佔著的，MB。
+double graphicsMegabytes() => _integer(_metal, 'currentAllocatedSize') / 1e6;
 
 /// App 的視窗。UI 執行緒就是主執行緒（Flutter 3.47 的 macOS），所以能直接叫 AppKit。
 class MacWindow {

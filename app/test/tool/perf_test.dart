@@ -45,17 +45,32 @@ void main() {
     for (final cpu in values) sample(name, cpu: cpu),
   ];
 
+  /// 一次讀數，MB：heap、malloc、圖形三塊；`physical` 只列出來，不判。
+  Map<String, num> reading(
+    num heap,
+    num malloc,
+    num graphics, {
+    num physical = 320,
+  }) => {
+    'heap': heap,
+    'malloc': malloc,
+    'graphics': graphics,
+    'physical': physical,
+  };
+
+  final before = reading(18.6, 30.5, 63.3);
+
   PerfSample memory(
-    List<double> start,
-    List<double> end, {
+    Map<String, num?> start,
+    Map<String, num?> end, {
     int played = 300,
     bool drawn = true,
   }) => {
     'songs': 300,
     'played': played,
     'drawn': drawn,
-    'start': start,
-    'end': end,
+    'before': start,
+    'after': end,
   };
 
   List<PerfResult> judge(
@@ -91,7 +106,7 @@ void main() {
       sample('home_playing', cpu: .5, fps: 0, drawn: false),
       sample('queue_scroll', fps: 0, drawn: false),
       sample('long_track', fps: 0, drawn: false),
-    ], changed: memory([400], [400], drawn: false));
+    ], changed: memory(before, before, drawn: false));
     expect(results, hasLength(5));
     expect(results.map((r) => r.verdict).toSet(), {PerfVerdict.void_});
     expect(perfExitCode(results), 2);
@@ -186,7 +201,7 @@ void main() {
     final results = judge([
       sample('queue_scroll', scrolled: 0, drawn: false),
       sample('home_playing', states: ['playing', 'paused'], drawn: false),
-    ], changed: memory([400], [400], played: 3, drawn: false));
+    ], changed: memory(before, before, played: 3, drawn: false));
     expect(results, hasLength(4));
     for (final result in results) {
       expect(result.verdict, PerfVerdict.void_, reason: '$result');
@@ -211,17 +226,19 @@ void main() {
       expect(result.verdict, PerfVerdict.void_);
       expect(result.detail, contains(older));
     }
+    // 舊工具只有實體記憶體，沒有回收過的讀數。
     final result = judge(
       [],
       changed: {
         'songs': 300,
-        'silent': 0,
+        'played': 300,
         'drawn': true,
-        'megabytes': [398.1, 420.0, 376.9],
+        'start': [398.1],
+        'end': [376.9],
       },
     ).single;
     expect(result.verdict, PerfVerdict.void_);
-    expect(result.detail, allOf(contains(older), contains('398.1 → 376.9 MB')));
+    expect(result.detail, contains(older));
     expect(perfExitCode([result]), 2);
   });
 
@@ -255,22 +272,56 @@ void main() {
     expect(at(1), PerfVerdict.fail);
   });
 
-  test('memory compares song 0 with the last song', () {
-    PerfResult of(List<double> start, List<double> end, {int played = 300}) =>
-        judge([], changed: memory(start, end, played: played)).single;
-    // 其中一次剛好碰上垃圾回收，不左右結果。
-    expect(of([430, 431, 432], [433, 520, 434]).verdict, PerfVerdict.pass);
-    expect(of([400, 400, 400], [430, 430, 430]).verdict, PerfVerdict.pass);
-    final leaking = of([400, 400, 400], [433, 433, 433]);
-    expect(leaking.verdict, PerfVerdict.fail);
-    expect(leaking.detail, contains('33 MB (400 → 433)'));
+  group('memory still held after 300 songs', () {
+    PerfResult of(Map<String, num?> end) =>
+        judge([], changed: memory(before, end)).single;
+
+    test('one more window surface is not a leak', () {
+      final result = of(reading(19.2, 31.8, 78.7));
+      expect(result.verdict, PerfVerdict.pass);
+      expect(
+        result.detail,
+        contains('17.3 MB (Dart 0.6, malloc 1.3, graphics 15.4)'),
+      );
+    });
+
+    test('200 KB a song fails, wherever it is held', () {
+      for (final end in [
+        reading(78.6, 30.5, 63.3),
+        reading(18.6, 90.5, 63.3),
+        reading(18.6, 30.5, 123.3),
+        // 剛好少一張視窗畫布，也蓋不掉。
+        reading(18.6, 90.5, 47.9),
+      ]) {
+        expect(of(end).verdict, PerfVerdict.fail, reason: '$end');
+      }
+    });
+
+    test('the limit is 30 MB for the three together', () {
+      expect(of(reading(28.6, 40.5, 73.3)).verdict, PerfVerdict.pass);
+      expect(of(reading(29.6, 40.5, 73.3)).verdict, PerfVerdict.fail);
+    });
+
+    test('physical memory is shown, not judged', () {
+      final result = of(reading(18.6, 30.5, 63.3, physical: 400));
+      expect(result.verdict, PerfVerdict.pass);
+      expect(result.detail, contains('physical memory 80 MB, not judged'));
+    });
+
+    test('a part that could not be read does not count', () {
+      for (final part in ['heap', 'malloc', 'graphics', 'physical']) {
+        final result = of({...before, part: null});
+        expect(result.verdict, PerfVerdict.void_);
+        expect(result.detail, contains('could not be read'));
+      }
+    });
   });
 
   test('a song that never played fails, whatever the memory', () {
     for (final played in [0, 150, 299]) {
       final result = judge(
         [],
-        changed: memory([400], [400], played: played),
+        changed: memory(before, before, played: played),
       ).single;
       expect(result.verdict, PerfVerdict.fail);
       expect(result.detail, contains('song ${played + 1} of 300 never played'));
