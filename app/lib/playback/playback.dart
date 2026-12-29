@@ -404,6 +404,8 @@ class Playback extends Notifier<PlaybackState?> {
       _watchdog();
     }
 
+    // 解析太久、改成等網路的那一次（[_generation]）；解析還在進行。
+    int? waitingAs;
     final AudioStream stream;
     if (preloaded != null) {
       stream = preloaded;
@@ -417,10 +419,14 @@ class Playback extends Notifier<PlaybackState?> {
       _networkTimer = Timer(
         ref.read(networkWaitProvider).slowResolve,
         () async {
-          if (await _networkUp(track) || !_isCurrent(generation)) return;
-          _resolver.giveUpAsking(track);
-          if (_wantsToPlay) return _waitForNetwork(track, _startFrom);
-          _putDown();
+          final up = await _networkUp(track);
+          // 檢查途中已經解析好、在載入或播放了，就不管它。
+          if (up || !_isCurrent(generation) || _phase != _Phase.resolving) {
+            return;
+          }
+          if (!_wantsToPlay) return _putDown();
+          _waitForNetwork(track, _startFrom);
+          waitingAs = _generation;
         },
       );
       try {
@@ -432,6 +438,11 @@ class Playback extends Notifier<PlaybackState?> {
           stackTrace,
           'Resolving a stream failed',
         );
+      }
+      if (waitingAs case final waiting? when _isCurrent(waiting)) {
+        // 握手太慢、以為沒有網路，音源卻回應了：接著播。
+        _log.info('The source answered; going on with ${track.ref.logId}');
+        return _start(track, from: _startFrom, preloaded: stream);
       }
       if (!_isCurrent(generation)) return;
       _networkTimer?.cancel();
@@ -544,6 +555,8 @@ class Playback extends Notifier<PlaybackState?> {
         if (tooLong()) return _giveUpWaiting();
         _retriedAt = now();
         _reopened = false;
+        // 斷網時問的那次可能要很久才逾時：重新問。
+        _resolver.giveUpAsking(track);
         _log.info('The network is back; going on with ${track.ref.logId}');
         return _start(track, from: _startFrom);
       }
@@ -574,6 +587,7 @@ class Playback extends Notifier<PlaybackState?> {
     _retriedAt = null;
     if (_waitingSince == null) return;
     _waitingSince = null;
+    if (state?.track case final track?) _resolver.giveUpAsking(track);
     _backgroundTime?.end();
   }
 

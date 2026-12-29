@@ -430,6 +430,36 @@ void main() {
       },
     );
 
+    for (final (name, urls) in [
+      ('twice', ['b', 'b']),
+      ('that is the main one again', ['main', 'main']),
+      ('of both kinds', ['b', 'main', 'b']),
+    ]) {
+      test('a refused backup given $name is tried once, then the source is '
+          'asked', () async {
+        cdn.behave = (r) => r.uri.query.startsWith('n=')
+            ? const CdnReply()
+            : const CdnReply(status: 403);
+        final relayed = await relay.open(
+          AudioStream(
+            url: cdn.url('main'),
+            backupUrls: [for (final u in urls) cdn.url(u)],
+          ),
+          renew: renew,
+        );
+        expect(
+          await get(relayed.url).timeout(const Duration(seconds: 2)),
+          file.bytes,
+        );
+        expect(cdn.requests.map((r) => r.query), [
+          'main',
+          if (urls.contains('b')) 'b',
+          'n=1',
+        ]);
+        expect(renewals, 1);
+      });
+    }
+
     test('a backup that is another file is passed over', () async {
       final other = await FakeCdn.start(Uint8List(1234));
       addTearDown(other.close);

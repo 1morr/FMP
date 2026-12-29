@@ -33,6 +33,9 @@ void main() {
   late DateTime now;
   late int asks;
   void Function()? onAsk;
+
+  /// 音源多久才回應；設了就讓它等。
+  late Duration answerAfter;
   late _FakeBackgroundTime background;
 
   /// 音源連得到嗎；連不到時插件拿到 `network`。
@@ -78,6 +81,7 @@ void main() {
     log = await Log.open(logDir, minimumLevel: LogLevel.debug);
     asks = 0;
     onAsk = null;
+    answerAfter = Duration.zero;
     sourceUp = true;
     host = PluginHost(
       bundles: [
@@ -99,9 +103,12 @@ void main() {
         ),
       ],
       log: log,
-      httpAdapter: FakeHttp((_) {
+      httpAdapter: FakeHttp((_) async {
         asks++;
         onAsk?.call();
+        if (answerAfter > Duration.zero) {
+          await Future<void>.delayed(answerAfter);
+        }
         if (!sourceUp) throw const SocketException('down');
         return const FakeResponse(200);
       }),
@@ -367,6 +374,56 @@ void main() {
     network.up = true;
     await _until(playing);
     expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
+  });
+
+  test('a check that comes back after the track started playing does not '
+      'stop it', () async {
+    answerAfter = const Duration(milliseconds: 200);
+    network.hold = Completer<void>();
+    await queue().add([a, b]);
+    await _until(playing);
+    backend.emit(backend.state.copyWith(position: const Duration(seconds: 2)));
+    network.up = false;
+    network.hold!.complete();
+    await settle();
+
+    expect(playing(), isTrue);
+    expect(current()!.position, const Duration(seconds: 2));
+    expect(backend.calls, isNot(contains('pause')));
+  });
+
+  test('a network too slow for the handshake but not for the source: what the '
+      'source answers is played', () async {
+    answerAfter = const Duration(milliseconds: 400);
+    network.up = false;
+    unawaited(queue().add([a, b]));
+    await _until(waiting);
+    await playback().seek(const Duration(seconds: 30));
+    await _until(playing);
+
+    expect(asks, lessThanOrEqualTo(2)); // 這首一次，加上預載的下一首。
+    expect(current()!.track, a);
+    expect(backend.calls, contains('seek 30000'));
+  });
+
+  test('an answer that comes after pausing or choosing another track plays '
+      'nothing', () async {
+    answerAfter = const Duration(milliseconds: 400);
+    network.up = false;
+    unawaited(queue().add([a, b]));
+    await _until(waiting);
+    await playback().pause();
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    expect(current()!.status, PlaybackStatus.paused);
+    expect(backend.loaded, isEmpty);
+
+    unawaited(playback().resume());
+    await _until(waiting);
+    unawaited(queue().playAt(1));
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    expect(current()!.track, b);
+    expect(waiting(), isTrue);
+    expect(backend.loaded, isEmpty);
   });
 
   test('after a restart without a network: waits, then plays from the saved '
