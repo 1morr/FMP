@@ -105,7 +105,8 @@ class FakeBilibili extends HttpOverrides {
           'audio': [
             {
               'baseUrl':
-                  'http://127.0.0.1:${_server.port}/audio.m4s'
+                  // 要在插件宣告的媒體網域裡；[createHttpClient] 連到這裡。
+                  'https://upos-sz-mirror.bilivideo.com/audio.m4s'
                   '?cid=${url.queryParameters['cid']}&deadline=4102444800',
               'bandwidth': 134695,
               'codecs': 'mp4a.40.2',

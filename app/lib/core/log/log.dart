@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/core/redaction/redact.dart';
+import 'package:fmp/core/redaction/redaction_rules.dart';
 import 'package:logger/logger.dart' as lg;
 
 /// 整個 App 共用的 log。`main` 開好再 override 進來。
@@ -22,7 +23,7 @@ LogLevel minimumLogLevel({required bool release}) =>
 /// 只有 `core/log/` 能 import `logger` 套件（依賴規則測試守著）；其他模組只用
 /// 這個類別。訊息用英文、不拼進憑證：遮蔽是最後一道防線，不是藉口。
 class Log {
-  Log._(this._logger);
+  Log._(this._logger, this._rules);
 
   /// 正在寫的檔名；輪替出去的檔是 `fmp-<時間>.log`。
   static const fileName = 'fmp.log';
@@ -34,6 +35,7 @@ class Log {
   static const defaultKeptFiles = 3;
 
   final lg.Logger _logger;
+  final Map<String, RedactionRules> _rules;
 
   /// 在 [directory] 開 log。目錄只放 log 檔：輪替時會刪掉這裡最舊的其他檔。
   ///
@@ -57,15 +59,21 @@ class Log {
       // 每筆都馬上交給檔案，不在記憶體裡等 2 秒：當掉前的最後幾筆最有用。
       writeImmediately: lg.Level.values,
     );
+    final rules = <String, RedactionRules>{};
     final logger = lg.Logger(
       filter: lg.ProductionFilter(),
-      printer: _RedactingPrinter(),
+      printer: _RedactingPrinter(rules),
       output: console ? lg.MultiOutput([file, lg.ConsoleOutput()]) : file,
       level: _levels[minimumLevel],
     );
     await logger.init;
-    return Log._(logger);
+    return Log._(logger, rules);
   }
+
+  /// 之後的每一筆多遮 [rules] 說的部分；同一個 [owner]（插件 id）再給一次就換掉。
+  /// 通用的遮蔽一直都在。
+  void addRedaction(String owner, RedactionRules rules) =>
+      _rules[owner] = rules;
 
   void debug(String message, {Object? error, StackTrace? stackTrace}) =>
       _logger.d(message, error: error, stackTrace: stackTrace);
@@ -100,6 +108,10 @@ String _rotatedFileName(DateTime t) {
 /// 一筆一行：`<UTC 時間> <層級> <訊息>[ | <error>]`，stack trace 接在後面幾行。
 /// 整筆先經過 [redact] 才交給輸出端，檔案與 console 都拿到遮過的內容。
 class _RedactingPrinter extends lg.LogPrinter {
+  _RedactingPrinter(this._rules);
+
+  final Map<String, RedactionRules> _rules;
+
   @override
   List<String> log(lg.LogEvent event) {
     final level = event.level.name.toUpperCase();
@@ -110,6 +122,6 @@ class _RedactingPrinter extends lg.LogPrinter {
     if (event.stackTrace case final stack?) {
       buffer.write('\n${stack.toString().trimRight()}');
     }
-    return redact(buffer.toString()).split('\n');
+    return redact(buffer.toString(), _rules.values).split('\n');
   }
 }

@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:fmp/core/host_patterns.dart';
+import 'package:fmp/core/redaction/redaction_rules.dart';
 import 'package:path_parsing/path_parsing.dart';
 
 /// 插件能力（`GLOSSARY.md`）：插件在 manifest 宣告做得到的事。新增能力時在
@@ -33,7 +35,13 @@ enum SearchSort {
 ///   "capabilities": ["search"],
 ///   "searchSorts": ["relevance", "viewCount", "date"],
 ///   "chartTitle": {"en": "Music chart", "zh-TW": "音樂區排行榜"},
-///   "domains": ["api.example.com", "*.cdn.example.com"],
+///   "domains": ["api.example.com", "*.example.com"],
+///   "mediaDomains": ["*.cdn.example.com"],
+///   "redact": {
+///     "mediaParams": ["sig", "ip"],
+///     "mediaPath": true,
+///     "fields": ["visitorData"]
+///   },
 ///   "mark": {
 ///     "short": "Ex",
 ///     "color": "#FB7299",
@@ -45,13 +53,21 @@ enum SearchSort {
 /// `mark` 是選填的音源標識（[SourceMark]，ADR 0039）。`searchSorts` 也是選填：
 /// 插件支援的搜尋排序，第一個是它的預設，沒宣告就不能排序。`chartTitle` 是
 /// 排行榜的榜名，宣告 `charts` 時必填（[chartTitle]）。
+///
+/// `mediaDomains` 是播放網址（含備用與轉址）可以在哪些主機，寫法同 `domains`，
+/// 宣告 `resolveStream` 時必填。`redact` 是選填，宣告通用的遮蔽認不得、但不能進
+/// log 與 fixture 的部分：媒體網址裡的參數（`mediaParams`，`名稱=值` 與路徑的
+/// `/名稱/值/`）、簽名在路徑裡（`mediaPath`，只留檔名），與任何地方的 JSON 鍵、
+/// header、參數（`fields`）。
 class PluginManifest {
   PluginManifest._({
     required this.id,
     required this.name,
     required this.version,
     required this.capabilities,
-    required this.domains,
+    required this._hosts,
+    required this.mediaDomains,
+    required this.redaction,
     required this.mark,
     required this.searchSorts,
     required this.chartTitles,
@@ -79,13 +95,13 @@ class PluginManifest {
 
     final id = field<String>('id');
     if (!_id.hasMatch(id)) throw FormatException('bad plugin id "$id"');
-    final domains = strings('domains').map((d) => d.toLowerCase()).toList();
-    for (final domain in domains) {
-      if (!_domain.hasMatch(domain)) {
-        throw FormatException('bad domain "$domain"');
-      }
-    }
+    final domains = HostPatterns.parse(strings('domains'));
     final declared = strings('capabilities').toSet();
+    final mediaDomains =
+        declared.contains(PluginCapability.resolveStream.name) ||
+            json.containsKey('mediaDomains')
+        ? HostPatterns.parse(strings('mediaDomains'))
+        : HostPatterns.none;
     // 依宣告的順序、去重、略過不認得的字串。
     final searchSorts = <SearchSort>{
       if (json.containsKey('searchSorts'))
@@ -105,7 +121,9 @@ class PluginManifest {
       chartTitles: capabilities.contains(PluginCapability.charts)
           ? _parseChartTitles(json['chartTitle'])
           : const {},
-      domains: List.unmodifiable(domains),
+      hosts: domains,
+      mediaDomains: mediaDomains,
+      redaction: _parseRedaction(json['redact'], mediaDomains),
       searchSorts: List.unmodifiable(searchSorts),
       mark: switch (json['mark']) {
         null => null,
@@ -123,7 +141,14 @@ class PluginManifest {
 
   /// 插件可以連的主機。`*.example.com` 涵蓋 `example.com` 的子網域，不含
   /// `example.com` 本身。
-  final List<String> domains;
+  List<String> get domains => _hosts.patterns;
+  final HostPatterns _hosts;
+
+  /// 播放網址可以在哪些主機；沒宣告 `resolveStream` 時是空的。
+  final HostPatterns mediaDomains;
+
+  /// 寫 log 與 fixture 前，通用的之外還要遮的部分。
+  final RedactionRules redaction;
 
   /// 插件支援的搜尋排序，第一個是它的預設；沒宣告是空的，就不能排序。
   final List<SearchSort> searchSorts;
@@ -141,12 +166,33 @@ class PluginManifest {
       chartTitles[languageTag] ?? chartTitles['en'];
 
   /// [host] 是否在 [domains] 裡（不分大小寫）。
-  bool allowsHost(String host) {
-    final h = host.toLowerCase();
-    return domains.any(
-      (d) => d.startsWith('*.') ? h.endsWith(d.substring(1)) : h == d,
-    );
+  bool allowsHost(String host) => _hosts.matches(host);
+}
+
+RedactionRules _parseRedaction(Object? json, HostPatterns mediaDomains) {
+  if (json == null) return RedactionRules.none;
+  if (json is! Map<String, dynamic>) {
+    throw const FormatException('manifest "redact" must be an object');
   }
+  List<String> names(String key) => switch (json[key]) {
+    null => const [],
+    final List<dynamic> list
+        when list.every((e) => e is String && e.trim().isNotEmpty) =>
+      list.cast<String>(),
+    _ => throw FormatException('manifest "redact.$key" must list names'),
+  };
+  return RedactionRules(
+    mediaHosts: mediaDomains,
+    mediaParams: names('mediaParams'),
+    mediaPath: switch (json['mediaPath']) {
+      null => false,
+      final bool value => value,
+      _ => throw const FormatException(
+        'manifest "redact.mediaPath" must be a boolean',
+      ),
+    },
+    fields: names('fields'),
+  );
 }
 
 final _id = RegExp(r'^[a-z0-9_-]+$');
@@ -168,9 +214,6 @@ Map<String, String> _parseChartTitles(Object? json) {
   }
   return Map.unmodifiable(titles);
 }
-
-/// 主機名稱，或 `*.` 加主機名稱；萬用字元只能在開頭，不帶連接埠。
-final _domain = RegExp(r'^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$');
 
 /// 音源標識（`docs/design/DESIGN.md`〈音源標識〉）：插件在 manifest 宣告，宿主只負責
 /// 畫，Dart 端沒有音源分支。符號是 16×16 畫布上的一串路徑，欄位名照 Android

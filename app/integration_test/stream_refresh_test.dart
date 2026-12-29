@@ -91,6 +91,7 @@ void main() {
       bundles: await loadBundledPlugins(rootBundle),
       log: log,
       httpAdapter: http,
+      allowLoopbackMedia: true,
     );
     final backend = createAudioBackend(log);
     addTearDown(() async {

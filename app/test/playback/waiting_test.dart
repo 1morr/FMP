@@ -92,6 +92,7 @@ void main() {
             'version': '1.0.0',
             'capabilities': ['search', 'resolveStream'],
             'domains': ['*.example.com', 'api.example.com'],
+            'mediaDomains': ['cdn.example.com'],
           }),
           code: '''
             export async function search() { return { tracks: [] }; }
@@ -348,6 +349,7 @@ void main() {
             'version': '1.0.0',
             'capabilities': ['resolveStream'],
             'domains': ['api.example.com'],
+            'mediaDomains': ['cdn.example.com'],
           }),
           code: '''
             let n = 0;

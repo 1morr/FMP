@@ -44,7 +44,9 @@ const _prelude = r'''
         bridge({
           op: 'http.request',
           url: String(req?.url),
+          method: String(req?.method ?? 'GET'),
           headers: req?.headers ?? {},
+          body: req?.body ?? null,
         }).then(unwrap),
     }),
   });

@@ -26,6 +26,9 @@ class FakeHttp implements HttpClientAdapter {
   final FutureOr<FakeResponse> Function(RequestOptions request) handler;
   final requests = <RequestOptions>[];
 
+  /// 每個請求真的送出的內容，順序同 [requests]；沒有內容是空的。
+  final bodies = <String>[];
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -33,6 +36,9 @@ class FakeHttp implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
+    bodies.add(
+      requestStream == null ? '' : await utf8.decodeStream(requestStream),
+    );
     final response = await handler(options);
     return ResponseBody.fromString(
       response.body,

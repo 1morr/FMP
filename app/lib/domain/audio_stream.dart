@@ -1,3 +1,5 @@
+import 'package:fmp/core/host_patterns.dart';
+
 /// 串流（`GLOSSARY.md`）：插件為一首曲目解析出的音訊網址，可以直接播放，
 /// 會過期。類別不叫 `Stream`，免得和 `dart:async` 的 `Stream` 撞名。
 ///
@@ -11,6 +13,7 @@ class AudioStream {
     this.codec,
     this.bitrate,
     this.segmentBase,
+    this.mediaHosts,
   });
 
   /// 簽名過的網址：顯示與寫 log 前要經過遮蔽函式。
@@ -36,6 +39,15 @@ class AudioStream {
   /// 不知道時是 null。
   final SegmentBase? segmentBase;
 
+  /// 這條串流的網址與轉址可以連到哪；null 是只能連 [url] 與 [backupUrls]
+  /// 本身，不跟轉址。
+  final MediaHosts? mediaHosts;
+
+  /// 可以連 [target] 嗎：第一次連線與每一次轉址都要問。
+  bool allows(Uri target) =>
+      mediaHosts?.allows(target) ??
+      (target == url || backupUrls.contains(target));
+
   /// 離過期不到 [refreshBeforeExpiry]：要先向音源換新的再用（architecture
   /// 〈快取〉）。不知道有效期的都不算。
   bool expiresSoon(DateTime now) {
@@ -53,6 +65,7 @@ class AudioStream {
     codec: codec,
     bitrate: bitrate,
     segmentBase: segmentBase,
+    mediaHosts: mediaHosts,
   );
 
   @override
@@ -64,7 +77,8 @@ class AudioStream {
       other.expiresAt == expiresAt &&
       other.codec == codec &&
       other.bitrate == bitrate &&
-      other.segmentBase == segmentBase;
+      other.segmentBase == segmentBase &&
+      other.mediaHosts == mediaHosts;
 
   static bool _sameUrls(List<Uri> a, List<Uri> b) =>
       a.length == b.length && a.indexed.every((e) => b[e.$1] == e.$2);
@@ -81,11 +95,35 @@ class AudioStream {
     codec,
     bitrate,
     segmentBase,
+    mediaHosts,
   );
 
   /// 不印網址與 header：網址是簽名過的，這裡不知道呼叫端會不會先遮。
   @override
   String toString() => 'AudioStream(expiresAt: $expiresAt, $codec, $bitrate)';
+}
+
+/// 媒體可以連到哪些主機：插件宣告的 [hosts]，只收 https、不收網址裡的帳密，任何
+/// 連接埠都行（B 站的 PCDN 不用 443）。
+class MediaHosts {
+  const MediaHosts(this.hosts, {this.loopback = false});
+
+  final HostPatterns hosts;
+
+  /// 也收 `http://127.0.0.1`：只給測試的假 CDN 用。
+  final bool loopback;
+
+  bool allows(Uri url) =>
+      url.userInfo.isEmpty &&
+      (url.isScheme('https') && hosts.matches(url.host) ||
+          loopback && url.isScheme('http') && url.host == '127.0.0.1');
+
+  @override
+  bool operator ==(Object other) =>
+      other is MediaHosts && other.hosts == hosts && other.loopback == loopback;
+
+  @override
+  int get hashCode => Object.hash(hosts, loopback);
 }
 
 /// 要用串流網址前，離過期不到這麼久就先換新的（architecture〈快取〉）。

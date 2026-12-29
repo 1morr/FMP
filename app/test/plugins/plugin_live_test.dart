@@ -41,7 +41,7 @@ void main() {
       test('${plugin.id} ${capability.name} against the real source', () async {
         final first = PluginFixture.parse(files.first.readAsStringSync());
         final input = first.input;
-        final recording = liveRecording();
+        final recording = liveRecording(plugin.manifest);
         final problems = await runContract(
           plugin.bundle,
           capability,
@@ -75,7 +75,7 @@ void main() {
     test('${plugin.id} search with a non-default sort against the real '
         'source', () async {
       final fixture = sorted.first;
-      final recording = liveRecording();
+      final recording = liveRecording(plugin.manifest);
       final problems = await runContract(
         plugin.bundle,
         PluginCapability.search,

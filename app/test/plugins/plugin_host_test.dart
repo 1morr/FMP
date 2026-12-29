@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:dio/dio.dart' show DioException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/core/errors/app_error.dart';
+import 'package:fmp/core/host_patterns.dart';
 import 'package:fmp/core/log/log.dart';
+import 'package:fmp/core/redaction/redaction_rules.dart';
 import 'package:fmp/domain/audio_stream.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/plugins/plugins.dart';
@@ -46,6 +48,8 @@ void main() {
     'version': '1.0.0',
     'capabilities': capabilities,
     'domains': domains,
+    if (capabilities.contains('resolveStream'))
+      'mediaDomains': ['*.example.com', 'a.example.org'],
     'mark': ?mark,
     'searchSorts': ?searchSorts,
     'chartTitle': ?chartTitle,
@@ -709,6 +713,9 @@ void main() {
     ''';
     final resolveManifest = manifest(capabilities: ['resolveStream']);
     const a1 = TrackRef(pluginId: 'demo', trackId: 'a1');
+    final mediaHosts = MediaHosts(
+      HostPatterns.parse(['*.example.com', 'a.example.org']),
+    );
 
     test('returns the stream the plugin resolves for the track id', () async {
       final h = host(
@@ -730,6 +737,7 @@ void main() {
           expiresAt: DateTime.utc(2026),
           codec: 'mp4a.40.2',
           bitrate: 132000,
+          mediaHosts: mediaHosts,
         ),
       );
     });
@@ -756,13 +764,13 @@ void main() {
       final h = host(
         resolving('''{
           url: 'https://a.example.com/a.m4s',
-          backupUrls: ['https://b.example.com/a.m4s', 'http://c.example.com/a'],
+          backupUrls: ['https://b.example.com/a.m4s', 'https://c.example.com/a'],
         }'''),
         manifestJson: resolveManifest,
       );
       expect((await only(h).resolveStream(a1)).backupUrls, [
         Uri.parse('https://b.example.com/a.m4s'),
-        Uri.parse('http://c.example.com/a'),
+        Uri.parse('https://c.example.com/a'),
       ]);
     });
 
@@ -774,7 +782,10 @@ void main() {
 
       expect(
         await only(h).resolveStream(a1),
-        AudioStream(url: Uri.parse('https://cdn.example.com/a.m4a')),
+        AudioStream(
+          url: Uri.parse('https://cdn.example.com/a.m4a'),
+          mediaHosts: mediaHosts,
+        ),
       );
     });
 
@@ -784,37 +795,37 @@ void main() {
       ('a non-http url', "{ url: 'file:///etc/passwd' }"),
       (
         'an expiry that is not a number',
-        "{ url: 'https://a.example/x', expiresAtMs: NaN }",
+        "{ url: 'https://a.example.org/x', expiresAtMs: NaN }",
       ),
       (
         'an expiry out of range',
-        "{ url: 'https://a.example/x', expiresAtMs: 1e300 }",
+        "{ url: 'https://a.example.org/x', expiresAtMs: 1e300 }",
       ),
       (
         'a bitrate that is not finite',
-        "{ url: 'https://a.example/x', bitrate: Infinity }",
+        "{ url: 'https://a.example.org/x', bitrate: Infinity }",
       ),
       (
         'a segment base without an index range',
-        "{ url: 'https://a.example/x', "
+        "{ url: 'https://a.example.org/x', "
             "segmentBase: { initialization: '0-836' } }",
       ),
       (
         'a segment base range that is not first-last',
-        "{ url: 'https://a.example/x', "
+        "{ url: 'https://a.example.org/x', "
             "segmentBase: { initialization: '0-836', indexRange: '9432-837' } }",
       ),
       (
         'backup URLs that are not a list',
-        "{ url: 'https://a.example/x', backupUrls: 'https://b.example/x' }",
+        "{ url: 'https://a.example.org/x', backupUrls: 'https://b.example.org/x' }",
       ),
       (
         'a relative backup url',
-        "{ url: 'https://a.example/x', backupUrls: ['/x'] }",
+        "{ url: 'https://a.example.org/x', backupUrls: ['/x'] }",
       ),
       (
         'a header that is not a string',
-        "{ url: 'https://a.example/x', "
+        "{ url: 'https://a.example.org/x', "
             'headers: { Referer: 1 } }',
       ),
     ]) {
@@ -828,13 +839,13 @@ void main() {
     }
 
     test('a plugin that does not declare it is Unsupported', () async {
-      final h = host(resolving("{ url: 'https://a.example/x' }"));
+      final h = host(resolving("{ url: 'https://a.example.org/x' }"));
       await expectLater(only(h).resolveStream(a1), throwsA(isA<Unsupported>()));
     });
 
     test('a track of another plugin is a program error', () async {
       final h = host(
-        resolving("{ url: 'https://a.example/x' }"),
+        resolving("{ url: 'https://a.example.org/x' }"),
         manifestJson: resolveManifest,
       );
       await expectLater(
@@ -1297,6 +1308,11 @@ class _HookedLog implements Log {
   _HookedLog(this.inner);
 
   final Log inner;
+
+  @override
+  void addRedaction(String owner, RedactionRules rules) =>
+      inner.addRedaction(owner, rules);
+
   void Function(String message)? onWarningOrError;
 
   @override

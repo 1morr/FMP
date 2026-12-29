@@ -222,6 +222,7 @@ export async function search({ query }) {
       'version': '1.0.0',
       'capabilities': ['resolveStream'],
       'domains': ['api.example.com'],
+      'mediaDomains': ['cdn.example.com'],
     });
 
     /// 回傳 [stream] 的 resolveStream。

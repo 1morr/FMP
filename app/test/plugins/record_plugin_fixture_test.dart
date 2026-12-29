@@ -67,7 +67,7 @@ void main() {
       logDir.deleteSync(recursive: true);
     });
 
-    final recording = liveRecording();
+    final recording = liveRecording(plugin.manifest);
     final problems = await runContract(
       plugin.bundle,
       capability,
@@ -85,7 +85,7 @@ void main() {
       recorded: today,
       interactions: recording.recorded,
     ).trimmed(keep).encode();
-    expect(unredactedValues(source), isEmpty);
+    expect(unredactedValues(source, [plugin.manifest.redaction]), isEmpty);
     file.writeAsStringSync(source);
     // ignore: avoid_print -- 錄製是手動執行，印出寫了什麼給人看。
     print(

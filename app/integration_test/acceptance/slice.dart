@@ -56,6 +56,7 @@ class _Baseline implements Slice {
             bundles: bundles,
             log: _log,
             httpAdapter: _Adapter(env.send),
+            allowLoopbackMedia: true,
           ),
         ),
         audioBackendProvider.overrideWithValue(backend),
