@@ -1,0 +1,5 @@
+direct                            3485 bytes, gzip 1694  {"ours":3397}
+direct.min                        2596 bytes, gzip 1448  {"ours":2556}
+youtubejs                      1591739 bytes, gzip 273856  {"core-js":230469,"ours":9685,"youtubei.js":964735,"fflate":19170,"@bufbuild/protobuf":24623,"meriyah":279687}
+youtubejs.min                   770108 bytes, gzip 202047  {"core-js":76059,"ours":6028,"youtubei.js":541746,"fflate":9614,"@bufbuild/protobuf":10879,"meriyah":125112}
+youtubejs-no-meriyah.min        644839 bytes, gzip 167155  {"core-js":76026,"ours":6072,"youtubei.js":541596,"fflate":9596,"@bufbuild/protobuf":10879}

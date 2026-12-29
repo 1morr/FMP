@@ -1,0 +1,15 @@
+Running build hooks...Running build hooks...Waiting for the shared-device lock <路徑>, held by worktree <路徑>, pid 21047
+Holding the shared-device lock <路徑> audio output active for this app: yes
+t+30s audio output active for this app: yes
+t+50s audio output active for this app: yes
+flutter: The Dart VM service is listening on http://127.0.0.1:51333/***
+[   0.0s] pid
+[   0.1s] engine ready in 128ms
+[   0.3s]   POST /youtubei/v1/visitor_id 200 774B
+[   0.5s]   POST /youtubei/v1/player 200 84283B
+[   0.6s] recent, VISIONOS: load
+[   2.0s]   loaded, duration 0:03:19.645160
+[   2.5s]   sound from the start after 526ms, position 0:00:00.476695
+[  22.5s]   playing 0:00:20.404430 ready
+[  42.6s]   playing 0:00:40.604403 ready
+[  61.9s] FAILED Bad state: AudioBackendError(NetworkError: status 403)
