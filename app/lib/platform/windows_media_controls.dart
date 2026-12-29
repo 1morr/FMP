@@ -88,6 +88,7 @@ class WindowsMediaControls implements MediaControls {
       'status': switch (nowPlaying.status) {
         PlaybackStatus.resolving ||
         PlaybackStatus.loading ||
+        PlaybackStatus.waitingForNetwork ||
         PlaybackStatus.buffering => 'changing',
         PlaybackStatus.playing => 'playing',
         PlaybackStatus.paused ||

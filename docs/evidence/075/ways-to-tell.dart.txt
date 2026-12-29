@@ -1,0 +1,52 @@
+// 各種「連不上」在 dart:io 裡長什麼樣，與四種判斷各自答什麼。不動系統網路。
+import 'dart:async';
+import 'dart:io';
+
+Future<String> tcp(String host, int port) async {
+  final w = Stopwatch()..start();
+  try {
+    final s = await Socket.connect(host, port, timeout: const Duration(seconds: 3));
+    s.destroy();
+    return 'connected ${w.elapsedMilliseconds}ms';
+  } on SocketException catch (e) {
+    return 'SocketException errno=${e.osError?.errorCode} "${e.osError?.message ?? e.message}" ${w.elapsedMilliseconds}ms';
+  }
+}
+
+Future<String> tls(String host, int port) async {
+  final w = Stopwatch()..start();
+  try {
+    final s = await SecureSocket.connect(host, port, timeout: const Duration(seconds: 3))
+        .timeout(const Duration(seconds: 3));
+    s.destroy();
+    return 'handshake ok ${w.elapsedMilliseconds}ms';
+  } catch (e) {
+    return '${e.runtimeType} ${w.elapsedMilliseconds}ms';
+  }
+}
+
+Future<void> main() async {
+  final ifs = await NetworkInterface.list();
+  print('NetworkInterface.list: ${ifs.length} non-loopback: ${ifs.map((i) => i.name.replaceAll(RegExp(r"\d+$"), "N")).join(",")}');
+  // 登入頁、透明代理：什麼連線都收，但不是真的那台。
+  final fake = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  fake.listen((s) => s.listen((_) => s.write('HTTP/1.1 302 Found\r\n\r\n'), onError: (_) {}));
+  final silent = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  silent.listen((s) => s.listen((_) {}, onError: (_) {}));
+  final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  final closedPort = closed.port;
+  await closed.close();
+  final cases = <String, (String, int)>{
+    'host works': ('example.com', 443),
+    'DNS has no such host (one host only)': ('no-such-host.invalid', 443),
+    'packets vanish (TEST-NET-1)': ('192.0.2.1', 443),
+    'refused': ('127.0.0.1', closedPort),
+    'intercepted, answers http': ('127.0.0.1', fake.port),
+    'accepts, never answers': ('127.0.0.1', silent.port),
+  };
+  await Future.wait([
+    for (final MapEntry(:key, value: (h, p)) in cases.entries)
+      (() async => print('$key\n   tcp: ${await tcp(h, p)}\n   tls: ${await tls(h, p)}'))(),
+  ]);
+  exit(0);
+}

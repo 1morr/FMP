@@ -12,20 +12,25 @@ import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/audio_backend.dart';
+import 'package:fmp/playback/network_check.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/playback/queue_saver.dart';
 import 'package:fmp/plugins/plugins.dart';
 
+import '../../test/support/fake_network.dart';
 import 'slice_api.dart';
 
-Slice createSlice(SliceEnv env) => _Baseline(env);
+/// [network] 回答「音源連得到嗎」；沒給就當成一直連得到。
+Slice createSlice(SliceEnv env, {NetworkCheck? network}) =>
+    _Baseline(env, network ?? FakeNetwork());
 
 class _Baseline implements Slice {
-  _Baseline(SliceEnv env) : _ready = Completer() {
+  _Baseline(SliceEnv env, this._network) : _ready = Completer() {
     unawaited(_open(env));
   }
 
+  final NetworkCheck _network;
   final Completer<void> _ready;
   late final ProviderContainer _c;
   late final Log _log;
@@ -54,6 +59,7 @@ class _Baseline implements Slice {
           ),
         ),
         audioBackendProvider.overrideWithValue(backend),
+        networkCheckProvider.overrideWithValue(_network),
         playbackClockProvider.overrideWithValue(env.now),
       ],
     );
@@ -89,7 +95,8 @@ class _Baseline implements Slice {
         status: switch (p.status) {
           PlaybackStatus.resolving ||
           PlaybackStatus.loading ||
-          PlaybackStatus.buffering => SliceStatus.loading,
+          PlaybackStatus.buffering ||
+          PlaybackStatus.waitingForNetwork => SliceStatus.loading,
           PlaybackStatus.playing => SliceStatus.playing,
           PlaybackStatus.paused => SliceStatus.paused,
           PlaybackStatus.completed =>

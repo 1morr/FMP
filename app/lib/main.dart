@@ -13,6 +13,7 @@ import 'package:fmp/data/settings_store.dart';
 import 'package:fmp/platform/app_data_directory.dart';
 import 'package:fmp/platform/audio_backend.dart';
 import 'package:fmp/platform/audio_session.dart';
+import 'package:fmp/platform/background_time.dart';
 import 'package:fmp/platform/cover_image.dart';
 import 'package:fmp/platform/database_file.dart';
 import 'package:fmp/platform/media_controls.dart';
@@ -20,6 +21,7 @@ import 'package:fmp/platform/log_directory.dart';
 import 'package:fmp/platform/orientation.dart';
 import 'package:fmp/playback/audio_backend.dart';
 import 'package:fmp/playback/media_controls.dart';
+import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_saver.dart';
 
 Future<void> main() => runFmp();
@@ -60,6 +62,7 @@ Future<void> runFmp({
         savedQueueProvider.overrideWithValue(storage.saved),
         savedSettingsProvider.overrideWithValue(storage.settings),
         storageNoticeProvider.overrideWithValue(storage.notice),
+        backgroundTimeProvider.overrideWithValue(createBackgroundTime()),
         mediaControlsProvider.overrideWithValue(mediaControls),
         audioBackendOverride(() {
           final backend = createAudioBackend(log);

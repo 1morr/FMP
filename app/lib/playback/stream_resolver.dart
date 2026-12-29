@@ -33,17 +33,25 @@ class StreamResolver {
     return (await asking).copy();
   }
 
-  Future<AudioStream> _askAndKeep(Track track) async {
+  /// 正在要的那次不等了（沒有網路，連線要很久才逾時）：下一次重新要。
+  void giveUpAsking(Track track) => _asking.remove(track.ref);
+
+  Future<AudioStream> _askAndKeep(Track track) {
     final id = track.ref;
-    try {
-      final stream = await _ask(track);
-      if (stream.expiresAt != null) {
-        _known[id] = stream;
-        if (_known.length > kept) _known.remove(_known.keys.first);
+    late final Future<AudioStream> asking;
+    return asking = () async {
+      try {
+        final stream = await _ask(track);
+        if (stream.expiresAt != null) {
+          _known[id] = stream;
+          if (_known.length > kept) _known.remove(_known.keys.first);
+        }
+        return stream;
+      } finally {
+        // 先讓出一次：同步就丟錯時 [_asking] 還沒記下這一次。
+        await null;
+        if (identical(_asking[id], asking)) _asking.remove(id)?.ignore();
       }
-      return stream;
-    } finally {
-      _asking.remove(id)?.ignore();
-    }
+    }();
   }
 }

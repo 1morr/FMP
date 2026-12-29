@@ -1,0 +1,472 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fmp/core/errors/app_error.dart';
+import 'package:fmp/core/log/log.dart';
+import 'package:fmp/domain/queue.dart';
+import 'package:fmp/domain/track.dart';
+import 'package:fmp/playback/audio_backend.dart';
+import 'package:fmp/playback/network_check.dart';
+import 'package:fmp/playback/playback.dart';
+import 'package:fmp/playback/queue_controller.dart';
+import 'package:fmp/playback/queue_saver.dart';
+import 'package:fmp/data/queue_store.dart';
+import 'package:fmp/plugins/plugins.dart';
+
+import '../support/fake_audio_backend.dart';
+import '../support/fake_http.dart';
+import '../support/fake_network.dart';
+import '../support/fjs.dart';
+
+/// 沒有網路時在原地等（決定 0155）：插件跑在真的引擎裡，音訊後端、網路與時鐘是
+/// 假的。
+void main() {
+  late Directory logDir;
+  late Log log;
+  late PluginHost host;
+  late FakeAudioBackend backend;
+  late FakeNetwork network;
+  late ProviderContainer container;
+  late DateTime now;
+  late int asks;
+  void Function()? onAsk;
+  late _FakeBackgroundTime background;
+
+  /// 音源連得到嗎；連不到時插件拿到 `network`。
+  late bool sourceUp;
+
+  Track track(String id) => Track(
+    ref: TrackRef(pluginId: 'songs', trackId: id),
+    title: id,
+    author: 'A',
+  );
+  final a = track('a');
+  final b = track('b');
+  final c = track('c');
+
+  ProviderContainer create({SavedQueue? saved}) => ProviderContainer(
+    overrides: [
+      logProvider.overrideWithValue(log),
+      pluginHostProvider.overrideWith((_) => host),
+      audioBackendProvider.overrideWithValue(backend),
+      networkCheckProvider.overrideWithValue(network),
+      backgroundTimeProvider.overrideWithValue(background),
+      playbackClockProvider.overrideWithValue(() => now),
+      savedQueueProvider.overrideWithValue(saved),
+      networkWaitProvider.overrideWithValue(
+        const NetworkWait(
+          every: Duration(milliseconds: 20),
+          slowResolve: Duration(milliseconds: 100),
+        ),
+      ),
+      stallTimeoutsProvider.overrideWithValue(
+        const StallTimeouts(
+          starting: Duration(milliseconds: 150),
+          playing: Duration(milliseconds: 150),
+        ),
+      ),
+    ],
+    retry: (_, _) => null,
+  );
+
+  setUpAll(loadFjsForTests);
+  setUp(() async {
+    logDir = Directory.systemTemp.createTempSync('fmp_waiting_');
+    log = await Log.open(logDir, minimumLevel: LogLevel.debug);
+    asks = 0;
+    onAsk = null;
+    sourceUp = true;
+    host = PluginHost(
+      bundles: [
+        PluginBundle(
+          manifest: jsonEncode({
+            'id': 'songs',
+            'name': 'Songs',
+            'version': '1.0.0',
+            'capabilities': ['search', 'resolveStream'],
+            'domains': ['*.example.com', 'api.example.com'],
+          }),
+          code: '''
+            export async function search() { return { tracks: [] }; }
+            export async function resolveStream({ trackId }) {
+              await host.http.request({ url: 'https://api.example.com/' + trackId });
+              return { url: 'https://cdn.example.com/' + trackId + '.m4a' };
+            }
+          ''',
+        ),
+      ],
+      log: log,
+      httpAdapter: FakeHttp((_) {
+        asks++;
+        onAsk?.call();
+        if (!sourceUp) throw const SocketException('down');
+        return const FakeResponse(200);
+      }),
+    );
+    backend = FakeAudioBackend();
+    network = FakeNetwork();
+    background = _FakeBackgroundTime();
+    now = DateTime.utc(2027, 1, 15, 8);
+    container = create();
+  });
+  tearDown(() async {
+    container.dispose();
+    await host.close();
+    await log.close();
+    logDir.deleteSync(recursive: true);
+  });
+
+  PlaybackState? current() => container.read(playbackProvider);
+  Playback playback() => container.read(playbackProvider.notifier);
+  QueueController queue() => container.read(queueProvider.notifier);
+  bool waiting() => current()?.status == PlaybackStatus.waitingForNetwork;
+  bool playing() => current()?.status == PlaybackStatus.playing;
+
+  void disconnect() => sourceUp = network.up = false;
+  void reconnect() => sourceUp = network.up = true;
+
+  const at = Duration(minutes: 2);
+
+  /// 播到 [at] 斷網，手上的播完了。
+  Future<void> runDry([List<Track>? tracks]) async {
+    await queue().add(tracks ?? [a, b, c]);
+    await _until(playing);
+    await _until(() => backend.preloaded != null);
+    backend.emit(backend.state.copyWith(position: at));
+    disconnect();
+    backend.emit(
+      backend.state.copyWith(
+        status: AudioBackendStatus.failed,
+        playing: false,
+        error: () => const AudioBackendError.networkAway(),
+      ),
+    );
+    await _until(waiting);
+  }
+
+  Future<void> settle() =>
+      Future<void>.delayed(const Duration(milliseconds: 250));
+
+  Future<String> closeAndReadLog() async {
+    await log.close();
+    return File('${logDir.path}/${Log.fileName}').readAsStringSync();
+  }
+
+  test('losing the network keeps the track, the position and the queue, and '
+      'goes on by itself from there', () async {
+    await runDry();
+    await settle(); // 比看門狗的門檻久
+
+    expect(waiting(), isTrue);
+    expect(current()!.playing, isTrue);
+    expect(current()!.position, at);
+    expect(container.read(queueProvider).currentIndex, 0);
+    expect(container.read(playbackFailureProvider), isNull);
+
+    final asked = asks;
+    backend.calls.clear();
+    reconnect();
+    await _until(playing);
+
+    expect(current()!.track, a);
+    expect(backend.calls.where((c) => c != 'pause').take(3), [
+      'load', 'seek ${at.inMilliseconds}', 'play', //
+    ]);
+    expect(asks - asked, 1);
+    expect(container.read(playbackFailureProvider), isNull);
+  });
+
+  test('while it waits the source is not asked, one handshake runs at a time '
+      'and the log gets one line each way', () async {
+    await runDry();
+    final asked = asks;
+    network.asked.clear();
+    await settle();
+
+    expect(asks, asked);
+    expect(network.asked.length, greaterThan(3));
+    expect(network.asked.toSet(), {'api.example.com'});
+    reconnect();
+    await _until(playing);
+    await settle();
+
+    final text = await closeAndReadLog();
+    expect('No network; waiting'.allMatches(text), hasLength(1));
+    expect('The network is back'.allMatches(text), hasLength(1));
+    expect(text, isNot(contains('Playback failed')));
+  });
+
+  test('once it plays, nobody checks the network', () async {
+    await runDry();
+    reconnect();
+    await _until(playing);
+    network.asked.clear();
+    await settle();
+    expect(network.asked, isEmpty);
+  });
+
+  test('a network that comes and goes is not a reason to ask the source over '
+      'and over', () async {
+    await runDry();
+    final asked = asks;
+    // 握手通得過，一去要串流又斷了。
+    onAsk = () => network.up = false;
+    network.up = true;
+    await _until(() => asks > asked);
+    await _until(waiting);
+    onAsk = null;
+    network.up = true;
+    await settle();
+    expect(asks - asked, 1);
+
+    now = now.add(const Duration(seconds: 31));
+    sourceUp = true;
+    await _until(playing);
+    expect(asks - asked, 2);
+    expect(current()!.position, at);
+  });
+
+  test('pausing while it waits: nothing sounds when the network is back, and '
+      'play goes on from there', () async {
+    await runDry();
+    await playback().pause();
+    expect(current()!.status, PlaybackStatus.paused);
+    network.asked.clear();
+    reconnect();
+    await settle();
+
+    expect(current()!.status, PlaybackStatus.paused);
+    expect(network.asked, isEmpty);
+    expect(backend.state.playing, isFalse);
+
+    backend.calls.clear();
+    await playback().resume();
+    expect(playing(), isTrue);
+    expect(backend.calls, contains('seek ${at.inMilliseconds}'));
+  });
+
+  test('waiting longer than 10 minutes becomes a pause that stays', () async {
+    await runDry();
+    now = now.add(const Duration(minutes: 9, seconds: 59));
+    await settle();
+    expect(waiting(), isTrue);
+
+    // 睡眠時也算：醒來時網路就算已經回來也不自己響。
+    now = now.add(const Duration(hours: 2));
+    reconnect();
+    await _until(() => !waiting());
+    expect(current()!.status, PlaybackStatus.paused);
+    expect(current()!.position, at);
+    await settle();
+    expect(current()!.status, PlaybackStatus.paused);
+    expect(backend.state.playing, isFalse);
+  });
+
+  test('another track while it waits: waits at that one without asking the source, then '
+      'plays it from the start', () async {
+    await runDry();
+    final asked = asks;
+    await queue().playAt(2); // 沒有預載到它。
+
+    expect(waiting(), isTrue);
+    expect(current()!.track, c);
+    expect(current()!.position, Duration.zero);
+    await settle();
+    expect(asks, asked);
+    expect(container.read(playbackFailureProvider), isNull);
+
+    backend.calls.clear();
+    reconnect();
+    await _until(playing);
+    expect(current()!.track, c);
+    expect(backend.calls, isNot(contains(startsWith('seek'))));
+  });
+
+  test('next while it waits plays what the preload has', () async {
+    await queue().add([a, b]);
+    await _until(() => backend.preloaded != null);
+    disconnect();
+    backend.emit(
+      backend.state.copyWith(
+        status: AudioBackendStatus.failed,
+        playing: false,
+        error: () => const AudioBackendError.networkAway(),
+      ),
+    );
+    await _until(waiting);
+    final asked = asks;
+
+    await queue().next();
+
+    expect(backend.calls, contains('switch'));
+    expect(current()!.track, b);
+    expect(playing(), isTrue);
+    expect(asks, asked);
+  });
+
+  test('dragging while it waits moves where it goes on', () async {
+    await runDry();
+    await playback().seek(const Duration(minutes: 1));
+    expect(waiting(), isTrue);
+    expect(current()!.position, const Duration(minutes: 1));
+    backend.calls.clear();
+    reconnect();
+    await _until(playing);
+    expect(backend.calls, contains('seek 60000'));
+  });
+
+  test('a new track without a network waits at it', () async {
+    disconnect();
+    await queue().add([a, b]);
+    await _until(waiting);
+    expect(current()!.track, a);
+    reconnect();
+    await _until(playing);
+    expect(current()!.track, a);
+    expect(container.read(playbackFailureProvider), isNull);
+  });
+
+  test('a source that never answers without a network: waits without the '
+      'connection having to time out, and asks anew when it is back', () async {
+    final stuck = Completer<void>();
+    final slow = PluginHost(
+      bundles: [
+        PluginBundle(
+          manifest: jsonEncode({
+            'id': 'songs',
+            'name': 'Songs',
+            'version': '1.0.0',
+            'capabilities': ['resolveStream'],
+            'domains': ['api.example.com'],
+          }),
+          code: '''
+            let n = 0;
+            export async function resolveStream({ trackId }) {
+              if (n++ === 0) await new Promise((r) => setTimeout(r, 5000));
+              return { url: 'https://cdn.example.com/' + trackId + '.m4a' };
+            }
+          ''',
+        ),
+      ],
+      log: log,
+      httpAdapter: FakeHttp((_) => const FakeResponse(200)),
+    );
+    addTearDown(() async {
+      stuck.complete();
+      await slow.close();
+    });
+    await host.close();
+    host = slow;
+    network.up = false;
+    final watch = Stopwatch()..start();
+    unawaited(playback().play(a));
+    await _until(waiting);
+    network.up = true;
+    await _until(playing);
+    expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
+  });
+
+  test('after a restart without a network: waits, then plays from the saved '
+      'position', () async {
+    container.dispose();
+    container = create(saved: SavedQueue(Queue.empty.add([a, b]), at));
+    disconnect();
+    container.read(queueProvider);
+    unawaited(playback().resume());
+    await _until(waiting);
+    expect(current()!.position, at);
+    reconnect();
+    await _until(playing);
+    expect(backend.calls, contains('seek ${at.inMilliseconds}'));
+  });
+
+  test('a stall with the network gone waits too', () async {
+    await queue().add([a, b]);
+    await _until(playing);
+    disconnect();
+    backend.emit(
+      backend.state.copyWith(
+        position: at,
+        status: AudioBackendStatus.buffering,
+      ),
+    );
+    await _until(waiting);
+    expect(current()!.track, a);
+    expect(current()!.position, at);
+  });
+
+  test('with a network, a track whose URL is broken is skipped as before, and '
+      'retrying goes on from where it was', () async {
+    await queue().add([a]);
+    await _until(playing);
+    backend
+      ..emit(backend.state.copyWith(position: at))
+      ..emit(
+        backend.state.copyWith(
+          status: AudioBackendStatus.failed,
+          error: () => const AudioBackendError(
+            NetworkError(),
+            'status 403',
+            worthReopening: false,
+          ),
+        ),
+      );
+    await _until(() => current()!.status == PlaybackStatus.failed);
+    expect(current()!.position, at);
+    expect(container.read(playbackFailureProvider)!.state.position, at);
+
+    backend.calls.clear();
+    await playback().resume();
+    expect(playing(), isTrue);
+    expect(backend.calls, contains('seek ${at.inMilliseconds}'));
+  });
+
+  test('the backend asking for a new URL without a network is told so, and the '
+      'source is not asked', () async {
+    await playback().play(a);
+    final asked = asks;
+    disconnect();
+    await expectLater(backend.renews.last!(), throwsA(isA<NetworkAway>()));
+    expect(asks, asked);
+    reconnect();
+    expect((await backend.renews.last!()).url.path, '/a.m4a');
+  });
+
+  test('waiting asks the system for background time; when it runs out, it '
+      'pauses where it was', () async {
+    await runDry();
+    expect(background.calls, ['begin']);
+    background.expire!();
+    expect(current()!.status, PlaybackStatus.paused);
+    expect(current()!.position, at);
+    expect(background.calls, ['begin', 'end']);
+    reconnect();
+    await settle();
+    expect(current()!.status, PlaybackStatus.paused);
+  });
+}
+
+class _FakeBackgroundTime implements BackgroundTime {
+  final calls = <String>[];
+  void Function()? expire;
+
+  @override
+  void begin(void Function() onExpired) {
+    calls.add('begin');
+    expire = onExpired;
+  }
+
+  @override
+  void end() => calls.add('end');
+}
+
+Future<void> _until(bool Function() condition) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 8));
+  while (!condition()) {
+    if (DateTime.now().isAfter(deadline)) throw TimeoutException('until');
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+}

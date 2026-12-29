@@ -796,6 +796,53 @@ void main() {
       });
     }
 
+    for (final (name, audio, expected) in [
+      (
+        'backupUrl',
+        {
+          'backupUrl': ['https://b.example/1', 'https://c.example/1'],
+        },
+        ['https://b.example/1', 'https://c.example/1'],
+      ),
+      (
+        'the snake_case backup_url',
+        {
+          'backup_url': ['https://b.example/1'],
+        },
+        ['https://b.example/1'],
+      ),
+      ('no backup', <String, Object?>{}, <String>[]),
+      (
+        'backups that are not URLs, or the main one again',
+        {
+          'backupUrl': ['', 3, 'b.example/1', cdnUrl(101)],
+        },
+        <String>[],
+      ),
+      (
+        'a backupUrl that is not a list',
+        {'backupUrl': 'https://b.example/1'},
+        <String>[],
+      ),
+    ]) {
+      test('reads $name', () async {
+        respond = (url) => switch (url.path) {
+          '/x/player/pagelist' => pages(url),
+          _ => FakeResponse.json(
+            ok({
+              'dash': {
+                'audio': [
+                  {'baseUrl': cdnUrl(101), 'bandwidth': 132000, ...audio},
+                ],
+              },
+            }),
+          ),
+        };
+        final stream = await bilibili().resolveStream(bv('BV1xx411c7mD'));
+        expect([for (final u in stream.backupUrls) '$u'], expected);
+      });
+    }
+
     test('asks pagelist for the cid, then playurl for DASH audio', () async {
       respond = video;
       await bilibili().resolveStream(bv('BV1xx411c7mD'));

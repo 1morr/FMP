@@ -5,6 +5,7 @@
 class AudioStream {
   const AudioStream({
     required this.url,
+    this.backupUrls = const [],
     this.headers = const {},
     this.expiresAt,
     this.codec,
@@ -15,7 +16,11 @@ class AudioStream {
   /// 簽名過的網址：顯示與寫 log 前要經過遮蔽函式。
   final Uri url;
 
-  /// 播放時請求 [url] 要帶的 header。
+  /// 同一個檔案的其他網址，依優先順序：[url] 連不上時換著用。header 與有效期
+  /// 和 [url] 共用。
+  final List<Uri> backupUrls;
+
+  /// 播放時請求 [url] 與 [backupUrls] 要帶的 header。
   final Map<String, String> headers;
 
   /// 網址失效的時間（UTC）；插件不知道時是 null。
@@ -42,6 +47,7 @@ class AudioStream {
   /// 給新的。
   AudioStream copy() => AudioStream(
     url: url,
+    backupUrls: backupUrls,
     headers: headers,
     expiresAt: expiresAt,
     codec: codec,
@@ -53,11 +59,15 @@ class AudioStream {
   bool operator ==(Object other) =>
       other is AudioStream &&
       other.url == url &&
+      _sameUrls(other.backupUrls, backupUrls) &&
       _sameHeaders(other.headers, headers) &&
       other.expiresAt == expiresAt &&
       other.codec == codec &&
       other.bitrate == bitrate &&
       other.segmentBase == segmentBase;
+
+  static bool _sameUrls(List<Uri> a, List<Uri> b) =>
+      a.length == b.length && a.indexed.every((e) => b[e.$1] == e.$2);
 
   static bool _sameHeaders(Map<String, String> a, Map<String, String> b) =>
       a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
@@ -65,6 +75,7 @@ class AudioStream {
   @override
   int get hashCode => Object.hash(
     url,
+    Object.hashAll(backupUrls),
     Object.hashAllUnordered(headers.entries.map((e) => (e.key, e.value))),
     expiresAt,
     codec,

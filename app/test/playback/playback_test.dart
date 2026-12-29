@@ -8,11 +8,13 @@ import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/audio_backend.dart';
+import 'package:fmp/playback/network_check.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/plugins/plugins.dart';
 
 import '../support/fake_audio_backend.dart';
 import '../support/fake_http.dart';
+import '../support/fake_network.dart';
 import '../support/fjs.dart';
 
 /// 播放（`playback/`）經 [playbackProvider] 測：插件跑在真的引擎裡、寫在這裡，
@@ -22,6 +24,7 @@ void main() {
   late Log log;
   late PluginHost host;
   late FakeAudioBackend backend;
+  late FakeNetwork network;
   late ProviderContainer container;
 
   /// 假的時鐘：解析過的串流還能不能用看它（[playbackClockProvider]）。
@@ -72,11 +75,13 @@ void main() {
       httpAdapter: FakeHttp((_) => const FakeResponse(404)),
     );
     backend = FakeAudioBackend();
+    network = FakeNetwork();
     now = start;
     container = ProviderContainer(
       overrides: [
         logProvider.overrideWithValue(log),
         pluginHostProvider.overrideWith((_) => host),
+        networkCheckProvider.overrideWithValue(network),
         audioBackendProvider.overrideWithValue(backend),
         playbackClockProvider.overrideWithValue(() => now),
         stallTimeoutsProvider.overrideWithValue(

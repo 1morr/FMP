@@ -48,7 +48,7 @@ class StreamRelay {
     ..connectionTimeout = _timings.answer;
 
   /// 開始轉送 [stream]；不要了要 [RelayedStream.release]。用 HLS 時先抓索引，
-  /// 抓不到就丟 [AudioBackendError]。
+  /// 抓不到（或沒有網路）就丟 [AudioBackendError]。
   Future<RelayedStream> open(AudioStream stream, {RenewStream? renew}) async {
     await listen();
     final upstream = Upstream(
@@ -63,7 +63,7 @@ class StreamRelay {
     if (stream.segmentBase case final base? when hls) {
       final index = BytesBuilder(copy: false);
       await upstream
-          .read(base.index.first, last: base.index.last)
+          .read(base.index.first, last: base.index.last, waitWhileAway: false)
           .forEach(index.add);
       try {
         segments = readSegmentIndex(
@@ -387,6 +387,15 @@ class RelayedStream {
 
   /// 拿不到資料的原因；還好好的是 null。
   AudioBackendError? get error => _upstream.dead;
+
+  /// 沒有網路時每試一輪叫一次；還有緩衝的能播就讓它繼續試。
+  set onAway(void Function() onAway) => _upstream.onAway = onAway;
+
+  /// 現在沒有網路，正在等它回來。
+  bool get isAway => _upstream.isAway;
+
+  /// 不等網路了：停止重試，掛著的連線不斷（斷了播放器會當成播完）。
+  void giveUp() => _upstream.giveUp();
 
   void _broke(AudioBackendError error) {
     if (!_broken.isCompleted) _broken.complete(error);

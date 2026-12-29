@@ -63,7 +63,8 @@ class AudioServiceControls extends BaseAudioHandler implements MediaControls {
         processingState: switch (nowPlaying.status) {
           PlaybackStatus.resolving ||
           PlaybackStatus.loading => AudioProcessingState.loading,
-          PlaybackStatus.buffering => AudioProcessingState.buffering,
+          PlaybackStatus.buffering ||
+          PlaybackStatus.waitingForNetwork => AudioProcessingState.buffering,
           PlaybackStatus.playing ||
           PlaybackStatus.paused => AudioProcessingState.ready,
           PlaybackStatus.completed => AudioProcessingState.completed,

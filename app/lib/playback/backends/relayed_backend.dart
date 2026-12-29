@@ -11,6 +11,10 @@ import 'package:fmp/playback/backends/relay/stream_relay.dart';
 /// 網址過期、斷線由轉送那層處理，播放器不知道；轉送也救不回來時，已經緩衝的
 /// 照常播完，要用到拿不到的那段才報失敗。
 ///
+/// 整個沒有網路時（決定 0155），還有聲音就由轉送繼續試；緩衝的也播完了（或本來
+/// 就沒在出聲）就叫轉送停手、報 [AudioBackendError.networkAway]，之後的等待由呼叫
+/// 端負責，兩邊不會同時重試。播放器沒壞，手上預載的下一首還能換過去播。
+///
 /// 播放器自己壞了（報錯，或開到一半沒開完就要換別首）就丟掉、下一次載入用
 /// 新的：卡住的項目可能凍結同一個 AVPlayer 之後的開檔（事實 I4）。丟掉的在
 /// 背景一個一個釋放，不擋新的。[replacePlayers] 是 false 時一直用同一個：
@@ -36,6 +40,9 @@ class RelayedBackend implements AudioBackend {
 
   /// [_player] 報過錯，或還有沒開完的檔。
   bool _suspect = false;
+
+  /// 因為沒有網路放手過：預載的還能換過去，重開別的就用新的播放器。
+  bool _stalled = false;
 
   /// 丟掉的播放器依序釋放。
   Future<void> _disposing = Future.value();
@@ -83,6 +90,7 @@ class RelayedBackend implements AudioBackend {
         ? next
         : null;
     if (preloaded == null) {
+      _suspect |= _stalled;
       _dropNext();
     } else {
       _next = null;
@@ -103,12 +111,19 @@ class RelayedBackend implements AudioBackend {
         if (generation != _generation) return relayed.release();
         item = _current = _Item(stream, relayed);
       }
+      _stalled = false;
+      final stuck = _watchForAway(item);
       final player = _usablePlayer();
       _suspect = true;
       final opening = player.load(item.local);
       final broken = await Future.any([
         opening.then<AudioBackendError?>((_) => null),
-        item.relayed.broken,
+        // 放手過的預載：手上有的照樣播，一點都沒有才會開不起來。
+        if (item.relayed.error?.networkAway ?? false)
+          Future.delayed(_switchPatience, () => item.relayed.error)
+        else
+          item.relayed.broken,
+        stuck,
       ]);
       if (generation != _generation) return;
       if (broken != null) throw broken;
@@ -127,6 +142,13 @@ class RelayedBackend implements AudioBackend {
       previous?.relayed.release();
     }
   }
+
+  static const _switchPatience = Duration(seconds: 1);
+
+  /// 沒有網路時，沒聲音要持續這麼久才算播完手上的：剛換到預載的那條、拖動時，
+  /// 播放器會先報一下緩衝中，手上其實還有。
+  static const _dryPatience = Duration(milliseconds: 500);
+  Timer? _dryTimer;
 
   @override
   Future<void> preload(AudioStream? stream, {RenewStream? renew}) async {
@@ -152,9 +174,9 @@ class RelayedBackend implements AudioBackend {
     }
     final item = _next = _Item(stream, relayed);
     unawaited(
-      relayed.broken.then((_) async {
-        // 還沒輪到就壞了：撤掉，免得播放器自己接到它。
-        if (!identical(_next, item)) return;
+      relayed.broken.then((error) async {
+        // 還沒輪到就壞了：撤掉，免得播放器自己接到它。沒有網路不算壞。
+        if (!identical(_next, item) || error.networkAway) return;
         _dropNext();
         await player.preload(null);
       }),
@@ -228,26 +250,73 @@ class RelayedBackend implements AudioBackend {
     _failWhenDry();
   }
 
-  void _watchForBreaking(_Item item) => unawaited(
-    item.relayed.broken.then((_) {
-      if (identical(item, _current)) _failWhenDry();
-    }),
-  );
+  void _watchForBreaking(_Item item) {
+    unawaited(
+      item.relayed.broken.then((_) {
+        if (identical(item, _current)) _failWhenDry();
+      }),
+    );
+    _watchForAway(item);
+  }
+
+  /// [item] 沒有網路時：正在出聲就讓轉送繼續試，其他時候（開啟中、緩衝的播完
+  /// 了、暫停中）叫它停手。開啟中的停手時，回傳的 Future 帶著錯誤完成。
+  Future<AudioBackendError> _watchForAway(_Item item) {
+    final stuck = Completer<AudioBackendError>();
+    void onAway() {
+      if (!identical(item, _current)) return;
+      if (_state.status == AudioBackendStatus.loading) {
+        item.relayed.giveUp();
+        if (!stuck.isCompleted) stuck.complete(item.relayed.error);
+      } else if (!_state.playing) {
+        _letGo();
+      } else {
+        _failWhenDry();
+      }
+    }
+
+    item.relayed.onAway = onAway;
+    return stuck.future;
+  }
+
+  /// 轉送不再重試，連還沒輪到的預載也是。
+  void _letGo() {
+    _current?.relayed.giveUp();
+    _next?.relayed.giveUp();
+  }
 
   /// 目前這條拿不到後面的資料、緩衝的也播完了：不會再出聲，報失敗。還有
   /// 緩衝時照常播，暫停中的等繼續播時再說。
-  void _failWhenDry() {
-    final error = _current?.relayed.error;
+  void _failWhenDry({bool patient = true}) {
+    final relayed = _current?.relayed;
+    final error =
+        relayed?.error ??
+        ((relayed?.isAway ?? false)
+            ? const AudioBackendError.networkAway()
+            : null);
     if (error == null || !_state.playing) return;
     if (_state.status
         case AudioBackendStatus.buffering || AudioBackendStatus.loading) {
-      _fail(error);
+      if (!error.networkAway || !patient) return _fail(error);
+      final item = _current;
+      _dryTimer ??= Timer(_dryPatience, () {
+        _dryTimer = null;
+        _failWhenDry(patient: !identical(item, _current));
+      });
+    } else {
+      _dryTimer?.cancel();
+      _dryTimer = null;
     }
   }
 
   void _fail(AudioBackendError error) {
     if (_state.status == AudioBackendStatus.failed) return;
-    _suspect = true;
+    if (error.networkAway) {
+      _stalled = true;
+      _letGo();
+    } else {
+      _suspect = true;
+    }
     _emit(
       _state.copyWith(
         status: AudioBackendStatus.failed,
@@ -307,6 +376,7 @@ class RelayedBackend implements AudioBackend {
   Future<void> dispose() async {
     ++_generation;
     ++_playTurn;
+    _dryTimer?.cancel();
     _dropNext();
     await _subscription?.cancel();
     await _disposing;

@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/core/errors/app_error.dart';
@@ -97,3 +98,28 @@ ToastMessage _reasonToast(
     ),
   };
 }
+
+/// 等網路時提示一次，留到不等了（接著播、暫停、換掉）才收；外殼的提示層看著它。
+/// 換一首繼續等不重提。
+final waitingToastProvider = Provider<void>((ref) {
+  ToastMessage? shown;
+  ref.listen(
+    playbackProvider.select(
+      (p) => p?.status == PlaybackStatus.waitingForNetwork,
+    ),
+    (_, waiting) {
+      final toasts = ref.read(toastProvider.notifier);
+      if (shown case final message?) toasts.dismissThis(message);
+      shown = null;
+      if (waiting) {
+        toasts.show(
+          shown = ToastMessage(
+            t.toast.waitingForNetwork,
+            icon: FmpIcons.wifi,
+            stays: true,
+          ),
+        );
+      }
+    },
+  );
+});

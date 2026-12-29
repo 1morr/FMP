@@ -20,6 +20,8 @@
     "data.page",
     "data.dash.audio.baseUrl",
     "data.dash.audio.base_url",
+    "data.dash.audio.backupUrl",
+    "data.dash.audio.backup_url",
     "data.dash.audio.bandwidth",
     "data.dash.audio.codecs",
     "data.dash.audio.SegmentBase.Initialization",

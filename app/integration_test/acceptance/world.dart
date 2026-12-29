@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fmp/playback/network_check.dart';
 
 import '../../test/support/fragmented_mp4.dart';
 import 'slice.dart';
@@ -43,7 +44,7 @@ class Song {
   );
 }
 
-class World {
+class World implements NetworkCheck {
   World._(this._server);
   static Future<World> start(
     List<Song> songs, {
@@ -55,6 +56,7 @@ class World {
     w._server.listen((r) => unawaited(w._cdn(r).catchError((_) {})));
     w.slice = createSlice(
       SliceEnv(send: w.send, now: () => DateTime.now().add(w.skew)),
+      network: w,
     );
     w._sub = w.slice.states.listen((s) {
       w.log.add((w.watch.elapsedMilliseconds, s));
@@ -256,6 +258,18 @@ class World {
       }
     }
   }
+
+  /// 真的 [NetworkCheck] 只連 https；假的音源在不在由情境說。
+  @override
+  Future<bool> reaches(String host) async {
+    checks++;
+    if (apiOutage == Outage.silent) {
+      await Future<void>.delayed(const Duration(seconds: 3));
+    }
+    return apiOutage == null;
+  }
+
+  int checks = 0;
 
   /// CDN 斷線；[api] 時音源也一起斷（整個沒網路）。
   void disconnect(Outage how, {bool api = true}) {
