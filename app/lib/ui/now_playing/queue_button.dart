@@ -18,7 +18,8 @@ class QueueButton extends StatelessWidget {
   final VoidCallback onTap;
 
   /// 點擊區；看得到的圓底一律 32。
-  static double sizeOf({required bool touch}) => touch ? 44 : 32;
+  static double sizeOf({required bool touch}) => touch ? 44 : _shown;
+  static const _shown = 32.0;
 
   @override
   Widget build(BuildContext context) {
@@ -30,15 +31,15 @@ class QueueButton extends StatelessWidget {
         tooltip: label,
         label: label,
         focusRadius: 999,
-        hitPadding: EdgeInsets.all((sizeOf(touch: touch) - 32) / 2),
+        hitPadding: EdgeInsets.all((sizeOf(touch: touch) - _shown) / 2),
         onTap: onTap,
         builder: (context, hovered) {
           final colors = context.fmpColors;
           final press = colors.glassPress;
           return AnimatedContainer(
             duration: FmpMotion.fast,
-            width: 32,
-            height: 32,
+            width: _shown,
+            height: _shown,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: press.withValues(

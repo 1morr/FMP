@@ -34,9 +34,6 @@ const double _transportInset = 120;
 /// 提示和它下面的迷你播放器或播放膠囊之間的距離。
 const double _toastGap = 12;
 
-/// 播放膠囊最寬多少；更寬的視窗裡置中（決定 0143）。
-const double _transportMaxWidth = 1080;
-
 /// App 的外殼（`docs/design/DESIGN.md`〈外殼〉）：導覽浮在 [child]（目前路由的頁面）
 /// 上面，依寬度分級換版面：窄是底部 dock，中是左側玻璃細欄，寬是左側玻璃
 /// 側欄加右側的佇列面板。
@@ -282,10 +279,16 @@ class _AppShellState extends ConsumerState<AppShell>
 
   /// 內容區。[dragStrip] 是頂端拖動視窗的區域高；那裡只有頁面頂列的控制項
   /// 收得到點擊（[ShellTopStripGate]）。
-  Widget _content(EdgeInsets padding, ShellTopBar topBar, {double? dragStrip}) {
+  Widget _content(
+    EdgeInsets padding,
+    ShellTopBar topBar, {
+    double? dragStrip,
+    EdgeInsets? transport,
+  }) {
     final content = ShellInsets(
       padding: padding,
       topBar: topBar,
+      transport: transport,
       child: widget.child,
     );
     if (dragStrip == null || !WindowChrome.drawsTitleBar) return content;
@@ -399,7 +402,7 @@ class _AppShellState extends ConsumerState<AppShell>
         alignment: Alignment.bottomCenter,
         heightFactor: 1,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: _transportMaxWidth),
+          constraints: const BoxConstraints(maxWidth: TransportBar.maxWidth),
           child: _Transport(
             touch: touch,
             queueShown: queueShown,
@@ -483,6 +486,12 @@ class _AppShellState extends ConsumerState<AppShell>
               right: _topBarInset,
             ),
             dragStrip: top0 + 58,
+            transport: EdgeInsets.fromLTRB(
+              under + 24,
+              0,
+              24,
+              touch ? bottom : 16,
+            ),
           ),
         ),
         child: Stack(
@@ -608,6 +617,7 @@ class _AppShellState extends ConsumerState<AppShell>
               right: _panelLerp(t, _topBarInset, 16, opened: open),
             ),
             dragStrip: top0 + 58,
+            transport: EdgeInsets.fromLTRB(under + 24, 0, 24, transportBottom),
           ),
         ),
         child: Stack(

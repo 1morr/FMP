@@ -40,6 +40,9 @@ class RowSelection<K extends Object> {
     _anchor = key;
   }
 
+  /// 只移焦點，不動選了哪幾列。
+  void moveAnchor(K key) => _anchor = key;
+
   void clear() {
     _keys.clear();
     _anchor = null;
@@ -47,7 +50,7 @@ class RowSelection<K extends Object> {
 
   /// 清單換了：不在 [order] 裡的不再算選取。
   void retain(Iterable<K> order) {
-    final there = order.toSet();
+    final there = order is Set<K> ? order : order.toSet();
     _keys.retainAll(there);
     if (!there.contains(_anchor)) _anchor = null;
   }

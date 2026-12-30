@@ -9,6 +9,7 @@ import 'package:fmp/playback/audio_backend.dart';
 import 'package:fmp/playback/network_check.dart';
 import 'package:fmp/playback/queue_saver.dart';
 import 'package:fmp/playback/stream_resolver.dart';
+import 'package:fmp/playback/volume.dart';
 import 'package:fmp/plugins/plugins.dart';
 
 /// App 的音訊後端。`main` 用 `platform/audio_backend.dart` 依平台建好再
@@ -293,6 +294,9 @@ class Playback extends Notifier<PlaybackState?> {
       _networkTimer?.cancel();
       _backgroundTime?.end();
     });
+    ref.listen(volumeProvider, (_, volume) {
+      if (_backendOrNull case final backend?) _applyVolume(backend, volume);
+    });
     _backgroundTime = ref.read(backgroundTimeProvider);
     // 重啟後停在上次的那首與位置、不自動播（brief〈播放〉）：後端還沒載入，
     // 按播放才解析並從這個位置開始。
@@ -313,8 +317,19 @@ class Playback extends Notifier<PlaybackState?> {
     if (_backendOrNull case final backend?) return backend;
     final backend = ref.read(audioBackendProvider);
     _subscription = backend.states.listen(_onBackendState);
+    _applyVolume(backend, ref.read(volumeProvider));
     return _backendOrNull = backend;
   }
+
+  void _applyVolume(AudioBackend backend, Volume volume) => unawaited(
+    backend.setVolume(volume.gain).onError<Object>((error, stackTrace) {
+      _log.warning(
+        'Setting the volume failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }),
+  );
 
   PlaybackStatus get _status {
     if (_finished) return PlaybackStatus.completed;

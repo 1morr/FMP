@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/theme/theme.dart';
@@ -10,9 +8,8 @@ import 'package:fmp/charts/charts.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/ui/common/motion.dart';
-import 'package:fmp/ui/common/row_selection.dart';
-import 'package:fmp/ui/common/table_focus.dart';
 import 'package:fmp/ui/common/track_actions.dart';
+import 'package:fmp/ui/common/track_list.dart';
 import 'package:fmp/ui/home/chart_section.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,10 +34,16 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   final _scroll = ScrollController();
   final _scrolled = ValueNotifier(false);
-  final _focus = FocusNode(debugLabel: 'home charts');
-  late final _selectedRow = SelectedRow(_focus);
-  late final KeyboardFocus _keyboard;
-  final _selection = RowSelection<TrackRef>();
+  late final _list = TrackListController<TrackRef>(
+    debugLabel: 'home charts',
+    onPlay: (key) {
+      if (_tracksOf([key]).firstOrNull case final track?) {
+        unawaited(tapTrack(context, ref, track));
+      }
+    },
+    onMenu: (keys, at) =>
+        unawaited(showTrackActions(context, ref, _tracksOf(keys), at: at)),
+  );
 
   /// 展開了第 6 名以後的榜（只有一欄時才收著）。
   final _expanded = <String>{};
@@ -51,7 +54,6 @@ class _HomePageState extends ConsumerState<HomePage> {
   @override
   void initState() {
     super.initState();
-    _keyboard = KeyboardFocus(_focus)..addListener(_onKeyboardFocus);
     _scroll.addListener(_updateScrolled);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(ref.read(chartsProvider.notifier).refreshStale());
@@ -62,8 +64,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   void dispose() {
     _scroll.dispose();
     _scrolled.dispose();
-    _keyboard.dispose();
-    _focus.dispose();
+    _list.dispose();
     super.dispose();
   }
 
@@ -80,49 +81,12 @@ class _HomePageState extends ConsumerState<HomePage> {
       ),
   ];
 
-  void _onKeyboardFocus() {
-    if (_keyboard.value && _selection.anchor == null) {
-      if (_tracks().firstOrNull case final first?) _selection.only(first.ref);
-    }
-    setState(() {});
-  }
+  List<TrackRef> _order() => [for (final track in _tracks()) track.ref];
 
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent || !node.hasPrimaryFocus) {
-      return KeyEventResult.ignored;
-    }
-    final tracks = _tracks();
-    final at = tracks.indexWhere((t) => t.ref == _selection.anchor);
-    if (isMenuKey(event) && at >= 0) {
-      unawaited(
-        _selectedRow.openMenu(
-          event,
-          selection: () => _selection.anchor,
-          open: (point) =>
-              showTrackActions(context, ref, tracks[at], at: point),
-        ),
-      );
-      return KeyEventResult.handled;
-    }
-    switch (event.logicalKey) {
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter
-          when at >= 0:
-        if (event is KeyDownEvent) {
-          unawaited(tapTrack(context, ref, tracks[at]));
-        }
-      case LogicalKeyboardKey.arrowUp || LogicalKeyboardKey.arrowDown
-          when tracks.isNotEmpty:
-        final to = event.logicalKey == LogicalKeyboardKey.arrowDown
-            ? math.min(at + 1, tracks.length - 1)
-            : math.max(at - 1, 0);
-        setState(() => _selection.only(tracks[to].ref));
-        unawaited(_selectedRow.reveal());
-      case LogicalKeyboardKey.escape when !_selection.isEmpty:
-        setState(_selection.clear);
-      default:
-        return KeyEventResult.ignored;
-    }
-    return KeyEventResult.handled;
+  /// [keys] 的歌，照它的順序。
+  List<Track> _tracksOf(List<TrackRef> keys) {
+    final all = {for (final track in _tracks()) track.ref: track};
+    return [for (final key in keys) ?all[key]];
   }
 
   Widget _section(SourceChart source) {
@@ -135,26 +99,12 @@ class _HomePageState extends ConsumerState<HomePage> {
       }),
       onRetry: () =>
           unawaited(ref.read(chartsProvider.notifier).refresh(only: id)),
-      onColumns: (columns) => _columns = columns,
-      rowState: (track) {
-        final anchor = track.ref == _selection.anchor;
-        return (
-          selected: _selection.contains(track.ref),
-          focused: anchor && _keyboard.value,
-          selectedRow: anchor ? _selectedRow : null,
-        );
+      onColumns: (columns) {
+        if (columns == _columns) return;
+        _columns = columns;
+        _list.order = _order();
       },
-      onSelect: (track, {required toggle, required range}) {
-        setState(
-          () => _selection.click(
-            track.ref,
-            [for (final t in _tracks()) t.ref],
-            toggle: toggle,
-            range: range,
-          ),
-        );
-        _focus.requestFocus();
-      },
+      list: _list,
     );
   }
 
@@ -165,6 +115,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final touch = form.density == Density.touch;
     final insets = ShellInsets.of(context);
     final charts = ref.watch(chartsProvider);
+    _list.order = _order();
     final sections = [
       if (charts.starting)
         const ChartSection.starting()
@@ -228,11 +179,10 @@ class _HomePageState extends ConsumerState<HomePage> {
         child: page,
       );
     } else {
-      page = TableFocus(
-        node: _focus,
-        selectedRow: _selectedRow,
-        isEmpty: _tracks().isEmpty,
-        onKeyEvent: _onKey,
+      page = TrackList(
+        controller: _list,
+        onAction: (action, keys) =>
+            unawaited(trackActionRunner(context, ref)(action, _tracksOf(keys))),
         // 頁面裡的按鈕自成一組、排在榜後面，Tab 走到底不會又繞回榜。
         child: FocusTraversalGroup(child: page),
       );

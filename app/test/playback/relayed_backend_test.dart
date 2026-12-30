@@ -131,6 +131,24 @@ void main() {
     expect(identical(backend.state.stream, b), isTrue);
   });
 
+  test('the volume reaches every player before it loads, also a new one that '
+      'takes over a broken one', () async {
+    await backend.setVolume(.2);
+    await backend.load(stream('a'));
+    expect(players[0].gainsAtLoad, [.2]);
+    await backend.setVolume(.1);
+    expect(players[0].gain, .1);
+    players[0].emit(
+      players[0].state.copyWith(
+        status: AudioBackendStatus.failed,
+        error: () => const AudioBackendError(Unsupported(), 'x'),
+      ),
+    );
+    await backend.load(stream('b'));
+    expect(players, hasLength(2));
+    expect(players[1].gainsAtLoad, [.1]);
+  });
+
   test('a player that failed is replaced by the next load', () async {
     await backend.load(stream('a'));
     players[0].emit(

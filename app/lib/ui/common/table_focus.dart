@@ -19,37 +19,94 @@ bool isMenuKey(KeyEvent event) =>
 
 /// [node] 有焦點、而且最後一下輸入是鍵盤（`:focus-visible` 的語意）時為真：
 /// 按下滑鼠或手指就不算，即使焦點是點出來的。框架的 highlight mode 在滑鼠
-/// 之後仍是 traditional，所以自己看最後一下輸入。
+/// 之後仍是 traditional，所以自己看最後一下輸入。單獨按修飾鍵（按住 ⌘ 準備點
+/// 選）不算輸入。
+///
+/// [onEnter] 是使用者用鍵盤把焦點移到了 [node]（Tab、⇧Tab、方向鍵）。關掉選單、
+/// 切回 App、收起播放頁時框架把焦點還回來不算，之後又按了別的鍵也不算。
 class KeyboardFocus extends ValueNotifier<bool> {
-  KeyboardFocus(this.node) : super(false) {
-    node.addListener(_update);
+  KeyboardFocus(this.node, {this.onEnter}) : super(false) {
+    node.addListener(_onFocus);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
     HardwareKeyboard.instance.addHandler(_onKey);
+    _app;
+    _had;
   }
 
   final FocusNode node;
+  final VoidCallback? onEnter;
   bool _lastInputWasKey = false;
 
+  /// 最後一下輸入是移動焦點的鍵。
+  bool _moving = false;
+  late bool _had = node.hasPrimaryFocus;
+
+  /// 離開 App 以前按的不算：回來時焦點是框架還的。
+  late final _app = AppLifecycleListener(onInactive: () => _moving = false);
+
+  static final _modifiers = {
+    LogicalKeyboardKey.metaLeft,
+    LogicalKeyboardKey.metaRight,
+    LogicalKeyboardKey.shiftLeft,
+    LogicalKeyboardKey.shiftRight,
+    LogicalKeyboardKey.altLeft,
+    LogicalKeyboardKey.altRight,
+    LogicalKeyboardKey.controlLeft,
+    LogicalKeyboardKey.controlRight,
+    LogicalKeyboardKey.capsLock,
+    LogicalKeyboardKey.fn,
+  };
+
+  static bool _movesFocus(KeyEvent event) {
+    final keys = HardwareKeyboard.instance;
+    if (keys.isMetaPressed || keys.isControlPressed || keys.isAltPressed) {
+      return false;
+    }
+    return switch (event.logicalKey) {
+      LogicalKeyboardKey.tab => true,
+      LogicalKeyboardKey.arrowUp ||
+      LogicalKeyboardKey.arrowDown ||
+      LogicalKeyboardKey.arrowLeft ||
+      LogicalKeyboardKey.arrowRight => !keys.isShiftPressed,
+      _ => false,
+    };
+  }
+
   void _onPointer(PointerEvent event) {
-    if (event is PointerDownEvent && _lastInputWasKey) {
+    if (event is! PointerDownEvent) return;
+    _moving = false;
+    if (_lastInputWasKey) {
       _lastInputWasKey = false;
       _update();
     }
   }
 
   bool _onKey(KeyEvent event) {
-    if (event is KeyDownEvent && !_lastInputWasKey) {
+    if (event is KeyUpEvent || _modifiers.contains(event.logicalKey)) {
+      return false;
+    }
+    _moving = _movesFocus(event);
+    if (!_lastInputWasKey) {
       _lastInputWasKey = true;
       _update();
     }
     return false;
   }
 
+  void _onFocus() {
+    final has = node.hasPrimaryFocus;
+    final entered = has && !_had && _moving;
+    _had = has;
+    if (entered) onEnter?.call();
+    _update();
+  }
+
   void _update() => value = node.hasPrimaryFocus && _lastInputWasKey;
 
   @override
   void dispose() {
-    node.removeListener(_update);
+    node.removeListener(_onFocus);
+    _app.dispose();
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();
@@ -104,6 +161,7 @@ class FocusableTableRow extends StatefulWidget {
     required this.child,
     required this.onActivate,
     this.selectedRow,
+    this.inset = false,
   });
 
   final bool focused;
@@ -113,6 +171,9 @@ class FocusableTableRow extends StatefulWidget {
   final VoidCallback onActivate;
   final double radius;
   final SelectedRow? selectedRow;
+
+  /// 外框畫在列裡面（[FocusRing.inset]）：列和清單一樣寬時，畫在外面會被清單裁掉。
+  final bool inset;
   final Widget child;
 
   @override
@@ -136,6 +197,7 @@ class _FocusableTableRowState extends State<FocusableTableRow> {
       child: FocusRing(
         visible: widget.focused,
         radius: widget.radius,
+        inset: widget.inset,
         child: widget.child,
       ),
     );
@@ -143,21 +205,19 @@ class _FocusableTableRowState extends State<FocusableTableRow> {
 }
 
 /// 表格裡的一段列（[sliver]）。長的清單會卸掉捲遠的列，選取的列不在時，
-/// 靠這裡登記的位置捲回去：[topIn] 是 [sliver] 這麼寬時，那一列離它的開頭
-/// 多遠，[height] 是那一列的高。
+/// 靠這裡登記的位置捲回去：[rowIn] 是 [sliver] 這麼寬時，選取的那一列離它的
+/// 開頭多遠、多高；選取的列不在這一段時是 null。要捲的時候才問，不必每次選取
+/// 變了就重建。
 class SelectedRowSliver extends StatefulWidget {
   const SelectedRowSliver({
     super.key,
     required this.selectedRow,
-    required this.topIn,
-    required this.height,
+    required this.rowIn,
     required this.sliver,
   });
 
-  /// null 時選取的列不在這一段。
-  final SelectedRow? selectedRow;
-  final double Function(double width) topIn;
-  final double height;
+  final SelectedRow selectedRow;
+  final ({double top, double height})? Function(double width) rowIn;
   final Widget sliver;
 
   @override
@@ -166,24 +226,35 @@ class SelectedRowSliver extends StatefulWidget {
 
 class _SelectedRowSliverState extends State<SelectedRowSliver> {
   @override
-  void didUpdateWidget(SelectedRowSliver old) {
-    super.didUpdateWidget(old);
-    if (old.selectedRow?._place == this) old.selectedRow!._place = null;
+  void initState() {
+    super.initState();
+    widget.selectedRow._places.add(this);
   }
 
   @override
-  Widget build(BuildContext context) {
-    widget.selectedRow?._place = this;
-    return widget.sliver;
+  void didUpdateWidget(SelectedRowSliver old) {
+    super.didUpdateWidget(old);
+    if (old.selectedRow == widget.selectedRow) return;
+    old.selectedRow._places.remove(this);
+    widget.selectedRow._places.add(this);
   }
 
+  @override
+  void dispose() {
+    widget.selectedRow._places.remove(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.sliver;
+
+  /// 選取的列在這一段時捲過去；不在就什麼都不做。
   void _reveal() {
     final list = context.findRenderObject()! as RenderSliver;
     final width = list.constraints.crossAxisExtent;
-    revealInPage(
-      context,
-      rect: Rect.fromLTWH(0, widget.topIn(width), width, widget.height),
-    );
+    if (widget.rowIn(width) case (:final top, :final height)?) {
+      revealInPage(context, rect: Rect.fromLTWH(0, top, width, height));
+    }
   }
 }
 
@@ -200,7 +271,7 @@ class SelectedRow {
   final FocusNode table;
 
   BuildContext? _row;
-  _SelectedRowSliverState? _place;
+  final _places = <_SelectedRowSliverState>{};
 
   /// 第幾次捲動，用來認出作廢的那些。
   int _turn = 0;
@@ -225,8 +296,10 @@ class SelectedRow {
       if (_row case final row? when row.mounted) {
         revealInPage(row);
         done = true;
-      } else if (_place case final place? when place.mounted) {
-        place._reveal();
+      } else {
+        for (final place in _places) {
+          place._reveal();
+        }
       }
     }
     _revealing = false;

@@ -1300,8 +1300,8 @@ void main() {
           stops.add(tester.getRect(ring));
         } while (stops.length < 40 &&
             (stops.length == 1 || stops.last != stops.first));
-        // 收起、更多、佇列；清單的 ⋯ 與清單；膠囊；五個控制；隨機與循環；再回到第一個。
-        expect(stops, hasLength(12));
+        // 收起、更多、佇列；「接下來」、清單的 ⋯ 與清單；膠囊、喇叭；五個控制；再回到第一個。
+        expect(stops, hasLength(14));
       },
       size: desktop,
       platform: TargetPlatform.macOS,

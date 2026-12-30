@@ -188,6 +188,21 @@ enum FmpIcons {
     _Part('M19.8 4.5v4.6h-4.6'),
   ]),
   check([_Part('m5 12.5 4.5 4.5L19 7.5')]),
+  // 喇叭三種：大聲兩道弧、小聲一道、靜音一個叉。喇叭本體的位置都一樣，切換時
+  // 不跳。
+  volumeHigh([
+    _Part(_speaker, fill: true, strokeWidth: 1.4),
+    _Part('M16 9.3a4 4 0 0 1 0 5.4'),
+    _Part('M18.8 6.6a8 8 0 0 1 0 10.8'),
+  ]),
+  volumeLow([
+    _Part(_speaker, fill: true, strokeWidth: 1.4),
+    _Part('M16 9.3a4 4 0 0 1 0 5.4'),
+  ]),
+  volumeMuted([
+    _Part(_speaker, fill: true, strokeWidth: 1.4),
+    _Part('m16.2 9.8 4.4 4.4M20.6 9.8l-4.4 4.4'),
+  ]),
   shuffle([
     _Part('M3 7h3.2c2 0 3.2 1 4.3 2.6l2.6 4C14.2 15.2 15.5 16.5 17.6 16.5H21'),
     _Part('M3 16.5h3.2c1.5 0 2.5-.6 3.4-1.6M14 8.7c.9-1 2-1.7 3.6-1.7H21'),
@@ -214,6 +229,9 @@ enum FmpIcons {
   ]);
 
   const FmpIcons(this._parts);
+
+  static const _speaker =
+      'M4 9.9v4.2c0 .5.4.9.9.9h2.6l3.9 3.2c.5.4 1.1.1 1.1-.5V6.3c0-.6-.6-.9-1.1-.5L7.5 9H4.9c-.5 0-.9.4-.9.9z';
 
   final List<_Part>? _parts;
 

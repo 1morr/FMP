@@ -12,10 +12,11 @@ import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/ui/common/confirm_dialog.dart';
 import 'package:fmp/ui/common/glass_menu.dart';
 import 'package:fmp/ui/common/inert.dart';
-import 'package:fmp/ui/common/row_selection.dart';
 import 'package:fmp/ui/common/table_focus.dart';
 import 'package:fmp/ui/common/track_actions.dart';
+import 'package:fmp/ui/common/track_list.dart';
 import 'package:fmp/ui/common/track_row.dart';
+import 'package:fmp/ui/queue/queue_menu_bar.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,7 +26,7 @@ import 'package:material_ui/material_ui.dart';
 /// （決定 0154）；播過的在上面，往上捲看得到。換歌後清單回到「接下來」的開頭。
 ///
 /// 滑鼠移到一列上，時長換成移除與拖動把手；觸控按住拖動，其他動作在 ⋮。清單
-/// 是一個 Tab 停點（`table_focus.dart`）：↑／↓ 選、↩ 播、Delete 移除、⌥↑／⌥↓
+/// 是一個 Tab 停點（`track_list.dart`）：↑／↓ 選、↩ 播、Delete 移除、⌥↑／⌥↓
 /// 移動。
 class UpNext extends ConsumerStatefulWidget {
   const UpNext({
@@ -90,15 +91,29 @@ class _Ghost {
   }
 }
 
-enum _MenuAction { play, moveToNext, remove, copyLink, openInBrowser }
+enum _MenuAction {
+  play,
+  moveToNext,
+  moveUp,
+  moveDown,
+  remove,
+  copyLink,
+  openInBrowser,
+}
 
 class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
   static const _center = ValueKey('up-next');
 
-  final _focus = FocusNode(debugLabel: 'up next');
-  late final KeyboardFocus _keyboard;
-  late final _selectedRow = SelectedRow(_focus);
-  final _selection = RowSelection<int>();
+  /// 每一列是 [QueueEntry.id]：同一首歌可以排兩次。
+  late final _list = TrackListController<int>(
+    debugLabel: 'up next',
+    // Esc 還要關得掉浮出的面板。
+    escapeClearsLast: false,
+    start: _firstRow,
+    onPlay: (id) => unawaited(_play(id)),
+    onMenu: (ids, at) => unawaited(_showMenu(ids, at)),
+    onKey: _onKey,
+  );
 
   /// 依移除的順序；鍵是 [QueueEntry.id]。
   final _ghosts = <int, _Ghost>{};
@@ -118,6 +133,21 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
     curve: FmpMotion.morphCurve,
   );
 
+  /// 「沒有接下來的歌」換成清單：那一行淡出、新的列淡入，都在同一個位置。
+  late final _arrival = AnimationController(
+    vsync: this,
+    duration: FmpMotion.mid,
+    value: 1,
+    animationBehavior: AnimationBehavior.preserve,
+  );
+  late final _arrivalCurve = CurvedAnimation(
+    parent: _arrival,
+    curve: FmpMotion.outCurve,
+  );
+
+  late final QueueCommandsHolder _commands;
+  bool _publishing = false;
+
   ScrollController _scroll = ScrollController();
 
   /// 清單的開頭是哪一首；換了就回到開頭。
@@ -131,7 +161,9 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _slotCurve;
-    _keyboard = KeyboardFocus(_focus)..addListener(_onKeyboardFocus);
+    _arrivalCurve;
+    _commands = ref.read(queueCommandsProvider.notifier);
+    _list.addListener(_publishCommands);
   }
 
   @override
@@ -141,8 +173,11 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
     }
     _slotCurve.dispose();
     _slot.dispose();
-    _keyboard.dispose();
-    _focus.dispose();
+    _arrivalCurve.dispose();
+    _arrival.dispose();
+    _list.dispose();
+    // 卸載途中不能改 provider。
+    unawaited(Future.microtask(() => _commands.leave(this)));
     _scroll.dispose();
     super.dispose();
   }
@@ -208,18 +243,12 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
 
   // ---------------------------------------------------------------- 動作
 
+  /// 由 [_removeAll] 呼叫：全部移完才告訴 [_list]。
   void _remove(int id) {
     final queue = ref.read(queueProvider);
     final entries = queue.entries;
     final index = _indexOf(id);
     if (index < 0) return;
-    // 移除選取的那列後，選取移到下一列（沒有就上一列），連按 Delete 能一路刪。
-    if (_selection.anchor == id) {
-      final order = _order(queue);
-      final at = order.indexOf(id);
-      final next = at + 1 < order.length ? at + 1 : at - 1;
-      next >= 0 ? _selection.only(order[next]) : _selection.clear();
-    }
     final ghost = _Ghost(
       entry: entries[index],
       before: index + 1 < entries.length ? entries[index + 1].id : null,
@@ -233,16 +262,17 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
     });
   }
 
-  /// Delete：選取的每一首。要回去的那首最後才移除，前面的才不會換它。
-  void _removeSelected() {
+  /// 要回去的那首最後才移除，前面的才不會換它。
+  void _removeAll(List<int> ids) {
     final current = ref.read(queueProvider).current?.id;
-    final ids = _order(ref.read(queueProvider)).where(_selection.contains);
     for (final id in [
       ...ids.where((id) => id != current),
       if (ids.contains(current)) current!,
     ]) {
       _remove(id);
     }
+    // 選取馬上移到下一列，不等重建：連按 Delete 能一路刪。
+    _list.order = _order(ref.read(queueProvider));
   }
 
   void _dropFinishedGhosts() {
@@ -270,16 +300,22 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
     if (index != moved.index) _queue.move(moved.index, index);
   }
 
-  /// ⌥↑／⌥↓：在同一段（播過的、接下來的）裡移一格。
-  void _moveBy(int id, int by) {
+  /// 在同一段（播過的、接下來的）裡移一格會到哪裡；到底了是 null。
+  int? _stepFrom(int from, int by) {
     final queue = ref.read(queueProvider);
-    final from = _indexOf(id);
     final to = from + by;
     final base = _base(queue);
     final (first, end) = from < base
         ? (0, queue.currentIndex ?? base)
         : (base, queue.entries.length);
-    if (to >= first && to < end) _queue.move(from, to);
+    return to >= first && to < end ? to : null;
+  }
+
+  /// ⌥↑／⌥↓：移一格。
+  void _moveBy(int id, int by) {
+    final from = _indexOf(id);
+    if (from < 0) return;
+    if (_stepFrom(from, by) case final to?) _queue.move(from, to);
   }
 
   Future<void> _play(int id) async {
@@ -287,8 +323,28 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
     if (index >= 0) await _queue.playAt(index);
   }
 
-  Future<void> _showMenu(int id, Offset at) async {
+  Future<void> _showMenu(List<int> ids, Offset at) async {
+    if (ids.isEmpty) return;
     final t = context.t;
+    if (ids.length > 1) {
+      final remove = await showGlassMenu<bool>(
+        context: context,
+        at: at,
+        header: SelectionSummary(count: ids.length),
+        entries: [
+          GlassMenuItem(
+            value: true,
+            label: t.queue.removeCount(count: ids.length),
+            icon: FmpIcons.close,
+            shortcut: 'Delete',
+            destructive: true,
+          ),
+        ],
+      );
+      if (mounted && (remove ?? false)) _removeAll(ids);
+      return;
+    }
+    final id = ids.single;
     final queue = ref.read(queueProvider);
     final index = _indexOf(id);
     if (index < 0) return;
@@ -317,6 +373,23 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
               index != current &&
               (_interrupted(queue) || index != current + 1),
         ),
+        // 觸控按住拖動就好。
+        if (!_touch) ...[
+          GlassMenuItem(
+            value: _MenuAction.moveUp,
+            label: t.queue.moveUp,
+            icon: FmpIcons.chevU,
+            shortcut: WindowChrome.altShortcutLabel('↑'),
+            enabled: _stepFrom(index, -1) != null,
+          ),
+          GlassMenuItem(
+            value: _MenuAction.moveDown,
+            label: t.queue.moveDown,
+            icon: FmpIcons.chevD,
+            shortcut: WindowChrome.altShortcutLabel('↓'),
+            enabled: _stepFrom(index, 1) != null,
+          ),
+        ],
         if (track.url != null) ...[
           const GlassMenuDivider(),
           GlassMenuItem(
@@ -347,8 +420,12 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
       case _MenuAction.moveToNext:
         final now = _indexOf(id);
         if (now >= 0) _queue.moveToNext(now);
+      case _MenuAction.moveUp:
+        _moveBy(id, -1);
+      case _MenuAction.moveDown:
+        _moveBy(id, 1);
       case _MenuAction.remove:
-        _remove(id);
+        _removeAll([id]);
       case _MenuAction.copyLink:
         await run(TrackAction.copyLink, [track]);
       case _MenuAction.openInBrowser:
@@ -358,62 +435,80 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
 
   // ---------------------------------------------------------------- 鍵盤
 
-  /// 用鍵盤移進清單時，還沒選取就選接下來的第一首（沒有就最近播過的），外框
-  /// 才有地方畫。
-  void _onKeyboardFocus() {
-    if (_keyboard.value && _selection.anchor == null) {
-      final queue = ref.read(queueProvider);
-      final base = _base(queue);
-      final order = _order(queue);
-      if (order.isNotEmpty) {
-        _selection.only(
-          base < queue.entries.length ? queue.entries[base].id : order.last,
-        );
-      }
-    }
-    setState(() {});
+  /// 用鍵盤移進清單時先選接下來的第一首，沒有就最近播過的。
+  int? _firstRow() {
+    final queue = ref.read(queueProvider);
+    final base = _base(queue);
+    return base < queue.entries.length
+        ? queue.entries[base].id
+        : _order(queue).lastOrNull;
   }
 
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    final id = _selection.anchor;
-    if (event is KeyUpEvent || id == null || !node.hasPrimaryFocus) {
-      return KeyEventResult.ignored;
-    }
-    final order = _order(ref.read(queueProvider));
-    final at = order.indexOf(id);
-    if (at < 0) return KeyEventResult.ignored;
-    if (isMenuKey(event)) {
-      unawaited(
-        _selectedRow.openMenu(
-          event,
-          selection: () => _selection.anchor,
-          open: (point) => _showMenu(id, point),
-        ),
-      );
-      return KeyEventResult.handled;
-    }
-    final alt = HardwareKeyboard.instance.isAltPressed;
+  KeyEventResult _onKey(int id, KeyEvent event) {
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowUp || LogicalKeyboardKey.arrowDown:
-        final by = event.logicalKey == LogicalKeyboardKey.arrowUp ? -1 : 1;
-        if (alt) {
-          _moveBy(id, by);
-        } else {
-          final to = (at + by).clamp(0, order.length - 1);
-          setState(() => _selection.only(order[to]));
-        }
-        unawaited(_selectedRow.reveal());
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        if (event is KeyDownEvent) unawaited(_play(id));
+      case LogicalKeyboardKey.arrowUp || LogicalKeyboardKey.arrowDown
+          when HardwareKeyboard.instance.isAltPressed:
+        _moveBy(id, event.logicalKey == LogicalKeyboardKey.arrowUp ? -1 : 1);
       case LogicalKeyboardKey.delete || LogicalKeyboardKey.backspace:
-        _removeSelected();
-        unawaited(_selectedRow.reveal());
-      case LogicalKeyboardKey.escape when _selection.length > 1:
-        setState(() => _selection.only(id));
+        _removeAll(_list.selected);
       default:
         return KeyEventResult.ignored;
     }
+    unawaited(_list.selectedRow.reveal());
     return KeyEventResult.handled;
+  }
+
+  /// 告訴 Mac 的選單列現在能對選到的那首做什麼；等這一格畫完，build 途中不能改
+  /// provider。
+  void _publishCommands() {
+    if (_publishing || _touch) return;
+    _publishing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _publishing = false;
+      if (!mounted) return;
+      // 沒有選取時（焦點那列被取消選取了）沒有東西可做。
+      final id = _list.count == 0 ? null : _list.anchor;
+      final at = id == null ? -1 : _indexOf(id);
+      _commands.offer(
+        this,
+        at < 0
+            ? null
+            : QueueCommands(
+                canMoveUp: _stepFrom(at, -1) != null,
+                canMoveDown: _stepFrom(at, 1) != null,
+                run: _runCommand,
+              ),
+      );
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _runCommand(QueueCommand command) {
+    final id = _list.anchor;
+    if (id == null) return;
+    switch (command) {
+      case QueueCommand.play:
+        unawaited(_play(id));
+      case QueueCommand.moveUp:
+        _moveBy(id, -1);
+      case QueueCommand.moveDown:
+        _moveBy(id, 1);
+      case QueueCommand.remove:
+        _removeAll(_list.selected);
+    }
+  }
+
+  /// 點「接下來」：捲遠了回到開頭。
+  void _backToStart() {
+    if (!_scroll.hasClients || _scroll.offset == 0) return;
+    if (FmpMotion.reduced(context)) return _scroll.jumpTo(0);
+    unawaited(
+      _scroll.animateTo(
+        0,
+        duration: FmpMotion.morph,
+        curve: FmpMotion.morphCurve,
+      ),
+    );
   }
 
   // ---------------------------------------------------------------- 畫面
@@ -428,7 +523,15 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
         _slot.forward(from: 0);
       }
     });
-    _selection.retain(_order(queue));
+    ref.listen(queueProvider, (before, now) {
+      if (before != null &&
+          _base(before) >= before.entries.length &&
+          _base(now) < now.entries.length) {
+        _arrival.forward(from: 0);
+      }
+    });
+    _list.order = _order(queue);
+    _publishCommands();
     // 臨時播放時目前那首只是接下來的第一首，拖動換掉它時不回開頭。
     final start = (
       temporary ? null : queue.current?.id,
@@ -446,6 +549,7 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
     final list = AnimatedBuilder(
       animation: Listenable.merge([
         _slotCurve,
+        _arrivalCurve,
         for (final ghost in _ghosts.values) ghost.controller,
       ]),
       builder: (context, _) => CustomScrollView(
@@ -508,22 +612,14 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
       children: [
         Padding(
           padding: EdgeInsets.only(left: widget.inset, bottom: FmpSpace.s1),
-          child: const _Header(),
+          child: _Header(onTap: _backToStart),
         ),
         Expanded(
           // 清單不在頁面裡：捲到選取的列時不必讓出頁面的頂列與播放列。
           child: ShellInsets(
             padding: EdgeInsets.only(bottom: widget.bottom),
             topBar: const ShellTopBar(top: 0, height: 0, left: 0, right: 0),
-            child: _touch
-                ? list
-                : TableFocus(
-                    node: _focus,
-                    selectedRow: _selectedRow,
-                    isEmpty: played.isEmpty && upcoming.isEmpty,
-                    onKeyEvent: _onKey,
-                    child: list,
-                  ),
+            child: _touch ? list : TrackList(controller: _list, child: list),
           ),
         ),
       ],
@@ -537,19 +633,22 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
     required bool interrupted,
     required Widget sliver,
   }) {
-    final at = items.indexWhere(
-      (item) => item.ghost == null && item.entry.id == _selection.anchor,
-    );
     return SelectedRowSliver(
       key: key,
-      selectedRow: at >= 0 ? _selectedRow : null,
-      topIn: (_) => [
-        for (var i = 0; i < at; i++)
-          _extent(items[i], interrupted: interrupted && i == 0),
-      ].fold(0, (sum, extent) => sum + extent),
-      height: at < 0
-          ? 0
-          : _extent(items[at], interrupted: interrupted && at == 0),
+      selectedRow: _list.selectedRow,
+      rowIn: (_) {
+        final at = items.indexWhere(
+          (item) => item.ghost == null && item.entry.id == _list.anchor,
+        );
+        if (at < 0) return null;
+        double extent(int i) =>
+            _extent(items[i], interrupted: interrupted && i == 0);
+        var top = 0.0;
+        for (var i = 0; i < at; i++) {
+          top += extent(i);
+        }
+        return (top: top, height: extent(at));
+      },
       sliver: sliver,
     );
   }
@@ -565,36 +664,28 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
     final touch = _touch;
     final height = UpNext.rowHeight(touch: touch);
     final ghost = item.ghost;
-    final anchor = ghost == null && id == _selection.anchor;
-    Widget row = TrackRow(
+    TrackRow draw(TrackListRowState state) => TrackRow(
       track: entry.track,
       placeInQueue: true,
       height: height,
       titleLines: touch ? 1 : 2,
       inset: widget.inset,
       dim: played,
-      selected: ghost == null && _selection.contains(id),
-      focused: anchor && _keyboard.value,
-      selectedRow: anchor ? _selectedRow : null,
-      onSelect: ({required toggle, required range}) {
-        setState(
-          () => _selection.click(
-            id,
-            _order(ref.read(queueProvider)),
-            toggle: toggle,
-            range: range,
-          ),
-        );
-        _focus.requestFocus();
-      },
+      selected: state.selected,
+      focused: state.focused,
+      focusInset: true,
+      selectedRow: state.selectedRow,
+      onSelect: ({required toggle, required range}) =>
+          _list.click(id, toggle: toggle, range: range),
       onPlay: () => _play(id),
-      onMenu: (at) => unawaited(_showMenu(id, at)),
+      onMenu: (at) =>
+          touch ? unawaited(_showMenu([id], at)) : _list.openMenu(id, at),
       actions: [
         PlainIconButton(
           icon: FmpIcons.close,
           tooltip: context.t.queue.remove,
           size: TrackRow.actionSize,
-          onTap: () => _remove(id),
+          onTap: () => _removeAll([id]),
         ),
         if (drag != null)
           ReorderableDragStartListener(
@@ -603,8 +694,27 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
           ),
       ],
     );
+    Widget row = ghost != null
+        ? draw((selected: false, focused: false, selectedRow: null))
+        : TrackListRow(
+            controller: _list,
+            id: id,
+            builder: (_, state) => draw(state),
+          );
     if (touch && drag != null && ghost == null) {
       row = ReorderableDelayedDragStartListener(index: drag, child: row);
+    }
+    if (_arrival.isAnimating && !played && ghost == null) {
+      row = Stack(
+        children: [
+          FadeTransition(opacity: _arrivalCurve, child: row),
+          if (drag == 0)
+            FadeTransition(
+              opacity: ReverseAnimation(_arrivalCurve),
+              child: const IgnorePointer(child: _NothingNext()),
+            ),
+        ],
+      );
     }
     if (ghost == null && !slot) return row;
     // 高度在變時列照原本的高排、上緣對齊，多的裁掉。
@@ -630,7 +740,10 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
 
 /// 「接下來」與 ⋯（清空佇列）。
 class _Header extends ConsumerWidget {
-  const _Header();
+  const _Header({required this.onTap});
+
+  /// 點「接下來」。
+  final VoidCallback onTap;
 
   Future<void> _clear(BuildContext context, WidgetRef ref) async {
     final t = context.t.queue.clearConfirm;
@@ -650,34 +763,45 @@ class _Header extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.t.queue;
     final touch = FormFactor.of(context).density == Density.touch;
+    final (button, line) = touch ? (44.0, 20.0) : (32.0, 17.0);
     return Row(
       children: [
         Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(
-              t.upNext,
-              style: TextStyle(
-                fontSize: touch ? 15.5 : 13,
-                height: touch ? 20 / 15.5 : 17 / 13,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0,
-                color: context.fmpColors.label,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Semantics(
+              header: true,
+              child: ShellButton(
+                key: const Key('up-next-title'),
+                onTap: onTap,
+                focusRadius: 4,
+                // 和右邊的 ⋯ 一樣高。
+                hitPadding: EdgeInsets.symmetric(vertical: (button - line) / 2),
+                builder: (context, _) => Text(
+                  t.upNext,
+                  style: TextStyle(
+                    fontSize: touch ? 15.5 : 13,
+                    height: touch ? 20 / 15.5 : 17 / 13,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0,
+                    color: context.fmpColors.label,
+                  ),
+                ),
               ),
             ),
           ),
         ),
         Builder(
-          builder: (button) => PlainIconButton(
+          builder: (anchor) => PlainIconButton(
             key: const Key('queue-menu'),
             icon: FmpIcons.more,
             tooltip: t.more,
-            size: touch ? 44 : 32,
+            size: button,
             focusable: true,
             onTap: () async {
-              final box = button.findRenderObject()! as RenderBox;
+              final box = anchor.findRenderObject()! as RenderBox;
               final clear = await showGlassMenu<bool>(
-                context: button,
+                context: anchor,
                 at: box.localToGlobal(box.size.bottomRight(Offset.zero)),
                 entries: [
                   GlassMenuItem(
