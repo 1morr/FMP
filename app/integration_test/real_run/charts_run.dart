@@ -13,6 +13,7 @@ import 'package:fmp/ui/home/chart_shelf.dart';
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/home/shortcut_grid.dart';
 import 'package:fmp/ui/playlist/playlist_view.dart';
+import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -104,7 +105,6 @@ void main() {
     final position = tester.state<ScrollableState>(list).position;
     position.jumpTo(position.maxScrollExtent);
     await run.wait(const Duration(milliseconds: 500));
-    final at = position.pixels;
     final sources = {for (final c in charts().charts) c.ref.pluginId};
     for (final id in sources) {
       final of = charts().charts.where((c) => c.ref.pluginId == id).toList();
@@ -119,8 +119,10 @@ void main() {
             ),
           )
           .first;
-      await tester.ensureVisible(title);
+      revealInPage(tester.element(title));
       await run.wait(const Duration(milliseconds: 400));
+      final at = position.pixels;
+      expect(at, greaterThan(0));
       await run.slowly('$id-open', () => tester.tap(title), slow: 12);
       expect(page, findsOneWidget);
       if (of.length > 1) {
@@ -137,18 +139,9 @@ void main() {
         await run.step('$id-switched');
       }
       await back();
-    }
-    if (fake) {
-      position.jumpTo(at);
-      await run.wait(const Duration(milliseconds: 400));
-      final last = find.byType(ChartCard).hitTestable().first;
-      await tester.tapAt(tester.getTopLeft(last) + const Offset(60, 28));
-      await run.waitFor(page);
-      await run.wait(const Duration(seconds: 1));
-      await back();
       expect(position.pixels, at);
-      await run.step('back-home');
     }
+    await run.step('back-home');
     if (!fake) return;
 
     // 常播的榜排進捷徑：播三次最後一張，下次打開首頁就在第二格。

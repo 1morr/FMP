@@ -85,6 +85,20 @@ void main() {
     }
   });
 
+  testWidgets('a row that fits whole ends at the right edge; one that does '
+      'not leaves room for the next', (tester) async {
+    await pump(tester, const Size(1000, 400), count: 6);
+    expect(
+      tester.getRect(find.byType(CoverCard).last).right,
+      closeTo(1000 - 24, .01),
+    );
+    await pump(tester, const Size(1000, 400), count: 7);
+    expect(
+      1000 - 24 - tester.getRect(find.byType(CoverCard).at(6)).left,
+      closeTo(28, .01),
+    );
+  }, variant: desktop);
+
   testWidgets('the arrows turn one row, and the one at the end cannot be '
       'pressed', (tester) async {
     final container = await pump(tester, const Size(1000, 400));

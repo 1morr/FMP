@@ -185,7 +185,12 @@ class CoverShelf extends StatelessWidget {
     count: count,
     gap: gap,
     touchSize: _touchCover,
-    grid: (width, slack) => coverGrid(width, peek: peek, slack: slack),
+    // 放得下全部時不留下一張的位置，右邊才對得齊。
+    grid: (width, slack) => coverGrid(
+      width,
+      peek: count > coverGrid(width, slack: slack).count ? peek : 0,
+      slack: slack,
+    ),
     onTitle: onTitle,
     itemBuilder: itemBuilder,
   );
