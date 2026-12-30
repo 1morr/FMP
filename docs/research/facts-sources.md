@@ -75,8 +75,9 @@
 - **F40** 封面 `i.ytimg.com/vi/<id>/mqdefault.jpg` 是 320×180、`hq720.jpg` 是 1280×720，不必帶回應裡的 `sqp`、`rs` 參數。太舊的影片沒有 `hq720`。 出處：[`docs/evidence/080/facts-draft.md`](../evidence/080/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
 
 - **F42** YouTube Music 首頁 `FEmusic_home`（WEB_REMIX 的 `browse`，匿名）回一排 20 首歌與一排 6 張使用者建的公開播放清單（`musicTwoRowItemRenderer`，id 是 `VLPL…`）；清單附觀看數，沒有首數。內容隨網路位置變，看得出人在哪一帶，不能原樣放進 repo。`continuations` 的權杖放在請求內容的 `continuation` 再問一次，回的是沒有區塊的空頁；別的帶法沒試。出處：匿名實測。可信度：2026-12-30，一個網路位置。
-- **F43** 用 WEB 的 `browse` 開公開播放清單，一頁最多 100 支。標 182 支的那張：第一頁 100，第二頁 82，沒有重複。下一頁的權杖在 `continuationItemViewModel`（搜尋的是 `continuationItemRenderer`），第二頁的影片直接放在 `onResponseReceivedActions[].appendContinuationItemsAction.continuationItems`。
+- **F43** 用 WEB 的 `browse` 開公開播放清單，一頁最多 100 支。標 182 支的那張：第一頁 100，第二頁 82，沒有重複。下一頁的權杖在 `continuationItemViewModel`（搜尋的是 `continuationItemRenderer`）：滿 100 支時和影片放在同一個 `itemSectionRenderer`，沒滿時在它外面，第二頁的影片直接放在 `onResponseReceivedActions[].appendContinuationItemsAction.continuationItems`。
   - 標頭的「N videos」含看不到的影片：標 61 的給 54 支，`alerts` 寫「7 unavailable videos are hidden」；標 81 的給 78 支、寫 3 支。
+  - 不存在的清單回 200，沒有標頭，`alerts` 是 `ERROR`「The playlist does not exist.」。
   - 沒滿一頁的清單也給下一頁的權杖，打開是推薦的架子，不是影片；要看首數夠了沒，不能只看有沒有權杖。
 
   出處：匿名實測，各開一次。可信度：2026-12-30，一個網路位置。
@@ -91,9 +92,9 @@
 - **F32** 網易雲播放網址的簽名在兩處：路徑（時間與雜湊）和參數 `vuutv`；另有參數 `cdntag`（平台與音質）。只遮路徑不夠。出處：[`docs/evidence/078/facts-draft.md`](../evidence/078/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
 - **F33** 網易雲匿名的其他端點：搜尋 `POST /api/cloudsearch/pc`，每首的 `privilege` 都是同一組值，不能判斷播不播得了；曲目詳情 `POST /api/v3/song/detail` 有專輯與 `publishTime`（不知道時是 0），沒有播放數、按讚數、簡介；熱歌榜是歌單 3778678，`POST /api/v6/playlist/detail` 帶 `n` 就有完整曲目，一次請求就夠。封面收 https，`?param=<邊長>y<邊長>` 給那個大小的 JPEG。歌曲頁用 `https://music.163.com/song?id=<id>`。出處：[`docs/evidence/078/facts-draft.md`](../evidence/078/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
 - **F19**【待重驗】QR 登入走 weapi（兩層 AES-128-CBC 加不帶 padding 的 RSA），帶固定的匿名 cookie 偽裝 Windows 客戶端；eapi、weapi 兩套加密並存；搜尋用明文 `/api/*`。出處：`docs/legacy/audit/accounts-network.md`。可信度：上一版文件。
-- **F44** 網易雲的推薦歌單 `POST /api/personalized/playlist`（`limit=12`，匿名）回 12 張：`id`、`name`、`picUrl`、`trackCount`、`playCount`（會是 `2.009359E+7` 這種寫法）。12 張都是 78–737 首。出處：匿名實測。可信度：2026-12-30，一個網路位置。
+- **F44** 網易雲的推薦歌單 `POST /api/personalized/playlist`（`limit=12`，匿名）回 12 張：`id`、`name`、`picUrl`、`trackCount`、`playCount`（可能是 `2.009359E+7` 這種寫法）。12 張都是 78–737 首。`limit=30` 給 30 張。歌單頁用 `https://music.163.com/playlist?id=<id>`。出處：匿名實測。可信度：2026-12-30，一個網路位置。
 - **F45** 網易雲讀一般歌單，`POST /api/v6/playlist/detail` 匿名只給前 10 首的資料，帶 `n=1000` 也一樣（熱歌榜例外，見事實 F33）；`trackIds` 是全部的編號（98 首、737 首的都齊）。用編號問 `POST /api/v3/song/detail` 補齊：一次 500 個可以，約 1 MB、2.2 秒，順序照問的。
   - 下架的歌不在回應的 `songs` 裡，沒有說明：500 個編號回 449 首。少的 51 個單獨再問，回 `code: 404`、`songs` 是空的，所以不是被截斷。`trackCount` 仍把它們算進去。
-  - 整批都下架時，404 不是「沒有這張歌單」。
+  - 整批都下架時，`song/detail` 的 404 不是「沒有這張歌單」；歌單不存在是 `playlist/detail` 回 `code: 404`「歌单不存在」。
 
   出處：匿名實測，各問一次。可信度：2026-12-30，一個網路位置。

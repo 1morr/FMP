@@ -256,8 +256,130 @@ async function charts({ limit }) {
     throw new PluginError("parse_failure", "the charts page links to no playlist");
   }
   const list = await innerTube(WEB, "browse", { browseId });
-  const videos = (sectionsOf(list.contents?.twoColumnBrowseResultsRenderer) ?? []).flatMap((s) => s?.itemSectionRenderer?.contents ?? []).flatMap((c) => c?.lockupViewModel ? [c.lockupViewModel] : []).filter((v) => v.contentType === "LOCKUP_CONTENT_TYPE_VIDEO");
-  return { tracks: tracksOf(videos, lockupTrack).slice(0, limit) };
+  return { tracks: tracksOf(playlistVideos(list).videos, lockupTrack).slice(0, limit) };
+}
+async function recommendedPlaylists({
+  limit
+}) {
+  const page = await innerTube(WEB_REMIX, "browse", {
+    browseId: "FEmusic_home"
+  });
+  const sections = sectionsOf(page.contents?.singleColumnBrowseResultsRenderer);
+  if (!Array.isArray(sections)) {
+    throw new PluginError("parse_failure", "the home page has no sections");
+  }
+  const playlists = sections.flatMap((s) => s?.musicCarouselShelfRenderer?.contents ?? []).flatMap((c) => homePlaylist(c?.musicTwoRowItemRenderer) ?? []);
+  return { playlists: playlists.slice(0, limit) };
+}
+function homePlaylist(item) {
+  const browseId = item?.navigationEndpoint?.browseEndpoint?.browseId;
+  const title = textOf(item?.title);
+  if (typeof browseId !== "string" || !browseId.startsWith("VLPL") || !title) {
+    return void 0;
+  }
+  const id = browseId.slice(2);
+  const parts = (textOf(item?.subtitle) ?? "").split(" • ");
+  const covers = (item?.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails ?? []).map((t) => t?.url).filter((url) => typeof url === "string");
+  return {
+    id,
+    title,
+    author: parts.find((part) => part !== "" && parseViews(part) === void 0),
+    coverUrl: covers[0],
+    coverLargeUrl: covers.at(-1),
+    playCount: parts.map(parseViews).find((views) => views !== void 0),
+    url: playlistUrl(id)
+  };
+}
+function playlistUrl(id) {
+  return `https://www.youtube.com/playlist?list=${id}`;
+}
+var PLAYLIST_ID = /^[\w-]{2,64}$/;
+var PAGE_TOKEN = /^(\d+)\/(\d*)\/(.+)$/s;
+async function readPlaylist({
+  playlistId,
+  pageToken
+}) {
+  if (!PLAYLIST_ID.test(playlistId)) {
+    throw new PluginError("not_found", "not a YouTube playlist id");
+  }
+  const token = pageToken === void 0 ? void 0 : PAGE_TOKEN.exec(pageToken);
+  if (token === null) {
+    throw new PluginError("parse_failure", "not a page token of this plugin");
+  }
+  const page = await innerTube(
+    WEB,
+    "browse",
+    token ? { continuation: token[3] } : { browseId: `VL${playlistId}` }
+  );
+  const { videos, next } = playlistVideos(page);
+  const tracks = tracksOf(videos, lockupTrack);
+  const unavailableCount = videos.length - tracks.length + hiddenVideos(page);
+  const playlist = token ? void 0 : playlistHeader(page, playlistId, videos.map((v) => v.contentId)[0]);
+  const total = token ? token[2] ? Number(token[2]) : void 0 : playlist?.trackCount;
+  const counted = Number(token?.[1] ?? 0) + tracks.length + unavailableCount;
+  const more = next !== void 0 && videos.length > 0 && counted < (total ?? Infinity);
+  return {
+    playlist,
+    tracks,
+    unavailableCount,
+    nextPageToken: more ? `${counted}/${total ?? ""}/${next}` : void 0
+  };
+}
+function playlistVideos(page) {
+  const sections = [
+    ...sectionsOf(page.contents?.twoColumnBrowseResultsRenderer) ?? [],
+    ...(page.onResponseReceivedActions ?? []).flatMap(
+      (a) => a?.appendContinuationItemsAction?.continuationItems ?? []
+    )
+  ];
+  const items = sections.flatMap((s) => [s, ...s?.itemSectionRenderer?.contents ?? []]);
+  const next = items.map(
+    (s) => s?.continuationItemViewModel?.continuationCommand?.innertubeCommand?.continuationCommand?.token
+  ).find((t) => typeof t === "string");
+  return {
+    videos: items.flatMap((c) => c?.lockupViewModel ? [c.lockupViewModel] : []).filter((v) => v.contentType === "LOCKUP_CONTENT_TYPE_VIDEO"),
+    next
+  };
+}
+function hiddenVideos(page) {
+  for (const alert of page.alerts ?? []) {
+    const match = /^([\d,]+) unavailable videos? /.exec(
+      textOf(alert?.alertWithButtonRenderer?.text) ?? ""
+    );
+    if (match) return Number(match[1].replaceAll(",", ""));
+  }
+  return 0;
+}
+function playlistHeader(page, id, firstVideo) {
+  const header = page.header?.pageHeaderRenderer?.content?.pageHeaderViewModel;
+  const title = header?.title?.dynamicTextViewModel?.text?.content;
+  if (typeof title !== "string" || title === "") {
+    const error = (page.alerts ?? []).some((a) => a?.alertRenderer?.type === "ERROR");
+    throw new PluginError(
+      error ? "not_found" : "parse_failure",
+      "a playlist page without a title"
+    );
+  }
+  const parts = (header?.metadata?.contentMetadataViewModel?.metadataRows ?? []).flatMap((row) => row?.metadataParts ?? []).map((part) => part?.avatarStack?.avatarStackViewModel?.text?.content ?? part?.text?.content).filter((text) => typeof text === "string");
+  const description = header?.description?.descriptionPreviewViewModel?.description?.content;
+  const cover = typeof firstVideo === "string" && VIDEO_ID.test(firstVideo);
+  return {
+    id,
+    title,
+    author: parts.find((part) => part.startsWith("by "))?.slice(3),
+    description: typeof description === "string" ? description : void 0,
+    // YouTube 自己也是拿第一支影片當封面；回應裡的網址帶簽名，不用。
+    coverUrl: cover ? `https://i.ytimg.com/vi/${firstVideo}/mqdefault.jpg` : void 0,
+    coverLargeUrl: cover ? `https://i.ytimg.com/vi/${firstVideo}/hq720.jpg` : void 0,
+    trackCount: parts.map(parseVideoCount).find((n) => n !== void 0),
+    playCount: parts.map(parseViews).find((n) => n !== void 0),
+    url: playlistUrl(id)
+  };
+}
+function parseVideoCount(text) {
+  if (/^no videos$/i.test(text)) return 0;
+  const match = /^([\d,]+) videos?$/i.exec(text);
+  return match ? Number(match[1].replaceAll(",", "")) : void 0;
 }
 function sectionsOf(tabs) {
   return tabs?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents;
@@ -341,6 +463,8 @@ function digits(text) {
 }
 export {
   charts,
+  readPlaylist,
+  recommendedPlaylists,
   resolveStream,
   search,
   trackInfo

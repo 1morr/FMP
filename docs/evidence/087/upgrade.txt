@@ -1,0 +1,16 @@
+00:00 +0: (setUpAll)
+00:00 +0: every old column is the same after the upgrade
+opened and upgraded in 108 ms
+queue_entries: 40 rows, every column equal
+queue_states: 1 rows, every column equal
+search_history_entries: 12 rows, every column equal
+setting_entries: 1 rows, every column equal
+chart_snapshots: 1 rows, every column equal
+chart_entries: 20 rows, every column equal
+play_history_entries: 10000 rows, every column equal
+00:00 +1: failing part way changes nothing
+failed part way: nothing changed, the next try upgrades it
+00:00 +2: without the cache tables the app still opens its data
+cache tables gone: the queue and history still open
+00:01 +3: (tearDownAll)
+00:01 +3: All tests passed!

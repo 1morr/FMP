@@ -1,4 +1,5 @@
-// 網易雲音樂插件，全程匿名。插件能力：search、resolveStream、trackInfo、charts。
+// 網易雲音樂插件，全程匿名。插件能力：search、resolveStream、trackInfo、
+// charts、recommendedPlaylists、readPlaylist。
 //
 // 曲目 id 是網易雲的歌曲 id（十進位數字）。搜尋、榜與曲目詳情走明文的 `/api/`，
 // 播放網址走加密的 `/eapi/`（eapi.ts）。
@@ -8,6 +9,7 @@ const API = 'https://music.163.com';
 const SEARCH_PATH = '/api/cloudsearch/pc';
 const DETAIL_PATH = '/api/v3/song/detail';
 const PLAYLIST_PATH = '/api/v6/playlist/detail';
+const RECOMMENDED_PATH = '/api/personalized/playlist';
 
 const STREAM_HOST = 'https://interface3.music.163.com';
 const STREAM_PATH = '/song/enhance/player/url/v1';
@@ -52,6 +54,124 @@ export async function charts({ limit }: ChartsRequest): Promise<ChartsResponse> 
   // `n` 是附上完整資料的歌數，不用再查一次曲目詳情；`s` 是收藏者數，不要。
   const body = await post(API + PLAYLIST_PATH, form({ id: HOT_CHART_ID, n: limit, s: 0 }));
   return { tracks: list(record(body.playlist).tracks).slice(0, limit).map(toTrack) };
+}
+
+export async function recommendedPlaylists({
+  limit,
+}: RecommendedPlaylistsRequest): Promise<RecommendedPlaylistsResponse> {
+  const body = await post(API + RECOMMENDED_PATH, form({ limit }));
+  const items = list(body.result);
+  const playlists = items.flatMap((item) => {
+    const playlist = toPlaylist(record(item), record(item).picUrl);
+    return playlist === undefined ? [] : [playlist];
+  });
+  if (playlists.length === 0) {
+    throw new PluginError('parse_failure', `none of ${items.length} playlists can be read`);
+  }
+  return { playlists };
+}
+
+/** 一頁問幾首的資料；一次 500 首也收，回應約 1 MB（事實 F45）。 */
+const PLAYLIST_PAGE_SIZE = 200;
+
+/** 最近幾張歌單的全部編號，翻頁時不用再問一次。 */
+const playlistSongs = new Map<string, unknown[]>();
+const KEPT_PLAYLISTS = 4;
+
+export async function readPlaylist({
+  playlistId,
+  pageToken,
+}: ReadPlaylistRequest): Promise<ReadPlaylistResponse> {
+  if (!TRACK_ID.test(playlistId)) {
+    throw new PluginError('not_found', 'not a netease playlist id');
+  }
+  // 權杖是下一首的位置。
+  if (pageToken !== undefined && !/^[1-9]\d{0,6}$/.test(pageToken)) {
+    throw new PluginError('parse_failure', 'not a page token of this plugin');
+  }
+  const start = Number(pageToken ?? 0);
+  let playlist: PluginPlaylist | undefined;
+  let songs = pageToken === undefined ? undefined : playlistSongs.get(playlistId);
+  if (songs === undefined) {
+    const read = await playlistDetail(playlistId);
+    songs = read.songs;
+    if (pageToken === undefined) playlist = read.playlist;
+  }
+  playlistSongs.delete(playlistId);
+  playlistSongs.set(playlistId, songs);
+  if (playlistSongs.size > KEPT_PLAYLISTS) {
+    playlistSongs.delete(playlistSongs.keys().next().value as string);
+  }
+
+  const end = start + PLAYLIST_PAGE_SIZE;
+  const asked = songs.slice(start, end);
+  const tracks = await songsById(asked);
+  return {
+    playlist,
+    tracks,
+    unavailableCount: asked.length - tracks.length,
+    nextPageToken: end < songs.length ? String(end) : undefined,
+  };
+}
+
+/** 歌單的外觀與全部編號。曲目的資料這裡只給前 10 首，不用它（事實 F45）。 */
+async function playlistDetail(
+  id: string,
+): Promise<{ playlist: PluginPlaylist; songs: unknown[] }> {
+  const body = await post(API + PLAYLIST_PATH, form({ id, n: 0, s: 0 }), {
+    404: 'not_found',
+  });
+  const detail = record(body.playlist);
+  const playlist = toPlaylist(detail, detail.coverImgUrl);
+  if (playlist === undefined || !Array.isArray(detail.trackIds)) {
+    throw new PluginError('parse_failure', 'a playlist without a name or its song ids');
+  }
+  return { playlist, songs: detail.trackIds.map((song) => record(song).id) };
+}
+
+/** 照 [ids] 的順序；下架的歌不在回應裡（事實 F45），讀不懂的也略過。 */
+async function songsById(ids: unknown[]): Promise<PluginTrack[]> {
+  const known = ids.filter((id) => count(id));
+  if (known.length === 0) return [];
+  let songs: unknown[];
+  try {
+    const c = JSON.stringify(known.map((id) => ({ id })));
+    songs = list((await post(API + DETAIL_PATH, form({ c }), { 404: 'not_found' })).songs);
+  } catch (e) {
+    // 問的全部下架時整次回 404。
+    if (e instanceof PluginError && e.code === 'not_found') return [];
+    throw e;
+  }
+  const byId = new Map<unknown, PluginTrack>();
+  for (const song of songs) {
+    try {
+      byId.set(record(song).id, toTrack(song));
+    } catch {
+      // 一首壞的不拖累整頁，算在 unavailableCount。
+    }
+  }
+  if (songs.length > 0 && byId.size === 0) {
+    throw new PluginError('parse_failure', `none of ${songs.length} songs can be read`);
+  }
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+/** 推薦與讀歌單的形狀一樣，只有封面的欄位名不同。沒有 id 或名稱時是 undefined。 */
+function toPlaylist(item: Fields, picture: unknown): PluginPlaylist | undefined {
+  const id = count(item.id);
+  const title = text(item.name);
+  if (!id || title === undefined) return undefined;
+  return {
+    id: String(id),
+    title,
+    author: text(record(item.creator).nickname),
+    description: text(item.description),
+    coverUrl: coverUrl(picture, 320),
+    coverLargeUrl: coverUrl(picture, 720),
+    trackCount: count(item.trackCount),
+    playCount: count(item.playCount),
+    url: `https://music.163.com/playlist?id=${id}`,
+  };
 }
 
 export async function trackInfo({ trackId }: TrackInfoRequest): Promise<TrackInfoResponse> {
@@ -188,7 +308,12 @@ function checkedId(trackId: string): number {
 /** 操作太頻繁；HTTP 狀態碼與內文的 `code` 都可能是它（內文的帶負號）。 */
 const RATE_LIMITED = new Set([429, 460, 462]);
 
-async function post(url: string, body: string): Promise<Fields> {
+/** [meanings]：這個端點自己的 `code` 是什麼錯。 */
+async function post(
+  url: string,
+  body: string,
+  meanings: Partial<Record<number, PluginErrorCode>> = {},
+): Promise<Fields> {
   const res = await host.http.request({
     url,
     method: 'POST',
@@ -217,6 +342,8 @@ async function post(url: string, body: string): Promise<Fields> {
   if (typeof code === 'number' && RATE_LIMITED.has(Math.abs(code))) {
     throw new PluginError('rate_limited', detail);
   }
+  const meaning = typeof code === 'number' ? meanings[code] : undefined;
+  if (meaning !== undefined) throw new PluginError(meaning, detail);
   if (code === 301) throw new PluginError('login_required', detail);
   throw new PluginError('parse_failure', detail);
 }

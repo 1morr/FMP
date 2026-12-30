@@ -2,7 +2,14 @@
   "id": "youtube",
   "name": "YouTube",
   "version": "0.1.0",
-  "capabilities": ["search", "resolveStream", "trackInfo", "charts"],
+  "capabilities": [
+    "search",
+    "resolveStream",
+    "trackInfo",
+    "charts",
+    "recommendedPlaylists",
+    "readPlaylist"
+  ],
   "searchSorts": ["relevance", "viewCount"],
   "chartTitle": {
     "en": "Music video chart",

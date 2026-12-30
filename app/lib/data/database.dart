@@ -8,6 +8,7 @@ import 'package:fmp/data/chart_tables.dart';
 import 'package:fmp/data/database.steps.dart';
 import 'package:fmp/data/play_history_tables.dart';
 import 'package:fmp/data/queue_tables.dart';
+import 'package:fmp/data/remote_playlist_tables.dart';
 import 'package:fmp/data/search_history_tables.dart';
 import 'package:fmp/data/settings_tables.dart';
 import 'package:fmp/domain/queue.dart';
@@ -47,6 +48,10 @@ String describeDatabaseError(Object error) {
     ChartEntries,
     SettingEntries,
     PlayHistoryEntries,
+    RecommendationSnapshots,
+    RecommendationEntries,
+    CachedPlaylists,
+    CachedPlaylistTracks,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -61,7 +66,7 @@ class AppDatabase extends _$AppDatabase {
       customStatement('VACUUM INTO ?', [file.path]);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -95,6 +100,12 @@ class AppDatabase extends _$AppDatabase {
       await m.addColumn(queue, queue.url);
       await m.createTable(schema.playHistoryEntries);
       await m.createIndex(schema.playHistoryTrack);
+    },
+    from7To8: (m, schema) async {
+      await m.createTable(schema.recommendationSnapshots);
+      await m.createTable(schema.recommendationEntries);
+      await m.createTable(schema.cachedPlaylists);
+      await m.createTable(schema.cachedPlaylistTracks);
     },
   );
 

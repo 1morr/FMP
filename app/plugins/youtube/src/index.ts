@@ -1,5 +1,5 @@
 // YouTube 插件：自己呼叫 InnerTube（決定 0161），全程匿名。插件能力：search、
-// resolveStream、trackInfo、charts。實測的依據在 docs/evidence/079、080。
+// resolveStream、trackInfo、charts、recommendedPlaylists、readPlaylist。實測的依據在 docs/evidence/079、080。
 //
 // 回應裡的 visitorData（匿名的 session 識別）不留、不送回去：被要求驗證時不換
 // 身分（決定 0160），不帶它也都拿得到。曲目 id 就是影片 id。
@@ -337,19 +337,216 @@ export async function charts({ limit }: ChartsRequest): Promise<ChartsResponse> 
   if (browseId === undefined) {
     throw new PluginError('parse_failure', 'the charts page links to no playlist');
   }
-  const list = (await innerTube(WEB, 'browse', { browseId })) as ChartsPage;
-  const videos = (sectionsOf(list.contents?.twoColumnBrowseResultsRenderer) ?? [])
-    .flatMap((s) => s?.itemSectionRenderer?.contents ?? [])
-    .flatMap((c) => (c?.lockupViewModel ? [c.lockupViewModel] : []))
-    .filter((v) => v.contentType === 'LOCKUP_CONTENT_TYPE_VIDEO');
-  return { tracks: tracksOf(videos, lockupTrack).slice(0, limit) };
+  const list = (await innerTube(WEB, 'browse', { browseId })) as PlaylistPage;
+  return { tracks: tracksOf(playlistVideos(list).videos, lockupTrack).slice(0, limit) };
+}
+
+/** YouTube Music 首頁的公開播放清單；內容依網路位置變，匿名約 6 張（事實 F42）。 */
+export async function recommendedPlaylists({
+  limit,
+}: RecommendedPlaylistsRequest): Promise<RecommendedPlaylistsResponse> {
+  const page = (await innerTube(WEB_REMIX, 'browse', {
+    browseId: 'FEmusic_home',
+  })) as ChartsPage;
+  const sections = sectionsOf(page.contents?.singleColumnBrowseResultsRenderer);
+  if (!Array.isArray(sections)) {
+    throw new PluginError('parse_failure', 'the home page has no sections');
+  }
+  const playlists = sections
+    .flatMap((s) => s?.musicCarouselShelfRenderer?.contents ?? [])
+    .flatMap((c) => homePlaylist(c?.musicTwoRowItemRenderer) ?? []);
+  return { playlists: playlists.slice(0, limit) };
+}
+
+/** 專輯、合輯電台與讀不懂的是 undefined。 */
+function homePlaylist(item: TwoRowItem | undefined): PluginPlaylist | undefined {
+  const browseId = item?.navigationEndpoint?.browseEndpoint?.browseId;
+  const title = textOf(item?.title);
+  if (typeof browseId !== 'string' || !browseId.startsWith('VLPL') || !title) {
+    return undefined;
+  }
+  const id = browseId.slice(2);
+  // 「<建立者> • 558K views」；首數這裡沒有。
+  const parts = (textOf(item?.subtitle) ?? '').split(' • ');
+  const covers = (
+    item?.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails ?? []
+  )
+    .map((t) => t?.url)
+    .filter((url) => typeof url === 'string');
+  return {
+    id,
+    title,
+    author: parts.find((part) => part !== '' && parseViews(part) === undefined),
+    coverUrl: covers[0],
+    coverLargeUrl: covers.at(-1),
+    playCount: parts.map(parseViews).find((views) => views !== undefined),
+    url: playlistUrl(id),
+  };
+}
+
+function playlistUrl(id: string): string {
+  return `https://www.youtube.com/playlist?list=${id}`;
+}
+
+const PLAYLIST_ID = /^[\w-]{2,64}$/;
+
+/**
+ * 權杖是「<已經算過幾首>/<標示幾首>/<YouTube 的權杖>」。沒滿一頁的清單也給下一頁，
+ * 打開是推薦的架子（事實 F43）：數夠了就不問。
+ */
+const PAGE_TOKEN = /^(\d+)\/(\d*)\/(.+)$/s;
+
+export async function readPlaylist({
+  playlistId,
+  pageToken,
+}: ReadPlaylistRequest): Promise<ReadPlaylistResponse> {
+  if (!PLAYLIST_ID.test(playlistId)) {
+    throw new PluginError('not_found', 'not a YouTube playlist id');
+  }
+  const token = pageToken === undefined ? undefined : PAGE_TOKEN.exec(pageToken);
+  if (token === null) {
+    throw new PluginError('parse_failure', 'not a page token of this plugin');
+  }
+  const page = (await innerTube(
+    WEB,
+    'browse',
+    token ? { continuation: token[3] } : { browseId: `VL${playlistId}` },
+  )) as PlaylistPage;
+  const { videos, next } = playlistVideos(page);
+  const tracks = tracksOf(videos, lockupTrack);
+  const unavailableCount = videos.length - tracks.length + hiddenVideos(page);
+  const playlist = token
+    ? undefined
+    : playlistHeader(page, playlistId, videos.map((v) => v.contentId)[0]);
+  const total = token ? (token[2] ? Number(token[2]) : undefined) : playlist?.trackCount;
+  const counted = Number(token?.[1] ?? 0) + tracks.length + unavailableCount;
+  const more = next !== undefined && videos.length > 0 && counted < (total ?? Infinity);
+  return {
+    playlist,
+    tracks,
+    unavailableCount,
+    nextPageToken: more ? `${counted}/${total ?? ''}/${next}` : undefined,
+  };
+}
+
+interface PlaylistPage {
+  contents?: { twoColumnBrowseResultsRenderer?: Tabs };
+  onResponseReceivedActions?: {
+    appendContinuationItemsAction?: { continuationItems?: BrowseSection[] };
+  }[];
+  header?: {
+    pageHeaderRenderer?: {
+      content?: {
+        pageHeaderViewModel?: {
+          title?: { dynamicTextViewModel?: { text?: { content?: unknown } } };
+          description?: {
+            descriptionPreviewViewModel?: { description?: { content?: unknown } };
+          };
+          metadata?: {
+            contentMetadataViewModel?: {
+              metadataRows?: {
+                metadataParts?: {
+                  text?: { content?: unknown };
+                  avatarStack?: {
+                    avatarStackViewModel?: { text?: { content?: unknown } };
+                  };
+                }[];
+              }[];
+            };
+          };
+        };
+      };
+    };
+  };
+  alerts?: {
+    alertRenderer?: { type?: unknown; text?: Text };
+    alertWithButtonRenderer?: { text?: Text };
+  }[];
+}
+
+/**
+ * 第一頁的影片包在區塊裡，之後的頁直接放。權杖滿一頁時和影片同一層，沒滿時在區塊
+ * 外面（事實 F43）。
+ */
+function playlistVideos(page: PlaylistPage): { videos: Lockup[]; next?: string } {
+  const sections = [
+    ...(sectionsOf(page.contents?.twoColumnBrowseResultsRenderer) ?? []),
+    ...(page.onResponseReceivedActions ?? []).flatMap(
+      (a) => a?.appendContinuationItemsAction?.continuationItems ?? [],
+    ),
+  ];
+  const items = sections.flatMap((s) => [s, ...(s?.itemSectionRenderer?.contents ?? [])]);
+  const next = items
+    .map(
+      (s) =>
+        s?.continuationItemViewModel?.continuationCommand?.innertubeCommand
+          ?.continuationCommand?.token,
+    )
+    .find((t) => typeof t === 'string');
+  return {
+    videos: items
+      .flatMap((c) => (c?.lockupViewModel ? [c.lockupViewModel] : []))
+      .filter((v) => v.contentType === 'LOCKUP_CONTENT_TYPE_VIDEO'),
+    next: next as string | undefined,
+  };
+}
+
+/** 「7 unavailable videos are hidden」；標示的首數把它們算在內。 */
+function hiddenVideos(page: PlaylistPage): number {
+  for (const alert of page.alerts ?? []) {
+    const match = /^([\d,]+) unavailable videos? /.exec(
+      textOf(alert?.alertWithButtonRenderer?.text) ?? '',
+    );
+    if (match) return Number((match[1] as string).replaceAll(',', ''));
+  }
+  return 0;
+}
+
+function playlistHeader(
+  page: PlaylistPage,
+  id: string,
+  firstVideo: unknown,
+): PluginPlaylist {
+  const header = page.header?.pageHeaderRenderer?.content?.pageHeaderViewModel;
+  const title = header?.title?.dynamicTextViewModel?.text?.content;
+  if (typeof title !== 'string' || title === '') {
+    // 不存在與私人的都沒有標頭，只有一句錯誤。
+    const error = (page.alerts ?? []).some((a) => a?.alertRenderer?.type === 'ERROR');
+    throw new PluginError(
+      error ? 'not_found' : 'parse_failure',
+      'a playlist page without a title',
+    );
+  }
+  const parts = (header?.metadata?.contentMetadataViewModel?.metadataRows ?? [])
+    .flatMap((row) => row?.metadataParts ?? [])
+    .map((part) => part?.avatarStack?.avatarStackViewModel?.text?.content ?? part?.text?.content)
+    .filter((text) => typeof text === 'string');
+  const description =
+    header?.description?.descriptionPreviewViewModel?.description?.content;
+  const cover = typeof firstVideo === 'string' && VIDEO_ID.test(firstVideo);
+  return {
+    id,
+    title,
+    author: parts.find((part) => part.startsWith('by '))?.slice(3),
+    description: typeof description === 'string' ? description : undefined,
+    // YouTube 自己也是拿第一支影片當封面；回應裡的網址帶簽名，不用。
+    coverUrl: cover ? `https://i.ytimg.com/vi/${firstVideo}/mqdefault.jpg` : undefined,
+    coverLargeUrl: cover ? `https://i.ytimg.com/vi/${firstVideo}/hq720.jpg` : undefined,
+    trackCount: parts.map(parseVideoCount).find((n) => n !== undefined),
+    playCount: parts.map(parseViews).find((n) => n !== undefined),
+    url: playlistUrl(id),
+  };
+}
+
+/** `182 videos`、`No videos`；其他的不算。 */
+function parseVideoCount(text: string): number | undefined {
+  if (/^no videos$/i.test(text)) return 0;
+  const match = /^([\d,]+) videos?$/i.exec(text);
+  return match ? Number((match[1] as string).replaceAll(',', '')) : undefined;
 }
 
 interface ChartsPage {
-  contents?: {
-    singleColumnBrowseResultsRenderer?: Tabs;
-    twoColumnBrowseResultsRenderer?: Tabs;
-  };
+  contents?: { singleColumnBrowseResultsRenderer?: Tabs };
 }
 
 interface Tabs {
@@ -358,15 +555,29 @@ interface Tabs {
   }[];
 }
 
-interface BrowseSection {
+interface BrowseSection extends PlaylistItem {
   musicCarouselShelfRenderer?: {
-    contents?: {
-      musicTwoRowItemRenderer?: {
-        navigationEndpoint?: { browseEndpoint?: { browseId?: unknown } };
-      };
-    }[];
+    contents?: { musicTwoRowItemRenderer?: TwoRowItem }[];
   };
-  itemSectionRenderer?: { contents?: { lockupViewModel?: Lockup }[] };
+  itemSectionRenderer?: { contents?: PlaylistItem[] };
+}
+
+interface PlaylistItem {
+  lockupViewModel?: Lockup;
+  continuationItemViewModel?: {
+    continuationCommand?: {
+      innertubeCommand?: { continuationCommand?: { token?: unknown } };
+    };
+  };
+}
+
+interface TwoRowItem {
+  title?: Text;
+  subtitle?: Text;
+  thumbnailRenderer?: {
+    musicThumbnailRenderer?: { thumbnail?: { thumbnails?: { url?: unknown }[] } };
+  };
+  navigationEndpoint?: { browseEndpoint?: { browseId?: unknown } };
 }
 
 function sectionsOf(tabs: Tabs | undefined): BrowseSection[] | undefined {

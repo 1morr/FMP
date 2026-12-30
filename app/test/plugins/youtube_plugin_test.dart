@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/audio_stream.dart';
+import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/plugins/plugins.dart';
 
@@ -788,5 +789,185 @@ void main() {
     respond = (_, _) => FakeResponse.json({'contents': <String, Object?>{}});
     await expectLater(youtube().charts(), throwsA(isA<ParseFailure>()));
     expect(http.requests.single.uri.host, 'music.youtube.com');
+  });
+
+  group('readPlaylist', () {
+    const playlist = RemotePlaylistRef(
+      pluginId: 'youtube',
+      playlistId: 'PLmadeup',
+    );
+
+    List<Object> videos(int from, int count) => [
+      for (var i = from; i < from + count; i++)
+        {
+          'lockupViewModel': {
+            'contentId': 'v${'$i'.padLeft(10, '0')}',
+            'contentType': 'LOCKUP_CONTENT_TYPE_VIDEO',
+            'metadata': {
+              'lockupMetadataViewModel': {
+                'title': {'content': 'Video $i'},
+              },
+            },
+          },
+        },
+    ];
+    Object next(String token) => {
+      'continuationItemViewModel': {
+        'continuationCommand': {
+          'innertubeCommand': {
+            'continuationCommand': {'token': token},
+          },
+        },
+      },
+    };
+    FakeResponse firstPage(
+      String count,
+      List<Object> items, {
+      List<Object> outside = const [],
+      String? hidden,
+    }) => FakeResponse.json({
+      'header': {
+        'pageHeaderRenderer': {
+          'content': {
+            'pageHeaderViewModel': {
+              'title': {
+                'dynamicTextViewModel': {
+                  'text': {'content': 'Mix'},
+                },
+              },
+              'metadata': {
+                'contentMetadataViewModel': {
+                  'metadataRows': [
+                    {
+                      'metadataParts': [
+                        {
+                          'avatarStack': {
+                            'avatarStackViewModel': {
+                              'text': {'content': 'by Someone'},
+                            },
+                          },
+                        },
+                      ],
+                    },
+                    {
+                      'metadataParts': [
+                        {
+                          'text': {'content': count},
+                        },
+                        {
+                          'text': {'content': '1,234 views'},
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      },
+      if (hidden != null)
+        'alerts': [
+          {
+            'alertWithButtonRenderer': {
+              'text': {'simpleText': hidden},
+            },
+          },
+        ],
+      'contents': {
+        'twoColumnBrowseResultsRenderer': {
+          'tabs': [
+            {
+              'tabRenderer': {
+                'content': {
+                  'sectionListRenderer': {
+                    'contents': [
+                      {
+                        'itemSectionRenderer': {'contents': items},
+                      },
+                      ...outside,
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    test('reads the next page with the token of this one', () async {
+      respond = (_, body) => body.containsKey('continuation')
+          ? FakeResponse.json({
+              'onResponseReceivedActions': [
+                {
+                  'appendContinuationItemsAction': {
+                    'continuationItems': videos(100, 50),
+                  },
+                },
+              ],
+            })
+          : firstPage('150 videos', [...videos(0, 100), next('T/1')]);
+      final first = await youtube().readPlaylist(playlist);
+      expect(sent(0)['browseId'], 'VLPLmadeup');
+      expect(first.playlist!.author, 'Someone');
+      expect(first.playlist!.trackCount, 150);
+      expect(first.playlist!.playCount, 1234);
+      final second = await youtube().readPlaylist(
+        playlist,
+        pageToken: first.nextPageToken,
+      );
+      expect(sent(1)['continuation'], 'T/1');
+      expect(second.tracks, hasLength(50));
+      expect(second.nextPageToken, isNull);
+    });
+
+    test('counts hidden and unreadable videos, and does not follow the '
+        'token to the recommendations', () async {
+      respond = (_, _) => firstPage(
+        '10 videos',
+        [
+          ...videos(0, 2),
+          {
+            'lockupViewModel': {'contentType': 'LOCKUP_CONTENT_TYPE_VIDEO'},
+          },
+        ],
+        outside: [next('T')],
+        hidden: '7 unavailable videos are hidden',
+      );
+      final page = await youtube().readPlaylist(playlist);
+      expect(page.tracks, hasLength(2));
+      expect(page.unavailableCount, 8);
+      expect(page.nextPageToken, isNull);
+    });
+
+    test('a playlist that does not exist is not found', () async {
+      respond = (_, _) => FakeResponse.json({
+        'alerts': [
+          {
+            'alertRenderer': {
+              'type': 'ERROR',
+              'text': runs('The playlist does not exist.'),
+            },
+          },
+        ],
+      });
+      await expectLater(
+        youtube().readPlaylist(playlist),
+        throwsA(isA<NotFound>()),
+      );
+    });
+
+    test('a page of another shape is a parse failure', () async {
+      respond = (_, _) => FakeResponse.json({'contents': <String, Object>{}});
+      await expectLater(
+        youtube().readPlaylist(playlist),
+        throwsA(isA<ParseFailure>()),
+      );
+      await expectLater(
+        youtube().recommendedPlaylists(),
+        throwsA(isA<ParseFailure>()),
+      );
+    });
   });
 }

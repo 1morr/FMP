@@ -1,0 +1,28 @@
+{
+  "input": {
+    "limit": 30
+  },
+  "expect": {
+    "covers": true,
+    "largeCovers": true,
+    "playCounts": true,
+    "trackCounts": true,
+    "urls": true
+  },
+  "recorded": "2026-12-30",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://music.163.com/api/personalized/playlist"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": "{\"code\":200,\"result\":[{\"id\":2075587022,\"name\":\"助眠辑 | 自然音，伴灵动乐符萦绕耳畔\",\"picUrl\":\"https://p2.music.126.net/***/109951163452086313.jpg\",\"playCount\":30874932.0,\"trackCount\":104},{\"id\":115900031,\"name\":\"【健身运动】必备单曲\",\"picUrl\":\"https://p2.music.126.net/***/3298534890107663.jpg\",\"playCount\":90467928.0,\"trackCount\":308},{\"id\":5461537154,\"name\":\"是不是把所有委屈咽下，才显得懂事\",\"picUrl\":\"https://p2.music.126.net/***/109951165623877859.jpg\",\"playCount\":33185400.0,\"trackCount\":107},{\"id\":924680166,\"name\":\"华语速爆新歌 | 华晨宇：《不奉陪》，撕掉标签，不被定义\",\"picUrl\":\"https://p2.music.126.net/***/109951174524916224.jpg\",\"playCount\":1093363580.0,\"trackCount\":20},{\"id\":85956779,\"name\":\"【绝对给你们灵魂都der'炸蹦起来】\",\"picUrl\":\"https://p2.music.126.net/***/109951162809218236.jpg\",\"playCount\":20510336.0,\"trackCount\":53},{\"id\":2179431622,\"name\":\"『国摇』一百支乐队一百种精神信仰\",\"picUrl\":\"https://p2.music.126.net/***/19118308184364461.jpg\",\"playCount\":28318540.0,\"trackCount\":384},{\"id\":3865036,\"name\":\"最陈奕迅·精选\",\"picUrl\":\"https://p2.music.126.net/***/109951163693273653.jpg\",\"playCount\":45861716.0,\"trackCount\":326},{\"id\":638864394,\"name\":\"国产HipHop从地下到地上\",\"picUrl\":\"https://p2.music.126.net/***/109951167665585892.jpg\",\"playCount\":40875220.0,\"trackCount\":961},{\"id\":465389876,\"name\":\"低沉鼓点，极致低音享受 「车载」\",\"picUrl\":\"https://p2.music.126.net/***/18809345418254497.jpg\",\"playCount\":39937392.0,\"trackCount\":238},{\"id\":2312165875,\"name\":\"100首华语民谣，因为懂得才有共鸣\",\"picUrl\":\"https://p2.music.126.net/***/109951163460576279.jpg\",\"playCount\":63296876.0,\"trackCount\":99},{\"id\":129627424,\"name\":\"如果你想听民谣，可以从这些歌曲开始。\",\"picUrl\":\"https://p2.music.126.net/***/3274345632105421.jpg\",\"playCount\":62750200.0,\"trackCount\":110},{\"id\":8904187604,\"name\":\"超火rap|一定要听的顶级说唱\",\"picUrl\":\"https://p2.music.126.net/***/109951169170452068.jpg\",\"playCount\":44984164.0,\"trackCount\":109},{\"id\":367649303,\"name\":\"【B.G.M.】游戏必备战歌\",\"picUrl\":\"https://p2.music.126.net/***/109951164206445553.jpg\",\"playCount\":41427256.0,\"trackCount\":121},{\"id\":717848220,\"name\":\"Trap Remix丨当欧美热单遇上毒性低音\",\"picUrl\":\"https://p2.music.126.net/***/18872017579261383.jpg\",\"playCount\":25704220.0,\"trackCount\":78},{\"id\":509265479,\"name\":\"「后摇」一只孤独的巨兽在深海里呼喊\",\"picUrl\":\"https://p2.music.126.net/***/18699394254857669.jpg\",\"playCount\":22074554.0,\"trackCount\":111},{\"id\":2426530028,\"name\":\"「看书学习」在安静的位置看热闹的世界\",\"picUrl\":\"https://p2.music.126.net/***/109951163557993210.jpg\",\"playCount\":29564460.0,\"trackCount\":565},{\"id\":737535139,\"name\":\"『一百首』经典华语怀旧老歌\",\"picUrl\":\"https://p2.music.126.net/***/109951162933606208.jpg\",\"playCount\":55886164.0,\"trackCount\":99},{\"id\":1982066521,\"name\":\"假如能回到过去，你想做什么\",\"picUrl\":\"https://p2.music.126.net/***/109951163065542645.jpg\",\"playCount\":26851564.0,\"trackCount\":99},{\"id\":2088799380,\"name\":\"日系温柔女声| 沐浴在歌声中的暖阳下\",\"picUrl\":\"https://p2.music.126.net/***/109951164395932097.jpg\",\"playCount\":22701088.0,\"trackCount\":123},{\"id\":941306349,\"name\":\"「华语」哭泣使人乞讨 思念使人奔跑\",\"picUrl\":\"https://p2.music.126.net/***/109951163035317628.jpg\",\"playCount\":77640744.0,\"trackCount\":590},{\"id\":311692545,\"name\":\"【民谣盛宴】100首必听欧美民谣\",\"picUrl\":\"https://p2.music.126.net/***/1371091002111924.jpg\",\"playCount\":34068268.0,\"trackCount\":98},{\"id\":110759778,\"name\":\"民谣是最安静的角落\",\"picUrl\":\"https://p2.music.126.net/***/3397490930328962.jpg\",\"playCount\":47403760.0,\"trackCount\":164},{\"id\":2219770152,\"name\":\"还记得你的梦想吗？别让你的梦只有想\",\"picUrl\":\"https://p2.music.126.net/***/109951163291871252.jpg\",\"playCount\":28530846.0,\"trackCount\":69},{\"id\":2430524968,\"name\":\"别急，甜甜的恋爱马上就轮到你了\",\"picUrl\":\"https://p2.music.126.net/***/109951165994871935.jpg\",\"playCount\":78818968.0,\"trackCount\":306},{\"id\":867916143,\"name\":\"聆听优质的中文说唱Flow Vol.1\",\"picUrl\":\"https://p2.music.126.net/***/18790653720734327.jpg\",\"playCount\":21184704.0,\"trackCount\":647},{\"id\":2819914042,\"name\":\"一周日语上新 | 人气歌手Ado翻唱专辑唤醒旧日旋律\",\"picUrl\":\"https://p2.music.126.net/***/109951174518828994.jpg\",\"playCount\":98966128.0,\"trackCount\":50},{\"id\":123243715,\"name\":\"[声线] 空 灵 女 声\",\"picUrl\":\"https://p2.music.126.net/***/528865105234307.jpg\",\"playCount\":26450426.0,\"trackCount\":59},{\"id\":7274720732,\"name\":\"如果你想我了，就来这里听歌吧\",\"picUrl\":\"https://p2.music.126.net/***/109951167146579987.jpg\",\"playCount\":37885336.0,\"trackCount\":55},{\"id\":123816281,\"name\":\"「欧美Live」惊艳现场版，嗨到停不下来!\",\"picUrl\":\"https://p2.music.126.net/***/19018252626210242.jpg\",\"playCount\":34166452.0,\"trackCount\":65},{\"id\":548626796,\"name\":\"重温旧梦 电影里的深情告白\",\"picUrl\":\"https://p2.music.126.net/***/18678503534940630.jpg\",\"playCount\":25545156.0,\"trackCount\":50}]}"
+      }
+    }
+  ]
+}
