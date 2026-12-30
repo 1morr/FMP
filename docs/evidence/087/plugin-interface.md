@@ -1,0 +1,75 @@
+# 插件介面草稿：推薦歌單與讀歌單（票 087）
+
+狀態：等協調者看過才實作。依據是事實 F41–F45（2026-12-30 匿名實測）。
+
+## 兩個插件能力
+
+```ts
+/** 遠端歌單的外觀，不含曲目。欄位規則同 PluginTrack。 */
+interface PluginPlaylist {
+  id: string;              // 格式由插件決定，宿主不解讀
+  title: string;
+  author?: string;
+  description?: string;
+  coverUrl?: string;
+  coverLargeUrl?: string;
+  trackCount?: number;     // 音源標示的首數，含聽不到的
+  playCount?: number;
+  url?: string;
+}
+
+// recommendedPlaylists：不需登入，一次一批，不分頁
+interface RecommendedPlaylistsRequest { limit: number }
+interface RecommendedPlaylistsResponse { playlists: PluginPlaylist[] }
+
+// readPlaylist：一次一頁
+interface ReadPlaylistRequest { playlistId: string; pageToken?: string }
+interface ReadPlaylistResponse {
+  playlist?: PluginPlaylist;   // 第一頁必給，之後不用
+  tracks: PluginTrack[];       // 照歌單的順序，可以重複
+  unavailableCount?: number;   // 這一頁少了幾首（下架、隱藏、讀不懂）
+  nextPageToken?: string;      // 沒給就是讀完了
+}
+```
+
+- **用權杖，不用頁碼**：照 YouTube Data API `playlistItems.list` 的 `pageToken`、`nextPageToken`。YouTube 只有權杖；搜尋用頁碼，跳頁得從頭走過去。權杖自己帶夠資料，引擎重開後還能接著讀。
+- **首數對得上**：每頁的 `tracks` 加 `unavailableCount`，全部加起來要等於 `trackCount`。票寫的「標示的首數等於讀到的首數」照字面做不到：網易雲一張標 737 首的，前 500 首有 51 首下架（F45）；YouTube 標 61 首的藏了 7 首（F43）。所以少的要說出來，畫面能寫「98 首，3 首聽不到」。契約測試照權杖讀到最後一頁再算；實際執行時對不上，寫 log 並標成不完整，不當成失敗。
+- **記憶體**：宿主一次拿一頁，不替呼叫者湊整張。網易雲一頁 200 首（第一頁兩個請求，之後各一個），YouTube 一頁最多 100。
+
+## 匯入歌單時放得下嗎
+
+| 之後要做的 | 怎麼用 |
+| --- | --- |
+| 讀自己的私人歌單 | 同一個 `readPlaylist`；憑證由 `login` 那張票決定怎麼帶，沒登入丟 `login_required` |
+| 列出自己的歌單 | 另一個能力，回同樣的 `PluginPlaylist[]`。決定 0039 的 `readRemotePlaylists` 因此拆成兩半，「讀內容」由這張先做 |
+| 手動更新 | 從第一頁讀到完，全部成功才一次換掉；讀到一半失敗，原來的不動 |
+| 顯示進度 | 已讀首數除以 `trackCount` |
+| 沒變就不重讀 | 之後加選填的 `revision`，現在不做 |
+
+## API 版本
+
+`ARCHITECTURE.md` 與 manifest 都沒有插件 API 版本。現有的規則是決定 0038、0039：宿主略過不認得的能力，`app-v2.0.0` 之後才凍結、只加選填欄位。這張只加兩個能力，不加版本欄位。
+
+## 宿主
+
+新模組 `app/lib/recommendations/`，形狀照 `charts/`；資料模型 `RemotePlaylist` 放 `domain/`（`GLOSSARY.md` 的遠端歌單）。
+
+| 事 | 做法 |
+| --- | --- |
+| 推薦歌單過期 | 24 小時；失敗時留著上次的 |
+| 歌單內容過期 | 24 小時；只存整張讀完的，留最近打開的 20 張 |
+| 一個音源失敗 | 各自抓、各自記錯，同 `charts/` |
+| 限流 | 那個音源的這兩個能力停 30 分鐘不自動請求，已讀到的留著；使用者按「重試」才提早試 |
+| 資料庫 | 新增 4 張快取表，schema 7 升 8；和票 064 使用者自己的歌單分開 |
+
+票 086 也要改 schema，兩張都會是第 8 版，後合併的要改成第 9 版並重做快照。
+
+## 各音源
+
+- **網易雲**：`/api/personalized/playlist` 取 30 張；讀歌單先拿全部編號，再分批問曲目（F44、F45）。
+- **YouTube**：`FEmusic_home` 只收 `VLPL` 開頭的播放清單，實測 6 張；讀歌單用 WEB 的 `browse`（F42、F43）。首頁的 fixture 全部換成編的名稱與 id，因為內容看得出地區。
+- **B 站**：不宣告這兩個能力，沒有合適的公開推薦歌單（F41）。
+
+## 沒驗的
+
+登入後的私人歌單、超過 737 首的網易雲歌單、超過兩頁的 YouTube 清單、`limit=30`、限流的回應。
