@@ -7,7 +7,7 @@
 
 ## Waiting on you
 
-- [075] Windows 測試機重建一次，Defender 12:41 又把 `llrt_encoding` 的建置小程式當成 `Trojan:Win32/Cloxer` 隔離，沒有執行。照約定停下，在你決定之前 Windows 不再建置。選項與建議在最近一次回覆；細節在 `docs/evidence/075/windows.txt`。
+（沒有）
 
 ## Unverified
 
