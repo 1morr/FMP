@@ -133,19 +133,24 @@ async function playlistDetail(
 async function songsById(ids: unknown[]): Promise<PluginTrack[]> {
   const known = ids.filter((id) => count(id));
   if (known.length === 0) return [];
-  let songs: unknown[];
+  let body: Fields;
   try {
     const c = JSON.stringify(known.map((id) => ({ id })));
-    songs = list((await post(API + DETAIL_PATH, form({ c }), { 404: 'not_found' })).songs);
+    body = await post(API + DETAIL_PATH, form({ c }), { 404: 'not_found' });
   } catch (e) {
     // 問的全部下架時整次回 404。
     if (e instanceof PluginError && e.code === 'not_found') return [];
     throw e;
   }
+  const songs = list(body.songs);
+  const playable = new Map(
+    list(body.privileges).map((item) => [record(item).id, count(record(item).pl)]),
+  );
   const byId = new Map<unknown, PluginTrack>();
   for (const song of songs) {
     try {
-      byId.set(record(song).id, { ...toTrack(song), access: accessOf(record(song).fee) });
+      const { id, fee } = record(song);
+      byId.set(id, { ...toTrack(song), access: accessOf(fee, playable.get(id)) });
     } catch {
       // 一首壞的不拖累整頁，算在 unavailableCount。
     }
@@ -215,10 +220,16 @@ export async function resolveStream({
 const FEE_MEMBERSHIP = 1;
 const FEE_ALBUM = 4;
 
-/** 匿名時要付錢才聽得到的（事實 F15）；`fee` 是別的值時不給，照常去問。 */
-function accessOf(fee: unknown): PluginTrack['access'] {
+/**
+ * [bitrate] 是曲目詳情的 `privileges.pl`：現在的身分播得了的位元率，0 是播不了（證據
+ * 087 的 facts-draft）。播不了的，`fee` 只說得出要付錢的（事實 F15）；其他的分不出是要
+ * 登入還是沒有播放權（事實 F16）。沒給 `pl` 時只看 `fee`。
+ */
+function accessOf(fee: unknown, bitrate: number | undefined): PluginTrack['access'] {
+  if (bitrate) return undefined;
   if (fee === FEE_MEMBERSHIP) return 'membership';
-  return fee === FEE_ALBUM ? 'purchase' : undefined;
+  if (fee === FEE_ALBUM) return 'purchase';
+  return bitrate === 0 ? 'unavailable' : undefined;
 }
 
 /** 串流回應的 `flag` 有這個位元：沒有播放權，沒說是版權還是地區。 */

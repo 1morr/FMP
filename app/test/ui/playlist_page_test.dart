@@ -393,7 +393,7 @@ void main() {
         ),
       );
       await open(tester);
-      expect(find.text('53 首，3 首要會員，1 首要購買，3 首聽不到'), findsOneWidget);
+      expect(find.text('53 首，7 首現在聽不到'), findsOneWidget);
       final row = find.widgetWithText(TrackRow, 'Song 000');
       expect(
         find.descendant(of: row, matching: find.text('會員')),
@@ -443,6 +443,46 @@ void main() {
       await tester.tap(find.text('隨機播放'));
       expect(played, isEmpty);
     });
+
+    for (final (name, access, missing, text) in [
+      ('one kind', 'mm--', 0, '4 首，2 首要會員'),
+      ('two kinds', 'mmp-', 0, '4 首，2 首要會員，1 首要購買'),
+      ('unavailable and gone are one kind', 'mu--', 1, '5 首，1 首要會員，2 首聽不到'),
+      ('three kinds', 'mpu-', 1, '5 首，4 首現在聽不到'),
+      ('all paid', 'mmp', 1, '4 首，全部要會員或購買才聽得到'),
+      ('all, mostly membership', 'mmmpu', 0, '5 首，現在都聽不到，多半要會員'),
+      ('all, half membership', 'mmuu', 0, '4 首，音源現在都不給聽'),
+    ]) {
+      testMac('the header counts what cannot be heard: $name', (tester) async {
+        await start(
+          tester,
+          desktop,
+          state: RemotePlaylistState(
+            playlist: playlist(0, count: access.length + missing),
+            tracks: [
+              for (final (i, track) in songs(access.length).indexed)
+                Track(
+                  ref: track.ref,
+                  title: track.title,
+                  author: track.author,
+                  access: switch (access[i]) {
+                    'm' => TrackAccess.membership,
+                    'p' => TrackAccess.purchase,
+                    'u' => TrackAccess.unavailable,
+                    _ => null,
+                  },
+                ),
+            ],
+            unavailableCount: missing,
+            atEnd: true,
+          ),
+        );
+        await open(tester);
+        expect(find.text(text), findsOneWidget);
+        final unavailable = access.split('').where((a) => a == 'u').length;
+        expect(find.text('聽不到'), findsNWidgets(unavailable));
+      });
+    }
 
     testMac('one that is too long says so at the end', (tester) async {
       await start(

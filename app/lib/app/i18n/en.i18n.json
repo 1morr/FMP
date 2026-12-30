@@ -283,13 +283,19 @@
     "membership": "$n need membership",
     "purchase": "$n must be bought",
     "missing": "$n unavailable",
+    "cannotPlay": "$n can’t be played now",
     "allLocked": "all need membership or purchase",
+    "mostlyMembership": "none can be played now, most need membership",
+    "allUnavailable": "the source offers none of them now",
     "nothingPlayable": "Every song in this playlist needs membership or purchase.",
+    "nothingOffered": "The source isn’t offering any song in this playlist right now.",
     "access": {
       "membership": "Members",
       "purchase": "Paid",
       "membershipLabel": "Needs membership",
-      "purchaseLabel": "Needs purchase"
+      "purchaseLabel": "Needs purchase",
+      "unavailable": "Unavailable",
+      "unavailableLabel": "The source isn’t offering this song right now"
     }
   }
 }

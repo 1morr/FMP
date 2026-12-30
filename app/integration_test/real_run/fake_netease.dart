@@ -30,7 +30,7 @@ class FakeNetease {
   final _audio = _silentWav(_length);
 
   /// 推薦的第幾張有幾首；其餘是 98 首。每 100 首有一首下架（[_gone]）。
-  static const _playlistLengths = {0: 305, 2: 0, 3: 2000, 4: 40};
+  static const _playlistLengths = {0: 305, 2: 0, 3: 2000, 4: 40, 7: 59};
   static const _firstPlaylist = 7000;
 
   /// 推薦與讀歌單連不上。
@@ -45,6 +45,7 @@ class FakeNetease {
     2 => '空的歌單',
     3 => '兩千首的大歌單',
     4 => '整張都要會員的歌單',
+    7 => '現在每一首都聽不到的歌單',
     _ => '假的推薦歌單 $i｜用來看排版',
   };
 
@@ -59,11 +60,17 @@ class FakeNetease {
   };
 
   /// 歌單第 [at] 首是哪一首；前五首播得了。
-  static int _inPlaylist(int list, int at) => list == 4
-      ? 1004 + at * 10
-      : at < 5
-      ? const [0, 1, 2, 6, 7][at]
-      : 1000 + at;
+  static int _inPlaylist(int list, int at) => switch (list) {
+    4 => 1004 + at * 10,
+    7 => at % 3 == 2 ? 1027 + at * 50 : 1004 + at * 10,
+    _ when at < 5 => const [0, 1, 2, 6, 7][at],
+    _ => 1000 + at,
+  };
+
+  /// 曲目詳情裡現在播得了的位元率：要付錢的，和每五十首一首沒說原因的，是 0。
+  static int _playable(int song) =>
+      _song(song)['fee'] != 8 || song % 50 == 27 && song > 1000 ? 0 : 320000;
+
   static bool _gone(int song) => song > 1000 && song % 100 == 50;
 
   static bool handles(String host) =>
@@ -147,7 +154,12 @@ class FakeNetease {
               _song((song['id'] as int) - _firstId),
         ],
         'privileges': [
-          {'toast': false},
+          for (final song in jsonDecode(form['c']!) as List)
+            {
+              'id': (song as Map)['id'],
+              'pl': _playable((song['id'] as int) - _firstId),
+              'toast': false,
+            },
         ],
       },
       '/eapi/song/enhance/player/url/v1' => {

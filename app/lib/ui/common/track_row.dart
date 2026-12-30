@@ -107,7 +107,7 @@ class TrackRow extends ConsumerStatefulWidget {
   /// 列寬到多少作者才自己一欄。
   final double authorColumnFrom;
 
-  /// 要會員或要買的（[Track.access]）字變淡，時長旁寫出來。
+  /// 現在聽不到的（[Track.access]）字變淡，時長旁寫原因。
   final bool showAccess;
 
   @override
@@ -402,12 +402,12 @@ class _TrackRowState extends ConsumerState<TrackRow> {
   }
 }
 
-/// 時長旁的「會員」「付費」；不跟著變淡。
+/// 時長旁的「會員」「付費」「聽不到」；不跟著變淡。
 class _AccessLabel extends StatelessWidget {
   const _AccessLabel(this.access);
 
-  /// 寬版留給它的寬，放得下最長的英文「Members」。
-  static const width = 52.0;
+  /// 寬版留給它的寬，放得下最長的英文「Unavailable」。
+  static const width = 68.0;
 
   final TrackAccess access;
 
@@ -417,6 +417,7 @@ class _AccessLabel extends StatelessWidget {
     final (text, label) = switch (access) {
       TrackAccess.membership => (t.membership, t.membershipLabel),
       TrackAccess.purchase => (t.purchase, t.purchaseLabel),
+      TrackAccess.unavailable => (t.unavailable, t.unavailableLabel),
     };
     return Text(
       text,

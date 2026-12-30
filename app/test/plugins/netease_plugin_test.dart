@@ -523,6 +523,47 @@ void main() {
       },
     );
 
+    test('whether a song can be heard now is what the source says, not what it '
+        'charges', () async {
+      playlistOf(7);
+      // fee、現在的身分播得了的位元率；2026-12-31 匿名實測到的組合，與登入後的會員。
+      const songs = {
+        1: (8, 320000),
+        2: (8, 0),
+        3: (0, 0),
+        4: (1, 0),
+        5: (4, 0),
+        6: (1, 320000),
+        7: (8, null),
+      };
+      final answer = respond;
+      respond = (request) => request.uri.path == '/api/v3/song/detail'
+          ? FakeResponse.json({
+              'code': 200,
+              'songs': [
+                for (final MapEntry(:key, :value) in songs.entries)
+                  song(key, fee: value.$1),
+              ],
+              'privileges': [
+                for (final MapEntry(:key, :value)
+                    in songs.entries.toList().reversed)
+                  {'id': key, 'pl': ?value.$2},
+              ],
+            })
+          : answer(request);
+      final page = await netease().readPlaylist(playlist);
+      expect(page.tracks.map((t) => t.access), [
+        null,
+        TrackAccess.unavailable,
+        TrackAccess.unavailable,
+        TrackAccess.membership,
+        TrackAccess.purchase,
+        null,
+        null,
+      ]);
+      expect(http.requests, hasLength(2));
+    });
+
     test(
       'a page of songs that are all gone is not a missing playlist',
       () async {

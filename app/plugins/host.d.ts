@@ -97,11 +97,14 @@ interface PluginTrack {
    */
   url?: string;
   /**
-   * 存取等級（GLOSSARY.md）：現在的身分要先成為會員（membership）或買下（purchase）
-   * 才聽得到整首。聽得到、或不知道，就不給：宿主照常問 resolveStream。給了的，整份播
-   * 歌單時不放進佇列。目前只有 readPlaylist 的看。
+   * 存取等級（GLOSSARY.md）：現在的身分為什麼聽不到整首。要先成為會員（membership）、
+   * 要買下（purchase），或音源不給聽而分不出原因（unavailable）。聽得到、或不知道，就
+   * 不給：宿主照常問 resolveStream。給了的，整份播歌單時不放進佇列。目前只有
+   * readPlaylist 的看。
+   *
+   * 只對讀的當下的身分有效，宿主會連歌單一起存：登入、登出或會員變了，宿主要重讀。
    */
-  access?: 'membership' | 'purchase';
+  access?: 'membership' | 'purchase' | 'unavailable';
 }
 
 /**

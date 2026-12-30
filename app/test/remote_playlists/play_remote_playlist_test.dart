@@ -262,6 +262,29 @@ void main() {
     },
   );
 
+  test('when some are unavailable for another reason, it does not say '
+      'membership would help', () async {
+    respond = {
+      '1': () => FakeResponse.json({
+        'playlist': {'id': 'p', 'title': 'P', 'trackCount': 2},
+        'tracks': [
+          {'id': 'a', 'title': 'a', 'author': '', 'access': 'membership'},
+          {'id': 'b', 'title': 'b', 'author': '', 'access': 'unavailable'},
+        ],
+      }),
+    };
+    final failure = await play();
+    expect(
+      failure!.error,
+      isA<Unavailable>().having(
+        (e) => e.reason,
+        'reason',
+        UnavailableReason.other,
+      ),
+    );
+    expect(inQueue(), '');
+  });
+
   test('closing the app half way does nothing more', () async {
     final second = Completer<FakeResponse>();
     respond['2'] = () => second.future;

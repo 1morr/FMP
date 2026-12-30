@@ -12,13 +12,13 @@
 ## docs/decisions/0039-plugin-capability-list.md
 
 - 能力表加 `recommendedPlaylists`、`readPlaylist`；`readRemotePlaylists` 改成只剩「列出自己的遠端歌單」。
-- 曲目的選填欄位加 `access`（[plugin-interface.md](plugin-interface.md)〈要會員或要買的歌〉）。
+- 曲目的選填欄位加 `access`（[plugin-interface.md](plugin-interface.md)〈現在聽不到的歌〉）。
 - 〈各插件能力的介面〉加一節，內容取自 [plugin-interface.md](plugin-interface.md)。
 
 ## 其他
 
 - `GLOSSARY.md`〈音樂庫〉：建議加「推薦歌單」：音源推薦的遠端歌單，不需登入。
-- `docs/research/facts-sources.md`：F41 到 F45 已經寫好了。
+- `docs/research/facts-sources.md`：F41 到 F45 已經寫好了；[facts-draft.md](facts-draft.md) 要補進去，並在 F33 註明只有搜尋的 `privilege` 不能用。
 - `CHANGELOG.md` 的 Added：`- **首頁**：推薦歌單：網易雲和 YouTube 的歌單排成一排，不用登入；點進去看得到全部的歌，可以整份播、隨機播、在裡面找和排序，聽不到、要會員的歌會寫出幾首，整份播時跳過；開過的歌單沒有網路也看得到`
 
 ## DESIGN.md

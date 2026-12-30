@@ -25,10 +25,12 @@ class TrackRef {
   String toString() => logId;
 }
 
-/// 存取等級（`GLOSSARY.md`）裡聽不到整首的兩種：現在的身分要先成為會員，或買下。
+/// 存取等級（`GLOSSARY.md`）裡聽不到整首的：現在的身分要先成為會員、要買下，或音源不給
+/// 聽而沒說清楚原因。
 enum TrackAccess {
   membership,
-  purchase;
+  purchase,
+  unavailable;
 
   /// [name] 對到的；認不得的（較新的插件）是 null，當成不知道。
   static TrackAccess? named(String? name) =>
@@ -78,7 +80,8 @@ class Track {
   /// 曲目在音源網站上的頁面（http(s) 絕對網址）；插件沒給時是 null。
   final String? url;
 
-  /// 要會員或要買才聽得到；聽得到或不知道是 null。
+  /// 讀到它時的身分為什麼聽不到整首；聽得到或不知道是 null。登入、登出或會員變了就作廢，
+  /// 要重讀歌單。
   final TrackAccess? access;
 
   @override

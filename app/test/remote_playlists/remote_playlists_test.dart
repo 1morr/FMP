@@ -582,6 +582,43 @@ void main() {
       expect(asked, isEmpty);
     });
 
+    test('access belongs to who is asking: reading again replaces every saved '
+        'level', () async {
+      void answers(Map<String, String?> access) =>
+          respond['/one/read/p'] = () => FakeResponse.json({
+            'playlist': {'id': 'p', 'title': 'P', 'trackCount': access.length},
+            'tracks': [
+              for (final MapEntry(:key, :value) in access.entries)
+                {'id': key, 'title': key, 'author': '', 'access': ?value},
+            ],
+          });
+      answers({'a': 'membership', 'b': 'unavailable', 'c': null});
+      final before = open(['one']);
+      openPlaylist(before);
+      expect((await settled(before)).tracks.map((t) => t.access), [
+        TrackAccess.membership,
+        TrackAccess.unavailable,
+        null,
+      ]);
+
+      // 登入成會員之後，登入那張票要叫的就是 refresh。
+      answers({'a': null, 'b': null, 'c': null});
+      await before.read(remotePlaylistProvider(p).notifier).refresh();
+      expect(
+        before.read(remotePlaylistProvider(p)).tracks.map((t) => t.access),
+        [null, null, null],
+      );
+      asked.clear();
+      final after = open(['one']);
+      openPlaylist(after);
+      expect((await settled(after)).tracks.map((t) => t.access), [
+        null,
+        null,
+        null,
+      ]);
+      expect(asked, isEmpty);
+    });
+
     test('keeps the twenty opened last', () async {
       final c = open(['one']);
       RemotePlaylistRef at(int i) =>

@@ -245,18 +245,23 @@ async function playlistDetail(id) {
 async function songsById(ids) {
   const known = ids.filter((id) => count(id));
   if (known.length === 0) return [];
-  let songs;
+  let body;
   try {
     const c = JSON.stringify(known.map((id) => ({ id })));
-    songs = list((await post(API + DETAIL_PATH, form({ c }), { 404: "not_found" })).songs);
+    body = await post(API + DETAIL_PATH, form({ c }), { 404: "not_found" });
   } catch (e) {
     if (e instanceof PluginError && e.code === "not_found") return [];
     throw e;
   }
+  const songs = list(body.songs);
+  const playable = new Map(
+    list(body.privileges).map((item) => [record(item).id, count(record(item).pl)])
+  );
   const byId = /* @__PURE__ */ new Map();
   for (const song of songs) {
     try {
-      byId.set(record(song).id, { ...toTrack(song), access: accessOf(record(song).fee) });
+      const { id, fee } = record(song);
+      byId.set(id, { ...toTrack(song), access: accessOf(fee, playable.get(id)) });
     } catch {
     }
   }
@@ -316,9 +321,11 @@ async function resolveStream({
 }
 var FEE_MEMBERSHIP = 1;
 var FEE_ALBUM = 4;
-function accessOf(fee) {
+function accessOf(fee, bitrate) {
+  if (bitrate) return void 0;
   if (fee === FEE_MEMBERSHIP) return "membership";
-  return fee === FEE_ALBUM ? "purchase" : void 0;
+  if (fee === FEE_ALBUM) return "purchase";
+  return bitrate === 0 ? "unavailable" : void 0;
 }
 var FLAG_NO_RIGHTS = 256;
 var NEEDS_LOGIN = /* @__PURE__ */ new Set([301, 403, 404]);

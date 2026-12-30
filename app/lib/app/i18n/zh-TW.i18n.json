@@ -283,13 +283,19 @@
     "membership": "$n 首要會員",
     "purchase": "$n 首要購買",
     "missing": "$n 首聽不到",
+    "cannotPlay": "$n 首現在聽不到",
     "allLocked": "全部要會員或購買才聽得到",
+    "mostlyMembership": "現在都聽不到，多半要會員",
+    "allUnavailable": "音源現在都不給聽",
     "nothingPlayable": "這張歌單的歌都要會員或購買才聽得到。",
+    "nothingOffered": "這張歌單的歌，音源現在都不給聽。",
     "access": {
       "membership": "會員",
       "purchase": "付費",
       "membershipLabel": "要會員才聽得到",
-      "purchaseLabel": "要購買才聽得到"
+      "purchaseLabel": "要購買才聽得到",
+      "unavailable": "聽不到",
+      "unavailableLabel": "音源現在不給聽"
     }
   }
 }

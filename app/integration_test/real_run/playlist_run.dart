@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
+import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
@@ -14,7 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import 'driver.dart';
 
 /// 推薦歌單（票 087）：首頁那一排、打開每個音源的第一張、整張播、返回。每個音源只
-/// 開一張、播到第一首出聲就停。`--fake` 用假的音源；不加是真的，匿名連線，省著跑。
+/// 開一張、播到第一首出聲就停；前三張裡挑有歌播得了的，都沒有就開第一張。`--fake` 用假的音源；不加是真的，匿名連線，省著跑。
 /// 真的 YouTube 截圖看得出地區，不能公開。
 ///
 ///     dart run tool/real_run.dart -d macos --fake integration_test/real_run/playlist_run.dart
@@ -40,7 +41,11 @@ void main() {
     await run.step('home');
 
     for (final source in container.read(recommendationsProvider).sources) {
-      final playlist = source.recommended!.playlists.first;
+      final playlist = await _playable(
+        run,
+        container,
+        source.recommended!.playlists,
+      );
       final id = playlist.ref.pluginId;
       final card = find.byWidgetPredicate(
         (w) => w is CoverCard && w.source == playlist.ref,
@@ -58,6 +63,14 @@ void main() {
       await run.waitFor(find.byType(PlaylistView));
       await run.waitFor(find.byType(TrackRow));
       await run.step('$id-open');
+      final opened = container.read(remotePlaylistProvider(playlist.ref));
+      if (opened.atEnd && opened.tracks.every((t) => t.access != null)) {
+        // ignore: avoid_print
+        print('[playlist] $id: nothing in it can be played now');
+        await tester.tap(find.byTooltip(t.playlist.back));
+        await run.wait(const Duration(seconds: 1));
+        continue;
+      }
 
       await tester.tap(find.text(t.playlist.playAll).hitTestable());
       // 真的推薦歌單常有要會員的歌，連續三首播不了就停（brief〈播放〉）：再按下一首。
@@ -95,6 +108,7 @@ void main() {
         'read ${read.tracks.length}, unavailable ${read.unavailableCount}, '
         'membership ${needs(TrackAccess.membership)}, '
         'purchase ${needs(TrackAccess.purchase)}, '
+        'unavailable to us ${needs(TrackAccess.unavailable)}, '
         'queued $queued',
       );
       expect(read.atEnd, isTrue);
@@ -109,4 +123,33 @@ void main() {
     }
     await run.step('back-home');
   });
+}
+
+/// 前三張裡第一張有歌播得了的；都沒有就第一張。一張只讀第一頁，中間隔開。
+Future<RemotePlaylist> _playable(
+  RealRun run,
+  ProviderContainer container,
+  List<RemotePlaylist> playlists,
+) async {
+  for (final playlist in playlists.take(3)) {
+    final state = container.listen(
+      remotePlaylistProvider(playlist.ref),
+      (_, _) {},
+    );
+    for (var i = 0; i < 60 && state.read().loading; i++) {
+      await run.wait(const Duration(milliseconds: 500));
+    }
+    final read = state.read();
+    final playable = read.tracks.where((t) => t.access == null).length;
+    state.close();
+    // ignore: avoid_print
+    print(
+      '[playlist] ${playlist.ref.pluginId}: '
+      '$playable of the first ${read.tracks.length} can be played',
+    );
+    if (playable > 0) return playlist;
+    if (read.error != null) break;
+    await run.wait(const Duration(seconds: 5));
+  }
+  return playlists.first;
 }
