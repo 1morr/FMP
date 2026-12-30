@@ -49,10 +49,24 @@
 
 - **F8** YouTube 不登入、不帶 PO token 時各 client 給什麼（2026-12-30）：IOS_PRODUCER 給整首的明文網址，AAC 是 itag 140（約 130 kbps）；VISIONOS 也給，但有時回 `LOGIN_REQUIRED` 要求驗證，實播約 60 秒 CDN 回 403；ANDROID_VR 只給開頭，中段與結尾 403；IOS 只列格式、沒有網址（剩 SABR）。client 每隔幾個月會變。出處：`docs/evidence/079/README.md`。可信度：2026-12-30 匿名實測，一個網路位置。
 - **F9** 帶登入的 InnerTube `/player` 要用 WEB client，並帶 Origin 與 Referer 才通過 SAPISIDHASH 驗證；必要的 cookie 是 `SAPISID`、`__Secure-1PSID`、`__Secure-3PSID`。出處：`legacy:lib/data/sources/youtube_source.dart:60-70,407-410`。可信度：舊版程式碼。
-- **F10** 每種串流類型先匿名試，失敗再帶登入重試同一類型；先把所有類型都匿名試完，會拿到含影像、位元率 3–5 倍的串流。出處：`legacy:lib/data/sources/youtube_source.dart:338-352`。可信度：舊版程式碼。
+- **F10** 每種串流類型先匿名試，失敗再帶登入重試同一類型；先把所有類型都匿名試完，會拿到含影像、位元率 3–5 倍的串流。出處：`legacy:lib/data/sources/youtube_source.dart:338-352`。可信度：舊版程式碼。 新版只用 IOS_PRODUCER 匿名解析，不走這個順序。
 - **F11** googlevideo 網址的有效期是 21,540 秒，約 6 小時（2026-12-30 實測，`docs/evidence/079/README.md`；舊版寫約 1 小時）；libmpv 分段請求之間連線閒置會被 CDN 切斷（WSAECONNRESET）。出處：`legacy:lib/data/sources/youtube_source.dart:52-54`、`legacy:lib/services/audio/media_kit_audio_service.dart:195-232`。可信度：舊版程式碼。
 - **F12**【待重驗】Google 擋嵌入式 WebView 登入：Android 要從 UA 拿掉 `; wv`，iOS 的 WKWebView 要補成 Safari 形狀的 UA；Windows WebView2 的預設 UA 可以登入。登入完成看 cookie，不看網址；登出要清掉 WebView 的全部 cookie（Google 會寫地區網域與 CHIPS 分區 cookie）。出處：archive 的 `r1-youtube-login.md`、`archive:docs/adr/0029` §決定 9、11、`archive:docs/adr/0037` §決定 11。可信度：上一版文件。
 - **F13**【待重驗】Windows 的 WebView 登入偶爾卡在 `accounts.youtube.com/accounts/SetSID` 或程序消失，原因不明，重開 App 再登入就好。出處：archive 的 `r1-youtube-login.md`〈Windows 跳轉時的偶發失敗〉。可信度：上一版文件。
+- **F34** 不帶 visitorData，IOS_PRODUCER 的 `player`、WEB 的 `search`、`next`、`browse`、WEB_REMIX 的 `browse` 都回 200，沒有要求驗證。 出處：[`docs/evidence/080/facts-draft.md`](../evidence/080/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
+- **F35** 搜尋的「最新發布」排序沒有用了：`params=CAISAhAB` 回來的前幾名和綜合排序一樣，不是照日期。「最多播放」`CAMSAhAB` 有用，但會混進別的歌（搜 Rick Astley，第一名是 a-ha）。 出處：[`docs/evidence/080/facts-draft.md`](../evidence/080/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
+- **F36** 搜尋沒有頁碼：下一頁的權杖在 `continuationItemRenderer`，第一頁在 `contents.twoColumnSearchResultsRenderer…`，之後的在 `onResponseReceivedCommands[].appendContinuationItemsAction`。每頁約 20 首。 出處：[`docs/evidence/080/facts-draft.md`](../evidence/080/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
+- **F37** 不能看的影片，IOS_PRODUCER 回什麼：
+ 出處：[`docs/evidence/080/facts-draft.md`](../evidence/080/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
+  | 影片 | status | reason | 其他 |
+  | --- | --- | --- | --- |
+  | 直播中 | `UNPLAYABLE` | This live stream recording is not available. | `videoDetails.isLiveContent: true`，沒有 `isLive` |
+  | 不存在 | `ERROR` | This video is unavailable | 沒有 `videoDetails` |
+
+  要求驗證是 `LOGIN_REQUIRED`「Sign in to confirm you’re not a bot」（票 079，VISIONOS）。私人、地區、會員、年齡限制沒有錄到真的回應；字眼參考 yt-dlp `_video.py`，它另外認 `errorScreen.playerCaptchaViewModel`（要求驗證）與「try again later」（這個 session 被限流）。
+- **F38** 曲目資訊用 WEB 的 `next`：播放數 `originalViewCount` 與點讚數 `likeCountIfIndifferentNumber` 是完整的數字；評論數只有「2.4M」這種約略的；日期只有日（`Oct 24, 2009`），沒有時間。 出處：[`docs/evidence/080/facts-draft.md`](../evidence/080/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
+- **F39** `FEmusic_charts` 的影片榜那一排有三張清單；第一張 `VLPL` 開頭的是每日的音樂影片榜，用 WEB 的 `browse` 打開有 100 首（`lockupViewModel`）。前 12 首的 `hq720.jpg` 都在。 出處：[`docs/evidence/080/facts-draft.md`](../evidence/080/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
+- **F40** 封面 `i.ytimg.com/vi/<id>/mqdefault.jpg` 是 320×180、`hq720.jpg` 是 1280×720，不必帶回應裡的 `sqp`、`rs` 參數。太舊的影片沒有 `hq720`。 出處：[`docs/evidence/080/facts-draft.md`](../evidence/080/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
 
 ### 網易雲音樂
 

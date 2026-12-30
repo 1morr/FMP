@@ -69,7 +69,7 @@ void main() {
     expect(lines, contains(current));
 
     // 按播放膠囊或迷你播放器的播放鈕：從還原的位置接著播。
-    await tester.tap(find.byTooltip(t.nowPlaying.play).first);
+    await tester.tap(find.byTooltip(t.nowPlaying.play).hitTestable().first);
     await run.waitFor(
       until(() => playback()?.status == PlaybackStatus.playing),
       timeout: const Duration(seconds: 60),

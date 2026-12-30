@@ -130,8 +130,10 @@ interface ResolveStreamRequest {
   /** 搜尋等插件能力回傳的 PluginTrack.id。 */
   trackId: string;
   /**
-   * true 表示上次給的網址被媒體伺服器明白拒絕（例如 403），宿主要換一條新的；
-   * 其他時候不給。再給同一種也會被拒絕時，丟 PluginError('source_blocked')。
+   * true 表示媒體伺服器拒絕了上次給的網址（HTTP 401、403、410），宿主要換一條
+   * 新的。其他時候不給：過期、連不上、別的狀態碼、內容或轉址不能用時也會要新的，
+   * 但那可能只是這一首的問題。換來的若是最後一次機會，標
+   * ResolveStreamResponse.blockedIfRefused；已經知道沒用就丟 PluginError('source_blocked')。
    */
   refused?: boolean;
 }
@@ -163,6 +165,13 @@ interface ResolveStreamResponse {
   codec?: string;
   /** 位元率（bit/s）。 */
   bitrate?: number;
+  /**
+   * true 表示這條也被媒體伺服器拒絕（ResolveStreamRequest.refused 的那幾種狀態碼）
+   * 時，就是整個音源被擋：宿主一分鐘內不再要新的，當成 'source_blocked' 停下並
+   * 提示。過了一分鐘才被拒絕照常帶著 refused 再問。沒給時當成這一首播不了、跳下
+   * 一首。
+   */
+  blockedIfRefused?: boolean;
   /**
    * 串流是單檔 fragmented MP4 時，init（ftyp、moov）與 sidx 的位置：含頭尾的
    * 位元組範圍 '<first>-<last>'，命名照 MPEG-DASH 的 SegmentBase（ADR 0040）。

@@ -93,6 +93,9 @@ class Upstream {
   /// 這條串流的網址被明白拒絕過，之後還沒拿到資料：伺服器有回應，就是有網路。
   bool _refused = false;
 
+  /// 最近一次失敗是伺服器拒絕這個網址（[_deniedStatuses]），不是別的不能用。
+  bool _denied = false;
+
   /// [_url] 連著失敗幾次。
   int _urlFailures = 0;
 
@@ -169,7 +172,7 @@ class Upstream {
             // 先看內容能不能用，才記下長度、告訴播放器：清單的長度記下去，之後備用
             // 網址會被當成別的檔。
             if (at == 0 && _isText(chunk)) {
-              throw const _Refused('it is a playlist', Unsupported());
+              throw const _Refused('it is a playlist', category: Unsupported());
             }
             _checkLength(length, url);
             final whole = end = min(end ?? length - 1, length - 1);
@@ -184,7 +187,7 @@ class Upstream {
           }
           _failures = _urlFailures = 0;
           _failing = null;
-          _away = _refused = false;
+          _away = _refused = _denied = false;
           final wanted = min(chunk.length, stop - at + 1);
           at += wanted;
           yield wanted == chunk.length ? chunk : chunk.sublist(0, wanted);
@@ -197,6 +200,7 @@ class Upstream {
       } on _Refused catch (refused) {
         request?.abort();
         _refused = true;
+        _denied = refused.denied;
         if (!_nextUrl(stream, url, refused.reason)) {
           await _renewOrDie(stream, refused.reason, refused.category);
         }
@@ -239,7 +243,10 @@ class Upstream {
           'Blocked ${target.scheme}://${target.host}: '
           'not a declared media host',
         );
-        throw const _Refused('the media host is not declared', Unsupported());
+        throw const _Refused(
+          'the media host is not declared',
+          category: Unsupported(),
+        );
       }
       final request = await _connect(target);
       onRequest(request);
@@ -261,6 +268,13 @@ class Upstream {
   }
 
   static const _redirects = {301, 302, 303, 307, 308};
+
+  /// 網址本身被拒絕；其他 4xx 是這個檔或這個請求的問題。
+  static const _deniedStatuses = {
+    HttpStatus.unauthorized,
+    HttpStatus.forbidden,
+    HttpStatus.gone,
+  };
 
   /// 音訊檔不會以這些位元組開頭；HLS（`#EXTM3U`）、DASH（`<?xml`、`<MPD`）與
   /// 其他文字清單會，前面可能有 BOM 或空白。播放器讀到清單會自己去連裡面的
@@ -316,7 +330,10 @@ class Upstream {
               status < 500 &&
               status != HttpStatus.requestTimeout &&
               status != HttpStatus.tooManyRequests:
-        throw _Refused('status $status');
+        throw _Refused(
+          'status $status',
+          denied: _deniedStatuses.contains(status),
+        );
       default:
         throw const HttpException('unusable status');
     }
@@ -360,6 +377,7 @@ class Upstream {
   Future<void> _afterFailure(AudioStream used, Uri url, Exception e) async {
     if (_dead case final dead?) throw dead;
     final reason = '${e.runtimeType}';
+    _denied = false;
     _failures++;
     if (url == _url) _urlFailures++;
     // 至少試三次：App 在背景被凍結時，時間過了但其實沒試過。
@@ -437,7 +455,7 @@ class Upstream {
       if (!_mayRenew) {
         _die(
           AudioBackendError(
-            category,
+            _denied && used.blockedIfRefused ? const SourceBlocked() : category,
             reason,
             worthReopening: false,
             refused: _refused,
@@ -489,12 +507,12 @@ class Upstream {
     return _renewing ??= () async {
       try {
         if (!_away) _onEvent?.call('Renewing the stream: $reason');
-        final fresh = await _renew!(refused: _refused);
+        final fresh = await _renew!(refused: _refused, denied: _denied);
         if (fresh.segmentBase != used.segmentBase) _dieChanged();
         _ignoreExpiry = fresh.expiresSoon(_now());
         _stream = fresh;
         _url = fresh.url;
-        _refused = false;
+        _refused = _denied = false;
         _urlFailures = 0;
       } finally {
         _renewing = null;
@@ -533,8 +551,15 @@ class PastTheEnd implements Exception {
 /// 這個網址重試沒用，換網址才有用：CDN 明白拒絕（403 是網址失效），或備用網址
 /// 給的不是同一個檔，或連過去不安全（[category] 是 [Unsupported]）。
 class _Refused implements Exception {
-  const _Refused(this.reason, [this.category = const NetworkError()]);
+  const _Refused(
+    this.reason, {
+    this.category = const NetworkError(),
+    this.denied = false,
+  });
 
   final String reason;
   final AppError category;
+
+  /// 伺服器拒絕這個網址（[Upstream._deniedStatuses]）。
+  final bool denied;
 }

@@ -519,14 +519,14 @@ class Playback extends Notifier<PlaybackState?> {
   RenewStream _renewal(Track track, AudioStream stream) {
     var current = stream;
     var away = false;
-    return ({bool refused = false}) async {
+    return ({bool refused = false, bool denied = false}) async {
       final expired = current.expiresSoon(ref.read(playbackClockProvider)());
       if (!refused && (away || !expired) && !await _networkUp(track)) {
         throw const NetworkAway();
       }
       away = false;
       try {
-        return current = await _resolver.renew(track, refused: refused);
+        return current = await _resolver.renew(track, refused: denied);
       } on NetworkError {
         if (refused || await _networkUp(track)) rethrow;
         away = true;
