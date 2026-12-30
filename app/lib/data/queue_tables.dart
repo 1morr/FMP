@@ -23,6 +23,11 @@ class QueueEntries extends Table {
   TextColumn get coverUrl => text().nullable()();
   TextColumn get coverLargeUrl => text().nullable()();
 
+  /// 這三欄較晚加：那之前存的歌是 null。
+  IntColumn get playCount => integer().nullable()();
+  IntColumn get partCount => integer().nullable()();
+  TextColumn get url => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {entryId};
 }

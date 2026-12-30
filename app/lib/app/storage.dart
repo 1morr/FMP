@@ -3,16 +3,21 @@ import 'dart:io';
 import 'package:fmp/app/storage_notice.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/database.dart';
+import 'package:fmp/data/play_history_store.dart';
 import 'package:fmp/data/queue_store.dart';
 import 'package:fmp/data/settings_store.dart';
+import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/database_file.dart';
+import 'package:fmp/playback/play_history.dart';
 
-/// 啟動時開好的儲存：`main` 把四個值 override 進 `appDatabaseProvider`、
-/// `savedQueueProvider`、`savedSettingsProvider`、[storageNoticeProvider]。
+/// 啟動時開好的儲存：`main` 把五個值 override 進 `appDatabaseProvider`、
+/// `savedQueueProvider`、`savedSettingsProvider`、`savedPlayHistoryProvider`、
+/// [storageNoticeProvider]。
 typedef Storage = ({
   AppDatabase? database,
   SavedQueue? saved,
   Map<String, String> settings,
+  List<Track> recent,
   StorageNotice? notice,
 });
 
@@ -20,11 +25,12 @@ const Storage _unavailable = (
   database: null,
   saved: null,
   settings: {},
+  recent: [],
   notice: StorageNotice.databaseUnavailable,
 );
 
-/// 開 [file] 上的資料庫、讀回上次的佇列與設定。設定讀不回來時用預設值，
-/// 不另存（設定只是偏好，重選就好）。讀不回來的資料不靜靜蓋掉，先另存
+/// 開 [file] 上的資料庫、讀回上次的佇列與設定。設定讀不回來時用預設值、
+/// 播放紀錄讀不回來時當成沒有，都不另存。讀不回來的資料不靜靜蓋掉，先另存
 /// 成 [unreadableBackupFile]（[now] 決定檔名），照 Firefox 把壞掉的
 /// `places.sqlite` 另存的慣例：
 ///
@@ -73,6 +79,7 @@ Future<Storage> openStorage(
       database: database,
       saved: null,
       settings: const <String, String>{},
+      recent: const <Track>[],
       notice: StorageNotice.queueUnreadable,
     );
   } catch (error, stackTrace) {
@@ -123,6 +130,7 @@ Future<Storage> _restore(
   DateTime Function() now,
 ) async {
   final settings = await _loadSettings(database, log);
+  final recent = await _loadRecent(database, log);
   final store = QueueStore(database);
   try {
     return (
@@ -135,6 +143,7 @@ Future<Storage> _restore(
         ),
       ),
       settings: settings,
+      recent: recent,
       notice: null,
     );
   } catch (error, stackTrace) {
@@ -168,6 +177,7 @@ Future<Storage> _restore(
     database: database,
     saved: null,
     settings: settings,
+    recent: recent,
     notice: StorageNotice.queueUnreadable,
   );
 }
@@ -184,6 +194,19 @@ Future<Map<String, String>> _loadSettings(AppDatabase database, Log log) async {
       stackTrace: stackTrace,
     );
     return const {};
+  }
+}
+
+/// 讀不回來時當成還沒聽過；資料庫檔壞了就丟出去。
+Future<List<Track>> _loadRecent(AppDatabase database, Log log) async {
+  try {
+    return await PlayHistoryStore(database).recent(PlayHistory.length);
+  } catch (error) {
+    if (isCorruptDatabase(error)) rethrow;
+    log.error(
+      'Restoring the play history failed (${describeDatabaseError(error)})',
+    );
+    return const [];
   }
 }
 

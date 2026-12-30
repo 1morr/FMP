@@ -1,0 +1,36 @@
+ok   three charts, nothing heard yet ['音樂區排行榜', '熱歌榜', '音樂影片排行榜']
+ok   one song of each source, the latest first ['BV1fake00022', '900000001', 'fake0000041']
+ok   still there after a restart ['BV1fake00022', '900000001', 'fake0000041']
+ok   and the YouTube song plays from there ['fake0000041', 'BV1fake00022', '900000001']
+three: 4/4
+ok   two charts, nothing heard yet 
+ok   a song that fails before it sounds is not heard 
+ok   songs of both sources, the latest first ['900000002', 'BV1fake00022', '900000001']
+ok   selecting across the sections brings up the bar ['已選擇 4 首']
+ok   the menu adds them in the order on screen, the song in both places once ['BV1fake00022', 'BV1fake00024', '900000106']
+merged: 5/5
+ok   nothing heard yet: no section 
+ok   three songs, the latest first ['BV1fake00027', 'BV1fake00026', 'BV1fake00025', 'BV1fake00020']
+ok   and that is what the page shows ['27', '26', '25', '20']
+ok   the same song twice: once, in front ['BV1fake00024', 'BV1fake00020', 'BV1fake00027', 'BV1fake00026', 'BV1fake00025']
+ok   but two plays in the database ['BV1fake00020', 'BV1fake00025', 'BV1fake00026', 'BV1fake00027', 'BV1fake00024', 'BV1fake00020', 'BV1fake00024']
+ok   playing from the recent ones leaves the queue alone ['BV1fake00026', ['BV1fake00020', 'BV1fake00021'], 0]
+ok   still there after a restart ['BV1fake00026', 'BV1fake00024', 'BV1fake00020', 'BV1fake00027', 'BV1fake00025']
+ok   opening the app plays nothing and records nothing 
+ok   repeating one song is a play every round, once on the page ['BV1fake00022', 'BV1fake00020', 'BV1fake00020']
+play: 9/9
+ok   the ring walks from the first column to the last [[272.0, 158.0, 324.0, 66.0], [612.0, 158.0, 324.0, 66.0]]
+ring: 1/1
+ok   queue, position, temporary play [40, 7, 'all', 'BV1fake1101', 83, 'paused']
+ok   settings dark
+ok   search history 12
+ok   no notice, no recent songs 
+ok   and once more after a restart 
+upgrade: 5/5
+ok   the arrow turns one row, covers pass under the side bar ['假的歌 20 一首標題有點長、用來看排版會不會截斷的歌', -704.0]
+ok   at the end the arrow does nothing ['假的歌 39 一首標題有點長、用來看排版會不會截斷的歌', 1100.0]
+ok   dragging moves it 217.83333333333167
+ok   a trackpad swipe moves it 151.16666666666697
+ok   scrolled away: the side bar is solid again 
+ok   and glass again when it is back 
+shelf: 6/6

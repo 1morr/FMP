@@ -309,7 +309,7 @@ macOS 的可用高度小於 560（視窗最小高度）才會遇到，例如 128
 
 八次裡約三次超過 5 秒。假 CDN 恢復時只快給 90,000 位元組，播放器先從開頭讀就用完了，之後很慢。要改 `app/integration_test/acceptance/world.dart` 的 `reconnect()`，並確認別的例子沒有因此太容易過。App 沒有錯；真的網路很慢時，從歌的中間恢復也可能超過 5 秒。數字在 `docs/evidence/078/README.md`。
 
-票 080 又遇到一次。同一個檔的「斷網（refused）30 秒」也在完整閘門紅過一次，之後 5 次都過，原因沒抓到（`docs/evidence/080/final.txt`）。
+票 080 又遇到一次。同一個檔的「斷網（refused）30 秒」也在完整閘門紅過一次，之後 5 次都過，原因沒抓到（`docs/evidence/080/final.txt`）。票 063 單獨跑五次紅兩次，確認是同一個原因：假 CDN 的額度被提前用完（`docs/evidence/063/gate.txt`）。
 
 ## 46: 要會員的網易雲歌曲，在搜尋結果和榜上看不出來
 - status: open
@@ -427,3 +427,15 @@ App 會以為是這首有問題，不再先準備它，輪到它才重新問；�
 - from: agent
 
 票 084 的組合測試測出，只在假的播放器上重現；應該停在開頭。位置：`queue_controller.dart` 的 `_positionToSave`，只比是不是同一首歌。
+
+## 64: 同一首歌在最近播放與榜上都選到時，動作列和選單寫的首數不一樣
+- status: open
+- from: agent
+
+動作列寫列數（4 首），右鍵選單寫歌數（3 首）；加進佇列的是 3 首，沒有重複。動作列的數字來自共用的 `TrackListController.count`，要讓頁面能給自己的數字。
+
+## 65: 連播一支多 P 影片，最近播放全是它的分 P
+- status: open
+- from: agent
+
+每個分 P 是一首獨立的曲目，App 不解讀曲目的 id。要合併得由插件多給影片的 id，資料表加一個可空的欄位。

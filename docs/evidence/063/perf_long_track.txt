@@ -1,0 +1,9 @@
+== as committed
+ok   3-hour track: frames per second: 1.0 (1.0–1.0, n=1), under 2
+exit 0
+== progress bar moves on every frame (mutation, reverted)
+FAIL 3-hour track: frames per second: 65.2 (65.2–65.2, n=1), under 2
+exit 1
+== measured on the home page, where the equalizer moves (mutation, reverted)
+VOID 3-hour track: frames per second: something else was moving on the page: Equalizer
+exit 2

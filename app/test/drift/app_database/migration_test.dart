@@ -9,6 +9,8 @@ import 'generated/schema_v1.dart' as v1;
 import 'generated/schema_v2.dart' as v2;
 import 'generated/schema_v3.dart' as v3;
 import 'generated/schema_v4.dart' as v4;
+import 'generated/schema_v6.dart' as v6;
+import 'generated/schema_v7.dart' as v7;
 
 /// 升級測試。改 schema 的流程照 architecture〈測試策略〉；`generated/` 是
 /// `dart run drift_dev make-migrations` 依 `drift_schemas/` 的快照產生的
@@ -100,6 +102,66 @@ void main() {
           expect(row.trackId, 'a');
           expect(row.coverUrl, 'https://img.example.com/a.webp');
           expect(row.coverLargeUrl, isNull);
+        },
+      );
+    });
+
+    // v7 多了播放紀錄，queue_entries 多三欄：舊的列照舊，新的三欄是 null。
+    test('from 6 to 7', () async {
+      const entry = v6.QueueEntriesData(
+        entryId: 3,
+        playOrder: 0,
+        originalOrder: 2,
+        pluginId: 'songs',
+        trackId: 'a',
+        title: 'Title a',
+        author: 'Author a',
+        durationMs: 1000,
+        coverUrl: 'https://img.example.com/a.webp',
+      );
+      const state = v6.QueueStatesData(
+        id: 0,
+        currentEntryId: 3,
+        nextEntryId: 4,
+        shuffled: 1,
+        repeat: 'all',
+        positionMs: 42000,
+      );
+      const search = v6.SearchHistoryEntriesData(query: 'q', searchedAt: 7);
+      const setting = v6.SettingEntriesData(key: 'k', value: 'v');
+      await verifier.testWithDataIntegrity(
+        oldVersion: 6,
+        newVersion: 7,
+        createOld: v6.DatabaseAtV6.new,
+        createNew: v7.DatabaseAtV7.new,
+        openTestedDatabase: AppDatabase.new,
+        createItems: (batch, oldDb) => batch
+          ..insert(oldDb.queueEntries, entry)
+          ..insert(oldDb.queueStates, state)
+          ..insert(oldDb.searchHistoryEntries, search)
+          ..insert(oldDb.settingEntries, setting),
+        validateItems: (newDb) async {
+          final row = await newDb.select(newDb.queueEntries).getSingle();
+          expect(row.toJson(), {
+            ...entry.toJson(),
+            'playCount': null,
+            'partCount': null,
+            'url': null,
+          });
+          expect(
+            (await newDb.select(newDb.queueStates).getSingle()).toJson(),
+            state.toJson(),
+          );
+          expect(
+            (await newDb.select(newDb.searchHistoryEntries).getSingle())
+                .toJson(),
+            search.toJson(),
+          );
+          expect(
+            (await newDb.select(newDb.settingEntries).getSingle()).toJson(),
+            setting.toJson(),
+          );
+          expect(await newDb.select(newDb.playHistoryEntries).get(), isEmpty);
         },
       );
     });
