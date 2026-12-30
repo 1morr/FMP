@@ -1,5 +1,6 @@
 ---
-status: todo
+status: done
+reviewed: 91c2fe97
 phase: 5
 feature: 開發閘門
 ---
@@ -22,7 +23,7 @@ feature: 開發閘門
 
 ## Approach
 1. 共用裝置鎖由一把 Mac 鎖拆成 macOS、iOS、Android 三把，沿用現在的 OS 檔案鎖；`winpc` 那把不變。
-2. 完整檢查改成一種裝置一段，只在那一段拿那一把。
+2. 完整檢查改成一種裝置一段，只在那一段拿那一把。Android 上的 `playback_acceptance_test` 旁邊有別的測試時會超時，另外一段三把都拿。
 3. 需要多把時固定先後，避免互等。
 
 ## References
@@ -33,4 +34,9 @@ feature: 開發閘門
 - 建置仍然一次一個；記憶體與磁碟的限制不放寬。
 - 過渡期的舊分支只認得 `fmp-device.lock`，做法要先想好再動手。
 
+## Review
+- 核准 `57d4942e`（claude-opus-5-6，沒參與實作）；之後補的一條測試、併 main 的衝突與完整閘門的紀錄再看過，核准 `91c2fe97`。
+
 ## Evidence
+- 驗收逐條、同時跑的次數與結果：[`docs/evidence/083/README.md`](../evidence/083/README.md)。
+- 完整閘門（`--skip-windows`）在 `dc877c6a`：macOS、iOS、Android 各 11 個整合測試全過，54 分鐘，`gate.txt`。Windows 沒驗。

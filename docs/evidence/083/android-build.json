@@ -1,0 +1,33 @@
+{
+ "exit": 0,
+ "stopped": null,
+ "seconds": 124,
+ "environment_seen_by_cargo": [
+  "CARGO_INCREMENTAL=0",
+  "CARGO_PROFILE_DEV_DEBUG=0"
+ ],
+ "free_gb": {
+  "before": 13.5,
+  "lowest": 9.0,
+  "after": 8.8
+ },
+ "build_mb": {
+  "app": 2641,
+  "audio_service": 1,
+  "audio_session": 1,
+  "fjs": 4884,
+  "integration_test": 0,
+  "jni": 4,
+  "jni_flutter": 0,
+  "just_audio": 1,
+  "macos": 746,
+  "native_assets": 2,
+  "reports": 0,
+  "sqflite_android": 1,
+  "test_cache": 123,
+  "test_fjs": 39,
+  "unit_test_assets": 3,
+  "url_launcher_android": 2
+ },
+ "total_mb": 8449
+}

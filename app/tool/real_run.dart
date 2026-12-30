@@ -4,20 +4,25 @@ import 'src/blank_screenshot.dart';
 import 'src/device_lock.dart';
 import 'src/devices.dart';
 import 'src/real_run_host.dart';
+import 'src/shared_devices.dart';
 import 'src/steps.dart';
 
 /// 實跑一個情境（docs/development.md〈實跑驅動〉）。在 `app/` 裡跑：
 ///
-///     dart run tool/real_run.dart -d <macos|ios|android|windows> [--out <目錄>] [--fake] <情境檔>
+///     dart run tool/real_run.dart -d <macos|ios|android|windows> [--out <目錄>] [--fake] [--exclusive] <情境檔>
 ///
 /// `--fake`：音源換成本機的假 B 站（`integration_test/real_run/fake_bilibili.dart`），
 /// 不聯網、不出聲；其他都是真的。
+///
+/// `--exclusive`：Mac 上的三種裝置都拿著，別的 worktree 不能同時用。計時、或怕別台
+/// 出聲干擾的情境用。
 ///
 /// 情境檔是 `integration_test/real_run/*_run.dart`。截圖、讀回的文字與
 /// `flutter test` 的輸出存到 `<目錄>/<平台>/`（預設 `build/real_run/`，不進
 /// git）。
 ///
-/// - 整段持有共用裝置鎖（Windows 是 `winpc` 那把，其他是 Mac 的裝置那把）：這個 worktree 已持有時直接用，否則自己拿、跑完放。
+/// - 整段持有共用裝置鎖（只拿 `-d` 那台的）：這個
+///   worktree 已持有時直接用，否則自己拿、跑完放。
 ///   別包在 `tool/device_lock.dart` 裡，也別在背景持鎖時跑：外層一結束鎖就
 ///   沒人持有，這支卻還在用裝置。
 /// - macOS、iOS、Android：在 127.0.0.1 開截圖服務（[RealRunCaptureServer]），
@@ -34,28 +39,32 @@ Future<void> main(List<String> args) async {
   if (parsed == null) {
     stderr.writeln(
       'usage: dart run tool/real_run.dart -d <macos|ios|android|windows> '
-      '[--out <dir>] [--fake] integration_test/real_run/<scenario>_run.dart',
+      '[--out <dir>] [--fake] [--exclusive] '
+      'integration_test/real_run/<scenario>_run.dart',
     );
     exit(64);
   }
-  final (:platform, :file, :out, :fake) = parsed;
+  final (:platform, :file, :out, :fake, :exclusive) = parsed;
   final dir = Directory('${out ?? '${app.path}/build/real_run'}/$platform');
   if (dir.existsSync()) dir.deleteSync(recursive: true);
   dir.createSync(recursive: true);
 
-  final lock = DeviceLock.forRepo(app, winpc: platform == 'windows');
-  final alreadyHeld = await lock.heldByThisWorktree();
-  if (!alreadyHeld) {
-    await lock.acquire(stderr);
-    if (platform != 'windows') await startAdbServer();
-  }
+  final devices = SharedDevices.forRepo(app, {
+    switch (platform) {
+      'windows' => SharedDevice.winpc,
+      _ => SharedDevice.values.byName(platform),
+    },
+    if (exclusive) ...SharedDevice.mac,
+  });
+  await devices.acquireMissing(stderr);
+  if (devices.holds(SharedDevice.android)) await startAdbServer();
   int code;
   try {
     code = platform == 'windows'
         ? await _windows(app, file, dir, fake: fake)
         : await _local(app, platform, file, dir, fake: fake);
   } finally {
-    if (!alreadyHeld) await lock.release();
+    await devices.release();
   }
 
   // 測試綠、截圖白不算通過（票 06b：winpc 螢幕睡著時截到白圖）。
@@ -78,13 +87,13 @@ Future<void> main(List<String> args) async {
 
 const _platforms = {'macos', 'ios', 'android', 'windows'};
 
-({String platform, String file, String? out, bool fake})? _parse(
-  List<String> args,
-) {
+({String platform, String file, String? out, bool fake, bool exclusive})?
+_parse(List<String> args) {
   String? platform;
   String? out;
   String? file;
   var fake = false;
+  var exclusive = false;
   for (var i = 0; i < args.length; i++) {
     switch (args[i]) {
       case '-d' when i + 1 < args.length:
@@ -93,6 +102,8 @@ const _platforms = {'macos', 'ios', 'android', 'windows'};
         out = args[++i];
       case '--fake':
         fake = true;
+      case '--exclusive':
+        exclusive = true;
       case final arg when !arg.startsWith('-') && file == null:
         file = arg;
       default:
@@ -109,7 +120,13 @@ const _platforms = {'macos', 'ios', 'android', 'windows'};
     );
     return null;
   }
-  return (platform: platform, file: file, out: out, fake: fake);
+  return (
+    platform: platform,
+    file: file,
+    out: out,
+    fake: fake,
+    exclusive: exclusive,
+  );
 }
 
 const _shell = ProcessShell(environment: sharedDeviceEnvironment);

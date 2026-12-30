@@ -1,15 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 
-import '../../../tool/src/device_lock.dart';
 import '../../../tool/src/full_gate.dart';
+import '../../../tool/src/shared_devices.dart';
 import '../../../tool/src/steps.dart';
 
 /// 模擬一個 worktree 跑完整版的平台步驟，給 `device_lock_test.dart` 當子行程。
 ///
 ///     dart test/tool/support/concurrent_gate.dart <共用目錄> <worktree 名稱> [<鎖檔目錄>]
 ///
-/// 兩把鎖的檔預設放在 <共用目錄>；給每個 worktree 不同的目錄，等於拿掉鎖。
+/// 鎖檔預設放在 <共用目錄>；給每個 worktree 不同的目錄，等於拿掉鎖。
 /// [_SharedDeviceShell] 把 `winpc` 的 `C:\fmp-wt` 與各模擬器換成 <共用目錄>
 /// 裡的檔：同步、安裝時寫入自己的名稱，建置、測試途中再讀回來；被別的
 /// worktree 蓋掉時那一步失敗。印出 `ready` 後等 stdin 一行才開跑，讓兩個
@@ -31,14 +31,8 @@ Future<void> main(List<String> args) async {
       integrationTests: const ['integration_test/app_test.dart'],
       out: stdout,
       winpcLogs: logs,
-      deviceLock: DeviceLock(
-        File('$locks/${DeviceLock.fileName}'),
-        worktree: worktree,
-      ),
-      winpcLock: DeviceLock(
-        File('$locks/${DeviceLock.winpcFileName}'),
-        worktree: worktree,
-      ),
+      locksFor: (devices) =>
+          SharedDevices(Directory(locks), worktree: worktree, devices: devices),
     ),
     stdout,
   );
