@@ -1,0 +1,469 @@
+在 23020bfe 上跑。
+
+=== 075-1 遲到的網路檢查把已經在播的停掉、回到開頭：變紅
+一步：20 階段 × 40 操作 × 2 = 1600 種
+00:12 +1 -1: <repo>/app/test/playback/combinations/random_test.dart: twelve random operations [E]
+  1500 種組合裡有 2 種紅：
+  在「播放中、下一首還沒準備好」 → 做「網路很慢」等 4000 毫秒 → 做「插到下一首」等 250 毫秒 → 做「下一首」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 3「位置不無故改變」
+    期待：i1 在 0:02
+    實際：變成 0:00（waitingForNetwork）
+    重跑：FMP_SEED=230 FMP_RUNS=1 flutter test test/playback/combinations/random_test.dart（縮短前 12 步）
+    同一條規則共 2 種組合紅。
+  test/playback/combinations/random_test.dart 16:31  main.<fn>
+一步，被取代的載入不回來：1600 種
+兩步，第 1 份：6270 種
+00:41 +3 -2: <repo>/app/test/playback/combinations/two_steps_1_test.dart: two operations in a row, part 2 of 4 [E]
+  6270 種組合裡有 2 種紅：
+  在「播放中、下一首還沒準備好」 → 做「網路很慢」等 250 毫秒 → 做「下一首」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 3「位置不無故改變」
+    期待：n1 在 0:02
+    實際：變成 0:00（waitingForNetwork）
+    同一條規則共 2 種組合紅。
+  test/playback/combinations/two_steps_1_test.dart 8:31  main.<fn>
+兩步，第 4 份：6270 種
+兩步，第 3 份：6270 種
+
+=== 075-2 斷網點歌、馬上暫停，網路回來再播會跳下一首（連同第 33 條後來加的那層一起拿掉）：變紅
+00:15 +0 -1: <repo>/app/test/playback/combinations/one_step_test.dart: every stage, every operation, with and without a network [E]
+  1600 種組合裡有 31 種紅：
+  在「正在取得網址」、沒有網路 → 收尾（網路回來、按播放、重開）
+  違反規則 1「沒有人按就不換歌，歌沒壞就不說播不了」
+    期待：t1 沒壞，等得到就會播
+    實際：說它播不了：PlaybackFailure(PlaybackState(tube/t1, failed, 0:00:00.000000 / null, NetworkError), skipped, 1)
+    同一條規則共 31 種組合紅。
+  test/playback/combinations/one_step_test.dart 11:31  main.<fn>
+00:19 +0 -2: <repo>/app/test/playback/combinations/random_test.dart: twelve random operations [E]
+  1500 種組合裡有 114 種紅：
+  在「試聽一組分 P 的中間」、沒有網路 → 做「插到下一首」馬上接著 → 做「下一首」馬上接著 → 做「拖出去馬上拖回來」等 4000 毫秒 → 做「自然播完」等 250 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 1「沒有人按就不換歌，歌沒壞就不說播不了」
+    期待：i1 沒壞，等得到就會播
+    實際：說它播不了：PlaybackFailure(PlaybackState(bili/i1, failed, 0:00:00.000000 / null, NetworkError), skipped, 1)
+    重跑：FMP_SEED=485 FMP_RUNS=1 flutter test test/playback/combinations/random_test.dart（縮短前 12 步）
+    同一條規則共 114 種組合紅。
+  test/playback/combinations/random_test.dart 16:31  main.<fn>
+00:21 +0 -3: <repo>/app/test/playback/combinations/one_step_test.dart: loads that never return when replaced (issue 49): everything else still holds [E]
+  1600 種組合裡有 31 種紅：
+  在「正在取得網址」、沒有網路 → 收尾（網路回來、按播放、重開）
+  違反規則 1「沒有人按就不換歌，歌沒壞就不說播不了」
+    期待：t1 沒壞，等得到就會播
+    實際：說它播不了：PlaybackFailure(PlaybackState(tube/t1, failed, 0:00:00.000000 / null, NetworkError), skipped, 1)
+    同一條規則共 31 種組合紅。
+  test/playback/combinations/one_step_test.dart 18:31  main.<fn>
+00:28 +0 -4: <repo>/app/test/playback/combinations/two_steps_0_test.dart: two operations in a row, part 1 of 4 [E]
+  6270 種組合裡有 80 種紅：
+  在「載入中」、沒有網路 → 做「試聽一組分 P」馬上接著 → 收尾（網路回來、按播放、重開）
+  違反規則 1「沒有人按就不換歌，歌沒壞就不說播不了」
+    期待：p2 沒壞，等得到就會播
+    實際：說它播不了：PlaybackFailure(PlaybackState(bili/p2, failed, 0:00:00.000000 / null, NetworkError), skipped, 1)
+    同一條規則共 80 種組合紅。
+  test/playback/combinations/two_steps_0_test.dart 8:31  main.<fn>
+00:30 +0 -5: <repo>/app/test/playback/combinations/two_steps_1_test.dart: two operations in a row, part 2 of 4 [E]
+  6270 種組合裡有 343 種紅：
+  在「取得網址時按了暫停」、沒有網路 → 收尾（網路回來、按播放、重開）
+  違反規則 1「沒有人按就不換歌，歌沒壞就不說播不了」
+    期待：t1 沒壞，等得到就會播
+    實際：說它播不了：PlaybackFailure(PlaybackState(tube/t1, failed, 0:00:00.000000 / null, NetworkError), skipped, 1)
+    同一條規則共 343 種組合紅。
+  test/playback/combinations/two_steps_1_test.dart 8:31  main.<fn>
+00:31 +0 -6: <repo>/app/test/playback/combinations/two_steps_3_test.dart: two operations in a row, part 4 of 4 [E]
+  6270 種組合裡有 169 種紅：
+  在「正在取得網址」、沒有網路 → 收尾（網路回來、按播放、重開）
+  違反規則 1「沒有人按就不換歌，歌沒壞就不說播不了」
+    期待：t1 沒壞，等得到就會播
+    實際：說它播不了：PlaybackFailure(PlaybackState(tube/t1, failed, 0:00:00.000000 / null, NetworkError), skipped, 1)
+    同一條規則共 169 種組合紅。
+  test/playback/combinations/two_steps_3_test.dart 8:31  main.<fn>
+00:33 +0 -7: <repo>/app/test/playback/combinations/two_steps_2_test.dart: two operations in a row, part 3 of 4 [E]
+  6270 種組合裡有 66 種紅：
+  在「試聽佇列目前那首時重開」、沒有網路 → 做「試聽一組分 P」馬上接著 → 收尾（網路回來、按播放、重開）
+  違反規則 1「沒有人按就不換歌，歌沒壞就不說播不了」
+    期待：p2 沒壞，等得到就會播
+    實際：說它播不了：PlaybackFailure(PlaybackState(bili/p2, failed, 0:00:00.000000 / null, NetworkError), skipped, 1)
+    同一條規則共 66 種組合紅。
+  test/playback/combinations/two_steps_2_test.dart 8:31  main.<fn>
+  ... and 3 more
+
+=== 074-1 隨機時試聽、排到最前面、再關隨機，佇列從第一首重來：變紅
+一步：20 階段 × 40 操作 × 2 = 1600 種
+00:13 +1 -1: <repo>/app/test/playback/combinations/random_test.dart: twelve random operations [E]
+  1500 種組合裡有 2 種紅：
+  在「隨機時試聽」 → 做「插到下一首」等 4000 毫秒 → 做「隨機開關」馬上接著 → 收尾（網路回來、按播放、重開）
+  違反規則 7「試聽時排到前面再關隨機，後面接的還是原本要接的那首」
+    期待：排到前面的播完，接 t1
+    實際：接 b1：6:i1 0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 6，off，試聽 x1 第 0（停在 null）
+    重跑：FMP_SEED=289 FMP_RUNS=1 flutter test test/playback/combinations/random_test.dart（縮短前 12 步）
+    同一條規則共 2 種組合紅。
+  test/playback/combinations/random_test.dart 16:31  main.<fn>
+一步，被取代的載入不回來：1600 種
+兩步，第 1 份：6270 種
+兩步，第 2 份：6270 種
+兩步，第 4 份：6270 種
+00:27 +5 -2: <repo>/app/test/playback/combinations/two_steps_2_test.dart: two operations in a row, part 3 of 4 [E]
+  6270 種組合裡有 4 種紅：
+  在「隨機時試聽」 → 做「插到下一首」馬上接著 → 做「隨機開關」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 7「試聽時排到前面再關隨機，後面接的還是原本要接的那首」
+    期待：排到前面的播完，接 t1
+    實際：接 b1：6:i1 0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 6，off，試聽 x1 第 0（停在 null）
+    同一條規則共 4 種組合紅。
+  test/playback/combinations/two_steps_2_test.dart 8:31  main.<fn>
+
+=== 074-2 存檔失敗後緊接著改佇列，重開對不起來（失敗也當寫好）：變紅
+一步：20 階段 × 40 操作 × 2 = 1600 種
+00:15 +1 -1: <repo>/app/test/playback/combinations/random_test.dart: twelve random operations [E]
+  1500 種組合裡有 102 種紅：
+  在「還沒播過」、沒有網路 → 做「試聽一組分 P」等 4000 毫秒 → 做「存檔失敗一次」等 4000 毫秒 → 做「插到下一首」馬上接著 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：存下 0:i1，目前 0，off，試聽 p1 p2 p3 第 1（停在 null）
+    實際：存的是 ，目前 null，off，試聽 p1 p2 p3 第 1（停在 null）
+    重跑：FMP_SEED=502 FMP_RUNS=1 flutter test test/playback/combinations/random_test.dart（縮短前 12 步）
+    同一條規則共 102 種組合紅。
+  test/playback/combinations/random_test.dart 16:31  main.<fn>
+一步，被取代的載入不回來：1600 種
+00:28 +2 -2: <repo>/app/test/playback/combinations/two_steps_0_test.dart: two operations in a row, part 1 of 4 [E]
+  6270 種組合裡有 138 種紅：
+  在「佇列播完」 → 做「存檔失敗一次」馬上接著 → 做「移除目前那首」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：存下 0:b1 1:t1 2:n1 3:b2 4:t2，目前 4，off
+    實際：存的是 0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 4，off
+    同一條規則共 138 種組合紅。
+  test/playback/combinations/two_steps_0_test.dart 8:31  main.<fn>
+00:31 +2 -3: <repo>/app/test/playback/combinations/two_steps_1_test.dart: two operations in a row, part 2 of 4 [E]
+  6270 種組合裡有 215 種紅：
+  在「播放中、下一首還沒準備好」、沒有網路 → 做「存檔失敗一次」等 4000 毫秒 → 做「移除目前那首」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：存下 0:b1 2:n1 3:b2 4:t2 5:n2，目前 2，off
+    實際：存的是 0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 2，off
+    同一條規則共 215 種組合紅。
+  test/playback/combinations/two_steps_1_test.dart 8:31  main.<fn>
+00:33 +2 -4: <repo>/app/test/playback/combinations/two_steps_3_test.dart: two operations in a row, part 4 of 4 [E]
+  6270 種組合裡有 199 種紅：
+  在「等網路」、沒有網路 → 做「存檔失敗一次」馬上接著 → 做「試聽」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：存下 0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 1，off，試聽 x1 第 0（停在 null）
+    實際：存的是 0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 1，off
+    同一條規則共 199 種組合紅。
+  test/playback/combinations/two_steps_3_test.dart 8:31  main.<fn>
+00:36 +2 -5: <repo>/app/test/playback/combinations/two_steps_2_test.dart: two operations in a row, part 3 of 4 [E]
+  6270 種組合裡有 217 種紅：
+  在「出錯後正在看有沒有網路」 → 做「存檔失敗一次」馬上接著 → 做「隨機開關」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：存下 1:t1 5:n2 4:t2 3:b2 2:n1 0:b1，目前 5，off，原順序 0 1 2 3 4 5（null）
+    實際：存的是 0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 5，off
+    同一條規則共 217 種組合紅。
+  test/playback/combinations/two_steps_2_test.dart 8:31  main.<fn>
+
+=== 074-3 換分 P 時存檔失敗，新進度寫到舊分 P：變紅
+一步：20 階段 × 40 操作 × 2 = 1600 種
+00:12 +1 -1: <repo>/app/test/playback/combinations/random_test.dart: twelve random operations [E]
+  1500 種組合裡有 6 種紅：
+  在「播不了而停住」 → 做「試聽一組分 P」等 4000 毫秒 → 做「存檔失敗一次」等 250 毫秒 → 做「試聽」等 250 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：存下 0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 1，off，試聽 x1 第 0（停在 null）
+    實際：存的是 0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 1，off，試聽 p1 p2 p3 第 1（停在 null）
+    重跑：FMP_SEED=351 FMP_RUNS=1 flutter test test/playback/combinations/random_test.dart（縮短前 12 步）
+    同一條規則共 6 種組合紅。
+  test/playback/combinations/random_test.dart 16:31  main.<fn>
+一步，被取代的載入不回來：1600 種
+兩步，第 1 份：6270 種
+兩步，第 2 份：6270 種
+00:27 +4 -2: <repo>/app/test/playback/combinations/two_steps_3_test.dart: two operations in a row, part 4 of 4 [E]
+  6270 種組合裡有 28 種紅：
+  在「試聽一組分 P 的中間」 → 做「存檔失敗一次」馬上接著 → 做「下一首」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：存下 0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 1，off，試聽 p1 p2 p3 第 2（停在 null）
+    實際：存的是 0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 1，off，試聽 p1 p2 p3 第 1（停在 null）
+    同一條規則共 28 種組合紅。
+  test/playback/combinations/two_steps_3_test.dart 8:31  main.<fn>
+00:29 +4 -3: <repo>/app/test/playback/combinations/two_steps_2_test.dart: two operations in a row, part 3 of 4 [E]
+  6270 種組合裡有 9 種紅：
+  在「試聽佇列目前那首時重開」 → 做「存檔失敗一次」馬上接著 → 做「試聽」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：存下 0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 1，off，試聽 x1 第 0（停在 null）
+    實際：存的是 0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 1，off，試聽 t1 第 0（停在 null）
+    同一條規則共 9 種組合紅。
+  test/playback/combinations/two_steps_2_test.dart 8:31  main.<fn>
+
+=== 074-4 試聽中點佇列的歌分兩筆寫：變紅
+00:07 +0 -1: <repo>/app/test/playback/combinations/one_step_test.dart: every stage, every operation, with and without a network [E]
+  1600 種組合裡有 1534 種紅：
+  在「緩衝中」 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：一次存下做完的樣子：0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 1，off
+    實際：存了做到一半的：，目前 null，off
+    同一條規則共 1534 種組合紅。
+  test/playback/combinations/one_step_test.dart 11:31  main.<fn>
+00:11 +0 -2: <repo>/app/test/playback/combinations/random_test.dart: twelve random operations [E]
+  1500 種組合裡有 1446 種紅：
+  在「試聽」、沒有網路 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：一次存下做完的樣子：0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 1，off
+    實際：存了做到一半的：，目前 null，off
+    重跑：FMP_SEED=497 FMP_RUNS=1 flutter test test/playback/combinations/random_test.dart（縮短前 12 步）
+    同一條規則共 1446 種組合紅。
+  test/playback/combinations/random_test.dart 16:31  main.<fn>
+00:13 +0 -3: <repo>/app/test/playback/combinations/one_step_test.dart: loads that never return when replaced (issue 49): everything else still holds [E]
+  1600 種組合裡有 1534 種紅：
+  在「緩衝中」 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：一次存下做完的樣子：0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 1，off
+    實際：存了做到一半的：，目前 null，off
+    同一條規則共 1534 種組合紅。
+  test/playback/combinations/one_step_test.dart 18:31  main.<fn>
+00:33 +0 -4: <repo>/app/test/playback/combinations/two_steps_0_test.dart: two operations in a row, part 1 of 4 [E]
+  6270 種組合裡有 5214 種紅：
+  在「暫停」 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：一次存下做完的樣子：0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 1，off
+    實際：存了做到一半的：，目前 null，off
+    同一條規則共 5214 種組合紅。
+  test/playback/combinations/two_steps_0_test.dart 8:31  main.<fn>
+00:38 +0 -5: <repo>/app/test/playback/combinations/two_steps_1_test.dart: two operations in a row, part 2 of 4 [E]
+  6270 種組合裡有 6270 種紅：
+  在「播放中、下一首還沒準備好」、沒有網路 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：一次存下做完的樣子：0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 1，off
+    實際：存了做到一半的：，目前 null，off
+    同一條規則共 6270 種組合紅。
+  test/playback/combinations/two_steps_1_test.dart 8:31  main.<fn>
+00:40 +0 -6: <repo>/app/test/playback/combinations/two_steps_3_test.dart: two operations in a row, part 4 of 4 [E]
+  6270 種組合裡有 6270 種紅：
+  在「緩衝中」、沒有網路 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：一次存下做完的樣子：0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 1，off
+    實際：存了做到一半的：，目前 null，off
+    同一條規則共 6270 種組合紅。
+  test/playback/combinations/two_steps_3_test.dart 8:31  main.<fn>
+00:42 +0 -7: <repo>/app/test/playback/combinations/two_steps_2_test.dart: two operations in a row, part 3 of 4 [E]
+  6270 種組合裡有 6270 種紅：
+  在「播放中、下一首準備好了」、沒有網路 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：一次存下做完的樣子：0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 1，off
+    實際：存了做到一半的：，目前 null，off
+    同一條規則共 6270 種組合紅。
+  test/playback/combinations/two_steps_2_test.dart 8:31  main.<fn>
+  ... and 3 more
+
+=== 074-5 試聽的和要回去的是同一首，重開後下一首從還原的位置播：變紅
+00:27 +0 -1: <repo>/app/test/playback/combinations/one_step_test.dart: every stage, every operation, with and without a network [E]
+  1600 種組合裡有 10 種紅：
+  在「重開後還原」 → 做「試聽佇列目前那首」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 3「位置不無故改變」
+    期待：t1 在 0:00
+    實際：變成 1:05（resolving）
+    同一條規則共 10 種組合紅。
+  test/playback/combinations/one_step_test.dart 11:31  main.<fn>
+00:32 +0 -2: <repo>/app/test/playback/combinations/random_test.dart: twelve random operations [E]
+  1500 種組合裡有 68 種紅：
+  在「試聽佇列目前那首時重開」 → 做「上一首」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 3「位置不無故改變」
+    期待：t1 在 0:00
+    實際：變成 2:00（resolving）
+    重跑：FMP_SEED=461 FMP_RUNS=1 flutter test test/playback/combinations/random_test.dart（縮短前 12 步）
+    同一條規則共 68 種組合紅。
+  test/playback/combinations/random_test.dart 16:31  main.<fn>
+00:34 +0 -3: <repo>/app/test/playback/combinations/one_step_test.dart: loads that never return when replaced (issue 49): everything else still holds [E]
+  1600 種組合裡有 10 種紅：
+  在「重開後還原」 → 做「試聽佇列目前那首」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 3「位置不無故改變」
+    期待：t1 在 0:00
+    實際：變成 1:05（resolving）
+    同一條規則共 10 種組合紅。
+  test/playback/combinations/one_step_test.dart 18:31  main.<fn>
+兩步，第 1 份：6270 種
+00:47 +1 -4: <repo>/app/test/playback/combinations/two_steps_1_test.dart: two operations in a row, part 2 of 4 [E]
+  6270 種組合裡有 28 種紅：
+  在「重開後還原」 → 做「試聽佇列目前那首」等 250 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 3「位置不無故改變」
+    期待：t1 在 0:00
+    實際：變成 1:05（resolving）
+    同一條規則共 28 種組合紅。
+  test/playback/combinations/two_steps_1_test.dart 8:31  main.<fn>
+兩步，第 4 份：6270 種
+00:50 +2 -5: <repo>/app/test/playback/combinations/two_steps_2_test.dart: two operations in a row, part 3 of 4 [E]
+  6270 種組合裡有 248 種紅：
+  在「試聽佇列目前那首時重開」 → 做「下一首」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 3「位置不無故改變」
+    期待：t1 在 0:00
+    實際：變成 2:00（resolving）
+    同一條規則共 248 種組合紅。
+  test/playback/combinations/two_steps_2_test.dart 8:31  main.<fn>
+
+=== 074-6 寫入進行中跳回剛寫好的位置，最後一筆不存：變紅
+一步：20 階段 × 40 操作 × 2 = 1600 種
+00:14 +1 -1: <repo>/app/test/playback/combinations/random_test.dart: twelve random operations [E]
+  1500 種組合裡有 13 種紅：
+  在「試聽佇列目前那首時重開」 → 做「上一首」等 4000 毫秒 → 做「播放鈕」等 250 毫秒 → 做「移除目前那首」等 4000 毫秒 → 做「拖出去馬上拖回來」等 250 毫秒 → 做「關掉再開」等 250 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：存下 n1 的 0:00（paused）
+    實際：存的是 5:00
+    重跑：FMP_SEED=461 FMP_RUNS=1 flutter test test/playback/combinations/random_test.dart（縮短前 12 步）
+    同一條規則共 13 種組合紅。
+  test/playback/combinations/random_test.dart 16:31  main.<fn>
+一步，被取代的載入不回來：1600 種
+00:21 +2 -2: <repo>/app/test/playback/combinations/two_steps_0_test.dart: two operations in a row, part 1 of 4 [E]
+  6270 種組合裡有 4 種紅：
+  在「暫停」 → 做「拖出去馬上拖回來」馬上接著 → 做「關掉再開」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：存下 t1 的 1:07（paused）
+    實際：存的是 5:00
+    同一條規則共 4 種組合紅。
+  test/playback/combinations/two_steps_0_test.dart 8:31  main.<fn>
+00:23 +2 -3: <repo>/app/test/playback/combinations/two_steps_1_test.dart: two operations in a row, part 2 of 4 [E]
+  6270 種組合裡有 2 種紅：
+  在「播放中、下一首還沒準備好」 → 做「拖出去馬上拖回來」馬上接著 → 做「關掉再開」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：存下 t1 的 0:00（buffering）
+    實際：存的是 5:00
+    同一條規則共 2 種組合紅。
+  test/playback/combinations/two_steps_1_test.dart 8:31  main.<fn>
+00:25 +2 -4: <repo>/app/test/playback/combinations/two_steps_3_test.dart: two operations in a row, part 4 of 4 [E]
+  6270 種組合裡有 2 種紅：
+  在「等網路」 → 做「拖出去馬上拖回來」馬上接著 → 做「關掉再開」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：存下 t1 的 1:16（waitingForNetwork）
+    實際：存的是 5:00
+    同一條規則共 2 種組合紅。
+  test/playback/combinations/two_steps_3_test.dart 8:31  main.<fn>
+兩步，第 3 份：6270 種
+
+=== 074-7 存檔失敗的同時暫停，那次的進度不補存：變紅
+一步：20 階段 × 40 操作 × 2 = 1600 種
+00:11 +1 -1: <repo>/app/test/playback/combinations/random_test.dart: twelve random operations [E]
+  1500 種組合裡有 3 種紅：
+  在「隨機時試聽」 → 做「存檔失敗一次」馬上接著 → 做「點同一首」等 250 毫秒 → 做「關掉再開」等 250 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：存下 1:t1 5:n2 4:t2 3:b2 2:n1 0:b1，目前 1，off，原順序 0 1 2 3 4 5（null）
+    實際：存的是 1:t1 5:n2 4:t2 3:b2 2:n1 0:b1，目前 1，off，原順序 0 1 2 3 4 5（null），試聽 x1 第 0（停在 null）
+    重跑：FMP_SEED=263 FMP_RUNS=1 flutter test test/playback/combinations/random_test.dart（縮短前 12 步）
+    同一條規則共 3 種組合紅。
+  test/playback/combinations/random_test.dart 16:31  main.<fn>
+一步，被取代的載入不回來：1600 種
+00:17 +2 -2: <repo>/app/test/playback/combinations/two_steps_0_test.dart: two operations in a row, part 1 of 4 [E]
+  6270 種組合裡有 80 種紅：
+  在「載入中」 → 做「存檔失敗一次」等 250 毫秒 → 做「自然播完」等 250 毫秒 → 做「關掉再開」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：存下 0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 2，off
+    實際：存的是 0:b1 1:t1 2:n1 3:b2 4:t2 5:n2，目前 1，off
+    同一條規則共 80 種組合紅。
+  test/playback/combinations/two_steps_0_test.dart 8:31  main.<fn>
+00:19 +2 -3: <repo>/app/test/playback/combinations/two_steps_1_test.dart: two operations in a row, part 2 of 4 [E]
+  6270 種組合裡有 141 種紅：
+  在「試聽」、沒有網路 → 做「存檔失敗一次」等 4000 毫秒 → 做「關掉再開」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：存下 x1 的 0:07（playing）
+    實際：存的是 0:00
+    同一條規則共 141 種組合紅。
+  test/playback/combinations/two_steps_1_test.dart 8:31  main.<fn>
+00:21 +2 -4: <repo>/app/test/playback/combinations/two_steps_3_test.dart: two operations in a row, part 4 of 4 [E]
+  6270 種組合裡有 115 種紅：
+  在「試聽一組分 P 的中間」、沒有網路 → 做「存檔失敗一次」等 4000 毫秒 → 做「關掉再開」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：存下 p2 的 0:07（playing）
+    實際：存的是 0:00
+    同一條規則共 115 種組合紅。
+  test/playback/combinations/two_steps_3_test.dart 8:31  main.<fn>
+00:22 +2 -5: <repo>/app/test/playback/combinations/two_steps_2_test.dart: two operations in a row, part 3 of 4 [E]
+  6270 種組合裡有 165 種紅：
+  在「隨機時試聽」 → 做「存檔失敗一次」等 4000 毫秒 → 做「關掉再開」等 4000 毫秒 → 收尾（網路回來、按播放、重開）
+  違反規則 8「存下的是做完操作的完整狀態，重開接得上」
+    期待：存下 x1 的 0:07（playing）
+    實際：存的是 0:00
+    同一條規則共 165 種組合紅。
+  test/playback/combinations/two_steps_2_test.dart 8:31  main.<fn>
+
+=== other-1 清讀不懂的試聽資料失敗，整個佇列被清空：變紅
+00:04 +22 -1: failing to clear unreadable temporary data leaves the queue alone [E]
+  Null check operator used on a null value
+  test/playback/queue_persistence_test.dart 62:32  main.launch
+  Bad state: Tried to read a provider from a ProviderContainer that was already disposed
+  test/playback/queue_persistence_test.dart 123:21           main.<fn>
+
+=== other-2 存下的位置是負的或超出範圍也採用：變紅
+00:03 +32 -1: a temporary position of -1 is unreadable [E]
+  Expected: null
+    Actual: <Instance of 'TemporaryPlay'>
+  test/playback/queue_persistence_test.dart 805:7     main.<fn>
+00:03 +32 -2: a temporary position of 9223372036854775807 is unreadable [E]
+  Expected: null
+    Actual: <Instance of 'TemporaryPlay'>
+  test/playback/queue_persistence_test.dart 805:7     main.<fn>
+00:03 +33 -3: a queue position of -5 opens the queue at the start [E]
+  Expected: Duration:<0:00:00.000000>
+    Actual: Duration:<-0:00:00.005000>
+  test/playback/queue_persistence_test.dart 824:7     main.<fn>
+00:03 +33 -4: a queue position of 9223372036854775807 opens the queue at the start [E]
+  Expected: Duration:<0:00:00.000000>
+    Actual: Duration:<-0:00:00.001000>
+  test/playback/queue_persistence_test.dart 824:7     main.<fn>
+
+=== other-3 存檔失敗的 log 含曲名與網址：變紅
+00:03 +38 -1: a failed write is logged without what was being written [E]
+  Expected: contains 'SQLite code'
+    Actual: '2026-12-30T10:23:05.298488Z INFO Database opened, schema version 6\n'
+              '2026-12-30T10:23:05.332255Z ERROR Saving the queue failed (SqliteException(1811): while executing statement, disk full, constraint failed (code 1811)\n'
+              '  Causing statement: INSERT INTO "queue_entries" ("entry_id", "play_order", "original_order", "plugin_id", "track_id", "title", "author", "duration_ms", "cover_url", "cover_large_url") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?), parameters: 0, 0, null, songs, secret, Title secret, Author secret, 180000, https://img.example.com/secret.webp, https://img.example.com/secret-large.webp)\n'
+              ''
+     Which: does not contain 'SQLite code'
+  test/playback/queue_persistence_test.dart 858:5     main.<fn>
+
+=== other-4 正常關閉沒等最後一次存檔：變紅
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: null
+  Actual: 'exit'
+When the exception was thrown, this was the stack:
+(elided one frame from package:stack_trace)
+This was caught by the test expectation on the following line:
+  file://<repo>/app/test/app/audio_backend_exit_test.dart line 151
+The test description was:
+  a change made just before quitting is written before the app exits, also without a backend
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:00 +0 -1: a change made just before quitting is written before the app exits, also without a backend [E]
+  Test failed. See exception logs above.
+  The test description was: a change made just before quitting is written before the app exits, also without a backend
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: null
+  Actual: 'exit'
+When the exception was thrown, this was the stack:
+(elided one frame from package:stack_trace)
+This was caught by the test expectation on the following line:
+  file://<repo>/app/test/app/audio_backend_exit_test.dart line 228
+The test description was:
+  a save slower than the limit does not keep the app open, and the backend is already disposed while
+  waiting
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:00 +2 -2: a save slower than the limit does not keep the app open, and the backend is already disposed while waiting [E]
+  Test failed. See exception logs above.
+  The test description was: a save slower than the limit does not keep the app open, and the backend is already disposed while waiting
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: null
+  Actual: 'exit'
+When the exception was thrown, this was the stack:
+(elided one frame from package:stack_trace)
+This was caught by the test expectation on the following line:
+  file://<repo>/app/test/app/audio_backend_exit_test.dart line 247
+The test description was:
+  a backend that fails to dispose still lets the save finish, and only the error type is logged
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:01 +2 -3: a backend that fails to dispose still lets the save finish, and only the error type is logged [E]
+  Test failed. See exception logs above.
+  The test description was: a backend that fails to dispose still lets the save finish, and only the error type is logged
+
+=== other-5 釋放播放器丟錯就直接結束，不等存檔：變紅
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: null
+  Actual: 'exit'
+When the exception was thrown, this was the stack:
+(elided one frame from package:stack_trace)
+This was caught by the test expectation on the following line:
+  file://<repo>/app/test/app/audio_backend_exit_test.dart line 247
+The test description was:
+  a backend that fails to dispose still lets the save finish, and only the error type is logged
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:00 +4 -1: a backend that fails to dispose still lets the save finish, and only the error type is logged [E]
+  Test failed. See exception logs above.
+  The test description was: a backend that fails to dispose still lets the save finish, and only the error type is logged
