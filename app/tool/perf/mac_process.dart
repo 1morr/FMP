@@ -174,6 +174,9 @@ class MacWindow {
     _object(_window, 'orderFrontRegardless');
   }
 
+  /// 露出來，但不搶前景。
+  void show() => _object(_window, 'orderFrontRegardless');
+
   /// 排到桌布底下：整個被別的視窗蓋住，系統不再要它的畫面。
   void sinkBelowDesktop() => _setInteger(
     _window,
@@ -280,13 +283,19 @@ class MacWindow {
           clicks,
           type == MacMouse.leftDown || type == MacMouse.leftDragged ? 1 : 0,
         );
-    // 移動不經過視窗的分派：它看的是真正的游標在哪，直接給 Flutter 的 controller。
-    final moved = type == MacMouse.moved;
+    // 移動與右鍵不經過視窗的分派（它看真正的游標與選單），直接給 Flutter 的
+    // controller。
+    final direct = switch (type) {
+      MacMouse.moved => 'mouseMoved:',
+      MacMouse.rightDown => 'rightMouseDown:',
+      MacMouse.rightUp => 'rightMouseUp:',
+      _ => null,
+    };
     _msgSend
         .cast<NativeFunction<Void Function(_Id, _Id, _Id)>>()
         .asFunction<void Function(_Id, _Id, _Id)>()(
-      moved ? _object(_window, 'contentViewController') : _window,
-      _sel(moved ? 'mouseMoved:' : 'sendEvent:'),
+      direct == null ? _window : _object(_window, 'contentViewController'),
+      _sel(direct ?? 'sendEvent:'),
       event,
     );
   }

@@ -14,6 +14,21 @@ import threading
 
 LIMIT = 170
 
+# 這個 pid 在畫面上的視窗（同 tool/real_run.dart）。
+FIND_WINDOW = """
+ObjC.import('CoreGraphics');
+function run(argv) {
+  const list = ObjC.castRefToObject($.CGWindowListCopyWindowInfo(
+      $.kCGWindowListOptionOnScreenOnly, 0));
+  for (let i = 0; i < list.count; i++) {
+    const w = list.objectAtIndex(i);
+    if (ObjC.unwrap(w.objectForKey('kCGWindowOwnerPID')) === parseInt(argv[0]) &&
+        ObjC.unwrap(w.objectForKey('kCGWindowLayer')) === 0)
+      return String(ObjC.unwrap(w.objectForKey('kCGWindowNumber')));
+  }
+  return '';
+}"""
+
 
 def main() -> int:
     app, out, *env = sys.argv[1:]
@@ -25,12 +40,28 @@ def main() -> int:
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_POST(self):
             name = os.path.basename(self.path)
+            if self.path.startswith("/shot/"):
+                self.shot(name)
+                return
             body = self.rfile.read(int(self.headers["Content-Length"]))
             (out / name).write_bytes(body)
             self.send_response(200)
             self.end_headers()
             if name == "done":
                 done.set()
+
+        def shot(self, name):
+            pid = self.rfile.read(int(self.headers["Content-Length"])).decode()
+            window = subprocess.run(
+                ["osascript", "-l", "JavaScript", "-e", FIND_WINDOW, pid],
+                capture_output=True, text=True, timeout=20,
+            ).stdout.strip()
+            ok = window and not subprocess.run(
+                ["screencapture", "-x", "-o", "-l", window, str(out / name)],
+                timeout=20,
+            ).returncode
+            self.send_response(200 if ok else 500)
+            self.end_headers()
 
         def do_GET(self):
             self.send_error(404)

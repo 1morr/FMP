@@ -54,6 +54,11 @@ Future<void> main() async {
             router.go(path);
           }
           await Future<void>.delayed(const Duration(milliseconds: 1200));
+          final view = WidgetsBinding.instance.platformDispatcher.views.first;
+          final now = view.physicalSize / view.devicePixelRatio;
+          if (now != Size(width, height)) {
+            throw StateError('the window is ${now.width}x${now.height}');
+          }
           await capture('$theme-$size-$name.png');
           if (path == playerPath) {
             router.pop();

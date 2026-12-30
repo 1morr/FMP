@@ -8,6 +8,7 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/playback/volume.dart';
+import 'package:fmp/ui/common/track_row.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
 import 'package:fmp/ui/now_playing/volume_button.dart';
 import 'package:fmp/ui/player/player_page.dart';
@@ -170,13 +171,20 @@ class _Run {
       );
     }
 
+    // 頁面標題右邊的空白處。
+    final blank = Offset(_width * .45, 60);
+    // 佇列看得到的第幾列；播過的捲在上面，不算。
+    Element row(int i) {
+      final next = onWindow(find((w) => w is Text && w.data == '接下來')!);
+      return all((w) => w is TrackRow)
+          .where((e) => onWindow(e).left > _width / 2)
+          .where((e) => onWindow(e).top >= next.bottom)
+          .elementAt(i);
+    }
+
     // 佇列的一列按右鍵：選單的角貼著游標。
-    Element row(int i) =>
-        all((w) => w.runtimeType.toString() == 'TrackRow')
-            .where((e) => onWindow(e).left > _width / 2)
-            .elementAt(i);
     if (find((w) => w is QueuePanel) != null) {
-      final at = onWindow(row(2)).center;
+      final at = onWindow(row(1)).center;
       send(MacMouse.rightDown, at);
       await wait(30);
       send(MacMouse.rightUp, at);
@@ -186,10 +194,10 @@ class _Run {
       check(
         'the right-click menu opens at the pointer',
         ok: rect != null && rect.inflate(12).contains(at),
-        saw: 'pointer $at, menu $rect',
+        saw: 'pointer ${_p(at)}, menu ${_r(rect)}',
       );
       await shot('menu');
-      await click(const Offset(700, 400));
+      await click(blank);
       check(
         'a click outside closes the menu',
         ok: find((w) => '${w.runtimeType}'.startsWith('_GlassMenu<')) == null,
@@ -197,16 +205,16 @@ class _Run {
 
       // 拖佇列的一列往下兩列。
       List<String> order() => [
-        for (final e in _container.read(queueProvider).entries.take(12))
+        for (final e in _container.read(queueProvider).entries.skip(6).take(5))
           e.track.ref.trackId,
       ];
-      await move(onWindow(row(2)).center);
+      await move(onWindow(row(0)).center);
       final before = order();
       final handles = all((w) => w.key == const Key('queue-drag-handle'));
-      final line = onWindow(row(2));
+      final line = onWindow(row(0));
       final handle = handles
           .map((e) => onWindow(e).center)
-          .firstWhere(line.contains, orElse: () => Offset.zero);
+          .firstWhere(line.contains);
       await drag(
         handle,
         handle + Offset(0, line.height * 2),
@@ -214,7 +222,9 @@ class _Run {
       );
       check(
         'dragging a queue row two rows down moves it',
-        ok: '$before' != '${order()}',
+        ok:
+            '${order()}' ==
+            '${[before[1], before[2], before[0], before[3], before[4]]}',
         saw: '$before -> ${order()}',
       );
 
@@ -248,7 +258,8 @@ class _Run {
             told != null &&
             (told.x - seen.dx).abs() < 2 &&
             (told.y - seen.dy).abs() < 3,
-        saw: 'told $told, seen $seen (unscaled would be ${seen / _scale})',
+        saw:
+            'told $told, seen ${_p(seen)} (unscaled would be ${_p(seen / _scale)})',
       );
       await shot('typing');
       router.go(Destination.home.path);
@@ -301,7 +312,7 @@ class _Run {
         ok: (level - .25).abs() < .04,
         saw: '$from -> $level',
       );
-      await move(const Offset(700, 400));
+      await move(blank);
       await wait(500);
     }
 
@@ -330,9 +341,9 @@ class _Run {
     );
 
     // 雙擊頂端空白處：放到最大，再雙擊放回去。
-    final top = Offset(_width * .45, 12);
     final sizes = [Size(_width, _height)];
     for (var i = 0; i < 2; i++) {
+      final top = Offset(_width * .45, 12);
       for (var c = 1; c <= 2; c++) {
         send(MacMouse.leftDown, top, clicks: c);
         await wait(20);
@@ -343,12 +354,18 @@ class _Run {
       sizes.add(Size(_width, _height));
     }
     check(
-      'double-clicking the top zooms the window and puts it back',
+      'double-clicking the top changes the window and changes it back',
       ok: sizes[1] != sizes[0] && sizes[2] == sizes[0],
-      saw: sizes,
+      saw: [for (final s in sizes) '${s.width}x${s.height}'],
     );
     await shot('after');
   }
+
+  // profile 版的 Offset、Rect 不印數字。
+  static String _p(Offset o) =>
+      '(${o.dx.toStringAsFixed(1)}, ${o.dy.toStringAsFixed(1)})';
+  static String _r(Rect? r) =>
+      r == null ? 'none' : '${_p(r.topLeft)}–${_p(r.bottomRight)}';
 
   Element? _around(Element element, String type) {
     Element? found;
