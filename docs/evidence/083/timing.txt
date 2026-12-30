@@ -1,0 +1,68 @@
+13:05:34 macos   solo     preload_test                75 s  ok   overlap   0%  load 751/738   free memory 54%
+13:11:53 macos   solo     stream_duration_test        82 s  ok   overlap   0%  load 499/589   free memory 43%
+13:13:17 macos   solo     playback_acceptance_test   194 s  ok   overlap   0%  load 589/477   free memory 54%
+13:16:59 macos   solo     preload_test               105 s  ok   overlap   0%  load 415/270   free memory 51%
+13:18:46 macos   solo     stream_duration_test        81 s  ok   overlap   0%  load 270/541   free memory 58%
+13:20:09 macos   solo     playback_acceptance_test   197 s  ok   overlap   0%  load 526/639   free memory 43%
+13:23:29 macos   solo     preload_test                74 s  ok   overlap   0%  load 641/468   free memory 47%
+13:24:50 macos   solo     stream_duration_test        49 s  ok   overlap   0%  load 488/349   free memory 46%
+13:25:41 macos   solo     playback_acceptance_test   179 s  ok   overlap   0%  load 349/47    free memory 47%
+13:28:42 macos   solo     preload_test                55 s  ok   overlap   0%  load 47/24     free memory 48%
+13:29:37 macos   solo     stream_duration_test        36 s  ok   overlap   0%  load 24/19     free memory 48%
+13:30:15 macos   solo     playback_acceptance_test   196 s  ok   overlap   0%  load 20/20     free memory 44%
+13:33:33 macos   solo     preload_test               103 s  ok   overlap   0%  load 20/164    free memory 40%
+13:35:18 macos   solo     stream_duration_test        45 s  ok   overlap   0%  load 164/135   free memory 44%
+13:36:05 macos   solo     playback_acceptance_test   176 s  ok   overlap   0%  load 127/32    free memory 39%
+14:31:30 macos   together preload_test                78 s  ok   overlap  99%  load 7/12      free memory 34%
+14:32:50 macos   together stream_duration_test        44 s  ok   overlap 100%  load 11/9      free memory 48%
+14:31:31 android together playback_acceptance_test   204 s  ok   overlap  99%  load 6/6       free memory 34%
+14:34:57 android together preload_test                67 s  ok   overlap 100%  load 7/19      free memory 42%
+14:33:35 macos   together playback_acceptance_test   182 s  ok   overlap  99%  load 9/192     free memory 41%
+14:36:04 android together stream_duration_test        55 s  FAIL overlap  60%  load ?/283     free memory 39%
+14:38:33 macos   together preload_test               136 s  ok   overlap 100%  load 239/205   free memory 31%
+14:38:32 android together playback_acceptance_test   155 s  FAIL overlap  94%  load 239/222   free memory 31%
+14:40:57 macos   together stream_duration_test        63 s  ok   overlap  16%  load 200/230   free memory 41%
+14:42:04 macos   together playback_acceptance_test   185 s  ok   overlap   0%  load 228/180   free memory 54%
+14:45:26 macos   together preload_test               162 s  ok   overlap  99%  load 296/730   free memory 40%
+14:48:11 macos   together stream_duration_test        76 s  ok   overlap 100%  load 734/637   free memory 40%
+14:45:27 android together playback_acceptance_test   306 s  FAIL overlap  98%  load 296/337   free memory 40%
+14:49:29 macos   together playback_acceptance_test   240 s  ok   overlap  27%  load 637/68    free memory 50%
+16:13:30 macos   together preload_test                57 s  ok   overlap 100%  load 9/7       free memory 51%
+16:14:28 macos   together stream_duration_test        30 s  ok   overlap 100%  load 7/7       free memory 63%
+16:13:30 android together playback_acceptance_test   187 s  FAIL overlap  99%  load 9/63      free memory 51%
+16:16:40 android together preload_test                55 s  ok   overlap 100%  load 63/28     free memory 57%
+16:14:59 macos   together playback_acceptance_test   172 s  ok   overlap  97%  load 7/22      free memory 55%
+16:17:37 android together stream_duration_test        38 s  ok   overlap  37%  load 28/17     free memory 62%
+16:18:41 macos   together preload_test                58 s  ok   overlap 100%  load 12/10     free memory 56%
+16:19:41 macos   together stream_duration_test        56 s  ok   overlap 100%  load 11/15     free memory 52%
+16:18:41 android together playback_acceptance_test   182 s  ok   overlap  98%  load 12/10     free memory 52%
+16:21:46 android together preload_test                77 s  ok   overlap 100%  load 10/98     free memory 58%
+16:23:05 android together stream_duration_test        37 s  ok   overlap 100%  load 92/57     free memory 63%
+16:20:39 macos   together playback_acceptance_test   185 s  ok   overlap  96%  load 15/57     free memory 55%
+16:28:28 android solo     playback_acceptance_test   213 s  ok   overlap   0%  load 197/121   free memory 33%
+16:32:01 android solo     playback_acceptance_test   490 s  FAIL overlap   0%  load ?/119     free memory 48%
+16:40:26 macos   together preload_test                94 s  ok   overlap 100%  load 144/190   free memory 44%
+16:42:02 macos   together stream_duration_test        44 s  ok   overlap 100%  load 190/138   free memory 49%
+16:40:24 android together playback_acceptance_test   230 s  ok   overlap  97%  load 132/180   free memory 44%
+16:44:22 android together preload_test               105 s  ok   overlap 100%  load 197/230   free memory 47%
+16:42:48 macos   together playback_acceptance_test   207 s  ok   overlap  95%  load 138/234   free memory 47%
+16:46:09 android together stream_duration_test        65 s  ok   overlap   9%  load 230/198   free memory 52%
+16:47:18 macos   together preload_test               106 s  ok   overlap 100%  load 194/197   free memory 41%
+16:49:08 macos   together stream_duration_test        82 s  ok   overlap 100%  load 201/202   free memory 42%
+16:47:17 android together playback_acceptance_test   287 s  FAIL overlap  98%  load 194/187   free memory 41%
+16:50:32 macos   together playback_acceptance_test   194 s  ok   overlap  47%  load 194/83    free memory 52%
+17:31:33 android solo     playback_acceptance_test   187 s  ok   overlap   0%  load 17/27     free memory 38%
+17:35:10 android solo     playback_acceptance_test   194 s  ok   overlap   0%  load 21/128    free memory 44%
+17:39:13 android solo     playback_acceptance_test   182 s  ok   overlap   0%  load 83/32     free memory 53%
+18:27:38 android solo     playback_acceptance_test   181 s  ok   overlap   0%  load 22/24     free memory 45%
+
+android solo playback_acceptance_test                5/6 ok  181-213 s
+android together playback_acceptance_test            3/7 ok  182-230 s
+android together preload_test                        4/4 ok  55-105 s
+android together stream_duration_test                3/4 ok  37-65 s
+macos solo playback_acceptance_test                  5/5 ok  176-197 s
+macos solo preload_test                              5/5 ok  55-105 s
+macos solo stream_duration_test                      5/5 ok  36-82 s
+macos together playback_acceptance_test              7/7 ok  172-240 s
+macos together preload_test                          7/7 ok  57-162 s
+macos together stream_duration_test                  7/7 ok  30-82 s

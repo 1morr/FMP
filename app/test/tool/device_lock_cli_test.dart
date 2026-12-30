@@ -27,8 +27,8 @@ void main() {
         .resolveSymbolicLinksSync();
     final init = Process.runSync('git', ['init', '-q'], workingDirectory: repo);
     expect(init.exitCode, 0);
-    lock = DeviceLock.forRepo(Directory(repo));
-    winpcLock = DeviceLock.forRepo(Directory(repo), winpc: true);
+    lock = DeviceLock.forRepo(Directory(repo), SharedDevice.macos);
+    winpcLock = DeviceLock.forRepo(Directory(repo), SharedDevice.winpc);
     // 假的 adb：記下呼叫，不碰開發機上真的 adb server。
     final bin = Directory('$repo/.fake-bin')..createSync();
     adbCalls = File('$repo/.adb-calls');
@@ -55,7 +55,7 @@ void main() {
     ),
   );
 
-  /// 另一個行程以 [worktree] 的名義持有 [repo] 的鎖（預設是 Mac 那把）。
+  /// 另一個行程以 [worktree] 的名義持有 [repo] 的鎖（預設是 macOS 那把）。
   Future<_Child> holdElsewhere({
     String worktree = '/work/other-ticket',
     DeviceLock? held,
@@ -87,6 +87,7 @@ void main() {
         'returns the exit code', () async {
       final child = await start('dart', [
         tool,
+        '--macos',
         '--',
         'sh',
         '-c',
@@ -114,6 +115,7 @@ void main() {
         'brief fact K15)', () async {
       final child = await start('dart', [
         tool,
+        '--macos',
         '--',
         'sh',
         '-c',
@@ -127,7 +129,7 @@ void main() {
     test('while another worktree holds the lock, prints the holder and runs '
         'the command only after it is released', () async {
       final holder = await holdElsewhere();
-      final child = await start('dart', [tool, '--', 'echo', 'ran']);
+      final child = await start('dart', [tool, '--macos', '--', 'echo', 'ran']);
       await child.waitFor('Waiting');
       await Future<void>.delayed(const Duration(seconds: 1));
 
@@ -143,9 +145,11 @@ void main() {
         'instead of waiting for itself', () async {
       final child = await start('dart', [
         tool,
+        '--macos',
         '--',
         'dart',
         tool,
+        '--macos',
         '--',
         'echo',
         'inner',
@@ -162,10 +166,14 @@ void main() {
 
     test('--held is true only while this worktree holds the lock', () async {
       Future<int> held(List<String> wrap) async =>
-          (await start('dart', [...wrap, tool, '--held'])).exitCode;
+          (await start('dart', [...wrap, tool, '--macos', '--held'])).exitCode;
 
       expect(await held([]), 1, reason: 'nobody holds the lock');
-      expect(await held([tool, '--', 'dart']), 0, reason: 'under the wrapper');
+      expect(
+        await held([tool, '--macos', '--', 'dart']),
+        0,
+        reason: 'under the wrapper',
+      );
 
       final other = await holdElsewhere();
       expect(await held([]), 1, reason: 'held by another worktree');
@@ -183,7 +191,7 @@ void main() {
         'runs at once', () async {
       final background = await holdElsewhere(worktree: repo);
 
-      final child = await start('dart', [tool, '--', 'echo', 'ran']);
+      final child = await start('dart', [tool, '--macos', '--', 'echo', 'ran']);
 
       expect(
         await child.exitCode.timeout(const Duration(seconds: 30)),
@@ -196,10 +204,10 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 1)));
   });
 
-  group('the Mac lock and the winpc lock', () {
+  group('the macOS lock and the winpc lock', () {
     for (final winpc in [true, false]) {
-      final wanted = winpc ? 'winpc' : 'Mac';
-      final flags = [if (winpc) '--winpc'];
+      final wanted = winpc ? 'winpc' : 'macos';
+      final flags = ['--$wanted'];
 
       test('$wanted: runs at once while another worktree holds the other '
           'lock', () async {

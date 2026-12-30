@@ -33,7 +33,7 @@ ok   300 songs in a row: memory growth: 1.8 MB (Dart 0.5, malloc 1.2, graphics 0
 # --fullscreen 這次沒有量。ea91e299（還沒併 063、還沒分級）是首頁捲動 GPU 23.6%、播放頁 8.5%。
 
 # 對照：CPU 變高是不是票 073 造成的？不是
-# 2026-12-30 23:37 到 23:41，負載 1.1 到 2.8，沒有別的 FMP Dev 開著。用 heavy.py 佔住機器，順序是
+# 2026-12-30 23:37 到 23:41，負載 1.1 到 2.8，沒有別的 FMP Dev 開著。佔住機器，不讓別的工作同時跑，順序是
 # main、073、073、main、main、073，每次 --only home,player,paused，每項 5 個數字，兩邊各 15 個。
 # main 是 7d904bb7（沒有 073），073 是 a7341373。兩份用同一支量測 App，只換 app/lib 與 app/macos。
 #

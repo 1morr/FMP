@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/src/device_lock.dart';
 import '../../tool/src/full_gate.dart';
+import '../../tool/src/shared_devices.dart';
 import '../../tool/src/steps.dart';
 
 /// 每個 integration_test 都帶的隔離資料（不寫擁有者 dev 版的資料）。
@@ -16,25 +17,18 @@ void main() {
   final out = StringBuffer();
   late _FakeShell shell;
   late Directory logs;
-  late DeviceLock lock;
-  late DeviceLock winpcLock;
+  late List<SharedDevices> locks;
 
   setUp(() {
     out.clear();
     logs = Directory.systemTemp.createTempSync('fmp_gate_');
-    lock = DeviceLock(
-      File('${logs.path}/${DeviceLock.fileName}'),
-      worktree: '/repo',
-    );
-    winpcLock = DeviceLock(
-      File('${logs.path}/${DeviceLock.winpcFileName}'),
-      worktree: '/repo',
-    );
-    shell = _FakeShell(lock, winpcLock);
+    locks = [];
+    shell = _FakeShell(locks);
   });
   tearDown(() async {
-    await lock.release();
-    await winpcLock.release();
+    for (final lock in locks) {
+      await lock.release();
+    }
     logs.deleteSync(recursive: true);
   });
 
@@ -47,8 +41,11 @@ void main() {
     integrationTests: tests,
     out: out,
     winpcLogs: logs,
-    deviceLock: lock,
-    winpcLock: winpcLock,
+    locksFor: (devices) {
+      final lock = SharedDevices(logs, worktree: '/repo', devices: devices);
+      locks.add(lock);
+      return lock;
+    },
     skipWindows: skipWindows,
   );
 
@@ -86,7 +83,7 @@ void main() {
         contains('ok   integration_test windows: integration_test/a_test.dart'),
       ),
     );
-    // 建置全部做完才開始跑 integration_test。
+    // Mac 上的建置全部做完才開始跑 integration_test（Windows 在自己那段裡建）。
     final lastBuild = shell.ran.lastIndexWhere((c) => c.contains(' build '));
     final firstTest = shell.ran.indexWhere((c) => c.startsWith('flutter test'));
     expect(lastBuild, lessThan(firstTest));
@@ -185,29 +182,63 @@ void main() {
           ),
         ]),
       );
-      expect(lock.isHeld, isFalse);
-      expect(winpcLock.isHeld, isFalse);
-      expect(out.toString(), contains('ok   unlock shared devices'));
+      expect(shell.held(), isEmpty);
     });
 
-    test('takes the Mac lock before the winpc lock, and with --skip-windows '
-        'only the Mac lock', () async {
+    test('holds one device at a time: each is released before the next one '
+        'is taken, also when a test on it failed', () async {
+      const order = ['macos', 'ios', 'android', 'winpc'];
       List<String> held() => [
-        for (final line in '$out'.split('\n'))
-          if (line.startsWith('Holding')) line.split('/').last,
+        for (final (_, devices) in shell.heldDuring)
+          if (devices.isNotEmpty) devices.join('+'),
       ];
-      expect(await runGate(), 0);
-      expect(held(), [DeviceLock.fileName, DeviceLock.winpcFileName]);
+      List<String> runs(List<String> all) => [
+        for (final (i, d) in all.indexed)
+          if (i == 0 || all[i - 1] != d) d,
+      ];
 
-      out.clear();
-      expect(await runGate(skipWindows: true), 0);
-      expect(held(), [DeviceLock.fileName]);
+      expect(await runGate(), 0);
+      expect(runs(held()), order);
+
+      shell.heldDuring.clear();
+      shell.failing.add('flutter test');
+      expect(await runGate(skipWindows: true), isNot(0));
+      expect(runs(held()), order.take(3));
+      expect(shell.held(), isEmpty);
+    });
+
+    test('the Android run of the timing test that fails beside other work has '
+        'every Mac device to itself; the rest hold one', () async {
+      const timing = 'integration_test/playback_acceptance_test.dart';
+      expect(
+        await runGate(tests: ['integration_test/app_test.dart', timing]),
+        0,
+      );
+
+      expect(
+        [
+          for (final (command, held) in shell.heldDuring)
+            if (command.startsWith('flutter test $timing')) held,
+        ],
+        [
+          ['macos'],
+          ['ios'],
+          ['macos', 'ios', 'android'],
+        ],
+      );
+      expect(
+        shell.heldDuring
+            .where((r) => r.$1.startsWith('flutter test'))
+            .where((r) => r.$2.length > 1),
+        hasLength(1),
+      );
+      expect(shell.held(), isEmpty);
     });
 
     test('mutation: without the lock step, the check goes red', () async {
       final noLock = [
         for (final step in steps())
-          if (step.name != 'lock shared devices') step,
+          if (!step.name.startsWith('lock ')) step,
       ];
 
       expect(await runSteps(noLock, out), isNot(0));
@@ -511,6 +542,22 @@ void main() {
       );
     });
 
+    test('--skip-windows leaves out only Windows: every other command still '
+        'runs, the Android timing test that runs alone included', () async {
+      const timing = 'integration_test/playback_acceptance_test.dart';
+      const tests = ['integration_test/app_test.dart', timing];
+      bool onWinpc(String c) =>
+          c.startsWith('tool/winpc/') || c.startsWith('ssh ');
+      expect(await runGate(tests: tests), 0);
+      final full = [...shell.ran];
+      shell.ran.clear();
+
+      expect(await runGate(tests: tests, skipWindows: true), 0);
+
+      expect(shell.ran, full.where((c) => !onWinpc(c)));
+      expect(shell.ran, contains(startsWith('flutter test $timing -d emu')));
+    });
+
     test('--skip-windows still fails the gate when another platform '
         'fails', () async {
       shell.failing.add('flutter build apk');
@@ -565,20 +612,43 @@ bool _touchesSharedDevice(String command) =>
     (command.startsWith('flutter test ') && command.contains(' -d '));
 
 class _FakeShell implements Shell {
-  _FakeShell(this.lock, this.winpcLock);
+  _FakeShell(this.locks);
 
-  final DeviceLock lock;
-  final DeviceLock winpcLock;
+  /// 閘門要過的鎖。
+  final List<SharedDevices> locks;
   final ran = <String>[];
 
-  /// 每個指令跑的時候是否持有它該拿的那把：碰 `winpc` 的是 [winpcLock]，其他是
-  /// [lock]。
+  /// 每個指令跑的時候是否持有它該拿的那把（[_deviceFor]）。
   final ranWithLock = <(String, bool)>[];
 
-  DeviceLock _lockFor(String command) =>
-      command.startsWith('tool/winpc/') || command.startsWith('ssh ')
-      ? winpcLock
-      : lock;
+  /// 每個指令跑的時候持有的全部。
+  final heldDuring = <(String, List<String>)>[];
+
+  List<String> held() => [
+    for (final device in SharedDevice.values)
+      if (locks.any((l) => l.holds(device))) device.name,
+  ];
+
+  /// 指令碰的那一台。
+  SharedDevice _deviceFor(String command) => switch (command) {
+    _ when command.startsWith('tool/winpc/') || command.startsWith('ssh ') =>
+      SharedDevice.winpc,
+    _ when command.startsWith('xcrun ') || command.contains('-UDID') =>
+      SharedDevice.ios,
+    _
+        when command.startsWith('adb ') ||
+            command.startsWith('flutter devices') ||
+            command.contains(' emulator-') =>
+      SharedDevice.android,
+    _ => SharedDevice.macos,
+  };
+
+  void _record(String command) {
+    ran.add(command);
+    final now = held();
+    heldDuring.add((command, now));
+    ranWithLock.add((command, now.contains(_deviceFor(command).name)));
+  }
 
   /// 指令以這些前綴開頭時回傳非零。
   final failing = <String>{};
@@ -598,8 +668,7 @@ class _FakeShell implements Shell {
     required Directory workingDirectory,
   }) async {
     final command = [executable, ...arguments].join(' ');
-    ran.add(command);
-    ranWithLock.add((command, _lockFor(command).isHeld));
+    _record(command);
     return failing.any(command.startsWith) ? 1 : 0;
   }
 
@@ -610,8 +679,7 @@ class _FakeShell implements Shell {
     required Directory workingDirectory,
   }) async {
     final command = [executable, ...arguments].join(' ');
-    ran.add(command);
-    ranWithLock.add((command, _lockFor(command).isHeld));
+    _record(command);
     for (final MapEntry(:key, :value) in outputs.entries) {
       if (command.startsWith(key)) return value;
     }

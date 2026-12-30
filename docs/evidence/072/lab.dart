@@ -14,6 +14,7 @@ import 'dart:typed_data';
 
 import '../../../app/test/support/fragmented_mp4.dart';
 import '../../../app/tool/src/device_lock.dart';
+import '../../../app/tool/src/shared_devices.dart';
 
 final _repo = File.fromUri(Platform.script).parent.parent.parent.parent;
 final _work = '${_repo.path}/build/072';
@@ -45,7 +46,10 @@ Future<void> main(List<String> args) async {
         apps.add((a.substring(0, at), a.substring(at + 1).split(',')));
     }
   }
-  final lock = DeviceLock.forRepo(Directory('${_repo.path}/app'));
+  final lock = SharedDevices.forRepo(
+    Directory('${_repo.path}/app'),
+    SharedDevice.mac,
+  );
   await lock.acquire(stderr);
   final monitor = await Process.start('$_work/gpumon', const []);
   final lines = StreamIterator(
