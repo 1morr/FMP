@@ -1,5 +1,6 @@
 ---
-status: todo
+status: done
+reviewed: 39f7c02b
 phase: 5
 feature: 播放
 ---
@@ -27,4 +28,10 @@ feature: 播放
 - 播放小修（`docs/ISSUES.md` 第 25、26、39、43 條）與票 080 合併後才開工，它們正在改同一段。
 - 測出新的錯：記進 `docs/ISSUES.md`，不在這張票順手改播放行為。第 49 條（被取代的操作偶爾沒有結束）是已知的，先標成已知。
 
+## Review
+- 核准 `752ced05`，附六個不擋合併的問題；補好後再審，核准 `39f7c02b`。
+
 ## Evidence
+- [`docs/evidence/084/README.md`](../evidence/084/README.md)：組合怎麼來、放回去的 23 個錯都變紅（`put-back.txt`）、連跑十次結果相同（`runs.txt`）。測試在 `7787abe6` 上驗。
+- 測出五個新錯，記在 `docs/ISSUES.md` 第 59–63 條，只在假的播放器上重現。
+- 單獨跑的中位數 31 秒；電腦很忙時量到 45 到 212 秒，整批快速檢查多多少沒有量準。
