@@ -77,7 +77,7 @@ class LocalAudioServer {
   Duration _free = Duration.zero;
 
   /// 收到的每個請求：方法、路徑、查詢字串、小寫 header 名稱對到值與回應的
-  /// 狀態碼。
+  /// 狀態碼。開始回應時就記：限速時一個長的回應要送很久。
   final requests =
       <
         ({
@@ -101,6 +101,19 @@ class LocalAudioServer {
     request.headers.forEach((name, values) => headers[name] = values.join(','));
     final response = request.response;
     var detached = false;
+    var recorded = false;
+    void record() {
+      if (recorded) return;
+      recorded = true;
+      requests.add((
+        method: request.method,
+        path: request.uri.path,
+        query: request.uri.query,
+        headers: headers,
+        status: response.statusCode,
+      ));
+    }
+
     try {
       if (delay > Duration.zero) await Future<void>.delayed(delay);
       final missing =
@@ -164,19 +177,14 @@ class LocalAudioServer {
         response.persistentConnection = false;
         final socket = await response.detachSocket();
         detached = true;
+        record();
         await _paced(socket, start, end + 1, rate).catchError((Object _) {});
         socket.destroy();
         return;
       }
       response.add(Uint8List.sublistView(_body, start, end + 1));
     } finally {
-      requests.add((
-        method: request.method,
-        path: request.uri.path,
-        query: request.uri.query,
-        headers: headers,
-        status: response.statusCode,
-      ));
+      record();
       // 播放器常常讀到一半就斷線；那不是錯誤。
       if (!detached) await response.close().catchError((_) => null);
     }

@@ -5,6 +5,7 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/search/search.dart';
+import 'package:fmp/ui/common/filter_chip_button.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -47,12 +48,16 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await run.waitFor(find.byTooltip(t.queue.more));
     await run.step('search-all');
-    // 篩選上的簡稱；列上的音源也寫一樣的字，篩選在最上面。
-    await tester.tap(find.text('YouTube').first);
+    // 手機寬時這一顆在排序鈕底下，先捲進來。
+    final chip = find.widgetWithText(FilterChipButton, 'YouTube');
+    await tester.ensureVisible(chip);
+    await tester.tap(chip);
+    await run.wait(const Duration(milliseconds: 500));
     for (final width in sizes) {
       await size(width);
       final shown = await run.step('search-youtube-$width');
       expect(shown.join(), contains('YouTube 假的歌 0'));
+      expect(shown.join(), isNot(contains('網易雲的歌')));
     }
     await size('1280x800');
 
@@ -74,7 +79,10 @@ void main() {
       until(
         () =>
             container.read(playbackProvider)?.track == tracks[index] &&
-            container.read(playbackProvider)?.status == PlaybackStatus.playing,
+            container.read(playbackProvider)?.status ==
+                PlaybackStatus.playing &&
+            container.read(playbackProvider)!.position >
+                const Duration(seconds: 2),
       ),
     );
     await plays(0);
