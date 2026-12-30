@@ -7,6 +7,7 @@ import 'package:fmp/app/theme/appearance.dart';
 import 'package:fmp/platform/window_drag.dart';
 import 'package:fmp/ui/queue/now_block.dart';
 import 'package:fmp/ui/queue/up_next.dart';
+import 'package:fmp/ui/common/hairline.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 右側的實心面板：佇列（決定 0138、0142）。上面是正在播的那首，下面是接下來
@@ -56,12 +57,19 @@ class QueuePanel extends StatelessWidget {
       ],
     );
     if (!floating) {
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.bg,
-          border: Border(left: BorderSide(color: colors.sep, width: .5)),
+      return ColoredBox(
+        color: colors.bg,
+        child: Stack(
+          children: [
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              child: Hairline(axis: Axis.vertical, color: colors.sep),
+            ),
+            Positioned.fill(child: body),
+          ],
         ),
-        child: body,
       );
     }
     final radius = BorderRadius.circular(touch ? 22 : 14);

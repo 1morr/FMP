@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/src/device_lock.dart';
+import '../../tool/src/old_branch_lock.dart';
 
 /// 共用裝置鎖（docs/development.md〈開發環境與閘門〉）。兩個 worktree 的閘門是兩個行程，所以這裡用子行程
 /// （`dart test/tool/support/*.dart`）模擬另一個 worktree。
@@ -75,18 +76,48 @@ void main() {
     git('$root/main', ['worktree', 'add', '-q', '$root/linked']);
     Directory('$root/linked/app').createSync();
 
-    final fromMain = DeviceLock.forRepo(Directory('$root/main/app'));
-    final fromLinked = DeviceLock.forRepo(Directory('$root/linked/app'));
-
-    expect(fromMain.file.path, '$root/main/.git/${DeviceLock.fileName}');
-    expect(fromLinked.file.path, fromMain.file.path);
-    expect(
-      DeviceLock.forRepo(Directory('$root/linked/app'), winpc: true).file.path,
-      '$root/main/.git/${DeviceLock.winpcFileName}',
-    );
-    expect(fromMain.worktree, '$root/main');
-    expect(fromLinked.worktree, '$root/linked');
+    for (final device in SharedDevice.values) {
+      final fromMain = DeviceLock.forRepo(Directory('$root/main/app'), device);
+      final fromLinked = DeviceLock.forRepo(
+        Directory('$root/linked/app'),
+        device,
+      );
+      expect(fromMain.file.path, '$root/main/.git/${device.fileName}');
+      expect(fromLinked.file.path, fromMain.file.path);
+      expect(fromMain.worktree, '$root/main');
+      expect(fromLinked.worktree, '$root/linked');
+    }
   });
+
+  test('waiting for a branch from before the split says so once the wait '
+      'gets long', () async {
+    final old = await _Child.start('hold_device_lock.dart', [
+      '${tmp.path}/${OldBranchLock.fileName}',
+      '/work/old-ticket',
+    ]);
+    await old.waitFor('held');
+    final out = StringBuffer();
+    final lock = OldBranchLock(
+      tmp,
+      worktree: '/work/this-ticket',
+      patience: const Duration(milliseconds: 500),
+    );
+
+    final acquiring = lock.acquire(out);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect('$out', isNot(contains('before the lock was split')));
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    expect(
+      '$out',
+      allOf(
+        contains('before the lock was split'),
+        contains('worktree /work/old-ticket'),
+      ),
+    );
+    old.send('release');
+    await acquiring.timeout(const Duration(seconds: 10));
+    await lock.release();
+  }, timeout: const Timeout(Duration(minutes: 1)));
 
   group('DeviceLock', () {
     late File lockFile;
@@ -94,7 +125,7 @@ void main() {
     late StringBuffer out;
 
     setUp(() {
-      lockFile = File('${tmp.path}/${DeviceLock.fileName}');
+      lockFile = File('${tmp.path}/${SharedDevice.ios.fileName}');
       lock = DeviceLock(lockFile, worktree: '/work/this-ticket');
       out = StringBuffer();
     });

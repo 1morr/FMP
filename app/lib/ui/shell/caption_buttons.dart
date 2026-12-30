@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/platform/window_chrome.dart';
 import 'package:fmp/platform/window_controls.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,17 +18,20 @@ class CaptionButtons extends ConsumerStatefulWidget {
 }
 
 class _CaptionButtonsState extends ConsumerState<CaptionButtons> {
+  double? _reported;
+
   @override
-  void initState() {
-    super.initState();
-    // 三顆鈕貼在視窗右上，最大化鈕的右緣離視窗右緣一顆鈕寬。
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 三顆鈕貼在視窗右上，最大化鈕的右緣離視窗右緣一顆鈕寬。Windows 用沒放大的
+    // 座標，介面大小變了要重報。
+    final scale = InterfaceScale.of(context);
+    if (scale == _reported) return;
+    _reported = scale;
+    final size = WindowChrome.captionButtonSize * scale;
     ref
         .read(windowControlsProvider.notifier)
-        .reportMaximizeButton(
-          right: WindowChrome.captionButtonSize.width,
-          top: 0,
-          size: WindowChrome.captionButtonSize,
-        );
+        .reportMaximizeButton(right: size.width, top: 0, size: size);
   }
 
   @override

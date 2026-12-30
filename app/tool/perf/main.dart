@@ -29,6 +29,7 @@ import 'package:fmp/platform/audio_backend.dart';
 import 'package:fmp/platform/audio_session.dart';
 import 'package:fmp/platform/cover_image.dart';
 import 'package:fmp/platform/database_file.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/platform/log_directory.dart';
 import 'package:fmp/platform/media_controls.dart';
 import 'package:fmp/playback/media_controls.dart';
@@ -162,7 +163,7 @@ Future<void> main() async {
 }
 
 class _Run {
-  final _binding = WidgetsFlutterBinding.ensureInitialized();
+  final _binding = FmpBinding.ensureInitialized();
   final _frames = <ui.FrameTiming>[];
   late final _window = MacWindow.main();
   late final ProviderContainer _container;
@@ -257,6 +258,7 @@ class _Run {
         await _measure('home_scroll', () => _scroll(4000, home));
       }
     }
+    if (_wants('window_resize')) await _windowResize();
     if (_wants('scroll')) await _queueScroll();
     if (_wants('memory')) await _changeSongs();
   }
@@ -419,14 +421,18 @@ class _Run {
     for (final sample in samples) {
       final from = sample.remove('from')! as int;
       final to = sample.remove('to')! as int;
-      final own = [
+      final timed = [
         for (final f in frames)
           if (f.timestampInMicroseconds(ui.FramePhase.buildStart) case final at
               when at >= from && at < to)
-            math.max(
-              f.buildDuration.inMicroseconds,
-              f.rasterDuration.inMicroseconds,
-            ),
+            f,
+      ];
+      final own = [
+        for (final f in timed)
+          math.max(
+            f.buildDuration.inMicroseconds,
+            f.rasterDuration.inMicroseconds,
+          ),
       ];
       await _tell('sample', {
         ...sample,
@@ -435,9 +441,22 @@ class _Run {
         'frames': own.length,
         'fps': own.length * 1e6 / (to - from),
         'slow': own.where((micros) => micros > 16700).length,
+        'over8': own.where((micros) => micros > 8000).length,
+        'build': _p95(timed, (f) => f.buildDuration),
+        'raster': _p95(timed, (f) => f.rasterDuration),
         'worst': own.fold(0, math.max) / 1000,
       });
     }
+  }
+
+  /// 95% 的格不超過幾毫秒。
+  static double _p95(
+    List<ui.FrameTiming> frames,
+    Duration Function(ui.FrameTiming frame) of,
+  ) {
+    if (frames.isEmpty) return 0;
+    final all = [for (final f in frames) of(f).inMicroseconds]..sort();
+    return all[(all.length * .95).floor()] / 1000;
   }
 
   /// 同一件事量 [_windows] 次，每次 1.5 秒。
@@ -523,6 +542,34 @@ class _Run {
     }
     position.removeListener(track);
     _scrolled = (wheel, moved);
+  }
+
+  /// 像拖視窗的角那樣，1440×810 與 2560×1400 之間來回一趟，每 8 毫秒換一次大小。首頁與
+  /// 播放頁各量三次。
+  Future<void> _windowResize() async {
+    Future<void> drag() async {
+      const ms = 3000;
+      final watch = Stopwatch()..start();
+      while (watch.elapsedMilliseconds < ms) {
+        final t = 1 - (watch.elapsedMilliseconds / ms * 2 - 1).abs();
+        _resize(
+          (1440 + 1120 * t).roundToDouble(),
+          (810 + 590 * t).roundToDouble(),
+        );
+        await _wait(8);
+      }
+    }
+
+    _resize(1440, 810);
+    await _wait(1500);
+    await drag();
+    await _measure('home_resize', drag, times: 3);
+    unawaited(_router.push(playerPath));
+    await _wait(1200);
+    await _measure('player_resize', drag, times: 3);
+    _router.pop();
+    _resize(_size.$1, _size.$2);
+    await _wait(1000);
   }
 
   /// 佇列面板要 1200 寬才常駐；量完換回原來的大小。

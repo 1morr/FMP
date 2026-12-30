@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/router.dart';
 import 'package:fmp/app/theme/appearance.dart';
@@ -566,8 +567,12 @@ class _AppShellState extends ConsumerState<AppShell>
   /// 拖完：記住放開時實際的寬度，不是滑鼠拉到的地方。
   void _keepDraggedWidth() {
     if (_draggedWidth == null) return;
-    _keepWidth(_panelWidth(MediaQuery.sizeOf(context).width, _draggedWidth));
+    _keepWidth(_panelWidth(_steadyWidth(context), _draggedWidth));
   }
+
+  /// 視窗的寬，不算分級放大多出來的（`InterfaceScale.slackOf`）。
+  static double _steadyWidth(BuildContext context) =>
+      MediaQuery.sizeOf(context).width - InterfaceScale.slackOf(context);
 
   static double _panelWidth(double window, double? chosen) =>
       QueuePanel.widthIn(window, side: SideBar.width + 8, chosen: chosen);
@@ -591,7 +596,7 @@ class _AppShellState extends ConsumerState<AppShell>
     final top0 = touch ? media.viewPadding.top : 0.0;
     final open = _panelVisible;
     final panelWidth = _panelWidth(
-      media.size.width,
+      _steadyWidth(context),
       _draggedWidth ?? ref.watch(queuePanelWidthProvider),
     );
     final transportBottom = touch

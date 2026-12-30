@@ -48,25 +48,34 @@ void main() {
       'build macos native tests',
       'build ios',
       'build android',
-      'lock shared devices',
-      'build windows',
-      'native tests macos',
-      for (final platform in ['macos', 'ios', 'android', 'windows']) ...[
-        'integration_test $platform: integration_test/after_the_end_test.dart',
-        'integration_test $platform: integration_test/app_test.dart',
-        'integration_test $platform: '
-            'integration_test/network_loss_acceptance_test.dart',
-        'integration_test $platform: integration_test/parts_test.dart',
-        'integration_test $platform: '
-            'integration_test/playback_acceptance_test.dart',
-        'integration_test $platform: integration_test/preload_test.dart',
-        'integration_test $platform: integration_test/queue_test.dart',
-        'integration_test $platform: integration_test/search_and_play_test.dart',
-        'integration_test $platform: integration_test/stream_duration_test.dart',
-        'integration_test $platform: integration_test/stream_refresh_test.dart',
-        'integration_test $platform: integration_test/youtube_stream_test.dart',
+      // 一種裝置一段，各拿各的鎖；Android 的計時測試另外一段，獨占。
+      for (final (platform, lock, before) in [
+        ('macos', 'macos', 'native tests macos'),
+        ('ios', 'ios', null),
+        ('android', 'android', null),
+        ('android', 'android alone', null),
+        ('windows', 'winpc', 'build windows'),
+      ]) ...[
+        'lock $lock',
+        ?before,
+        for (final test in [
+          'after_the_end',
+          'app',
+          'network_loss_acceptance',
+          'parts',
+          'playback_acceptance',
+          'preload',
+          'queue',
+          'search_and_play',
+          'stream_duration',
+          'stream_refresh',
+          'youtube_stream',
+        ])
+          if (platform != 'android' ||
+              (test == 'playback_acceptance') == (lock == 'android alone'))
+            'integration_test $platform: integration_test/${test}_test.dart',
+        'unlock $lock',
       ],
-      'unlock shared devices',
       'plugin bundles (esbuild)',
     ]);
   });

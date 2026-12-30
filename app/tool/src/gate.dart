@@ -6,6 +6,7 @@ import 'full_gate.dart';
 import 'plugin_bundle_gate.dart';
 import 'schema_gate.dart';
 import 'secret_scan_gate.dart';
+import 'shared_devices.dart';
 import 'steps.dart';
 
 /// `tool/check.dart` 的步驟（docs/development.md〈開發環境與閘門〉）。[quick] 時只有 quick 的步驟；完整版
@@ -55,8 +56,7 @@ List<CheckStep> gateSteps({
         integrationTests: integrationTestFiles(app),
         out: out,
         winpcLogs: Directory('${app.path}/build/winpc'),
-        deviceLock: DeviceLock.forRepo(app),
-        winpcLock: DeviceLock.forRepo(app, winpc: true),
+        locksFor: (devices) => SharedDevices.forRepo(app, devices),
         skipWindows: skipWindows,
       ),
       pluginBundleStep(app: app, shell: shell, out: out),
