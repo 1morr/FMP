@@ -31,6 +31,8 @@ export function textOf(text: Text | undefined): string | undefined {
  */
 const REASONS: [RegExp, PluginErrorCode][] = [
   [/\bbot\b|captcha|unusual traffic/, 'source_blocked'],
+  // 整個 session 被限流（yt-dlp `_video.py`），換一首也一樣。單獨的「稍後再試」不算。
+  [/\bcontent\b.*\bavailable\b.*try again later/, 'source_blocked'],
   [/\bprivate\b/, 'unavailable_private'],
   [/\bcopyright\b/, 'unavailable_copyright'],
   [/\b(country|countries|region|location)\b/, 'unavailable_region'],

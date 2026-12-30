@@ -383,6 +383,38 @@ void main() {
         null,
         isA<SourceBlocked>(),
       ),
+      // yt-dlp `_video.py` 記的句子：整個 session 被限流，最多一小時。
+      (
+        'a rate-limited session',
+        {
+          'status': 'UNPLAYABLE',
+          'reason': 'This content isn’t available, try again later.',
+        },
+        null,
+        isA<SourceBlocked>(),
+      ),
+      (
+        'a rate-limited session, said in two parts',
+        {
+          'status': 'ERROR',
+          'reason': 'Video unavailable',
+          'errorScreen': {
+            'playerErrorMessageRenderer': {
+              'subreason': runs(
+                "This content isn't available right now. Try again later",
+              ),
+            },
+          },
+        },
+        null,
+        isA<SourceBlocked>(),
+      ),
+      (
+        'content that is not available, without trying again',
+        {'status': 'ERROR', 'reason': 'This content isn’t available'},
+        null,
+        unavailable(UnavailableReason.other),
+      ),
       (
         'an error that only says to try again later',
         {
