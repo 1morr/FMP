@@ -293,6 +293,7 @@ String _line(PerfSample s) {
   return '  ${'${s['name']}'.padRight(15)} cpu ${n('cpu')}%  gpu ${n('gpu')}%  '
       '${n('fps')} fps  slow ${s['slow']}  over 8 ms ${s['over8']} of '
       '${s['frames']}  worst ${n('worst')} ms  '
+      'p95 build ${n('build')} raster ${n('raster')}  '
       'load ${s['load']}${s['drawn'] == true ? '' : '  (not drawn)'}'
       '${sampleProblem(s) == null ? '' : '  (${sampleProblem(s)})'}';
 }

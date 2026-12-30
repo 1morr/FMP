@@ -1,0 +1,13 @@
+{"check":"click settings in the side bar","ok":true,"saw":"/settings","scale":1.4}
+{"check":"click home in the side bar","ok":true,"saw":"/home","scale":1.4}
+{"check":"the right-click menu opens at the pointer","ok":true,"saw":"pointer (1496.0, 729.4), menu (1165.6, 343.7)–(1496.0, 729.4)","scale":1.4}
+{"check":"a click outside closes the menu","ok":true,"saw":"null","scale":1.4}
+{"check":"dragging a queue row two rows down moves it","ok":true,"saw":"[demo6, demo7, demo8, demo9, demo10] -> [demo7, demo8, demo6, demo9, demo10]","scale":1.4}
+{"check":"the queue panel follows the pointer by 60","ok":true,"saw":"448.0 -> 508.0","scale":1.4}
+{"check":"the input method is told where the caret is seen","ok":true,"saw":"told (height: 26.600000000000023, width: 2.799999999999997, x: 70.0, y: 103.0), seen (70.0, 103.0) (unscaled would be (50.0, 73.6))","scale":1.4}
+{"check":"dragging the progress to the middle seeks to the middle","ok":true,"saw":"[0:02:04.500000]","scale":1.4}
+{"check":"the volume slider ends where the bar ends","ok":true,"saw":"1178.4 / 1178.4","scale":1.4}
+{"check":"dragging the volume to a quarter sets a quarter","ok":true,"saw":"1.0 -> 0.25","scale":1.4}
+{"check":"a click on the bar opens the player","ok":true,"saw":"null","scale":1.4}
+{"check":"its collapse button closes it","ok":true,"saw":"null","scale":1.4}
+{"check":"double-clicking the top changes the window and changes it back","ok":true,"saw":"[1720.0x1000.0, 2560.0x1320.0, 1720.0x1000.0]","scale":1.4}

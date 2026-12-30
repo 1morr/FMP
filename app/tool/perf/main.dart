@@ -414,14 +414,18 @@ class _Run {
     for (final sample in samples) {
       final from = sample.remove('from')! as int;
       final to = sample.remove('to')! as int;
-      final own = [
+      final timed = [
         for (final f in frames)
           if (f.timestampInMicroseconds(ui.FramePhase.buildStart) case final at
               when at >= from && at < to)
-            math.max(
-              f.buildDuration.inMicroseconds,
-              f.rasterDuration.inMicroseconds,
-            ),
+            f,
+      ];
+      final own = [
+        for (final f in timed)
+          math.max(
+            f.buildDuration.inMicroseconds,
+            f.rasterDuration.inMicroseconds,
+          ),
       ];
       await _tell('sample', {
         ...sample,
@@ -431,9 +435,21 @@ class _Run {
         'fps': own.length * 1e6 / (to - from),
         'slow': own.where((micros) => micros > 16700).length,
         'over8': own.where((micros) => micros > 8000).length,
+        'build': _p95(timed, (f) => f.buildDuration),
+        'raster': _p95(timed, (f) => f.rasterDuration),
         'worst': own.fold(0, math.max) / 1000,
       });
     }
+  }
+
+  /// 95% 的格不超過幾毫秒。
+  static double _p95(
+    List<ui.FrameTiming> frames,
+    Duration Function(ui.FrameTiming frame) of,
+  ) {
+    if (frames.isEmpty) return 0;
+    final all = [for (final f in frames) of(f).inMicroseconds]..sort();
+    return all[(all.length * .95).floor()] / 1000;
   }
 
   /// 同一件事量 [_windows] 次，每次 1.5 秒。
