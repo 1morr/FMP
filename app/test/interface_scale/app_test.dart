@@ -1,4 +1,7 @@
 import 'package:flutter/foundation.dart';
+
+import 'dart:ui' as ui;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -222,6 +225,87 @@ void main() {
       expect(lights().last, trafficLightsOrigin);
       debugDefaultTargetPlatformOverride = null;
     });
+  });
+
+  /// 從引擎的入口送滑鼠事件：[at] 是視窗上的點，和系統給的一樣。
+  void mouse(
+    WidgetTester tester,
+    ui.PointerChange change,
+    Offset at, {
+    bool down = false,
+    double dx = 0,
+    double wheel = 0,
+  }) => tester.binding.platformDispatcher.onPointerDataPacket!(
+    ui.PointerDataPacket(
+      data: [
+        ui.PointerData(
+          viewId: tester.view.viewId,
+          change: change,
+          kind: ui.PointerDeviceKind.mouse,
+          signalKind: wheel == 0 ? null : ui.PointerSignalKind.scroll,
+          physicalX: at.dx,
+          physicalY: at.dy,
+          physicalDeltaX: dx,
+          scrollDeltaY: wheel,
+          buttons: down ? 1 : 0,
+        ),
+      ],
+    ),
+  );
+
+  testWidgets('the top still drags the window, and a double click zooms it', (
+    tester,
+  ) async {
+    await start(tester, const Size(2560, 1440));
+    List<String> methods() => [
+      for (final call in calls)
+        if (call.method != 'setTrafficLights') call.method,
+    ];
+    // 側欄頂端的空白處，紅綠燈右邊。放大前這一條到離頂 62，放大後更高。
+    const top = Offset(180, 66);
+    mouse(tester, ui.PointerChange.add, top);
+    for (var i = 0; i < 2; i++) {
+      mouse(tester, ui.PointerChange.down, top, down: true);
+      mouse(tester, ui.PointerChange.up, top);
+      await tester.pump(const Duration(milliseconds: 80));
+    }
+    expect(methods(), ['zoom']);
+    await tester.pump(const Duration(seconds: 1));
+
+    calls.clear();
+    mouse(tester, ui.PointerChange.down, top, down: true);
+    for (var x = 4.0; x <= 40; x += 4) {
+      final at = top + Offset(x, 0);
+      mouse(tester, ui.PointerChange.move, at, down: true, dx: 4);
+    }
+    mouse(tester, ui.PointerChange.up, top + const Offset(40, 0));
+    mouse(tester, ui.PointerChange.remove, top + const Offset(40, 0));
+    await tester.pumpAndSettle();
+    expect(methods(), ['startDrag']);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('the wheel scrolls a page as far as the hand moved it', (
+    tester,
+  ) async {
+    await start(
+      tester,
+      const Size(1200, 672),
+      saved: {'appearance.interfaceSize': '120'},
+    );
+    await openDestination(tester, Destination.settings);
+    await tester.pumpAndSettle();
+    final page = tester
+        .stateList<ScrollableState>(find.byType(Scrollable))
+        .firstWhere((s) => s.position.maxScrollExtent > 60);
+    final box = page.context.findRenderObject()! as RenderBox;
+    final at = box.localToGlobal(box.size.center(Offset.zero)) * scale(tester);
+    mouse(tester, ui.PointerChange.add, at);
+    mouse(tester, ui.PointerChange.hover, at, wheel: 60);
+    mouse(tester, ui.PointerChange.remove, at);
+    await tester.pumpAndSettle();
+    expect(page.position.pixels * scale(tester), closeTo(60, 1e-3));
+    debugDefaultTargetPlatformOverride = null;
   });
 
   testWidgets('Windows is told where the enlarged maximise button is', (

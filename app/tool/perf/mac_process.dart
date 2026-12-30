@@ -265,11 +265,13 @@ class MacWindow {
           clicks,
           type == MacMouse.leftDown || type == MacMouse.leftDragged ? 1 : 0,
         );
+    // 移動不經過視窗的分派：它看的是真正的游標在哪，直接給 Flutter 的 controller。
+    final moved = type == MacMouse.moved;
     _msgSend
         .cast<NativeFunction<Void Function(_Id, _Id, _Id)>>()
         .asFunction<void Function(_Id, _Id, _Id)>()(
-      _window,
-      _sel('sendEvent:'),
+      moved ? _object(_window, 'contentViewController') : _window,
+      _sel(moved ? 'mouseMoved:' : 'sendEvent:'),
       event,
     );
   }

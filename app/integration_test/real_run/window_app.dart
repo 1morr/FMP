@@ -212,6 +212,9 @@ Future<Uint8List> _cover(int i) async {
   return bytes!.buffer.asUint8List();
 }
 
+/// 畫面要求跳到哪裡過，依序記著。
+final seeks = <Duration>[];
+
 /// 狀態由情境直接換的播放：不碰音訊後端。
 class _FakePlayback extends Playback {
   @override
@@ -223,7 +226,7 @@ class _FakePlayback extends Playback {
   Future<void> playPause() async {}
 
   @override
-  Future<void> seek(Duration position) async {}
+  Future<void> seek(Duration position) async => seeks.add(position);
 
   @override
   void preloadNext(Track? track) {}
