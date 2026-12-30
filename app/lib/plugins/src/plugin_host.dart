@@ -312,8 +312,8 @@ class Plugin {
   }
 
   /// 插件能力 `recommendedPlaylists`：音源推薦的公開歌單，最多 [limit] 張，
-  /// id 重複的只留第一張；可以是空的。[limit] 小於 1 是程式錯誤，丟
-  /// [ArgumentError]。
+  /// id 重複的只留第一張；一張都沒有算解析失敗，不能當成抓到了。[limit] 小於 1
+  /// 是程式錯誤，丟 [ArgumentError]。
   Future<List<RemotePlaylist>> recommendedPlaylists({int limit = 30}) async {
     if (limit < 1) {
       throw ArgumentError.value(limit, 'limit', 'must be at least 1');
@@ -327,6 +327,7 @@ class Plugin {
         final playlist = _playlist(json as Map);
         playlists.putIfAbsent(playlist.ref, () => playlist);
       }
+      if (playlists.isEmpty) throw const FormatException('no playlists');
       return playlists.values.take(limit).toList();
     });
   }

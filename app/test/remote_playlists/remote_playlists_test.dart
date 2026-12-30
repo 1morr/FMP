@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -232,6 +233,25 @@ void main() {
       expect(asked, ['/one/list']);
       expect(logged(), isNot(contains('Playlist a')));
     });
+
+    test('an empty answer counts as a failure: the old ones stay, it is '
+        'logged, and the next visit asks again', () async {
+      respond['/one/list'] = () => list(['a']);
+      await show(open(['one']));
+      now = now.add(const Duration(hours: 25));
+      respond['/one/list'] = () => list([]);
+      final c = open(['one']);
+      final empty = await show(c);
+      expect(titles(empty), ['a']);
+      expect(empty.sources[0].error, isA<ParseFailure>());
+
+      asked.clear();
+      respond['/one/list'] = () => list(['b']);
+      expect(titles(await show(c)), ['b']);
+      expect(asked, ['/one/list']);
+      await log.close();
+      expect(logged(), contains('no playlists'));
+    });
   });
 
   group('reading a playlist', () {
@@ -380,6 +400,132 @@ void main() {
       expect(state.error, isA<NetworkError>());
     });
 
+    /// 一直給下一頁的音源；要了 1,000 次還沒停就斷線，測試才會結束。
+    void endless(String Function(int n) token, {int count = 1}) {
+      FakeResponse answer() => asked.length > 1000
+          ? const FakeResponse(503)
+          : page(
+              'p',
+              from: asked.length * count,
+              count: count,
+              total: asked.last.contains('?') ? null : 6,
+              next: token(asked.length),
+            );
+      respond = _Always(answer);
+    }
+
+    for (final (what, token, pages) in [
+      ('a new token every time', (int n) => 't$n', 200),
+      ('two tokens in turn', (int n) => n.isEven ? 'x' : 'y', 3),
+    ]) {
+      test('$what: reading on stops, incomplete and not saved', () async {
+        endless(token);
+        final c = open(['one']);
+        final reader = openPlaylist(c);
+        var state = await _once(c, p);
+        while (!state.atEnd && state.error == null) {
+          await reader.readMore();
+          state = c.read(remotePlaylistProvider(p));
+        }
+        expect(state.error, isNull);
+        expect(state.isIncomplete, isTrue);
+        expect(asked, hasLength(pages));
+
+        expect(await database.select(database.cachedPlaylists).get(), isEmpty);
+        await log.close();
+        expect(logged(), contains('stopped reading'));
+      });
+
+      test('$what: reading again in the background stops, keeps the old one, '
+          'and does not start over at the next visit', () async {
+        respond['/one/read/p'] = () => page('p', from: 0, count: 2, total: 2);
+        final first = open(['one']);
+        openPlaylist(first);
+        await settled(first);
+
+        now = now.add(const Duration(hours: 25));
+        asked.clear();
+        endless(token);
+        final c = open(['one']);
+        final subscription = c.listen(remotePlaylistProvider(p), (_, _) {});
+        final state = await settled(c);
+        expect(state.tracks, hasLength(2));
+        expect(state.error, isA<ParseFailure>());
+        expect(asked, hasLength(pages));
+
+        subscription.close();
+        await Future<void>.delayed(Duration.zero);
+        openPlaylist(c);
+        expect((await settled(c)).tracks, hasLength(2));
+        expect(asked, hasLength(pages));
+      });
+    }
+
+    test('a list of 5,000 is read whole', () async {
+      respond = _Always(() {
+        final n = asked.length;
+        return page(
+          'p',
+          from: (n - 1) * 100,
+          count: 100,
+          total: n == 1 ? 5000 : null,
+          next: n < 50 ? 't$n' : null,
+        );
+      });
+      final c = open(['one']);
+      final reader = openPlaylist(c);
+      var state = await _once(c, p);
+      while (!state.atEnd && state.error == null) {
+        await reader.readMore();
+        state = c.read(remotePlaylistProvider(p));
+      }
+      expect(state.tracks, hasLength(5000));
+      expect(state.isIncomplete, isFalse);
+    });
+
+    test('reading stops at 10,000 tracks', () async {
+      endless((n) => 't$n', count: 500);
+      final c = open(['one']);
+      final reader = openPlaylist(c);
+      var state = await _once(c, p);
+      while (!state.atEnd && state.error == null) {
+        await reader.readMore();
+        state = c.read(remotePlaylistProvider(p));
+      }
+      expect(state.tracks, hasLength(10000));
+    });
+
+    test('opening and closing it quickly asks once', () async {
+      final answer = Completer<FakeResponse>();
+      respond['/one/read/p'] = () => answer.future;
+      final c = open(['one']);
+      for (var i = 0; i < 5; i++) {
+        final subscription = c.listen(remotePlaylistProvider(p), (_, _) {});
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        subscription.close();
+        await Future<void>.delayed(Duration.zero);
+      }
+      openPlaylist(c);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      answer.complete(page('p', from: 0, count: 2, total: 2));
+      expect((await settled(c)).tracks, hasLength(2));
+      expect(asked, hasLength(1));
+    });
+
+    test('saving clears tracks whose playlist is gone', () async {
+      respond['/one/read/p'] = () => page('p', from: 0, count: 2, total: 2);
+      final c = open(['one']);
+      openPlaylist(c);
+      await settled(c);
+      await database.customStatement('DELETE FROM cached_playlists');
+      const q = RemotePlaylistRef(pluginId: 'one', playlistId: 'q');
+      respond['/one/read/q'] = () => page('q', from: 0, count: 1, total: 1);
+      openPlaylist(c, q);
+      await settled(c, q);
+      final left = await database.select(database.cachedPlaylistTracks).get();
+      expect(left.map((t) => t.playlistId), ['q']);
+    });
+
     test('a saved one that lost tracks is read again', () async {
       respond['/one/read/p'] = () => page('p', from: 0, count: 2, total: 2);
       final first = open(['one']);
@@ -442,4 +588,23 @@ Future<RemotePlaylistState> _once(
     await Future<void>.delayed(const Duration(milliseconds: 1));
   }
   return c.read(remotePlaylistProvider(ref));
+}
+
+/// 不管要什麼都回同一個來源的答案。
+class _Always extends MapBase<String, FutureOr<FakeResponse> Function()> {
+  _Always(this._answer);
+
+  final FakeResponse Function() _answer;
+
+  @override
+  FutureOr<FakeResponse> Function() operator [](Object? key) => _answer;
+  @override
+  void operator []=(String key, FutureOr<FakeResponse> Function() value) =>
+      throw UnsupportedError('fixed');
+  @override
+  void clear() {}
+  @override
+  Iterable<String> get keys => const [];
+  @override
+  FutureOr<FakeResponse> Function()? remove(Object? key) => null;
 }

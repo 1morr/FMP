@@ -941,6 +941,97 @@ void main() {
       expect(page.nextPageToken, isNull);
     });
 
+    test('reads the header of an official playlist', () async {
+      respond = (_, _) => FakeResponse.json({
+        'header': {
+          'playlistHeaderRenderer': {
+            'title': {'simpleText': 'Official Mix'},
+            'numVideosText': {
+              'runs': [
+                {'text': '2'},
+                {'text': ' videos'},
+              ],
+            },
+            'ownerText': runs('YouTube Music'),
+            'descriptionText': {'simpleText': 'About it'},
+            'viewCountText': {'simpleText': 'No views'},
+          },
+        },
+        'onResponseReceivedActions': [
+          {
+            'appendContinuationItemsAction': {
+              'continuationItems': videos(0, 2),
+            },
+          },
+        ],
+      });
+      final page = await youtube().readPlaylist(playlist);
+      expect(page.playlist!.title, 'Official Mix');
+      expect(page.playlist!.author, 'YouTube Music');
+      expect(page.playlist!.description, 'About it');
+      expect(page.playlist!.trackCount, 2);
+      // 官方歌單一律寫 No views，不是真的沒人聽。
+      expect(page.playlist!.playCount, isNull);
+    });
+
+    test('the next page of an official playlist repeats this one: only the '
+        'new videos count, also after the engine restarted', () async {
+      const official = RemotePlaylistRef(
+        pluginId: 'youtube',
+        playlistId: 'RDCLAKmadeup',
+      );
+      respond = (_, body) => body.containsKey('continuation')
+          ? FakeResponse.json({
+              'onResponseReceivedActions': [
+                {
+                  'appendContinuationItemsAction': {
+                    'continuationItems': videos(1, 100),
+                  },
+                },
+              ],
+            })
+          : firstPage('101 videos', [...videos(0, 100), next('T')]);
+      final first = await youtube().readPlaylist(official);
+      final restarted = PluginHost(
+        bundles: [
+          PluginBundle(
+            manifest: File('plugins/youtube/manifest.json').readAsStringSync(),
+            code: File('plugins/youtube/dist/plugin.js').readAsStringSync(),
+          ),
+        ],
+        log: log,
+        httpAdapter: http,
+      );
+      addTearDown(restarted.close);
+      final second = await restarted.plugins.single.readPlaylist(
+        official,
+        pageToken: first.nextPageToken,
+      );
+      expect(second.tracks.map((t) => t.title), ['Video 100']);
+      expect(second.unavailableCount, 0);
+      expect(second.nextPageToken, isNull);
+    });
+
+    test('the same token again is a failure, not another page', () async {
+      respond = (_, body) => body.containsKey('continuation')
+          ? FakeResponse.json({
+              'onResponseReceivedActions': [
+                {
+                  'appendContinuationItemsAction': {
+                    'continuationItems': [...videos(100, 100), next('T')],
+                  },
+                },
+              ],
+            })
+          : firstPage('', [...videos(0, 100), next('T')]);
+      final first = await youtube().readPlaylist(playlist);
+      expect(first.playlist!.trackCount, isNull);
+      await expectLater(
+        youtube().readPlaylist(playlist, pageToken: first.nextPageToken),
+        throwsA(isA<ParseFailure>()),
+      );
+    });
+
     test('a playlist that does not exist is not found', () async {
       respond = (_, _) => FakeResponse.json({
         'alerts': [
@@ -964,6 +1055,94 @@ void main() {
         youtube().readPlaylist(playlist),
         throwsA(isA<ParseFailure>()),
       );
+      await expectLater(
+        youtube().recommendedPlaylists(),
+        throwsA(isA<ParseFailure>()),
+      );
+    });
+  });
+
+  group('recommendedPlaylists', () {
+    Object card(
+      String id,
+      String title, {
+      String subtitle = 'Someone • 1K views',
+      String cover = 'https://yt3.ggpht.com/c',
+    }) => {
+      'musicTwoRowItemRenderer': {
+        'title': runs(title),
+        'subtitle': runs(subtitle),
+        'navigationEndpoint': {
+          'browseEndpoint': {'browseId': id},
+        },
+        'thumbnailRenderer': {
+          'musicThumbnailRenderer': {
+            'thumbnail': {
+              'thumbnails': [
+                {'url': '$cover=s192'},
+                {'url': '$cover=s576'},
+              ],
+            },
+          },
+        },
+      },
+    };
+    void home(List<Object> cards) => respond = (_, _) => FakeResponse.json({
+      'contents': {
+        'singleColumnBrowseResultsRenderer': {
+          'tabs': [
+            {
+              'tabRenderer': {
+                'content': {
+                  'sectionListRenderer': {
+                    'contents': [
+                      {
+                        'musicCarouselShelfRenderer': {'contents': cards},
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    test(
+      'takes user playlists and official ones, not radios or albums',
+      () async {
+        home([
+          card('VLPLuser', 'By a user'),
+          card('VLRDCLAKofficial', 'Official', subtitle: 'Artist A, Artist B'),
+          card('VLRDAMPLradio', 'Radio'),
+          card('MPREalbum', 'Album'),
+        ]);
+        final [user, official] = await youtube().recommendedPlaylists();
+        expect(user.ref.playlistId, 'PLuser');
+        expect(user.author, 'Someone');
+        expect(user.playCount, 1000);
+        expect(official.ref.playlistId, 'RDCLAKofficial');
+        // 官方歌單的副標是裡面有誰的歌，不是建立者。
+        expect(official.author, 'YouTube Music');
+        expect(official.description, 'Artist A, Artist B');
+      },
+    );
+
+    test('a broken one is left out, the others stay', () async {
+      home([
+        card('VLPLblank', '  '),
+        card('VLPLcover', 'Bad cover', cover: '//a/b'),
+        card('VLPLlong${'g' * 300}', 'Bad id'),
+        card('VLPLgood', 'Good'),
+      ]);
+      final playlists = await youtube().recommendedPlaylists();
+      expect(playlists.map((p) => p.title), ['Bad cover', 'Good']);
+      expect(playlists.first.coverUrl, isNull);
+    });
+
+    test('no playlists at all is a parse failure', () async {
+      home([card('MPREalbum', 'Album')]);
       await expectLater(
         youtube().recommendedPlaylists(),
         throwsA(isA<ParseFailure>()),

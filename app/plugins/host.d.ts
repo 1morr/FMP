@@ -274,7 +274,7 @@ interface RecommendedPlaylistsRequest {
 }
 
 interface RecommendedPlaylistsResponse {
-  /** 依音源的順序。給多了宿主只取前 `limit` 張，id 重複的只留第一張；可以是空的。 */
+  /** 依音源的順序。給多了宿主只取前 `limit` 張，id 重複的只留第一張。空的算解析失敗。 */
   playlists: PluginPlaylist[];
 }
 

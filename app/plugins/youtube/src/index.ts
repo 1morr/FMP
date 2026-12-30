@@ -341,7 +341,7 @@ export async function charts({ limit }: ChartsRequest): Promise<ChartsResponse> 
   return { tracks: tracksOf(playlistVideos(list).videos, lockupTrack).slice(0, limit) };
 }
 
-/** YouTube Music 首頁的公開播放清單；內容依網路位置變，匿名約 6 張（事實 F42）。 */
+/** YouTube Music 首頁的公開播放清單；有哪些依網路位置與每次請求變（事實 F42）。 */
 export async function recommendedPlaylists({
   limit,
 }: RecommendedPlaylistsRequest): Promise<RecommendedPlaylistsResponse> {
@@ -355,28 +355,44 @@ export async function recommendedPlaylists({
   const playlists = sections
     .flatMap((s) => s?.musicCarouselShelfRenderer?.contents ?? [])
     .flatMap((c) => homePlaylist(c?.musicTwoRowItemRenderer) ?? []);
+  if (playlists.length === 0) {
+    throw new PluginError(
+      'parse_failure',
+      `no playlists in the ${sections.length} sections of the home page`,
+    );
+  }
   return { playlists: playlists.slice(0, limit) };
 }
 
-/** 專輯、合輯電台與讀不懂的是 undefined。 */
+/** YouTube 官方編的歌單。其他 `RD` 開頭的是電台，不收。 */
+const OFFICIAL = 'RDCLAK';
+
+/** 專輯、電台與讀不懂的是 undefined：一張壞的不拖累其他的。 */
 function homePlaylist(item: TwoRowItem | undefined): PluginPlaylist | undefined {
   const browseId = item?.navigationEndpoint?.browseEndpoint?.browseId;
-  const title = textOf(item?.title);
-  if (typeof browseId !== 'string' || !browseId.startsWith('VLPL') || !title) {
+  const title = textOf(item?.title)?.trim();
+  if (typeof browseId !== 'string' || !/^VL(PL|RDCLAK)/.test(browseId) || !title) {
     return undefined;
   }
   const id = browseId.slice(2);
-  // 「<建立者> • 558K views」；首數這裡沒有。
-  const parts = (textOf(item?.subtitle) ?? '').split(' • ');
+  if (!PLAYLIST_ID.test(id)) return undefined;
+  const official = id.startsWith(OFFICIAL);
+  // 使用者的是「<建立者> • 558K views」，官方的是裡面有誰的歌。首數這裡沒有。
+  const subtitle = textOf(item?.subtitle) ?? '';
+  const parts = official ? [] : subtitle.split(' • ');
   const covers = (
     item?.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails ?? []
   )
     .map((t) => t?.url)
-    .filter((url) => typeof url === 'string');
+    .filter((url) => typeof url === 'string')
+    .filter((url) => /^https?:\/\/[^/]/.test(url));
   return {
     id,
     title,
-    author: parts.find((part) => part !== '' && parseViews(part) === undefined),
+    author: official
+      ? 'YouTube Music'
+      : parts.find((part) => part !== '' && parseViews(part) === undefined),
+    description: official ? subtitle : undefined,
     coverUrl: covers[0],
     coverLargeUrl: covers.at(-1),
     playCount: parts.map(parseViews).find((views) => views !== undefined),
@@ -391,10 +407,16 @@ function playlistUrl(id: string): string {
 const PLAYLIST_ID = /^[\w-]{2,64}$/;
 
 /**
- * 權杖是「<已經算過幾首>/<標示幾首>/<YouTube 的權杖>」。沒滿一頁的清單也給下一頁，
- * 打開是推薦的架子（事實 F43）：數夠了就不問。
+ * 權杖是「<已經算過幾首>/<標示幾首>/<讀過的影片 id>/<YouTube 的權杖>」。沒滿一頁的
+ * 清單也給下一頁，打開是推薦的架子（事實 F43）：數夠了就不問。
+ *
+ * 讀過的 id 只有官方歌單帶：它的下一頁會重複前面的（事實 F43）。使用者的清單可能真的
+ * 放兩次同一支，不能去掉。
  */
-const PAGE_TOKEN = /^(\d+)\/(\d*)\/(.+)$/s;
+const PAGE_TOKEN = /^(\d+)\/(\d*)\/([\w-]*)\/(.+)$/s;
+
+/** 權杖最長 16384 個字元，一個 id 11 個；官方歌單看過的是一兩百首。 */
+const KEPT_IDS = 1200;
 
 export async function readPlaylist({
   playlistId,
@@ -410,9 +432,15 @@ export async function readPlaylist({
   const page = (await innerTube(
     WEB,
     'browse',
-    token ? { continuation: token[3] } : { browseId: `VL${playlistId}` },
+    token ? { continuation: token[4] } : { browseId: `VL${playlistId}` },
   )) as PlaylistPage;
-  const { videos, next } = playlistVideos(page);
+  const { videos: given, next } = playlistVideos(page);
+  if (next !== undefined && next === token?.[4]) {
+    throw new PluginError('parse_failure', 'the next page is this page again');
+  }
+  const official = playlistId.startsWith(OFFICIAL);
+  const read: string[] = token?.[3]?.match(/.{11}/g) ?? [];
+  const videos = official ? given.filter((v) => !read.includes(v.contentId as string)) : given;
   const tracks = tracksOf(videos, lockupTrack);
   const unavailableCount = videos.length - tracks.length + hiddenVideos(page);
   const playlist = token
@@ -421,11 +449,12 @@ export async function readPlaylist({
   const total = token ? (token[2] ? Number(token[2]) : undefined) : playlist?.trackCount;
   const counted = Number(token?.[1] ?? 0) + tracks.length + unavailableCount;
   const more = next !== undefined && videos.length > 0 && counted < (total ?? Infinity);
+  const ids = official ? [...read, ...tracks.map((t) => t.id)].slice(-KEPT_IDS).join('') : '';
   return {
     playlist,
     tracks,
     unavailableCount,
-    nextPageToken: more ? `${counted}/${total ?? ''}/${next}` : undefined,
+    nextPageToken: more ? `${counted}/${total ?? ''}/${ids}/${next}` : undefined,
   };
 }
 
@@ -435,6 +464,13 @@ interface PlaylistPage {
     appendContinuationItemsAction?: { continuationItems?: BrowseSection[] };
   }[];
   header?: {
+    /** 官方歌單的標頭。 */
+    playlistHeaderRenderer?: {
+      title?: Text;
+      ownerText?: Text;
+      descriptionText?: Text;
+      numVideosText?: Text;
+    };
     pageHeaderRenderer?: {
       content?: {
         pageHeaderViewModel?: {
@@ -508,7 +544,8 @@ function playlistHeader(
   firstVideo: unknown,
 ): PluginPlaylist {
   const header = page.header?.pageHeaderRenderer?.content?.pageHeaderViewModel;
-  const title = header?.title?.dynamicTextViewModel?.text?.content;
+  const official = page.header?.playlistHeaderRenderer;
+  const title = header?.title?.dynamicTextViewModel?.text?.content ?? textOf(official?.title);
   if (typeof title !== 'string' || title === '') {
     // 不存在與私人的都沒有標頭，只有一句錯誤。
     const error = (page.alerts ?? []).some((a) => a?.alertRenderer?.type === 'ERROR');
@@ -522,17 +559,22 @@ function playlistHeader(
     .map((part) => part?.avatarStack?.avatarStackViewModel?.text?.content ?? part?.text?.content)
     .filter((text) => typeof text === 'string');
   const description =
-    header?.description?.descriptionPreviewViewModel?.description?.content;
+    header?.description?.descriptionPreviewViewModel?.description?.content ??
+    textOf(official?.descriptionText);
   const cover = typeof firstVideo === 'string' && VIDEO_ID.test(firstVideo);
   return {
     id,
     title,
-    author: parts.find((part) => part.startsWith('by '))?.slice(3),
+    author:
+      parts.find((part) => part.startsWith('by '))?.slice(3) ?? textOf(official?.ownerText),
     description: typeof description === 'string' ? description : undefined,
     // YouTube 自己也是拿第一支影片當封面；回應裡的網址帶簽名，不用。
     coverUrl: cover ? `https://i.ytimg.com/vi/${firstVideo}/mqdefault.jpg` : undefined,
     coverLargeUrl: cover ? `https://i.ytimg.com/vi/${firstVideo}/hq720.jpg` : undefined,
-    trackCount: parts.map(parseVideoCount).find((n) => n !== undefined),
+    trackCount: [...parts, textOf(official?.numVideosText) ?? '']
+      .map(parseVideoCount)
+      .find((n) => n !== undefined),
+    // 官方歌單一律寫「No views」，不給。
     playCount: parts.map(parseViews).find((n) => n !== undefined),
     url: playlistUrl(id),
   };

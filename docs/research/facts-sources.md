@@ -74,9 +74,14 @@
 - **F39** `FEmusic_charts` 的影片榜那一排有三張清單；第一張 `VLPL` 開頭的是每日的音樂影片榜，用 WEB 的 `browse` 打開有 100 首（`lockupViewModel`）。前 12 首的 `hq720.jpg` 都在。 出處：[`docs/evidence/080/facts-draft.md`](../evidence/080/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
 - **F40** 封面 `i.ytimg.com/vi/<id>/mqdefault.jpg` 是 320×180、`hq720.jpg` 是 1280×720，不必帶回應裡的 `sqp`、`rs` 參數。太舊的影片沒有 `hq720`。 出處：[`docs/evidence/080/facts-draft.md`](../evidence/080/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
 
-- **F42** YouTube Music 首頁 `FEmusic_home`（WEB_REMIX 的 `browse`，匿名）回一排 20 首歌與一排 6 張使用者建的公開播放清單（`musicTwoRowItemRenderer`，id 是 `VLPL…`）；清單附觀看數，沒有首數。內容隨網路位置變，看得出人在哪一帶，不能原樣放進 repo。`continuations` 的權杖放在請求內容的 `continuation` 再問一次，回的是沒有區塊的空頁；別的帶法沒試。出處：匿名實測。可信度：2026-12-30，一個網路位置。
+- **F42** YouTube Music 首頁 `FEmusic_home`（WEB_REMIX 的 `browse`，匿名）回一排 20 首歌與一排歌單（`musicTwoRowItemRenderer`）。那一排每次請求可能不同，2026-12-30 看過三次：
+  - 6 張使用者建的，id 是 `VLPL…`，副標是「建立者 • 觀看數」。
+  - 兩次各 10 張 YouTube 官方的，id 是 `VLRDCLAK…`，主題不同，副標是裡面有誰的歌。
+
+  三次都有歌單，沒遇過真的空的；只認 `VLPL` 時後兩次會是 0 張。都沒有首數。內容隨網路位置變，看得出人在哪一帶，不能原樣放進 repo。`continuations` 的權杖放在請求內容的 `continuation` 再問一次，回的是沒有區塊的空頁；別的帶法沒試。出處：匿名實測。可信度：2026-12-30 同一天三次，一個網路位置。
 - **F43** 用 WEB 的 `browse` 開公開播放清單，一頁最多 100 支。標 182 支的那張：第一頁 100，第二頁 82，沒有重複。下一頁的權杖在 `continuationItemViewModel`（搜尋的是 `continuationItemRenderer`）：滿 100 支時和影片放在同一個 `itemSectionRenderer`，沒滿時在它外面，第二頁的影片直接放在 `onResponseReceivedActions[].appendContinuationItemsAction.continuationItems`。
   - 標頭的「N videos」含看不到的影片：標 61 的給 54 支，`alerts` 寫「7 unavailable videos are hidden」；標 81 的給 78 支、寫 3 支。
+  - 官方歌單（`RDCLAK…`）同一支端點也打得開，但標頭是 `playlistHeaderRenderer`，觀看數一律寫「No views」。它的下一頁會重複前面的：標 101 首的，第二頁 100 首裡 99 首是第一頁有的，去掉重複正好 101。只看過這一張。
   - 不存在的清單回 200，沒有標頭，`alerts` 是 `ERROR`「The playlist does not exist.」。
   - 沒滿一頁的清單也給下一頁的權杖，打開是推薦的架子，不是影片；要看首數夠了沒，不能只看有沒有權杖。
 

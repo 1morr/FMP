@@ -7,8 +7,14 @@ import 'package:fmp/data/database.dart' show describeDatabaseError;
 import 'package:fmp/data/remote_playlist_store.dart';
 import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/domain/track.dart';
-import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/remote_playlists/src/source_access.dart';
+
+/// 一張歌單最多讀幾首（連聽不到的）、幾頁：音源一直給下一頁時要停得下來。
+///
+/// YouTube 一張最多 5,000 首，多數音樂服務是 10,000，所以放得下真的歌單。讀 10,000
+/// 首，網易雲要 50 頁、YouTube 要 100 頁；頁數留一倍，給每頁都沒滿的。
+const maxPlaylistTracks = 10000;
+const maxPlaylistPages = 200;
 
 /// 打開的一張遠端歌單，讀到哪算哪。
 class RemotePlaylistState {
@@ -17,6 +23,7 @@ class RemotePlaylistState {
     this.tracks = const [],
     this.unavailableCount = 0,
     this.atEnd = false,
+    this.stoppedEarly = false,
     this.loading = false,
     this.error,
     this.fetchedAt,
@@ -31,8 +38,11 @@ class RemotePlaylistState {
   /// 讀過的頁裡聽不到的首數。
   final int unavailableCount;
 
-  /// 沒有下一頁了。
+  /// 不會再有下一頁：讀完了，或 [stoppedEarly]。
   final bool atEnd;
+
+  /// 音源說還有，但到了上限或沒有前進，不再往下讀。
+  final bool stoppedEarly;
   final bool loading;
 
   /// 最近一次讀失敗的原因；讀到的照樣留著。
@@ -48,12 +58,16 @@ class RemotePlaylistState {
       playlist?.trackCount != null &&
       tracks.length + unavailableCount != playlist!.trackCount;
 
+  /// 沒有讀到整張，畫面不能說這就是全部。
+  bool get isIncomplete => stoppedEarly || countMismatch;
+
   RemotePlaylistState _copyWith({bool? loading, AppError? Function()? error}) =>
       RemotePlaylistState(
         playlist: playlist,
         tracks: tracks,
         unavailableCount: unavailableCount,
         atEnd: atEnd,
+        stoppedEarly: stoppedEarly,
         loading: loading ?? this.loading,
         error: error == null ? this.error : error(),
         fetchedAt: fetchedAt,
@@ -73,6 +87,9 @@ class RemotePlaylistReader extends Notifier<RemotePlaylistState> {
   final RemotePlaylistRef _ref;
 
   String? _next;
+
+  /// 這一輪從第一頁起用過的權杖（第一頁是 null），個數就是頁數。
+  final _asked = <String?>{};
   Future<void>? _reading;
 
   @override
@@ -96,7 +113,9 @@ class RemotePlaylistReader extends Notifier<RemotePlaylistState> {
     }
     if (!ref.mounted) return;
     if (saved == null) return _readPage(byUser: false);
-    final stale = now.difference(saved.fetchedAt) > remotePlaylistStaleAfter;
+    final stale =
+        now.difference(saved.fetchedAt) > remotePlaylistStaleAfter &&
+        ref.read(playlistPagesProvider).mayReread(_ref, now);
     state = RemotePlaylistState(
       playlist: saved.playlist,
       tracks: saved.tracks,
@@ -138,7 +157,7 @@ class RemotePlaylistReader extends Notifier<RemotePlaylistState> {
     }
     if (!ref.mounted) return;
     state = read;
-    if (read.atEnd) await _finish(read);
+    if (read.atEnd && !read.stoppedEarly) await _finish(read);
   }
 
   Future<void> _reread({required bool byUser}) async {
@@ -155,6 +174,17 @@ class RemotePlaylistReader extends Notifier<RemotePlaylistState> {
       state = state._copyWith(loading: false, error: () => error);
       return;
     }
+    if (read.stoppedEarly) {
+      // 手上那份是讀完的，不拿沒讀完的換掉它；也不要每次打開都再讀到上限。
+      ref
+          .read(playlistPagesProvider)
+          .gaveUp(_ref, ref.read(remotePlaylistsClockProvider)());
+      state = state._copyWith(
+        loading: false,
+        error: () => const ParseFailure(),
+      );
+      return;
+    }
     state = read;
     await _finish(read);
   }
@@ -165,30 +195,39 @@ class RemotePlaylistReader extends Notifier<RemotePlaylistState> {
     required bool byUser,
   }) async {
     final token = _next;
-    final page = await ref.read(sourceAccessProvider).run(
-      _ref.pluginId,
-      () async {
-        final host = await ref.read(pluginHostProvider.future);
-        final plugin = host.plugins
-            .where((p) => p.manifest.id == _ref.pluginId)
-            .firstOrNull;
-        if (plugin == null) throw const Unsupported();
-        return plugin.readPlaylist(_ref, pageToken: token);
-      },
-      byUser: byUser,
-    );
-    // 同一個權杖或空的一頁再問也不會前進，當成讀完；首數對不對另外算。
+    if (token == null) _asked.clear();
+    final page = await ref
+        .read(playlistPagesProvider)
+        .read(_ref, token, byUser: byUser);
+    _asked.add(token);
+    final unavailable = before.unavailableCount + page.unavailableCount;
+    final tracks = [...before.tracks, ...page.tracks];
     final next = page.nextPageToken;
-    final stuck =
-        next == token || (page.tracks.isEmpty && page.unavailableCount == 0);
-    _next = stuck ? null : next;
+    // 給過的權杖或空的一頁，再問也不會前進。
+    final stoppedEarly =
+        next != null &&
+        (_asked.contains(next) ||
+            (page.tracks.isEmpty && page.unavailableCount == 0) ||
+            _asked.length >= maxPlaylistPages ||
+            tracks.length + unavailable >= maxPlaylistTracks);
+    if (stoppedEarly && ref.mounted) {
+      ref
+          .read(logProvider)
+          .warning(
+            'playlist $_ref: stopped reading after ${_asked.length} pages, '
+            '${tracks.length} tracks and $unavailable unavailable; '
+            'the source says there is more',
+          );
+    }
+    _next = stoppedEarly ? null : next;
     final atEnd = _next == null;
     return RemotePlaylistState(
       playlist: page.playlist ?? before.playlist,
-      tracks: List.unmodifiable([...before.tracks, ...page.tracks]),
-      unavailableCount: before.unavailableCount + page.unavailableCount,
+      tracks: List.unmodifiable(tracks),
+      unavailableCount: unavailable,
       atEnd: atEnd,
-      fetchedAt: atEnd && ref.mounted
+      stoppedEarly: stoppedEarly,
+      fetchedAt: atEnd && !stoppedEarly && ref.mounted
           ? ref.read(remotePlaylistsClockProvider)()
           : null,
     );

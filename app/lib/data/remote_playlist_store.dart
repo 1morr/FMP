@@ -127,29 +127,34 @@ class RemotePlaylistStore {
                 'opened_at': Variable(openedAt.millisecondsSinceEpoch),
               }),
             );
-        await _database.batch(
-          (batch) => batch.insertAll(_database.cachedPlaylistTracks, [
-            for (final (position, track) in contents.tracks.indexed)
-              RawValuesInsertable<CachedPlaylistTrackRow>({
-                ...trackColumnValues(track),
-                'playlist_id': Variable(playlistId),
-                'position': Variable(position),
-              }),
-          ]),
-        );
-        final old = await _database
-            .customSelect(
-              'SELECT plugin_id, playlist_id FROM cached_playlists '
-              'ORDER BY opened_at DESC LIMIT -1 OFFSET ?',
-              variables: [Variable(keep)],
-            )
-            .get();
-        for (final row in old) {
-          await _delete(
-            row.read<String>('plugin_id'),
-            row.read<String>('playlist_id'),
+        // 組列在主 isolate：分段做，中間讓畫面畫得到下一格。
+        const chunk = 250;
+        for (var from = 0; from < contents.tracks.length; from += chunk) {
+          await Future<void>.delayed(Duration.zero);
+          await _database.batch(
+            (batch) => batch.insertAll(_database.cachedPlaylistTracks, [
+              for (final (i, track)
+                  in contents.tracks.skip(from).take(chunk).indexed)
+                RawValuesInsertable<CachedPlaylistTrackRow>({
+                  ...trackColumnValues(track),
+                  'playlist_id': Variable(playlistId),
+                  'position': Variable(from + i),
+                }),
+            ]),
           );
         }
+        await _database.customStatement(
+          'DELETE FROM cached_playlists WHERE rowid IN ('
+          'SELECT rowid FROM cached_playlists '
+          'ORDER BY opened_at DESC LIMIT -1 OFFSET ?)',
+          [keep],
+        );
+        await _database.customStatement(
+          'DELETE FROM cached_playlist_tracks WHERE NOT EXISTS ('
+          'SELECT 1 FROM cached_playlists p '
+          'WHERE p.plugin_id = cached_playlist_tracks.plugin_id '
+          'AND p.playlist_id = cached_playlist_tracks.playlist_id)',
+        );
       });
 
   Future<void> _delete(String pluginId, String playlistId) async {

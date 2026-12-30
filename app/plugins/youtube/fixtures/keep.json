@@ -52,6 +52,14 @@
     "contents.singleColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.musicCarouselShelfRenderer.contents.musicTwoRowItemRenderer.thumbnailRenderer.musicThumbnailRenderer.thumbnail.thumbnails.url"
   ],
   "readPlaylist": [
+    "header.playlistHeaderRenderer.title.simpleText",
+    "header.playlistHeaderRenderer.title.runs.text",
+    "header.playlistHeaderRenderer.ownerText.simpleText",
+    "header.playlistHeaderRenderer.ownerText.runs.text",
+    "header.playlistHeaderRenderer.descriptionText.simpleText",
+    "header.playlistHeaderRenderer.descriptionText.runs.text",
+    "header.playlistHeaderRenderer.numVideosText.simpleText",
+    "header.playlistHeaderRenderer.numVideosText.runs.text",
     "header.pageHeaderRenderer.content.pageHeaderViewModel.title.dynamicTextViewModel.text.content",
     "header.pageHeaderRenderer.content.pageHeaderViewModel.description.descriptionPreviewViewModel.description.content",
     "header.pageHeaderRenderer.content.pageHeaderViewModel.metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content",

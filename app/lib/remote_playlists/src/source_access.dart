@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
+import 'package:fmp/domain/remote_playlist.dart';
+import 'package:fmp/plugins/plugins.dart';
 
 /// 現在幾點；快取多舊、限流停到什麼時候看它。測試換成假的時鐘。
 final remotePlaylistsClockProvider = Provider<DateTime Function()>(
@@ -62,4 +64,43 @@ class SourceAccess {
       throw const ParseFailure();
     }
   }
+}
+
+final playlistPagesProvider = Provider<PlaylistPages>(PlaylistPages.new);
+
+/// 向插件要歌單的一頁。不跟著畫面關掉：關了馬上再打開同一張，接著等原來那個請求。
+class PlaylistPages {
+  PlaylistPages(this._ref);
+
+  final Ref _ref;
+  final _inFlight =
+      <(RemotePlaylistRef, String?), Future<RemotePlaylistPage>>{};
+
+  /// 重讀到上限還沒完的歌單，在這之前不自動重讀。
+  final _rereadAfter = <RemotePlaylistRef, DateTime>{};
+
+  Future<RemotePlaylistPage> read(
+    RemotePlaylistRef playlist,
+    String? token, {
+    required bool byUser,
+  }) => _inFlight[(playlist, token)] ??= _ref
+      .read(sourceAccessProvider)
+      .run(playlist.pluginId, () async {
+        final host = await _ref.read(pluginHostProvider.future);
+        final plugin = host.plugins
+            .where((p) => p.manifest.id == playlist.pluginId)
+            .firstOrNull;
+        if (plugin == null) throw const Unsupported();
+        return plugin.readPlaylist(playlist, pageToken: token);
+      }, byUser: byUser)
+      .whenComplete(() {
+        // 不能回傳 remove 的結果：那就是這個 Future，會等自己。
+        _inFlight.remove((playlist, token));
+      });
+
+  bool mayReread(RemotePlaylistRef playlist, DateTime now) =>
+      !(_rereadAfter[playlist]?.isAfter(now) ?? false);
+
+  void gaveUp(RemotePlaylistRef playlist, DateTime now) =>
+      _rereadAfter[playlist] = now.add(remotePlaylistStaleAfter);
 }
