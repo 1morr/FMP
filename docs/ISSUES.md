@@ -384,6 +384,8 @@ macOS 的可用高度小於 560（視窗最小高度）才會遇到，例如 128
 
 App 會以為是這首有問題，不再先準備它，輪到它才重新問；播得了，只是空檔變長。應該看問的當下有沒有網路，位置在 `app/lib/playback/playback.dart` 的 `_resolveNext`。重現：`waiting_test` 的「is tried again when only the network was missing」把 `answerAfter` 設成 200 毫秒。本來就有，票 080 發現；和第 48 條是同一段。
 
+問的途中斷網也會：第二次問到了，結果被丟掉（票 084 查到）。
+
 ## 57: 三條單元測試的時限太短，電腦很忙時會紅
 - status: open
 - from: agent
@@ -395,3 +397,33 @@ App 會以為是這首有問題，不再先準備它，輪到它才重新問；�
 - from: agent
 
 應該停住並提示。沒見過真的這樣回。位置在 `app/plugins/youtube/src/playability.ts`，把 `.*` 改成 `[\s\S]*`。
+
+## 59: 佇列播完停著，播放器這時出錯，會自己重開並出聲
+- status: open
+- from: agent
+
+票 084 的組合測試測出，只在假的播放器上重現。和決定 0151（播完就安靜）不合。位置：`playback.dart` 的 `_onBroken`，播完後 `_wantsToPlay` 還是真。
+
+## 60: 斷網時連按兩次下一首，畫面是第三首，出聲的是第二首
+- status: open
+- from: agent
+
+票 084 的組合測試測出，只在假的播放器上重現。下一首已準備好時才會，約 3 到 4 秒；有網路時只有取得網址那一下。位置：`playback.dart` 的 `_silence`。
+
+## 61: 重開後清空佇列、再加回同一首，會從上次的位置播，不從頭
+- status: open
+- from: agent
+
+票 084 的組合測試測出，只在假的播放器上重現。佇列裡同一首歌有兩格時也會。位置：`playback.dart` 的 `play`，`_resumeFrom` 只比是不是同一首歌。
+
+## 62: 很快地拖到 A、B、再拖回 A，畫面的位置會閃到 B 再回來
+- status: open
+- from: agent
+
+票 084 的組合測試測出，只在假的播放器上重現；最後的位置是對的。位置：`playback.dart` 的 `seek`，用「位置相同」判斷是不是最後一次拖動。
+
+## 63: 試聽的就是佇列目前那首，重開後點它還沒出聲就關掉，再開時停在試聽的位置
+- status: open
+- from: agent
+
+票 084 的組合測試測出，只在假的播放器上重現；應該停在開頭。位置：`queue_controller.dart` 的 `_positionToSave`，只比是不是同一首歌。
