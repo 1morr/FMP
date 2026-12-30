@@ -15,7 +15,6 @@ const knownIssues = {
   48: {Rule.prepared},
   49: {Rule.finishes},
   56: {Rule.prepared},
-  draggedBack: {Rule.samePosition},
 };
 
 /// 做一步，再等 `wait`。

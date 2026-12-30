@@ -54,9 +54,6 @@ class Violation {
       '  實際：$actual';
 }
 
-/// 這張票找到、編號是 docs/ISSUES.md 的。
-const draggedBack = 62;
-
 /// 正在播的是哪一個：試聽的那組與第幾個，否則佇列的那一格。同一首歌排兩次算
 /// 兩個。
 typedef Playing = ({List<Track>? group, int? at, Track track});
@@ -110,20 +107,6 @@ class World {
   /// 因為音源被擋而停住；按了什麼就清掉。
   TrackRef? _stoppedByBlock;
   final _running = <String>[];
-
-  /// 還沒跳完的拖動。載入途中拖的馬上就回來，其實要等載入完才跳，另外記。
-  final _seeking = <Duration>[];
-  final _seekingAfterLoad = <Duration>[];
-
-  /// 還沒跳完時拖走又拖回同一個位置：畫面會閃到這些位置（[draggedBack]）。
-  final _draggedBack = <Duration>{};
-
-  bool _flashesTo(Duration position) => _draggedBack.any(
-    (to) => (to - position).abs() < const Duration(milliseconds: 1500),
-  );
-
-  static bool _loads(PlaybackStatus? status) =>
-      status == PlaybackStatus.resolving || status == PlaybackStatus.loading;
 
   /// 存檔看得到的播放狀態變過幾次，與開始寫最近一筆時的樣子。
   int _changes = 0;
@@ -260,7 +243,6 @@ class World {
           Rule.samePosition,
           '${s.track.title} 在 ${_time(place)}',
           '變成 ${_time(s.position)}（${s.status.name}）',
-          issue: _flashesTo(s.position) ? draggedBack : null,
         );
       }
     }
@@ -334,7 +316,6 @@ class World {
     Future<void>? Function() press, {
     bool? wants,
     Duration? place,
-    Duration? seekTo,
   }) {
     if (wants != null) {
       this.wants = wants;
@@ -346,7 +327,6 @@ class World {
     // 按播放才再試；別的操作沒有讓它再播，就照舊不能問。
     if (wants ?? false) _stoppedByBlock = null;
     final before = _playing;
-    final loading = _loads(status);
     _pressing = true;
     final done = press();
     _pressing = false;
@@ -368,19 +348,6 @@ class World {
       };
     }
     if (done == null) return;
-    if (seekTo != null) {
-      // 還沒跳完的裡面已經有同一個位置，中間又拖過別處。
-      final pending = [..._seekingAfterLoad, ..._seeking];
-      if (pending.contains(seekTo) && pending.last != seekTo) {
-        _draggedBack.addAll(pending.skip(pending.indexOf(seekTo)));
-      }
-      if (loading) {
-        _seekingAfterLoad.add(seekTo);
-      } else {
-        _seeking.add(seekTo);
-        unawaited(done.whenComplete(() => _seeking.remove(seekTo)));
-      }
-    }
     final running = '$name（第 ${elapsed.inMilliseconds} 毫秒）';
     _running.add(running);
     unawaited(done.whenComplete(() => _running.remove(running)));
@@ -456,10 +423,6 @@ class World {
   }
 
   void _audit() {
-    if (_seeking.isEmpty && !_loads(status)) {
-      _seekingAfterLoad.clear();
-      _draggedBack.clear();
-    }
     final s = state;
     if (s == null) return;
     if (wants && s.status == PlaybackStatus.completed) wants = false;
@@ -697,9 +660,6 @@ class World {
     async.flushMicrotasks();
     // 關掉時做到一半的不用做完。
     _running.clear();
-    _seeking.clear();
-    _seekingAfterLoad.clear();
-    _draggedBack.clear();
     _odd.clear();
     wants = false;
     _systemPaused = false;

@@ -225,8 +225,9 @@ class Playback extends Notifier<PlaybackState?> {
   /// 這一次載入從哪裡開始；載入完之前拖動就改它。
   Duration _startFrom = Duration.zero;
 
-  /// 後端正在跳到這裡；跳完之前它報的位置是舊的。
-  Duration? _seekingTo;
+  /// 後端正在跳的那一次；跳完之前它報的位置是舊的。每次跳都是新的物件：拖回同一
+  /// 個位置也是另一次，不能比位置。
+  Object? _seeking;
 
   /// 現在真的有聲音，與這次載入以來出過聲。
   bool _sounding = false;
@@ -434,7 +435,7 @@ class Playback extends Notifier<PlaybackState?> {
   }) async {
     final generation = ++_generation;
     _startFrom = from;
-    _seekingTo = null;
+    _seeking = null;
     _sounding = false;
     _sounded = false;
     _finished = false;
@@ -523,9 +524,11 @@ class Playback extends Notifier<PlaybackState?> {
       for (var at = Duration.zero; at != _startFrom;) {
         if (!_isCurrent(generation)) return;
         at = _startFrom;
+        _seeking = Object();
         await _backend.seek(at);
       }
       if (!_isCurrent(generation)) return;
+      if (_phase == _Phase.loading) _seeking = null;
       _phase = _Phase.loaded;
       if (_wantsToPlay) {
         await _backend.play();
@@ -590,7 +593,7 @@ class Playback extends Notifier<PlaybackState?> {
     }
     _phase = _Phase.waiting;
     _startFrom = from;
-    _seekingTo = null;
+    _seeking = null;
     _sounding = false;
     _sounded = false;
     _finished = false;
@@ -664,7 +667,7 @@ class Playback extends Notifier<PlaybackState?> {
   void _putDown() {
     ++_generation;
     _phase = _Phase.none;
-    _seekingTo = null;
+    _seeking = null;
     _stopWaiting();
     _publish();
   }
@@ -780,7 +783,7 @@ class Playback extends Notifier<PlaybackState?> {
       return _publish(position: position);
     }
     final generation = _generation;
-    _seekingTo = position;
+    final seeking = _seeking = Object();
     _sounding = false;
     _staleEnd |= _finished;
     _finished = false; // 播完的又要接著播。
@@ -791,8 +794,8 @@ class Playback extends Notifier<PlaybackState?> {
       return _onBroken(generation, error, stackTrace, 'Seeking failed');
     }
     // 這期間又拖到別處：等那一次。
-    if (!_isCurrent(generation) || _seekingTo != position) return;
-    _seekingTo = null;
+    if (!_isCurrent(generation) || !identical(_seeking, seeking)) return;
+    _seeking = null;
     _onBackendState(_backend.state);
   }
 
@@ -814,7 +817,7 @@ class Playback extends Notifier<PlaybackState?> {
     ++_generation;
     _wantsToPlay = false;
     _phase = _Phase.none;
-    _seekingTo = null;
+    _seeking = null;
     _sounding = false;
     _sounded = false;
     _finished = false;
@@ -912,7 +915,7 @@ class Playback extends Notifier<PlaybackState?> {
       final checking = ++_generation;
       _phase = _Phase.resolving;
       _startFrom = current.position;
-      _seekingTo = null;
+      _seeking = null;
       _sounding = false;
       _networkTimer?.cancel();
       _publish();
@@ -955,6 +958,7 @@ class Playback extends Notifier<PlaybackState?> {
     if (current == null || !identical(backend.stream, current.stream)) return;
     if (_phase == _Phase.loading &&
         _startFrom == Duration.zero &&
+        _seeking == null &&
         backend.playing &&
         backend.status == AudioBackendStatus.ready) {
       // 換到預載的那條時接著就出聲，不等後端收拾完。
@@ -989,13 +993,13 @@ class Playback extends Notifier<PlaybackState?> {
     final wasSounding = _sounding;
     _sounding =
         _wantsToPlay &&
-        _seekingTo == null &&
+        _seeking == null &&
         backend.playing &&
         backend.status == AudioBackendStatus.ready;
     _sounded |= _sounding;
     _finished =
         _wantsToPlay &&
-        _seekingTo == null &&
+        _seeking == null &&
         !_staleEnd &&
         backend.status == AudioBackendStatus.completed;
     if (_sounding && backend.position - _startFrom >= _healthyAfter) {
@@ -1011,7 +1015,7 @@ class Playback extends Notifier<PlaybackState?> {
       );
     }
     _publish(
-      position: _seekingTo ?? backend.position,
+      position: _seeking == null ? backend.position : null,
       duration: backend.duration,
     );
     if (_sounding && !wasSounding) {
