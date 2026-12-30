@@ -350,3 +350,13 @@ macOS 的可用高度小於 560（視窗最小高度）才會遇到，例如 128
 - from: agent
 
 `parts_test`（兩段各 3 秒，最容易）、`preload_test`（6 秒）、`stream_refresh_test`（要在 0:01 到 0:09 之間看到時間）。App 沒有錯。票 062 的 `queue_test` 因此紅過一次，改成 30 秒再跳到結尾就好；細節在 `docs/evidence/062/report.md`。
+
+## 53: 電腦的 DNS 壞掉時，App 只說「沒有網路」，看不出是電腦的設定
+- status: open
+- from: you
+
+> 怎麼這樣
+
+（2026-12-30，附截圖：首頁兩個榜都寫「沒有網路」，播放停在 0:00 等網路。）
+
+查到的：那時整台 Mac 都查不到網址，直接連 IP 是通的。App 等網路、恢復後接著播，這部分沒有錯；錯在說法，看的人會以為是 App 壞了。應該分得出「沒有連線」和「連得上，但查不到網址（DNS）」，後者請人檢查 DNS、VPN 或代理。DNS 逾時現在在 log 裡也只寫成 `connectionTimeout`。位置在 `app/lib/playback/network_check.dart` 與插件請求的錯誤分類。
