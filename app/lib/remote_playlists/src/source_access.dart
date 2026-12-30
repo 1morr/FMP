@@ -12,6 +12,11 @@ final remotePlaylistsClockProvider = Provider<DateTime Function()>(
 /// 推薦歌單與歌單內容比這個舊就重抓（ARCHITECTURE〈快取〉）。
 const remotePlaylistStaleAfter = Duration(hours: 24);
 
+/// 一路往下讀（整份播、找歌、排序）時，兩頁之間隔多久。
+final playlistPageGapProvider = Provider<Duration>(
+  (ref) => const Duration(milliseconds: 250),
+);
+
 /// 被限流的音源這麼久不自動請求；使用者按重試不受限。
 const rateLimitPause = Duration(minutes: 30);
 
@@ -76,9 +81,6 @@ class PlaylistPages {
   final _inFlight =
       <(RemotePlaylistRef, String?), Future<RemotePlaylistPage>>{};
 
-  /// 重讀到上限還沒完的歌單，在這之前不自動重讀。
-  final _rereadAfter = <RemotePlaylistRef, DateTime>{};
-
   Future<RemotePlaylistPage> read(
     RemotePlaylistRef playlist,
     String? token, {
@@ -97,10 +99,4 @@ class PlaylistPages {
         // 不能回傳 remove 的結果：那就是這個 Future，會等自己。
         _inFlight.remove((playlist, token));
       });
-
-  bool mayReread(RemotePlaylistRef playlist, DateTime now) =>
-      !(_rereadAfter[playlist]?.isAfter(now) ?? false);
-
-  void gaveUp(RemotePlaylistRef playlist, DateTime now) =>
-      _rereadAfter[playlist] = now.add(remotePlaylistStaleAfter);
 }

@@ -48,6 +48,7 @@ class TrackRow extends ConsumerStatefulWidget {
     this.height = height66,
     this.titleLines = 2,
     this.inset = FmpSpace.s2,
+    this.authorColumnFrom = wideFrom,
   });
 
   /// 桌面的列高：一般、排行榜；手機的列高。
@@ -101,6 +102,9 @@ class TrackRow extends ConsumerStatefulWidget {
 
   /// 列底離內容多遠。
   final double inset;
+
+  /// 列寬到多少作者才自己一欄。
+  final double authorColumnFrom;
 
   @override
   ConsumerState<TrackRow> createState() => _TrackRowState();
@@ -197,7 +201,7 @@ class _TrackRowState extends ConsumerState<TrackRow> {
   }) {
     final colors = context.fmpColors;
     final track = widget.track;
-    final wide = !touch && width >= TrackRow.wideFrom;
+    final wide = !touch && width >= widget.authorColumnFrom;
     final small = TextStyle(
       fontSize: touch ? 13 : 12,
       height: touch ? 17 / 13 : 16 / 12,

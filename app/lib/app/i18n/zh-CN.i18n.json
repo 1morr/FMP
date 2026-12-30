@@ -250,5 +250,33 @@
   "shelf": {
     "back": "向前翻",
     "forward": "向后翻"
+  },
+  "playlist": {
+    "recommended": "推荐歌单",
+    "count(plural, param=n)": {
+      "one": "$n 首",
+      "other": "$n 首"
+    },
+    "countMissing": "$total 首，$missing 首听不到",
+    "playAll": "播放全部",
+    "shuffle": "随机播放",
+    "find": "在歌单里找",
+    "clearFind": "清除",
+    "sort": {
+      "label": "排序：$sort",
+      "own": "歌单的顺序",
+      "title": "歌名",
+      "author": "歌手",
+      "duration": "长度"
+    },
+    "back": "返回",
+    "more": "更多",
+    "offline": "没有网络",
+    "gone": "找不到这张歌单",
+    "failed": "这张歌单打不开",
+    "moreFailed": "后面的歌读不到",
+    "capped": "这张歌单太长，只列出前面的 $count 首",
+    "notPlayed": "播不了“$title”。$reason",
+    "partlyQueued": "只加入了前 $count 首。$reason"
   }
 }

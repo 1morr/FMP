@@ -87,17 +87,21 @@ class RecommendedPlaylists {
   final DateTime fetchedAt;
 }
 
-/// 讀到最後一頁的一張歌單，和讀完它的時間。
+/// 讀到不能再讀的一張歌單，和讀完它的時間。
 class RemotePlaylistContents {
   const RemotePlaylistContents({
     required this.playlist,
     required this.tracks,
     required this.unavailableCount,
     required this.fetchedAt,
+    this.stoppedEarly = false,
   });
 
   final RemotePlaylist playlist;
   final List<Track> tracks;
   final int unavailableCount;
   final DateTime fetchedAt;
+
+  /// 音源說還有，但到了上限就停：不是整張。
+  final bool stoppedEarly;
 }

@@ -80,7 +80,7 @@ final remotePlaylistProvider = NotifierProvider.autoDispose
     );
 
 /// 一頁一頁讀一張遠端歌單：打開只讀第一頁，之後呼叫 [readMore]。所以可以先播
-/// 第一頁、後面邊播邊讀。整張讀完才存快取；過期的先給舊的，在背景重讀完才換。
+/// 第一頁、後面邊播邊讀。讀到不能再讀才存快取；過期的先給舊的，在背景重讀完才換。
 class RemotePlaylistReader extends Notifier<RemotePlaylistState> {
   RemotePlaylistReader(this._ref);
 
@@ -113,14 +113,13 @@ class RemotePlaylistReader extends Notifier<RemotePlaylistState> {
     }
     if (!ref.mounted) return;
     if (saved == null) return _readPage(byUser: false);
-    final stale =
-        now.difference(saved.fetchedAt) > remotePlaylistStaleAfter &&
-        ref.read(playlistPagesProvider).mayReread(_ref, now);
+    final stale = now.difference(saved.fetchedAt) > remotePlaylistStaleAfter;
     state = RemotePlaylistState(
       playlist: saved.playlist,
       tracks: saved.tracks,
       unavailableCount: saved.unavailableCount,
       atEnd: true,
+      stoppedEarly: saved.stoppedEarly,
       fetchedAt: saved.fetchedAt,
       loading: stale,
     );
@@ -134,6 +133,16 @@ class RemotePlaylistReader extends Notifier<RemotePlaylistState> {
     if (state.atEnd) return Future.value();
     return _reading = _readPage(byUser: byUser)
         .whenComplete(() => _reading = null);
+  }
+
+  /// 一路讀到最後，每頁之間停一下（[playlistPageGapProvider]）；[wanted] 變成
+  /// false、讀不到或畫面都關了就停。
+  Future<void> readWhile(bool Function() wanted) async {
+    while (ref.mounted && wanted() && !state.atEnd) {
+      await readMore();
+      if (!ref.mounted || state.error != null || state.atEnd) return;
+      await Future<void>.delayed(ref.read(playlistPageGapProvider));
+    }
   }
 
   /// 使用者按重新整理：從頭讀完才換掉現在的；失敗時現在的不動。
@@ -157,7 +166,7 @@ class RemotePlaylistReader extends Notifier<RemotePlaylistState> {
     }
     if (!ref.mounted) return;
     state = read;
-    if (read.atEnd && !read.stoppedEarly) await _finish(read);
+    if (read.atEnd) await _finish(read);
   }
 
   Future<void> _reread({required bool byUser}) async {
@@ -174,16 +183,13 @@ class RemotePlaylistReader extends Notifier<RemotePlaylistState> {
       state = state._copyWith(loading: false, error: () => error);
       return;
     }
-    if (read.stoppedEarly) {
-      // 手上那份是讀完的，不拿沒讀完的換掉它；也不要每次打開都再讀到上限。
-      ref
-          .read(playlistPagesProvider)
-          .gaveUp(_ref, ref.read(remotePlaylistsClockProvider)());
+    if (read.stoppedEarly && !state.stoppedEarly) {
+      // 手上那份是整張的，不拿沒讀完的換掉它；算剛讀過，明天再試。
       state = state._copyWith(
         loading: false,
         error: () => const ParseFailure(),
       );
-      return;
+      return _save(state, read.fetchedAt!);
     }
     state = read;
     await _finish(read);
@@ -227,14 +233,14 @@ class RemotePlaylistReader extends Notifier<RemotePlaylistState> {
       unavailableCount: unavailable,
       atEnd: atEnd,
       stoppedEarly: stoppedEarly,
-      fetchedAt: atEnd && !stoppedEarly && ref.mounted
+      fetchedAt: atEnd && ref.mounted
           ? ref.read(remotePlaylistsClockProvider)()
           : null,
     );
   }
 
   Future<void> _finish(RemotePlaylistState read) async {
-    if (read.countMismatch) {
+    if (read.countMismatch && !read.stoppedEarly) {
       ref
           .read(logProvider)
           .warning(
@@ -243,6 +249,10 @@ class RemotePlaylistReader extends Notifier<RemotePlaylistState> {
             '${read.playlist!.trackCount}',
           );
     }
+    await _save(read, read.fetchedAt!);
+  }
+
+  Future<void> _save(RemotePlaylistState read, DateTime at) async {
     try {
       await ref
           .read(remotePlaylistStoreProvider)
@@ -251,9 +261,10 @@ class RemotePlaylistReader extends Notifier<RemotePlaylistState> {
               playlist: read.playlist!,
               tracks: read.tracks,
               unavailableCount: read.unavailableCount,
-              fetchedAt: read.fetchedAt!,
+              stoppedEarly: read.stoppedEarly,
+              fetchedAt: at,
             ),
-            read.fetchedAt!,
+            at,
           );
     } on Object catch (error) {
       if (ref.mounted) _warn('Saving the playlist', error);

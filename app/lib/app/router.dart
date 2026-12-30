@@ -1,7 +1,11 @@
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/library/library_page.dart';
+import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/ui/player/player_page.dart';
 import 'package:fmp/ui/player/player_transition.dart';
+import 'package:fmp/ui/playlist/playlist_routes.dart';
+import 'package:fmp/ui/playlist/recommended_page.dart';
+import 'package:fmp/ui/playlist/remote_playlist_page.dart';
 import 'package:fmp/ui/search/search_page.dart';
 import 'package:fmp/ui/settings/settings_page.dart';
 import 'package:fmp/ui/shell/app_shell.dart';
@@ -51,10 +55,55 @@ GoRouter buildRouter() => GoRouter(
               child: _pageOf(destination),
             ),
           ),
+        GoRoute(
+          path: recommendedPath,
+          pageBuilder: (context, state) =>
+              _openedPage(context, state, const RecommendedPage()),
+        ),
+        GoRoute(
+          path: remotePlaylistPath,
+          pageBuilder: (context, state) => _openedPage(
+            context,
+            state,
+            RemotePlaylistDetailPage(
+              playlist: RemotePlaylistRef(
+                pluginId: state.pathParameters['source']!,
+                playlistId: state.pathParameters['id']!,
+              ),
+            ),
+          ),
+        ),
       ],
     ),
   ],
 );
+
+/// 從分頁裡打開的一頁：內容淡入，封面從卡片移到標頭（`Hero`）；返回時倒過來。減少
+/// 動態效果時直接換。底下那頁留著，返回時停在原來的位置。
+Page<void> _openedPage(
+  BuildContext context,
+  GoRouterState state,
+  Widget child,
+) {
+  final duration = FmpMotion.reduced(context)
+      ? Duration.zero
+      : FmpMotion.openPage;
+  return _PreservedTransitionPage(
+    key: state.pageKey,
+    transitionDuration: duration,
+    reverseTransitionDuration: duration,
+    child: child,
+    transitionsBuilder: (context, animation, _, child) => FadeTransition(
+      opacity: CurvedAnimation(
+        parent: animation,
+        curve: const Interval(0, FmpMotion.openPageFade),
+        // 返回時也是一開始就淡掉。
+        reverseCurve: const Interval(1 - FmpMotion.openPageFade, 1),
+      ),
+      child: child,
+    ),
+  );
+}
 
 Widget _pageOf(Destination destination) => switch (destination) {
   Destination.home => const HomePage(),

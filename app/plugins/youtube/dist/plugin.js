@@ -336,7 +336,8 @@ async function readPlaylist({
   const total = token ? token[2] ? Number(token[2]) : void 0 : playlist?.trackCount;
   const counted = Number(token?.[1] ?? 0) + tracks.length + unavailableCount;
   const more = next !== void 0 && videos.length > 0 && counted < (total ?? Infinity);
-  const ids = official ? [...read, ...tracks.map((t) => t.id)].slice(-KEPT_IDS).join("") : "";
+  const seen = videos.map((v) => v.contentId).filter((id) => VIDEO_ID.test(`${id}`));
+  const ids = official ? [...read, ...seen].slice(-KEPT_IDS).join("") : "";
   return {
     playlist,
     tracks,

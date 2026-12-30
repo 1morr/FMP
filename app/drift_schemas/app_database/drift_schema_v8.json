@@ -902,6 +902,20 @@
             "dsl_features": []
           },
           {
+            "name": "stopped_early",
+            "getter_name": "stoppedEarly",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"stopped_early\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"stopped_early\" IN (0, 1))"
+            },
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
             "name": "stored_tracks",
             "getter_name": "storedTracks",
             "moor_type": "int",
@@ -1191,7 +1205,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"cached_playlists\" (\"plugin_id\" TEXT NOT NULL, \"playlist_id\" TEXT NOT NULL, \"title\" TEXT NOT NULL, \"author\" TEXT NULL, \"description\" TEXT NULL, \"cover_url\" TEXT NULL, \"cover_large_url\" TEXT NULL, \"track_count\" INTEGER NULL, \"play_count\" INTEGER NULL, \"url\" TEXT NULL, \"unavailable_count\" INTEGER NOT NULL, \"stored_tracks\" INTEGER NOT NULL, \"fetched_at\" INTEGER NOT NULL, \"opened_at\" INTEGER NOT NULL, PRIMARY KEY (\"plugin_id\", \"playlist_id\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"cached_playlists\" (\"plugin_id\" TEXT NOT NULL, \"playlist_id\" TEXT NOT NULL, \"title\" TEXT NOT NULL, \"author\" TEXT NULL, \"description\" TEXT NULL, \"cover_url\" TEXT NULL, \"cover_large_url\" TEXT NULL, \"track_count\" INTEGER NULL, \"play_count\" INTEGER NULL, \"url\" TEXT NULL, \"unavailable_count\" INTEGER NOT NULL, \"stopped_early\" INTEGER NOT NULL CHECK (\"stopped_early\" IN (0, 1)), \"stored_tracks\" INTEGER NOT NULL, \"fetched_at\" INTEGER NOT NULL, \"opened_at\" INTEGER NOT NULL, PRIMARY KEY (\"plugin_id\", \"playlist_id\"));"
         }
       ]
     },

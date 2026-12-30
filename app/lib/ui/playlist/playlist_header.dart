@@ -1,0 +1,394 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fmp/app/icons/fmp_icons.dart';
+import 'package:fmp/app/theme/theme.dart';
+import 'package:fmp/platform/form_factor.dart';
+import 'package:fmp/ui/common/cover.dart';
+import 'package:fmp/ui/common/cover_hero.dart';
+import 'package:fmp/ui/common/loading_ring.dart';
+import 'package:fmp/ui/common/motion.dart';
+import 'package:fmp/ui/player/ambient_colors.dart';
+import 'package:fmp/ui/shell/shell_controls.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// 有色標頭的底（根目錄 `DESIGN.md` 5.2）：從封面取的四個顏色，底色加三個柔邊
+/// 色團，不動。還沒取到、沒有封面時是灰的，取到了漸變過去。
+class PlaylistField extends ConsumerWidget {
+  const PlaylistField({super.key, required this.coverUrl, this.child});
+
+  final String? coverUrl;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cover = ref.watch(coverColorsProvider(coverUrl)).value;
+    return PreservedTweenBuilder<AmbientColors>(
+      value: AmbientColors.of(
+        cover ?? neutralCover,
+        Theme.of(context).brightness,
+      ),
+      lerp: AmbientColors.lerp,
+      builder: (context, colors, child) =>
+          CustomPaint(painter: _FieldPainter(colors), child: child),
+      child: child,
+    );
+  }
+}
+
+/// 一個色團：中心與半徑是標頭寬高的比例，`end` 是淡到透明的地方。
+typedef _Glow = ({Offset at, Size radius, double end});
+
+const _glows = <_Glow>[
+  (at: Offset(.96, 0), radius: Size(.70, 1.10), end: .72),
+  (at: Offset(.60, 1.10), radius: Size(.60, 1.10), end: .75),
+  (at: Offset.zero, radius: Size(.55, .90), end: .72),
+];
+
+class _FieldPainter extends CustomPainter {
+  _FieldPainter(this.colors);
+
+  final AmbientColors colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    canvas
+      ..save()
+      ..clipRect(bounds)
+      ..drawRect(bounds, Paint()..color = colors.base);
+    // 樣稿先寫的疊在上面。
+    for (final (i, glow) in _glows.indexed.toList().reversed) {
+      final color = colors.blobs[i];
+      canvas
+        ..save()
+        ..translate(glow.at.dx * size.width, glow.at.dy * size.height)
+        ..scale(
+          glow.radius.width * size.width,
+          glow.radius.height * size.height,
+        )
+        ..drawCircle(
+          Offset.zero,
+          1,
+          Paint()
+            ..shader = ui.Gradient.radial(
+              Offset.zero,
+              1,
+              [color, color.withValues(alpha: 0)],
+              [0, glow.end],
+            ),
+        )
+        ..restore();
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_FieldPainter old) => old.colors != colors;
+}
+
+/// 有色標頭上按鈕的底：深色白 14%、淺色白 50%，移上去再亮一點。
+Color _onField(BuildContext context, {bool hovered = false}) =>
+    Theme.of(context).brightness == Brightness.dark
+    ? Color.fromRGBO(255, 255, 255, hovered ? .22 : .14)
+    : Color.fromRGBO(255, 255, 255, hovered ? .70 : .50);
+
+/// 標頭上帶字的膠囊：[primary] 是反白的「播放全部」。[loading] 時圖示換成轉圈。
+class PlaylistButton extends StatelessWidget {
+  const PlaylistButton({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.onTap,
+    this.primary = false,
+    this.loading = false,
+  });
+
+  final String label;
+  final FmpIcons icon;
+  final VoidCallback onTap;
+  final bool primary;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.fmpColors;
+    final touch = FormFactor.of(context).density == Density.touch;
+    final ink = primary ? colors.accentInk : colors.label;
+    return ShellButton(
+      onTap: onTap,
+      focusRadius: 999,
+      pressScale: FmpMotion.pressScale,
+      builder: (context, hovered) => AnimatedContainer(
+        duration: FmpMotion.fast,
+        height: PlaylistRoundButton.sizeOf(touch: touch),
+        padding: const EdgeInsets.symmetric(horizontal: FmpSpace.s4),
+        decoration: BoxDecoration(
+          color: primary
+              ? colors.accentFill
+              : _onField(context, hovered: hovered),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: FmpSpace.s2,
+          children: [
+            if (loading)
+              LoadingRing(size: 16, color: ink)
+            else
+              FmpIcon(icon, size: 16, color: ink),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: touch ? 15.5 : 13,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0,
+                  color: ink,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 標頭上只有圖示的圓鈕。
+class PlaylistRoundButton extends StatelessWidget {
+  const PlaylistRoundButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  static double sizeOf({required bool touch}) => touch ? 44 : 36;
+
+  final FmpIcons icon;
+  final String tooltip;
+
+  /// 帶著按鈕自己的 context，選單從它長出來。
+  final void Function(BuildContext button) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final touch = FormFactor.of(context).density == Density.touch;
+    return Builder(
+      builder: (context) => ShellButton(
+        onTap: () => onTap(context),
+        tooltip: tooltip,
+        label: tooltip,
+        focusRadius: 999,
+        pressScale: FmpMotion.iconPressScale,
+        builder: (context, hovered) => AnimatedContainer(
+          duration: FmpMotion.fast,
+          width: sizeOf(touch: touch),
+          height: sizeOf(touch: touch),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: _onField(context, hovered: hovered),
+            shape: BoxShape.circle,
+          ),
+          child: FmpIcon(icon, size: 18, color: context.fmpColors.label),
+        ),
+      ),
+    );
+  }
+}
+
+/// 「在歌單裡找」：平常是一顆圓鈕，點了展開成欄位；清空又離開就收回去。[wide] 是
+/// 手機放在清單上面、撐滿一列的樣子，一直開著。
+class PlaylistFindField extends StatefulWidget {
+  const PlaylistFindField({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.clearLabel,
+    this.wide = false,
+    this.focusNode,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final String clearLabel;
+  final bool wide;
+  final FocusNode? focusNode;
+
+  static const openWidth = 180.0;
+
+  @override
+  State<PlaylistFindField> createState() => _PlaylistFindFieldState();
+}
+
+class _PlaylistFindFieldState extends State<PlaylistFindField> {
+  late final _own = widget.focusNode == null ? FocusNode() : null;
+  FocusNode get _focus => widget.focusNode ?? _own!;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_changed);
+    widget.controller.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    _focus.removeListener(_changed);
+    widget.controller.removeListener(_changed);
+    _own?.dispose();
+    super.dispose();
+  }
+
+  void _changed() => setState(() {});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.fmpColors;
+    final touch = FormFactor.of(context).density == Density.touch;
+    final size = PlaylistRoundButton.sizeOf(touch: touch);
+    final open =
+        widget.wide || _focus.hasFocus || widget.controller.text.isNotEmpty;
+    final field = TextField(
+      controller: widget.controller,
+      focusNode: _focus,
+      textInputAction: TextInputAction.search,
+      style: TextStyle(fontSize: touch ? 16 : 13, color: colors.label),
+      cursorColor: colors.accent,
+      textAlignVertical: TextAlignVertical.center,
+      decoration: InputDecoration(
+        isCollapsed: true,
+        border: InputBorder.none,
+        prefixIcon: SizedBox(height: size),
+        prefixIconConstraints: const BoxConstraints(),
+        hintText: widget.hint,
+        hintStyle: TextStyle(fontSize: touch ? 16 : 13, color: colors.label2),
+      ),
+    );
+    return AnimatedContainer(
+      duration: FmpMotion.reduced(context) ? Duration.zero : FmpMotion.mid,
+      curve: FmpMotion.morphCurve,
+      width: widget.wide
+          ? null
+          : open
+          ? PlaylistFindField.openWidth
+          : size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: widget.wide ? colors.fill : _onField(context),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            left: size - FmpSpace.s1,
+            right: widget.controller.text.isEmpty ? FmpSpace.s2 : size,
+            // 收著時也選得到：鍵盤走到它就展開。
+            child: Opacity(opacity: open ? 1 : 0, child: field),
+          ),
+          IgnorePointer(
+            ignoring: open,
+            child: Tooltip(
+              message: widget.hint,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTap: _focus.requestFocus,
+                child: SizedBox.square(
+                  dimension: size,
+                  child: Center(
+                    child: FmpIcon(
+                      FmpIcons.search,
+                      size: 18,
+                      color: colors.label,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (widget.controller.text.isNotEmpty)
+            Positioned(
+              right: 0,
+              child: PlainIconButton(
+                icon: FmpIcons.close,
+                tooltip: widget.clearLabel,
+                size: size,
+                focusable: true,
+                onTap: () {
+                  widget.controller.clear();
+                  _focus.requestFocus();
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 標頭的大封面；[heroTag] 讓它從卡片移過來。
+class PlaylistCover extends StatelessWidget {
+  const PlaylistCover({
+    super.key,
+    required this.url,
+    required this.previewUrl,
+    required this.size,
+    required this.heroTag,
+  });
+
+  final String? url;
+
+  /// 較小的那張，大的還沒載入時先墊著。
+  final String? previewUrl;
+  final double size;
+  final Object heroTag;
+
+  @override
+  Widget build(BuildContext context) {
+    final cover = url == null
+        ? Container(
+            width: size,
+            height: size,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: _onField(context),
+              borderRadius: BorderRadius.circular(
+                context.fmpMetrics.radii.coverLarge,
+              ),
+            ),
+            child: FmpIcon(
+              FmpIcons.library,
+              size: 64,
+              color: context.fmpColors.label3,
+            ),
+          )
+        // 陰影跟著封面一起移動，不留在原地。
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(
+                context.fmpMetrics.radii.coverLarge,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x80000000),
+                  blurRadius: 30,
+                  spreadRadius: -8,
+                  offset: Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Cover(
+              url: url,
+              previewUrl: previewUrl,
+              size: size,
+              radius: context.fmpMetrics.radii.coverLarge,
+            ),
+          );
+    return CoverHero(tag: heroTag, child: cover);
+  }
+}

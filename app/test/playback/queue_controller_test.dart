@@ -120,6 +120,221 @@ void main() {
     ),
   );
 
+  group('playing a whole list', () {
+    List<Track> list(String ids) => [for (final id in ids.split('')) track(id)];
+    String inQueue() =>
+        container.read(queueProvider).entries.map((e) => e.track.title).join();
+    Object? source() => container.read(playingSourceProvider);
+    Object? starting() => container.read(startingSourceProvider);
+
+    test(
+      'replaces the queue, plays the first page, and the rest follows',
+      () async {
+        await queue().add(list('xy'));
+        final fill = queue().playSource('L');
+        expect(starting(), 'L');
+        expect(playing(), 'x', reason: 'the old one plays on until then');
+        expect(fill.start(list('ab')), isTrue);
+        await settle();
+        expect(playing(), 'a');
+        fill.add(list('cd'));
+        expect(inQueue(), 'abcd');
+        expect(playing(), 'a');
+        fill.finish();
+        expect(source(), 'L');
+        expect(container.read(queueProvider).shuffled, isFalse);
+      },
+    );
+
+    test(
+      'another song pressed before the first page: nothing changes',
+      () async {
+        final fill = queue().playSource('L');
+        await queue().playTemporarily(track('t'));
+        expect(starting(), isNull);
+        expect(fill.start(list('ab')), isFalse);
+        await settle();
+        expect(playing(), 't');
+        expect(inQueue(), '');
+      },
+    );
+
+    for (final (what, act) in [
+      ('pausing', (QueueController _, Playback p) => p.playPause()),
+      ('next', (QueueController q, Playback _) => q.next()),
+      ('previous', (QueueController q, Playback _) => q.previous()),
+      (
+        'picking from the queue',
+        (QueueController q, Playback _) => q.playAt(1),
+      ),
+      ('clearing', (QueueController q, Playback _) => q.clear()),
+      (
+        'another list',
+        (QueueController q, Playback _) async {
+          q.playSource('M');
+        },
+      ),
+    ]) {
+      test('$what before the first page calls it off', () async {
+        await queue().add(list('xyz'));
+        final fill = queue().playSource('L');
+        await act(queue(), container.read(playbackProvider.notifier));
+        final before = (inQueue(), playing());
+        expect(fill.live, isFalse);
+        expect(fill.start(list('ab')), isFalse);
+        fill
+          ..add(list('cd'))
+          ..finish();
+        expect((inQueue(), playing()), before);
+        expect(starting(), what == 'another list' ? 'M' : isNull);
+      });
+    }
+
+    test('resuming before the first page keeps what was resumed', () async {
+      await queue().add(list('xy'));
+      await container.read(playbackProvider.notifier).pause();
+      final fill = queue().playSource('L');
+      await container.read(playbackProvider.notifier).resume();
+      expect(fill.start(list('ab')), isFalse);
+      expect(playing(), 'x');
+    });
+
+    test('while the rest is read, a paused song stays paused', () async {
+      final fill = queue().playSource('L')..start(list('ab'));
+      await settle();
+      await container.read(playbackProvider.notifier).pause();
+      fill.add(list('cd'));
+      expect(container.read(playbackProvider)!.status, PlaybackStatus.paused);
+      expect(inQueue(), 'abcd');
+    });
+
+    test('while the rest is read, a cleared queue stays empty', () async {
+      final fill = queue().playSource('L')..start(list('ab'));
+      await settle();
+      await queue().clear();
+      fill.add(list('cd'));
+      expect(inQueue(), '');
+      expect(container.read(playbackProvider), isNull);
+      expect(source(), isNull);
+    });
+
+    test('removing every song ends it too', () async {
+      final fill = queue().playSource('L')..start(list('a'));
+      await settle();
+      await queue().remove(0);
+      fill.add(list('b'));
+      expect(inQueue(), '');
+    });
+
+    test('while the rest is read, a temporary song plays on and then the '
+        'list goes on', () async {
+      final fill = queue().playSource('L')..start(list('ab'));
+      await settle();
+      await queue().playTemporarily(track('t'));
+      expect(source(), isNull);
+      fill.add(list('cd'));
+      expect(playing(), 't');
+      expect(inQueue(), 'abcd');
+      finishCurrent();
+      await settle();
+      expect(playing(), 'a');
+      expect(source(), 'L');
+    });
+
+    test('reaching the end before the next page waits for it', () async {
+      final fill = queue().playSource('L')..start(list('a'));
+      await settle();
+      finishCurrent();
+      await settle();
+      expect(playing(), 'a');
+      fill.add(list('bc'));
+      await settle();
+      expect(playing(), 'b');
+    });
+
+    test(
+      'waiting at the end, the rest never comes: repeat goes round',
+      () async {
+        queue().cycleRepeat();
+        final fill = queue().playSource('L')..start(list('ab'));
+        await settle();
+        await queue().playAt(1);
+        finishCurrent();
+        await settle();
+        expect(playing(), 'b');
+        fill.finish();
+        await settle();
+        expect(playing(), 'a');
+      },
+    );
+
+    test(
+      'waiting at the end, a song pressed meanwhile is left alone',
+      () async {
+        final fill = queue().playSource('L')..start(list('a'));
+        await settle();
+        finishCurrent();
+        await queue().playTemporarily(track('t'));
+        await settle();
+        fill.add(list('b'));
+        await settle();
+        expect(playing(), 't');
+      },
+    );
+
+    test('another list that cannot be read leaves this one going', () async {
+      final fill = queue().playSource('L')..start(list('ab'));
+      await settle();
+      final other = queue().playSource('M');
+      expect((source(), starting()), ('L', 'M'));
+      fill.add(list('cd'));
+      other.finish();
+      expect((source(), starting()), ('L', null));
+      fill.add(list('ef'));
+      expect(inQueue(), 'abcdef');
+    });
+
+    test('another list that starts takes over', () async {
+      final fill = queue().playSource('L')..start(list('ab'));
+      await settle();
+      final other = queue().playSource('M')..start(list('xy'));
+      fill.add(list('cd'));
+      other.add(list('z'));
+      expect(inQueue(), 'xyz');
+      expect(source(), 'M');
+    });
+
+    test('shuffled, the whole list mixes, not only the first page', () async {
+      final fill = queue().playSource('L')..start(list('abcd'), shuffle: true);
+      await settle();
+      final first = playing();
+      fill
+        ..add(list('efgh'))
+        ..add(list('ijkl'))
+        ..finish();
+      expect(container.read(queueProvider).shuffled, isTrue);
+      expect(currentInQueue(), first);
+      expect(
+        inQueue().substring(0, 4).split('').toSet(),
+        isNot({...'abcd'.split('')}),
+      );
+      queue().toggleShuffle();
+      expect(inQueue(), 'abcdefghijkl');
+    });
+
+    test('a song of the list pressed in the queue keeps reading', () async {
+      final fill = queue().playSource('L')..start(list('abc'));
+      await settle();
+      await queue().playAt(2);
+      fill.add(list('d'));
+      expect(inQueue(), 'abcd');
+      expect(source(), 'L');
+      await queue().add([track('Z')]);
+      await queue().playAt(4);
+      expect(source(), isNull, reason: 'that one is not of the list');
+    });
+  });
+
   test(
     'adding to an empty queue starts playing the first added track',
     () async {

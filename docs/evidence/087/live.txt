@@ -1,0 +1,10 @@
+2026-12-30，macOS，真的音源，匿名。情境 integration_test/real_run/playlist_run.dart。
+截圖看得出網路位置，不放。
+
+首頁：網易雲與 YouTube 交錯，封面都載得出來。
+網易雲（開了兩張）：
+  第一張 70 首：前 3 首都要會員，「連續 3 首都無法播放」就停了。
+  第二張 98 首：按了四次下一首，連續 15 首都播不了，沒有出聲。
+  log 是 unavailable_membership_required（13 次）與 unavailable（2 次）。
+YouTube：[playlist] youtube: stopped on unplayable songs 0 times
+YouTube：[playlist] youtube: stated 61, read 54, unavailable 7, queued 54

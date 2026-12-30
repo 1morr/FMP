@@ -48,6 +48,16 @@ class RecommendationsState {
 
   final List<SourceRecommendations> sources;
 
+  /// [ref] 那一張；不在推薦裡是 null。
+  RemotePlaylist? find(RemotePlaylistRef ref) {
+    for (final source in sources) {
+      for (final playlist in source.recommended?.playlists ?? const []) {
+        if (playlist.ref == ref) return playlist;
+      }
+    }
+    return null;
+  }
+
   /// 各音源輪流各取一張（決定 0170）；空的就整排不出現。
   List<RemotePlaylist> get interleaved {
     final lists = [

@@ -37,10 +37,13 @@ class RecommendationEntries extends Table with RemotePlaylistColumns {
   Set<Column<Object>> get primaryKey => {pluginId, rank};
 }
 
-/// 最近打開、整張讀完的遠端歌單。只是快取，隨時可以丟；使用者自己的歌單不在這裡。
+/// 最近打開、讀到不能再讀的遠端歌單。只是快取，隨時可以丟；使用者自己的歌單不在這裡。
 @DataClassName('CachedPlaylistRow')
 class CachedPlaylists extends Table with RemotePlaylistColumns {
   IntColumn get unavailableCount => integer()();
+
+  /// 音源說還有，但讀到上限就停了：這份不是整張。
+  BoolColumn get stoppedEarly => boolean()();
 
   /// [CachedPlaylistTracks] 裡有幾首；對不上就當成沒有這份快取。
   IntColumn get storedTracks => integer()();

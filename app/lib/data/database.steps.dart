@@ -1110,8 +1110,9 @@ final class Schema8 extends i0.VersionedSchema {
         _column_22,
         _column_31,
         _column_32,
-        _column_18,
         _column_33,
+        _column_18,
+        _column_34,
       ],
       attachedDatabase: database,
     ),
@@ -1135,7 +1136,7 @@ final class Schema8 extends i0.VersionedSchema {
         _column_21,
         _column_22,
         _column_27,
-        _column_34,
+        _column_35,
       ],
       attachedDatabase: database,
     ),
@@ -1230,6 +1231,8 @@ class Shape10 extends i0.VersionedTable {
       columnsByName['url']! as i1.GeneratedColumn<String>;
   i1.GeneratedColumn<int> get unavailableCount =>
       columnsByName['unavailable_count']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get stoppedEarly =>
+      columnsByName['stopped_early']! as i1.GeneratedColumn<int>;
   i1.GeneratedColumn<int> get storedTracks =>
       columnsByName['stored_tracks']! as i1.GeneratedColumn<int>;
   i1.GeneratedColumn<int> get fetchedAt =>
@@ -1248,13 +1251,21 @@ i1.GeneratedColumn<int> _column_31(String aliasedName) =>
     );
 i1.GeneratedColumn<int> _column_32(String aliasedName) =>
     i1.GeneratedColumn<int>(
+      'stopped_early',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL CHECK (stopped_early IN (0, 1))',
+    );
+i1.GeneratedColumn<int> _column_33(String aliasedName) =>
+    i1.GeneratedColumn<int>(
       'stored_tracks',
       aliasedName,
       false,
       type: i1.DriftSqlType.int,
       $customConstraints: 'NOT NULL',
     );
-i1.GeneratedColumn<int> _column_33(String aliasedName) =>
+i1.GeneratedColumn<int> _column_34(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'opened_at',
       aliasedName,
@@ -1291,7 +1302,7 @@ class Shape11 extends i0.VersionedTable {
       columnsByName['position']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<int> _column_34(String aliasedName) =>
+i1.GeneratedColumn<int> _column_35(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'position',
       aliasedName,

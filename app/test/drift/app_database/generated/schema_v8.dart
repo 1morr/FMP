@@ -3567,6 +3567,14 @@ class CachedPlaylists extends Table
     requiredDuringInsert: true,
     $customConstraints: 'NOT NULL',
   );
+  late final GeneratedColumn<int> stoppedEarly = GeneratedColumn<int>(
+    'stopped_early',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (stopped_early IN (0, 1))',
+  );
   late final GeneratedColumn<int> storedTracks = GeneratedColumn<int>(
     'stored_tracks',
     aliasedName,
@@ -3604,6 +3612,7 @@ class CachedPlaylists extends Table
     playCount,
     url,
     unavailableCount,
+    stoppedEarly,
     storedTracks,
     fetchedAt,
     openedAt,
@@ -3663,6 +3672,10 @@ class CachedPlaylists extends Table
         DriftSqlType.int,
         data['${effectivePrefix}unavailable_count'],
       )!,
+      stoppedEarly: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}stopped_early'],
+      )!,
       storedTracks: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}stored_tracks'],
@@ -3704,6 +3717,7 @@ class CachedPlaylistsData extends DataClass
   final int? playCount;
   final String? url;
   final int unavailableCount;
+  final int stoppedEarly;
   final int storedTracks;
   final int fetchedAt;
   final int openedAt;
@@ -3719,6 +3733,7 @@ class CachedPlaylistsData extends DataClass
     this.playCount,
     this.url,
     required this.unavailableCount,
+    required this.stoppedEarly,
     required this.storedTracks,
     required this.fetchedAt,
     required this.openedAt,
@@ -3751,6 +3766,7 @@ class CachedPlaylistsData extends DataClass
       map['url'] = Variable<String>(url);
     }
     map['unavailable_count'] = Variable<int>(unavailableCount);
+    map['stopped_early'] = Variable<int>(stoppedEarly);
     map['stored_tracks'] = Variable<int>(storedTracks);
     map['fetched_at'] = Variable<int>(fetchedAt);
     map['opened_at'] = Variable<int>(openedAt);
@@ -3782,6 +3798,7 @@ class CachedPlaylistsData extends DataClass
           : Value(playCount),
       url: url == null && nullToAbsent ? const Value.absent() : Value(url),
       unavailableCount: Value(unavailableCount),
+      stoppedEarly: Value(stoppedEarly),
       storedTracks: Value(storedTracks),
       fetchedAt: Value(fetchedAt),
       openedAt: Value(openedAt),
@@ -3805,6 +3822,7 @@ class CachedPlaylistsData extends DataClass
       playCount: serializer.fromJson<int?>(json['playCount']),
       url: serializer.fromJson<String?>(json['url']),
       unavailableCount: serializer.fromJson<int>(json['unavailableCount']),
+      stoppedEarly: serializer.fromJson<int>(json['stoppedEarly']),
       storedTracks: serializer.fromJson<int>(json['storedTracks']),
       fetchedAt: serializer.fromJson<int>(json['fetchedAt']),
       openedAt: serializer.fromJson<int>(json['openedAt']),
@@ -3825,6 +3843,7 @@ class CachedPlaylistsData extends DataClass
       'playCount': serializer.toJson<int?>(playCount),
       'url': serializer.toJson<String?>(url),
       'unavailableCount': serializer.toJson<int>(unavailableCount),
+      'stoppedEarly': serializer.toJson<int>(stoppedEarly),
       'storedTracks': serializer.toJson<int>(storedTracks),
       'fetchedAt': serializer.toJson<int>(fetchedAt),
       'openedAt': serializer.toJson<int>(openedAt),
@@ -3843,6 +3862,7 @@ class CachedPlaylistsData extends DataClass
     Value<int?> playCount = const Value.absent(),
     Value<String?> url = const Value.absent(),
     int? unavailableCount,
+    int? stoppedEarly,
     int? storedTracks,
     int? fetchedAt,
     int? openedAt,
@@ -3860,6 +3880,7 @@ class CachedPlaylistsData extends DataClass
     playCount: playCount.present ? playCount.value : this.playCount,
     url: url.present ? url.value : this.url,
     unavailableCount: unavailableCount ?? this.unavailableCount,
+    stoppedEarly: stoppedEarly ?? this.stoppedEarly,
     storedTracks: storedTracks ?? this.storedTracks,
     fetchedAt: fetchedAt ?? this.fetchedAt,
     openedAt: openedAt ?? this.openedAt,
@@ -3887,6 +3908,9 @@ class CachedPlaylistsData extends DataClass
       unavailableCount: data.unavailableCount.present
           ? data.unavailableCount.value
           : this.unavailableCount,
+      stoppedEarly: data.stoppedEarly.present
+          ? data.stoppedEarly.value
+          : this.stoppedEarly,
       storedTracks: data.storedTracks.present
           ? data.storedTracks.value
           : this.storedTracks,
@@ -3909,6 +3933,7 @@ class CachedPlaylistsData extends DataClass
           ..write('playCount: $playCount, ')
           ..write('url: $url, ')
           ..write('unavailableCount: $unavailableCount, ')
+          ..write('stoppedEarly: $stoppedEarly, ')
           ..write('storedTracks: $storedTracks, ')
           ..write('fetchedAt: $fetchedAt, ')
           ..write('openedAt: $openedAt')
@@ -3929,6 +3954,7 @@ class CachedPlaylistsData extends DataClass
     playCount,
     url,
     unavailableCount,
+    stoppedEarly,
     storedTracks,
     fetchedAt,
     openedAt,
@@ -3948,6 +3974,7 @@ class CachedPlaylistsData extends DataClass
           other.playCount == this.playCount &&
           other.url == this.url &&
           other.unavailableCount == this.unavailableCount &&
+          other.stoppedEarly == this.stoppedEarly &&
           other.storedTracks == this.storedTracks &&
           other.fetchedAt == this.fetchedAt &&
           other.openedAt == this.openedAt);
@@ -3965,6 +3992,7 @@ class CachedPlaylistsCompanion extends UpdateCompanion<CachedPlaylistsData> {
   final Value<int?> playCount;
   final Value<String?> url;
   final Value<int> unavailableCount;
+  final Value<int> stoppedEarly;
   final Value<int> storedTracks;
   final Value<int> fetchedAt;
   final Value<int> openedAt;
@@ -3981,6 +4009,7 @@ class CachedPlaylistsCompanion extends UpdateCompanion<CachedPlaylistsData> {
     this.playCount = const Value.absent(),
     this.url = const Value.absent(),
     this.unavailableCount = const Value.absent(),
+    this.stoppedEarly = const Value.absent(),
     this.storedTracks = const Value.absent(),
     this.fetchedAt = const Value.absent(),
     this.openedAt = const Value.absent(),
@@ -3998,6 +4027,7 @@ class CachedPlaylistsCompanion extends UpdateCompanion<CachedPlaylistsData> {
     this.playCount = const Value.absent(),
     this.url = const Value.absent(),
     required int unavailableCount,
+    required int stoppedEarly,
     required int storedTracks,
     required int fetchedAt,
     required int openedAt,
@@ -4006,6 +4036,7 @@ class CachedPlaylistsCompanion extends UpdateCompanion<CachedPlaylistsData> {
        playlistId = Value(playlistId),
        title = Value(title),
        unavailableCount = Value(unavailableCount),
+       stoppedEarly = Value(stoppedEarly),
        storedTracks = Value(storedTracks),
        fetchedAt = Value(fetchedAt),
        openedAt = Value(openedAt);
@@ -4021,6 +4052,7 @@ class CachedPlaylistsCompanion extends UpdateCompanion<CachedPlaylistsData> {
     Expression<int>? playCount,
     Expression<String>? url,
     Expression<int>? unavailableCount,
+    Expression<int>? stoppedEarly,
     Expression<int>? storedTracks,
     Expression<int>? fetchedAt,
     Expression<int>? openedAt,
@@ -4038,6 +4070,7 @@ class CachedPlaylistsCompanion extends UpdateCompanion<CachedPlaylistsData> {
       if (playCount != null) 'play_count': playCount,
       if (url != null) 'url': url,
       if (unavailableCount != null) 'unavailable_count': unavailableCount,
+      if (stoppedEarly != null) 'stopped_early': stoppedEarly,
       if (storedTracks != null) 'stored_tracks': storedTracks,
       if (fetchedAt != null) 'fetched_at': fetchedAt,
       if (openedAt != null) 'opened_at': openedAt,
@@ -4057,6 +4090,7 @@ class CachedPlaylistsCompanion extends UpdateCompanion<CachedPlaylistsData> {
     Value<int?>? playCount,
     Value<String?>? url,
     Value<int>? unavailableCount,
+    Value<int>? stoppedEarly,
     Value<int>? storedTracks,
     Value<int>? fetchedAt,
     Value<int>? openedAt,
@@ -4074,6 +4108,7 @@ class CachedPlaylistsCompanion extends UpdateCompanion<CachedPlaylistsData> {
       playCount: playCount ?? this.playCount,
       url: url ?? this.url,
       unavailableCount: unavailableCount ?? this.unavailableCount,
+      stoppedEarly: stoppedEarly ?? this.stoppedEarly,
       storedTracks: storedTracks ?? this.storedTracks,
       fetchedAt: fetchedAt ?? this.fetchedAt,
       openedAt: openedAt ?? this.openedAt,
@@ -4117,6 +4152,9 @@ class CachedPlaylistsCompanion extends UpdateCompanion<CachedPlaylistsData> {
     if (unavailableCount.present) {
       map['unavailable_count'] = Variable<int>(unavailableCount.value);
     }
+    if (stoppedEarly.present) {
+      map['stopped_early'] = Variable<int>(stoppedEarly.value);
+    }
     if (storedTracks.present) {
       map['stored_tracks'] = Variable<int>(storedTracks.value);
     }
@@ -4146,6 +4184,7 @@ class CachedPlaylistsCompanion extends UpdateCompanion<CachedPlaylistsData> {
           ..write('playCount: $playCount, ')
           ..write('url: $url, ')
           ..write('unavailableCount: $unavailableCount, ')
+          ..write('stoppedEarly: $stoppedEarly, ')
           ..write('storedTracks: $storedTracks, ')
           ..write('fetchedAt: $fetchedAt, ')
           ..write('openedAt: $openedAt, ')

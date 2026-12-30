@@ -9,11 +9,13 @@ import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/ui/common/cover.dart';
+import 'package:fmp/ui/common/cover_hero.dart';
 import 'package:fmp/ui/common/equalizer.dart';
 import 'package:fmp/ui/common/inert.dart';
 import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/now_state.dart';
+import 'package:fmp/ui/common/source_mark.dart';
 import 'package:fmp/ui/common/track_actions.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,50 +38,48 @@ class SideSeeThrough extends Notifier<bool> {
   }
 }
 
-/// 一排放得下幾張封面、每張多大（根目錄 `DESIGN.md` 第 11 節）：整張整張放，
-/// 右邊不切掉半張。
-({int count, double size}) coverGrid(double width) {
+/// 一排放得下幾張封面、每張多大（根目錄 `DESIGN.md` 第 11 節）。[peek] 是右邊留給
+/// 下一張的寬。
+({int count, double size}) coverGrid(double width, {double peek = 0}) {
   final base = width >= 1400 ? 184 : 144;
   const gap = CoverShelf.gap;
   final count = ((width + gap) / (base + gap)).floor().clamp(2, 12);
-  return (count: count, size: (width - gap * (count - 1)) / count);
+  return (count: count, size: (width - peek - gap * (count - 1)) / count);
 }
 
 /// 頁面上一段的標題，字級 17/22 Bold；[mark] 跟在字後面，[trailing] 靠右。
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.text, {super.key, this.mark, this.trailing});
+  const SectionTitle(
+    this.text, {
+    super.key,
+    this.mark,
+    this.trailing,
+    this.onTap,
+  });
 
   static const height = 28.0;
+
+  /// 標題點得了時，觸控那一列高 44。
+  static const touchHeight = 44.0;
 
   final String text;
   final Widget? mark;
   final Widget? trailing;
 
+  /// 點標題打開整段；給了字後面有一個箭頭。
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: height,
+    height: onTap != null && FormFactor.of(context).density == Density.touch
+        ? touchHeight
+        : height,
     child: Row(
       children: [
         Expanded(
           child: Row(
             children: [
-              Flexible(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 17,
-                      height: 22 / 17,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0,
-                      color: context.fmpColors.label,
-                    ),
-                  ),
-                ),
-              ),
+              Flexible(child: _title(context)),
               if (mark case final mark?) ...[
                 const SizedBox(width: FmpSpace.s2),
                 mark,
@@ -91,12 +91,52 @@ class SectionTitle extends StatelessWidget {
       ],
     ),
   );
+
+  Widget _title(BuildContext context) {
+    final title = Semantics(
+      header: true,
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 17,
+          height: 22 / 17,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0,
+          color: context.fmpColors.label,
+        ),
+      ),
+    );
+    if (onTap == null) return title;
+    return ShellButton(
+      onTap: onTap,
+      focusRadius: 6,
+      // 觸控的點擊區補到 44。
+      hitPadding: EdgeInsets.symmetric(
+        vertical: FormFactor.of(context).density == Density.touch
+            ? FmpSpace.s2
+            : 0,
+      ),
+      builder: (context, hovered) => Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: FmpSpace.s1,
+        children: [
+          Flexible(child: title),
+          FmpIcon(
+            FmpIcons.chevR,
+            size: 16,
+            color: hovered ? context.fmpColors.label : context.fmpColors.label2,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// 一排封面（根目錄 `DESIGN.md` 第 11 節）。放不下時標題右邊有左右箭頭，一次翻
 /// 一排，到底的那顆變淡；也能直接拖、用觸控板橫掃。往左捲時封面從側欄底下過
-/// （[insets] 是內容離頁面兩側多遠）。觸控沒有箭頭，靠右邊露出的一截看得出
-/// 後面還有。
+/// （[insets] 是內容離頁面兩側多遠）。右邊露出下一張的一小截，看得出後面還有。
 class CoverShelf extends ConsumerStatefulWidget {
   const CoverShelf({
     super.key,
@@ -104,7 +144,14 @@ class CoverShelf extends ConsumerStatefulWidget {
     required this.insets,
     required this.count,
     required this.itemBuilder,
+    this.onTitle,
   });
+
+  /// 點標題看全部。
+  final VoidCallback? onTitle;
+
+  /// 右邊留給下一張：看得到 28，加上封面之間的 [gap]。
+  static const peek = 28 + gap;
 
   /// 封面之間。
   static const gap = FmpSpace.s4;
@@ -217,7 +264,10 @@ class _CoverShelfState extends ConsumerState<CoverShelf> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
     return LayoutBuilder(
       builder: (context, box) {
-        final grid = coverGrid(box.maxWidth - insets.horizontal);
+        final grid = coverGrid(
+          box.maxWidth - insets.horizontal,
+          peek: CoverShelf.peek,
+        );
         final size = mouse ? grid.size : CoverShelf._touchCover;
         final page = grid.count * (size + CoverShelf.gap);
         final t = context.t.shelf;
@@ -228,6 +278,7 @@ class _CoverShelfState extends ConsumerState<CoverShelf> {
               padding: EdgeInsets.only(left: insets.left, right: insets.right),
               child: SectionTitle(
                 widget.title,
+                onTap: widget.onTitle,
                 trailing: mouse && widget.count > grid.count
                     ? Row(
                         mainAxisSize: MainAxisSize.min,
@@ -316,17 +367,22 @@ class _Arrow extends StatelessWidget {
   );
 }
 
-/// 封面架與格子裡的一張（決定 0141）：封面、名稱、一行小字。
-class CoverCard extends ConsumerWidget {
+/// 封面架與格子裡的一張（決定 0141、0172）：封面、名稱、一行小字。播放鈕平常沒有，
+/// 滑鼠移上去或鍵盤停在卡上才出現，觸控沒有；正在播的用等化器標示。
+class CoverCard extends ConsumerStatefulWidget {
   /// 歌：點哪裡都是播，是目前這首就暫停或繼續。
   CoverCard.track(Track this.track, {super.key, required this.size})
     : coverUrl = track.largestCoverUrl,
       title = track.title,
       detail = track.author,
+      pluginId = null,
+      source = null,
+      heroTag = null,
       onOpen = null,
       onPlay = null;
 
-  /// 歌單：點了進去（[onOpen]），只有封面上的播放鈕直接播（[onPlay]）。
+  /// 歌單：點了進去（[onOpen]），只有封面上的播放鈕直接播（[onPlay]）。[source] 是
+  /// 它在佇列裡的身分（`QueueSource.id`），[heroTag] 讓封面移到打開的那一頁。
   const CoverCard.playlist({
     super.key,
     required this.size,
@@ -335,23 +391,63 @@ class CoverCard extends ConsumerWidget {
     required this.detail,
     required VoidCallback this.onOpen,
     required VoidCallback this.onPlay,
+    this.pluginId,
+    this.source,
+    this.heroTag,
   }) : track = null;
 
   final double size;
   final Track? track;
   final String? coverUrl;
   final String title;
-  final String detail;
+
+  /// 沒有就不留那一行。
+  final String? detail;
+
+  /// 小字前面的音源符號。
+  final String? pluginId;
+  final Object? source;
+  final Object? heroTag;
   final VoidCallback? onOpen;
   final VoidCallback? onPlay;
 
-  static const _radius = 12.0;
+  static const radius = 12.0;
+
+  /// 名稱最多兩行、小字一行時的高。
+  static double heightOf(
+    double size, {
+    required TextScaler textScaler,
+    required bool touch,
+  }) =>
+      size +
+      FmpSpace.s2 +
+      textScaler.scale(touch ? 2 * 20 + 17 : 2 * 18 + 16) +
+      FmpSpace.half;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CoverCard> createState() => _CoverCardState();
+}
+
+class _CoverCardState extends ConsumerState<CoverCard> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.fmpColors;
-    final track = this.track;
-    final now = track == null ? null : ref.watch(nowStateFor(track.ref));
+    final card = widget;
+    final track = card.track;
+    final touch = FormFactor.of(context).density == Density.touch;
+    final now = track != null
+        ? ref.watch(nowStateFor(track.ref))
+        : card.source == null
+        ? null
+        : ref.watch(sourceStateProvider(card.source!));
+    Widget cover = Cover(
+      url: card.coverUrl,
+      size: card.size,
+      radius: CoverCard.radius,
+    );
+    if (card.heroTag case final tag?) cover = CoverHero(tag: tag, child: cover);
     return GestureDetector(
       excludeFromSemantics: true,
       onSecondaryTapUp: track == null
@@ -361,122 +457,162 @@ class CoverCard extends ConsumerWidget {
                 track,
               ], at: details.globalPosition),
             ),
-      child: ShellButton(
-        onTap: track == null
-            ? onOpen
-            : () => unawaited(tapTrack(context, ref, track)),
-        focusRadius: _radius,
-        builder: (context, hovered) => SizedBox(
-          width: size,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Stack(
+      // 焦點在卡片或它的播放鈕上。
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (focused) => setState(() => _focused = focused),
+        child: ShellButton(
+          onTap: track == null
+              ? card.onOpen
+              : () => unawaited(tapTrack(context, ref, track)),
+          focusRadius: CoverCard.radius,
+          builder: (context, hovered) {
+            final aimed =
+                !touch &&
+                (hovered ||
+                    _focused &&
+                        FocusManager.instance.highlightMode ==
+                            FocusHighlightMode.traditional);
+            return SizedBox(
+              width: card.size,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  RepaintBoundary(
-                    child: Cover(url: coverUrl, size: size, radius: _radius),
-                  ),
-                  Positioned(
-                    right: FmpSpace.s2,
-                    bottom: FmpSpace.s2,
-                    child: PreservedFade(
-                      opacity: hovered || now != null ? 1 : 0,
-                      duration: FmpMotion.fast,
-                      child: _PlayDisc(
-                        now: now,
-                        hovered: hovered,
-                        onTap: onPlay,
+                  Stack(
+                    children: [
+                      RepaintBoundary(child: cover),
+                      Positioned(
+                        right: FmpSpace.s2,
+                        bottom: FmpSpace.s2,
+                        child: _disc(now, aimed: aimed, touch: touch),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: FmpSpace.s2),
+                  Text(
+                    card.title,
+                    maxLines: track == null ? 2 : 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: touch ? 15 : 13,
+                      height: touch ? 20 / 15 : 18 / 13,
+                      fontWeight: now != null
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      letterSpacing: 0,
+                      color: colors.label,
                     ),
                   ),
+                  const SizedBox(height: FmpSpace.half),
+                  if (card.detail case final detail?)
+                    Row(
+                      spacing: FmpSpace.s1,
+                      children: [
+                        if (card.pluginId case final id?)
+                          SourceMarkIcon(pluginId: id, size: 13),
+                        Flexible(
+                          child: Text(
+                            detail,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: touch ? 13 : 12,
+                              height: touch ? 17 / 13 : 16 / 12,
+                              letterSpacing: 0,
+                              color: colors.label2,
+                            ).tabular,
+                          ),
+                        ),
+                      ],
+                    ),
                 ],
               ),
-              const SizedBox(height: FmpSpace.s2),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 17 / 13,
-                  fontWeight: now != null ? FontWeight.w700 : FontWeight.w600,
-                  letterSpacing: 0,
-                  color: colors.label,
-                ),
-              ),
-              const SizedBox(height: FmpSpace.half),
-              Text(
-                detail,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  height: 16 / 12,
-                  letterSpacing: 0,
-                  color: colors.label2,
-                ),
-              ),
-            ],
-          ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// 封面右下角：平常沒有，移上去是播放或暫停，正在播是等化器。
+  Widget _disc(NowState? now, {required bool aimed, required bool touch}) {
+    final shown = aimed || now != null;
+    return PreservedFade(
+      opacity: shown ? 1 : 0,
+      duration: FmpMotion.fast,
+      child: IgnorePointer(
+        ignoring: !aimed,
+        child: _PlayDisc(
+          now: now,
+          aimed: aimed,
+          onTap: widget.onPlay,
+          size: touch ? 36 : 40,
         ),
       ),
     );
   }
 }
 
-/// 封面右下角的白圓：播放、暫停、等化器或載入圈。[onTap] 是歌單的直接播；歌的
-/// 是 null，點擊算在整張卡片上。
+/// 封面右下角的圓：移上去是白底的播放、暫停；沒移上去時是暗底的等化器或載入圈。
+/// [onTap] 是歌單的直接播，鍵盤選得到；歌的是 null，點擊算在整張卡片上。
 class _PlayDisc extends StatelessWidget {
-  const _PlayDisc({required this.now, required this.hovered, this.onTap});
+  const _PlayDisc({
+    required this.now,
+    required this.aimed,
+    required this.size,
+    this.onTap,
+  });
 
   final NowState? now;
-  final bool hovered;
+  final bool aimed;
+  final double size;
   final VoidCallback? onTap;
-
-  static const _ink = Color(0xFF141616);
 
   @override
   Widget build(BuildContext context) {
+    final ink = aimed ? const Color(0xFF141616) : const Color(0xFFFFFFFF);
+    final pausing = now == NowState.playing;
     final Widget glyph = switch (now) {
-      NowState.loading => const LoadingRing(size: 18, color: _ink),
-      NowState.playing when !hovered => Theme(
+      NowState.loading => LoadingRing(size: 18, color: ink),
+      NowState.playing || NowState.paused when !aimed => Theme(
         data: Theme.of(context).copyWith(
           extensions: [
-            FmpColors.of(Brightness.light),
+            FmpColors.of(Brightness.dark),
             context.fmpText,
             context.fmpMetrics,
           ],
         ),
-        child: Equalizer(playing: true, label: context.t.queue.nowPlaying),
+        child: Equalizer(playing: pausing, label: context.t.queue.nowPlaying),
       ),
-      NowState.playing => const FmpIcon(FmpIcons.pause, size: 18, color: _ink),
-      _ => const FmpIcon(FmpIcons.play, size: 18, color: _ink),
+      NowState.playing => FmpIcon(FmpIcons.pause, size: 18, color: ink),
+      _ => FmpIcon(FmpIcons.play, size: 18, color: ink),
     };
-    final disc = Container(
-      width: 40,
-      height: 40,
+    final disc = AnimatedContainer(
+      duration: FmpMotion.fast,
+      width: size,
+      height: size,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(
-        color: Color(0xFFF4F5F5),
+      decoration: BoxDecoration(
+        color: aimed ? const Color(0xFFF4F5F5) : const Color(0x8C000000),
         shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x40000000),
-            blurRadius: 8,
-            offset: Offset(0, 2),
-          ),
-        ],
       ),
       child: glyph,
     );
     if (onTap == null) return disc;
-    final label = context.t.nowPlaying.play;
-    return ShellButton(
-      onTap: onTap,
-      tooltip: label,
-      label: label,
-      pressScale: FmpMotion.iconPressScale,
-      builder: (_, _) => disc,
+    final t = context.t.nowPlaying;
+    final label = pausing ? t.pause : t.play;
+    // 平常看不到，鍵盤走到卡片上才出現，再按一次 Tab 到它。
+    return ExcludeFocus(
+      excluding: !aimed,
+      child: ShellButton(
+        onTap: onTap,
+        tooltip: label,
+        label: label,
+        focusRadius: 999,
+        pressScale: FmpMotion.iconPressScale,
+        builder: (_, _) => disc,
+      ),
     );
   }
 }

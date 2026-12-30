@@ -418,7 +418,8 @@ void main() {
       ('a new token every time', (int n) => 't$n', 200),
       ('two tokens in turn', (int n) => n.isEven ? 'x' : 'y', 3),
     ]) {
-      test('$what: reading on stops, incomplete and not saved', () async {
+      test('$what: reading on stops, marked incomplete, and is '
+          'remembered after a restart', () async {
         endless(token);
         final c = open(['one']);
         final reader = openPlaylist(c);
@@ -431,7 +432,12 @@ void main() {
         expect(state.isIncomplete, isTrue);
         expect(asked, hasLength(pages));
 
-        expect(await database.select(database.cachedPlaylists).get(), isEmpty);
+        final again = open(['one']);
+        openPlaylist(again);
+        final saved = await settled(again);
+        expect(saved.tracks, state.tracks);
+        expect(saved.isIncomplete, isTrue);
+        expect(asked, hasLength(pages));
         await log.close();
         expect(logged(), contains('stopped reading'));
       });
@@ -455,8 +461,9 @@ void main() {
 
         subscription.close();
         await Future<void>.delayed(Duration.zero);
-        openPlaylist(c);
-        expect((await settled(c)).tracks, hasLength(2));
+        final again = open(['one']);
+        openPlaylist(again);
+        expect((await settled(again)).tracks, hasLength(2));
         expect(asked, hasLength(pages));
       });
     }

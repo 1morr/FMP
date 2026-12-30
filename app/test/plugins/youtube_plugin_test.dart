@@ -980,18 +980,31 @@ void main() {
         pluginId: 'youtube',
         playlistId: 'RDCLAKmadeup',
       );
+      // 第 5 支沒有標題：兩頁都有它，只算一次。
+      List<Object> withBroken(int from) => [
+        for (final (i, video) in videos(from, 100).indexed)
+          from + i == 5
+              ? {
+                  'lockupViewModel': {
+                    'contentId': 'v0000000005',
+                    'contentType': 'LOCKUP_CONTENT_TYPE_VIDEO',
+                  },
+                }
+              : video,
+      ];
       respond = (_, body) => body.containsKey('continuation')
           ? FakeResponse.json({
               'onResponseReceivedActions': [
                 {
                   'appendContinuationItemsAction': {
-                    'continuationItems': videos(1, 100),
+                    'continuationItems': withBroken(1),
                   },
                 },
               ],
             })
-          : firstPage('101 videos', [...videos(0, 100), next('T')]);
+          : firstPage('101 videos', [...withBroken(0), next('T')]);
       final first = await youtube().readPlaylist(official);
+      expect(first.unavailableCount, 1);
       final restarted = PluginHost(
         bundles: [
           PluginBundle(

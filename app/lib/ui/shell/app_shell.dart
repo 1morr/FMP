@@ -146,7 +146,8 @@ class _AppShellState extends ConsumerState<AppShell>
 
   void _select(Destination d) {
     if (d == Destination.search) return _openSearch();
-    if (d == _current) return;
+    // 從分頁打開的歌單頁也算在那個分頁裡，再點一次就回到分頁。
+    if (d.path == widget.location) return;
     context.go(d.path);
   }
 
@@ -434,7 +435,8 @@ class _AppShellState extends ConsumerState<AppShell>
   );
 
   /// 頁面伸到側欄或細欄底下多少；它們佔掉 [beside]。桌面的首頁從視窗左緣
-  /// 排起，封面橫捲時從底下過；其他頁與觸控版面照舊從旁邊開始。內容的內距
+  /// 排起，封面橫捲時從底下過，歌單頁有色的標頭也伸到底下；其他頁與觸控版面照舊從
+  /// 旁邊開始。內容的內距
   /// 跟著加，頁面看到的左緣不變。
   double _underSide(double beside, bool touch) =>
       !touch && _current == Destination.home ? beside : 0;

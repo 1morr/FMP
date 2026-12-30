@@ -106,11 +106,13 @@ const waits = [
   Duration(seconds: 4),
 ];
 
-/// 跑 [scenarios]，紅的時候每條規則只印最短的一種，另外說有幾種。
+/// 跑 [scenarios]，紅的時候每條規則只印最短的一種，另外說有幾種。[owns] 給了時，
+/// 縮到最短之後它說不是的只印出來、不算紅：不含那些操作就會發生的錯，由別批負責。
 ({int count, Set<int> hits}) runAll(
   Iterable<Scenario> scenarios, {
   bool supersededLoadsHang = false,
   String Function(Scenario)? replay,
+  bool Function(Scenario shortest)? owns,
 }) {
   final hits = <int>{};
   final red = <Rule, List<(Scenario, Violation)>>{};
@@ -122,6 +124,16 @@ const waits = [
       hits: hits,
     );
     if (found.isEmpty) continue;
+    if (owns != null) {
+      final shortest = scenario.shrink(
+        supersededLoadsHang: supersededLoadsHang,
+      );
+      if (!owns(shortest)) {
+        // ignore: avoid_print -- 別的操作自己就會紅的，留下重現。
+        print('不是這一批的錯：$shortest\n${found.first}');
+        continue;
+      }
+    }
     red.putIfAbsent(found.first.rule, () => []).add((scenario, found.first));
   }
   if (red.isNotEmpty) {
@@ -203,11 +215,11 @@ Iterable<Scenario> twoSteps(int part, {required int of}) sync* {
 }
 
 /// 種子 [seed] 的那一條：12 步。
-Scenario randomly(int seed) {
+Scenario randomly(int seed, {List<Operation>? among}) {
   final random = Random(seed);
   T pick<T>(List<T> from) => from[random.nextInt(from.length)];
   return Scenario(pick(stages), [
     for (var i = 0; i < 12; i++)
-      (operation: pick(operations), wait: pick(waits)),
+      (operation: pick(among ?? operations), wait: pick(waits)),
   ], offline: random.nextBool());
 }

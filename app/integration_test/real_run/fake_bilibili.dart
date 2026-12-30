@@ -262,55 +262,97 @@ class FakeBilibili extends HttpOverrides {
           },
         ],
       ),
-      'browse' => tab('twoColumnBrowseResultsRenderer', [
-        {
-          'itemSectionRenderer': {
-            'contents': [
-              for (var i = 40; i < 60; i++)
-                {
-                  'lockupViewModel': {
-                    'contentId': _videoId(i),
-                    'contentType': 'LOCKUP_CONTENT_TYPE_VIDEO',
-                    'contentImage': {
-                      'thumbnailViewModel': {
-                        'overlays': [
-                          {
-                            'thumbnailBottomOverlayViewModel': {
-                              'badges': [
-                                {
-                                  'thumbnailBadgeViewModel': {'text': minute},
-                                },
-                              ],
-                            },
-                          },
-                        ],
+      'browse' when body['browseId'] == 'FEmusic_home' => tab(
+        'singleColumnBrowseResultsRenderer',
+        [
+          {
+            'musicCarouselShelfRenderer': {
+              'contents': [
+                for (var i = 0; i < 6; i++)
+                  {
+                    'musicTwoRowItemRenderer': {
+                      'title': text('YouTube 假的歌單 $i'),
+                      'subtitle': text('頻道 $i • 1.2M views'),
+                      'navigationEndpoint': {
+                        'browseEndpoint': {'browseId': 'VLPLlist$i'},
                       },
-                    },
-                    'metadata': {
-                      'lockupMetadataViewModel': {
-                        'title': {'content': title(i)},
-                        'metadata': {
-                          'contentMetadataViewModel': {
-                            'metadataRows': [
-                              for (final cell in ['頻道 $i', '${i / 10}M views'])
-                                {
-                                  'metadataParts': [
-                                    {
-                                      'text': {'content': cell},
-                                    },
-                                  ],
-                                },
+                      'thumbnailRenderer': {
+                        'musicThumbnailRenderer': {
+                          'thumbnail': {
+                            'thumbnails': [
+                              {'url': 'https://i.ytimg.com/vi/list$i/m.jpg'},
                             ],
                           },
                         },
                       },
                     },
                   },
-                },
-            ],
+              ],
+            },
+          },
+        ],
+      ),
+      'browse' => {
+        'header': {
+          'playlistHeaderRenderer': {
+            'title': text('YouTube 假的歌單'),
+            'numVideosText': text('20 videos'),
+            'ownerText': text('頻道'),
           },
         },
-      ]),
+        ...tab('twoColumnBrowseResultsRenderer', [
+          {
+            'itemSectionRenderer': {
+              'contents': [
+                for (var i = 40; i < 60; i++)
+                  {
+                    'lockupViewModel': {
+                      'contentId': _videoId(i),
+                      'contentType': 'LOCKUP_CONTENT_TYPE_VIDEO',
+                      'contentImage': {
+                        'thumbnailViewModel': {
+                          'overlays': [
+                            {
+                              'thumbnailBottomOverlayViewModel': {
+                                'badges': [
+                                  {
+                                    'thumbnailBadgeViewModel': {'text': minute},
+                                  },
+                                ],
+                              },
+                            },
+                          ],
+                        },
+                      },
+                      'metadata': {
+                        'lockupMetadataViewModel': {
+                          'title': {'content': title(i)},
+                          'metadata': {
+                            'contentMetadataViewModel': {
+                              'metadataRows': [
+                                for (final cell in [
+                                  '頻道 $i',
+                                  '${i / 10}M views',
+                                ])
+                                  {
+                                    'metadataParts': [
+                                      {
+                                        'text': {'content': cell},
+                                      },
+                                    ],
+                                  },
+                              ],
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+              ],
+            },
+          },
+        ]),
+      },
       'player' => _player(int.parse('${body['videoId']}'.substring(4))),
       _ => {
         'contents': {

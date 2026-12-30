@@ -105,6 +105,7 @@ class RemotePlaylistStore {
       playlist: _playlist(row),
       tracks: [for (final track in tracks) trackFromColumns(track)],
       unavailableCount: row.read<int>('unavailable_count'),
+      stoppedEarly: row.read<bool>('stopped_early'),
       fetchedAt: _time(row, 'fetched_at'),
     );
   });
@@ -120,6 +121,7 @@ class RemotePlaylistStore {
               RawValuesInsertable({
                 ..._playlistValues(contents.playlist),
                 'unavailable_count': Variable(contents.unavailableCount),
+                'stopped_early': Variable(contents.stoppedEarly),
                 'stored_tracks': Variable(contents.tracks.length),
                 'fetched_at': Variable(
                   contents.fetchedAt.millisecondsSinceEpoch,
