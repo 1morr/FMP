@@ -60,5 +60,7 @@ Fixed：
 
 ## 其他
 
+- `docs/development.md` 的 Android 可以加：建置前加 `CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0`，產物從約 16 GB 變成 5 GB（2026-12-30 量）。
+- `docs/ISSUES.md` 可以加一條：`parts_test`、`preload_test`、`stream_refresh_test` 在很慢的機器上可能和 `queue_test` 一樣時過時不過，細節在 `report.md`。
 - `docs/STATUS.md` 的〈Unverified〉加：Windows 真的 libmpv 上的音量沒有量過（`volume_run.dart`、`volume_restart_run.dart` 沒跑過）；真的滾輪與觸控板的方向沒試過。「深色主題的播放列閃」那條，滑鼠移上去這次錄過了，可以改。
 - `docs/STATUS.md` 的〈Try〉可以加：滑鼠移到播放列的喇叭鈕拖一拖，關掉再開音量還在；首頁按住 ⌘ 點兩首，按「加入佇列」。

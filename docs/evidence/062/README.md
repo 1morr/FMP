@@ -13,7 +13,7 @@
 | 喇叭鈕出現滑桿，拖動馬上變，系統音量不變；拖到一半移出去不收 | `volume.txt`、`volume-*.jpg`、`volume_button_test` | 過 |
 | 靜音與還原；圖示；滾輪；鍵盤 | `volume.txt`、`volume-player.jpg`、`volume_button_test` | 過 |
 | 換歌、接到預載的下一首、播放器壞掉換新的、重開，音量都不變 | `volume.txt`：錄 App 送出的聲音量大小 | 過（只在 macOS） |
-| 手機寬沒有喇叭鈕；720×560 看得到曲名 | `phone-390.jpg`、`volume-720x560.jpg` | 過 |
+| 手機沒有喇叭鈕；720×560 看得到曲名 | `phone-volume.jpg`（iOS、Android 模擬器）、`phone-390.jpg`、`volume-720x560.jpg` | 過 |
 | 「沒有接下來的歌」換成清單不跳動 | `queue-arrival.jpg`：放慢 6 倍的中途；`up_next_test` | 過 |
 | 首頁多選有動作列，右鍵對選到的都生效 | `acts.txt`、`home-multi.jpg` | 過 |
 | 分開多選後連按 Delete，每一下都移除；720×560 的動作列不和音量浮層重疊（審查打回） | `review.txt`、`delete-after-multi.jpg`、`bar-and-volume-720.jpg` | 過 |
@@ -24,7 +24,6 @@
 ## 沒有驗到的
 
 - **Windows 的音量**：mpv 的刻度換算照原始碼寫（`player/audio.c`，v0.36.0：`volume` 除以 100 再三次方），有單元測試，但沒有在真的 libmpv 上量過。情境寫好了：`app/integration_test/real_run/volume_run.dart` 與 `volume_restart_run.dart`，還沒跑過一次。
-- **iOS 與 Android**：還沒跑。
 - **玻璃閃爍的量法和票上寫的不同**：票要用 ScreenCaptureKit 錄視窗。幾乎透明的視窗錄出來全黑，排到別的視窗後面又會被整個蓋住、系統不更新畫面，所以改在 App 裡取每一格。這抓得到 App 畫錯的，抓不到系統合成時才出現的。
 - **重開 App 有一次沒有回應**：第一次併完 main 後那一輪，重開後 18 秒內連不上試驗入口，沒有閃退報告，記錄也被後面的執行清掉了。之後同一個步驟連續重開五次都正常，原因沒有查到。
 

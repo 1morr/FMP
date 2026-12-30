@@ -20,3 +20,7 @@ Expected: at least one matching candidate
 widgets with widget matching predicate: []>
    Which: means none were found but some were expected
 01:02 +0 -1: two tracks added to the queue play one after the other on this platform's audio backend [E]
+
+# Android 重跑一次，改好的測試，b9fbeaaf
+00:00 +0: two tracks added to the queue play one after the other on this platform's audio backend
+00:32 +1: All tests passed!
