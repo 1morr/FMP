@@ -54,7 +54,7 @@ abstract interface class AudioBackend {
   /// 播放器自己決定什麼時候開始緩衝它。目前這條播完時接著播它：先為目前
   /// 這條報一次 [AudioBackendStatus.completed]，之後的 [state] 是它的
   /// （[AudioBackendState.stream]）。還沒有目前這條（沒載入、載入中、
-  /// 失敗）時什麼都不做。預載的串流開不了時這裡不報，換過去才報（事實 I4）。
+  /// 失敗），或目前這條已經播完時什麼都不做。預載的串流開不了時這裡不報，換過去才報（事實 I4）。
   Future<void> preload(AudioStream? stream, {RenewStream? renew});
 
   /// 開始或繼續播放。不等播完。

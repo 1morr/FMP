@@ -25,6 +25,9 @@ import 'slice_api.dart';
 Slice createSlice(SliceEnv env, {NetworkCheck? network}) =>
     _Baseline(env, network ?? FakeNetwork());
 
+/// [slice] 的 App 模組：驗收介面沒有的操作（加歌、循環）從這裡做。
+ProviderContainer containerOf(Slice slice) => (slice as _Baseline)._c;
+
 class _Baseline implements Slice {
   _Baseline(SliceEnv env, this._network) : _ready = Completer() {
     unawaited(_open(env));

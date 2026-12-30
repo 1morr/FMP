@@ -7,11 +7,7 @@
 
 ## Waiting on you
 
-- [075] Windows 測試機的 Defender 2026-12-30 05:36 把相依套件剛編出來的兩個建置小程式（`llrt_encoding`、`llrt_json` 的 `build_script_build.exe`）當成 `Trojan:Win32/Cloxer` 隔離，建置失敗。它們沒有執行，已經隔離。多半是誤判：來源碼只查 Rust 版本，同一台幾小時前還建得過；但沒有證明。建議你先在「Windows 安全性 → 保護歷程記錄」看過那兩筆，再同意不改任何設定重建一次；再被擋就停。之前 Windows 都不建置（細節在 `docs/evidence/075/windows.txt`）。
-- [077] 追認：安全審查第三次打回的是主分支本來就有的問題（`docs/ISSUES.md` 第 34 條），大腦決定不擋 077、另外修。
-- [080] YouTube 的音源標記：現在是紅色圓角方塊加播放三角形，很像官方圖示；`DESIGN.md` 說不用官方 logo。建議改成紅色圓形加播放三角形，和網易雲的紅色圓形用不同的符號分開。
-- [回顧] 四件改進要不要做：播放核心的組合測試、把取得網址拆出來、提交前檢查本機路徑、裝置鎖拆三把（`docs/retros/2026-12-30-repeated-send-backs.md`）。建議都做。
-- [064] 歌單的資料庫檔壞掉時怎麼找回來，開工前要一起談。
+- [075] Windows 測試機更新病毒碼後再建一次，Defender 2026-12-30 13:24 照樣擋下 `llrt_encoding` 與 `llrt_json` 的建置小程式。照約定停下，決定之前 Windows 不再建置。要選：交給微軟檢查，或由你只對那個建置資料夾加排除（細節在 `docs/evidence/075/windows.txt`）。
 
 ## Unverified
 

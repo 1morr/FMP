@@ -1,6 +1,7 @@
 ---
 status: accepted
 decided-by: agent
+ratified: yes
 ticket: 079
 ---
 # YouTube 用 IOS_PRODUCER，自己呼叫 InnerTube，不用 YouTube.js
