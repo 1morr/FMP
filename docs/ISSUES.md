@@ -311,6 +311,8 @@ macOS 的可用高度小於 560（視窗最小高度）才會遇到，例如 128
 
 票 080 又遇到一次。同一個檔的「斷網（refused）30 秒」也在完整閘門紅過一次，之後 5 次都過，原因沒抓到（`docs/evidence/080/final.txt`）。票 063 單獨跑五次紅兩次，確認是同一個原因：假 CDN 的額度被提前用完（`docs/evidence/063/gate.txt`）。
 
+票 087 的完整閘門又紅在「斷網（refused）30 秒」，單獨重跑五次紅一次（`docs/evidence/087/gate.txt`）。這條的原因沒有證實，正在查是 App 還是假伺服器。
+
 ## 46: 要會員的網易雲歌曲，在搜尋結果和榜上看不出來
 - status: open
 - from: agent
@@ -497,3 +499,15 @@ integration_test 的介面大小永遠是 100%。最大化動畫前的 `resizing
 - from: agent
 
 票 084 的隨機測試測出，要連續十步才會遇到，只在假的播放器上重現。重跑：`FMP_SEED=9150266 FMP_RUNS=1 flutter test test/playback/combinations/random_test.dart`。
+
+## 73: 播放組合測試擋不住「等下一批」壞掉
+- status: open
+- from: agent
+
+判斷該不該接著播時，測試直接用了 App 自己報的狀態，把等待整段拿掉也是綠的；現在只有單元測試擋著。要讓測試的模型自己算（`test/playback/combinations/operations.dart` 的 `_goesOnAfterEnd`）。
+
+## 74: 很寬的視窗裡，按「在歌單裡找」，欄位跳到下一行
+- status: open
+- from: agent
+
+視窗 2560 寬時，左欄放不下展開的欄位，找歌和排序一起換行，剛按的圓鈕不在原來的位置。位置：`playlist_view.dart` 的 `_sideHeader`。

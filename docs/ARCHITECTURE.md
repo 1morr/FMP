@@ -19,6 +19,7 @@ flowchart TB
   UI["ui 畫面（Flutter、Riverpod）"]
   SEARCH["search 跨插件搜尋"]
   CHARTS["charts 排行榜與快取"]
+  REMOTE["remote_playlists 推薦與公開歌單"]
   PLAY["playback 佇列、臨時播放、預載"]
   RELAY["本機轉送（dart:io HttpServer，續傳、換網址）"]
   HOST["plugins 插件宿主（fjs / QuickJS）"]
@@ -29,10 +30,11 @@ flowchart TB
   LIB["library 歌單、accounts 帳號、lyrics 歌詞（規劃中）"]
   AUDIO["音訊後端（just_audio / media_kit）"]
   NET["宿主網路（dio，網域白名單）"]
-  UI --> SEARCH & CHARTS & PLAY & PLAT
+  UI --> SEARCH & CHARTS & REMOTE & PLAY & PLAT
   UI -.-> LIB
   SEARCH --> HOST
   CHARTS --> HOST & DATA
+  REMOTE --> HOST & DATA & PLAY
   PLAY -->|解析串流| HOST
   PLAY --> DATA & RELAY & PLAT
   RELAY --> AUDIO
@@ -43,13 +45,14 @@ flowchart TB
 | 模組 | 管什麼 | 用什麼做 | 為什麼選它 |
 | --- | --- | --- | --- |
 | `app/lib/ui/` | 畫面與 view model | Flutter、material_ui、Riverpod；玻璃用 liquid_glass_easy | [material_ui](decisions/0071-use-material-ui.md)、[UI 重做中](decisions/0119-redo-ui-keep-core.md) |
-| `app/lib/playback/` | 佇列、隨機與循環、臨時播放、預載、失敗處理、音量（`volume.dart`；滑桿位置的三次方是波形的倍數，經 `AudioBackend.setVolume` 給後端，換新的播放器時先設好再載入）、播放紀錄（`play_history.dart`）；使用者要不要聲音與載入到哪分開記 | 純 Dart 規則，後面接音訊後端 | [預載](decisions/0078-preload-next-track.md) |
+| `app/lib/playback/` | 佇列、隨機與循環、臨時播放、預載、失敗處理、音量（`volume.dart`；滑桿位置的三次方是波形的倍數，經 `AudioBackend.setVolume` 給後端，換新的播放器時先設好再載入）、播放紀錄（`play_history.dart`）、整份播（`QueueFill`：第一批先播，其餘讀到就接，使用者改做別的事就停）、正在播的是哪一份（`playingSourceProvider`）；使用者要不要聲音與載入到哪分開記 | 純 Dart 規則，後面接音訊後端 | [預載](decisions/0078-preload-next-track.md) |
 | `app/lib/playback/backends/relay/` | 把串流轉送給播放器：帶 header、斷線續傳、過期換網址；只連插件宣告的媒體網域，每次轉址都查，不把別人的播放清單交給播放器；Apple 平台另給自己產生的 HLS 清單 | dart:io 的 `HttpServer`，只聽 127.0.0.1、路徑帶隨機權杖 | [本機轉送](decisions/0145-local-relay-for-all-platforms.md) |
 | `app/lib/playback/backends/` | 真的出聲；播放器壞了換新的 | just_audio（Android、iOS、macOS）、media_kit（Windows） | [本機轉送](decisions/0145-local-relay-for-all-platforms.md) |
 | `app/lib/plugins/` | 載入插件、給宿主 API（GET 與 POST）、擋網域 | fjs（QuickJS-NG）、dio | [音源做成 JS 插件](decisions/0038-js-plugins-bundled-with-app.md)、[選 fjs](decisions/0055-fjs-as-js-engine.md) |
 | `app/plugins/` | 每個音源怎麼搜尋、解析、取榜 | TypeScript、esbuild | [插件能力清單](decisions/0039-plugin-capability-list.md) |
 | `app/lib/search/`、`charts/` | 跨插件搜尋與分頁、排行榜 | Riverpod notifier | 沒比過 |
-| `app/lib/data/` | 佇列、臨時播放、設定、搜尋紀錄、播放紀錄、榜的快取 | drift（SQLite） | 沒比過 |
+| `app/lib/remote_playlists/` | 推薦歌單、一頁一頁讀公開歌單、整份播，被限流時停 | Riverpod notifier | [播不了的歌先標出來](decisions/0173-songs-the-source-will-not-play.md) |
+| `app/lib/data/` | 佇列、臨時播放、設定、搜尋紀錄、播放紀錄、榜與遠端歌單的快取 | drift（SQLite） | 沒比過 |
 | `app/lib/platform/` | 平台差異、系統媒體控制、檔案位置 | audio_service；Windows 用自己的 C++ 接 SMTC | [macOS 用 audio_service](decisions/0057-macos-audio-service.md) |
 
 ## 執行形態
@@ -70,7 +73,8 @@ app/
     playback/   佇列、臨時播放、音訊後端介面；`playback/backends/` 是本機轉送與兩個播放器
     search/     跨插件搜尋、排序與分頁、搜尋紀錄
     charts/     跨插件排行榜與它的快取（何時重抓）
-    library/    本地歌單、匯入歌單、刷新、遠端寫入
+    remote_playlists/  遠端歌單：推薦、讀取與快取；之後匯入歌單接這裡
+    library/    每張歌單各記一份排序；本地歌單、匯入歌單、刷新、遠端寫入（規劃中）
     accounts/   帳號、登入、會員狀態
     lyrics/     歌詞匹配與顯示用的資料
     data/       drift 資料庫
@@ -141,6 +145,7 @@ app/
 - 佇列與臨時播放：佇列在自己的表；臨時播放放在設定表（鍵值）的 `playback.temporaryPlay`、`playback.temporaryPlayPositionMs`，插隊的歌在原順序的位置放在 `playback.queueResumeBefore`，和佇列同一個交易寫入。讀不懂臨時播放的那幾筆時只丟掉它們。`QueueSaver` 分開記「想要存成什麼」和「確定寫成功的」，一次寫入失敗時下一次照後者算差異；進度每 5 秒存一次，App 正常結束前，佇列、音量與播放紀錄排著的寫入一起等，最多 2 秒。
 - 播放紀錄：每次開始播、第一次出聲時一列（決定 0136），最多 10,000 列，寫入的同一個交易裡刪掉舊的；讀的時候同一首只取最近的一列。暫停再繼續、緩衝、重開、等網路、失敗後重試是同一次；播完重播、單曲循環每圈、重開 App 後接著播是新的一次。啟動時由 `openStorage` 讀回最近 8 首，讀不回來當成沒有；寫不進去只記 log。
 - 排行榜：每個音源最後一份榜存 drift，帶抓取時間。首頁先顯示快取，超過 1 小時才在背景重抓，下拉刷新強制重抓；沒有網路時照樣顯示並寫抓取多久了（`docs/design/DESIGN.md` §6.7）。
+- 遠端歌單：推薦歌單每個音源的最後一批，與整張讀完的歌單最近打開的 20 張，都存 drift、24 小時過期；過期先顯示舊的，再背景重讀。讀不懂或曲目少了當成沒有。被限流、要求驗證或擋掉的音源 30 分鐘不自動請求，只記在記憶體，使用者重試不受限。一張最多讀 10,000 首、200 頁，到了就停、標成不完整，照樣存，24 小時內不再重讀。「聽不到」跟著讀的當下的身分走，做登入時要讓存著的過期。
 - 圖片：`cached_network_image` 的磁碟快取，上限 1000 個檔、30 天沒用就刪（套件只能限檔數；以 B 站原圖平均約 450 KB 換算約 500 MB，清單用的縮圖小得多）。封面網址由插件給，請求不經宿主網路層，還沒有網域檢查。
 - 搜尋結果、曲目資訊：只在記憶體，跟著 provider 的生命週期。
 - 歌詞：M4 定。

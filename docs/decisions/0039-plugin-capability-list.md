@@ -36,7 +36,9 @@ ADR 0038 定了音源用 JS 插件實作、介面依插件宣告的插件能力�
 | `trackInfo` | 曲目資訊：專輯、發佈日期、播放數、點讚數、評論數、簡介；給不了的欄位不顯示 | M1 |
 | `login` | QR、WebView 登入與登出，manifest 宣告支援哪幾種方式 | M2 |
 | `membership` | 帳號的會員狀態：等級、到期日 | M2 |
-| `readRemotePlaylists` | 列出自己的遠端歌單、讀取遠端歌單的內容（匯入、刷新） | M3 |
+| `recommendedPlaylists` | 列出音源推薦的公開歌單 | 票 087 |
+| `readPlaylist` | 一頁一頁讀一張遠端歌單（公開歌單，之後匯入與刷新也用） | 票 087 |
+| `readRemotePlaylists` | 列出自己的遠端歌單 | M3 |
 | `writeRemotePlaylists` | 遠端寫入：建立遠端歌單、加入曲目、移除曲目 | M3 |
 | `lyrics` | 搜尋並取得歌詞 | M4 |
 
@@ -186,6 +188,14 @@ interface ChartsResponse { tracks: PluginTrack[] } // 依名次，第一個是�
 - bilibili（事實 F28）：打 `x/web-interface/ranking/v2?rid=1003&type=all`（音樂區，舊版用的），不簽 WBI；回 100 筆，取前 `limit`。`owner.name` → 作者、`duration`（秒）→ 時長、`videos` → `partCount`、`stat.view` → `playCount`、`pic` 照 `search` 換成兩種封面、網址是 `https://www.bilibili.com/video/<bvid>`；0 的時長與分 P 數當成沒給。
 - netease（事實 F33）：熱歌榜，榜名 `Hot songs chart`、熱歌榜、热歌榜。（票 078）
 - 契約測試：`charts` 案例的 `input` 是 `{"limit": 10}`；契約是不是空的、每首屬於這個插件、有 id 與標題（同 `search`）；`expect` 沿用 `search` 的 `covers`、`largeCovers`、`playCounts`、`urls`、`partCounts`。聯網冒煙測試照「每個插件能力用第一個案例」涵蓋。慣例參考 MusicFree 的 `getTopLists`，簡化成一張榜。（2026-11-20 擁有者同意。）
+
+### `recommendedPlaylists`、`readPlaylist`、`needsLogin` 與曲目的 `access`（票 087）
+
+形狀、上限與各音源的做法在 [`docs/evidence/087/plugin-interface.md`](../evidence/087/plugin-interface.md)。
+
+- `recommendedPlaylists`：一次一批，不分頁。`readPlaylist`：一次一頁，下一頁用權杖（照 YouTube Data API 的 `pageToken`）；讀到的加上 `unavailableCount` 要等於標示的 `trackCount`。
+- manifest 選填的 `needsLogin`：列出要登入才用的能力；宿主沒有這個音源的登入身分時不問，也不顯示存著的。
+- `PluginTrack` 選填的 `access`：現在的身分為什麼聽不到整首，`membership`、`purchase` 或 `unavailable`；聽得到或不知道就不給。整份播跳過有給的（[決定 0173](0173-songs-the-source-will-not-play.md)）。
 
 ## 後果
 
