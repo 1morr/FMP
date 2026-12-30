@@ -41,6 +41,12 @@ class VolumeSetting extends SavedSetting<Volume> {
   /// 正在寫進資料庫；拖動時一直變，寫完再寫最後的那個，不一格寫一次。
   bool _writing = false;
 
+  /// 最近一次的寫入。
+  Future<void> _last = Future.value();
+
+  /// 改過的都寫進資料庫了（寫不進去的不算）；App 結束前等它。
+  Future<void> get idle => _last;
+
   @override
   String get key => 'playback.volume';
 
@@ -59,10 +65,14 @@ class VolumeSetting extends SavedSetting<Volume> {
   String encode(Volume value) => '${value.muted ? _muted : ''}${value.level}';
 
   @override
-  Future<void> set(Volume value) async {
-    if (value == state) return;
+  Future<void> set(Volume value) {
+    if (value == state) return _last;
     state = value;
-    if (_writing) return;
+    // 正在寫的那一次會接著寫這個。
+    return _writing ? _last : _last = _write();
+  }
+
+  Future<void> _write() async {
     _writing = true;
     try {
       Volume written;

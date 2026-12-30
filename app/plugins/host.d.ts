@@ -10,10 +10,18 @@ type PluginErrorCode =
   | 'login_required'
   | 'credential_invalid'
   | 'verification_required'
+  /** 整個音源現在播不了（擋掉了播放方式），換一首也一樣：宿主停下並提示，不跳下一首。 */
+  | 'source_blocked'
+  /** 這首不能播，音源沒說原因或說的認不得；說得出原因的用下面幾個。 */
+  | 'unavailable'
   | 'unavailable_region'
   | 'unavailable_copyright'
   | 'unavailable_membership_required'
   | 'unavailable_trial_only'
+  /** 上傳者設成私人。 */
+  | 'unavailable_private'
+  /** 正在直播或還沒開播。 */
+  | 'unavailable_live'
   | 'not_found'
   | 'parse_failure'
   | 'unsupported';
@@ -30,7 +38,19 @@ declare class PluginError extends Error {
 interface HostHttpRequest {
   /** 只收 https，主機要在 manifest 的 domains 裡；轉址由宿主跟，同樣檢查。 */
   url: string;
+  /** 沒給是 GET；其他方法丟 PluginError('unsupported')。 */
+  method?: 'GET' | 'POST';
+  /**
+   * 可以自訂 User-Agent、Cookie；Host、Content-Length、Transfer-Encoding、
+   * Connection 由宿主管，給了丟 PluginError('unsupported')。
+   */
   headers?: Record<string, string>;
+  /**
+   * POST 的內容，以 UTF-8 送出；GET 不能有。格式寫在 Content-Type（表單是
+   * application/x-www-form-urlencoded，JSON 是 application/json），沒給是
+   * text/plain;charset=UTF-8（照 Fetch API）。
+   */
+  body?: string;
 }
 
 interface HostHttpResponse {
@@ -41,7 +61,13 @@ interface HostHttpResponse {
 
 declare const host: {
   readonly http: {
-    /** GET。連不上、逾時時丟 PluginError('network')。 */
+    /**
+     * 欄位名照 Fetch API。連不上、逾時丟 PluginError('network')，宿主不重送。
+     * 轉址照 Fetch：301、302、303 的 POST 改成不帶內容的 GET；307、308 照原樣
+     * 再送，但換了主機就丟 PluginError('network')，沒有內容也一樣。換主機時 header
+     * 只留 User-Agent、Referer、Origin、Accept、Accept-Language，其他的（Cookie、
+     * Authorization、X-Goog-Visitor-Id 等）都丟掉。回應的 header（例如 Set-Cookie）不交給插件。
+     */
     request(req: HostHttpRequest): Promise<HostHttpResponse>;
   };
 };
@@ -103,20 +129,33 @@ interface SearchResponse {
 interface ResolveStreamRequest {
   /** 搜尋等插件能力回傳的 PluginTrack.id。 */
   trackId: string;
+  /**
+   * true 表示上次給的網址被媒體伺服器明白拒絕（例如 403），宿主要換一條新的；
+   * 其他時候不給。再給同一種也會被拒絕時，丟 PluginError('source_blocked')。
+   */
+  refused?: boolean;
 }
 
 /** 串流。欄位命名參考 Spotube 插件的音訊來源（url、codec、bitrate）。 */
 interface ResolveStreamResponse {
-  /** http(s) 的絕對網址，可以直接播放。 */
+  /**
+   * https 的絕對網址，可以直接播放；主機要在 manifest 的 mediaDomains 裡，連接埠
+   * 不限，不能帶帳密，也不能是 HLS、DASH 的清單。url 與 backupUrls 裡不合的由
+   * 宿主丟掉，用剩下的第一個；都不合，這首就播不了。
+   */
   url: string;
   /**
-   * 同一個檔案的其他網址（http(s) 絕對網址），依優先順序。url 連不上時宿主照
+   * 同一個檔案的其他網址（規則同 url），依優先順序。url 連不上時宿主照
    * 順序換著用，從同一個位元組接著要，所以檔案長度與 segmentBase 要和 url 的
    * 一樣；headers、expiresAtMs 也共用。沒有就不給；給了格式不對，整次解析算
    * 失敗。
    */
   backupUrls?: string[];
-  /** 播放時請求 url 要帶的 header。 */
+  /**
+   * 播放時請求 url 要帶的 header。只能是 User-Agent、Referer、Origin、Accept、
+   * Accept-Language（不分大小寫）；給了別的，例如 Cookie、Authorization，這首就
+   * 播不了。Range 由宿主加。
+   */
   headers?: Record<string, string>;
   /** 網址失效的時間（unix 毫秒）；不知道就不給。 */
   expiresAtMs?: number;

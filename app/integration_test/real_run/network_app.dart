@@ -84,6 +84,7 @@ class NetworkApp {
       bundles: await loadBundledPlugins(rootBundle),
       log: log,
       httpAdapter: _Source(world),
+      allowLoopbackMedia: true,
     );
     await tester.pumpWidget(
       buildRoot(

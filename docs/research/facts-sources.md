@@ -24,6 +24,26 @@
 - **F28** B 站匿名排行榜：`GET https://api.bilibili.com/x/web-interface/ranking/v2?rid=1003&type=all`（帶事實 F21 的瀏覽器 header 與指紋 cookie，不簽 WBI）回 200、`code: 0`，`data.list` 是 100 筆、依名次排，`data.note` 是一句說明（「根据稿件内容质量、近期的数据综合展示，动态更新」）。每筆有 `bvid`、`title`（純文字，不像搜尋結果用 `<em>` 標關鍵字；看到的 `&` 是字面上的）、`owner.name`、`duration`（秒，整數）、`videos`（分 P 數，同 wbi/view 的 `videos`）、`pic`（`http://` 開頭的原圖，事實 F23 的縮圖參數可用）、`stat.view`（播放數）。`rid=1003` 是舊版用的「音樂區」：2026-11-20 那份 100 筆裡 82 筆的 `pid_name_v2` 是「音乐」，其餘是音 MAD、音樂綜合這類分到別區的音樂影片。沒量過 `videos` 和 pagelist 筆數是否一定相同、多久更新一次、限流門檻（舊版註記 2026-09-15 一分鐘內打十幾次就開始回 `-352`）。出處：`legacy:lib/data/sources/bilibili_source.dart:860-915`；M1 票 18 的實測（curl，2026-11-20）與錄製（`app/plugins/bilibili/fixtures/charts/music.json`）。可信度：端點與欄位 2026-11-20 匿名實測兩次；`rid=1003` 對到網頁的音樂排行是舊版程式碼的註解。
 - **F29** 充電專屬的影片（付費支持 UP 主才看得到完整版），匿名打 playurl（事實 F21，`fnval=16`）照樣回 200、`code: 0`，但沒有 `dash`，只有 `durl`：一段 MP4，`length`（毫秒）比 `timelength`（全片）短。2026-12-27 匿名查一支 4:41 的影片：`length` 94993、`timelength` 280984、`format` 是 `mp4`；同一支在 `wbi/view` 的 `is_upower_exclusive`、`is_upower_preview` 都是 true，`is_upower_play` 是 false。只查過一支；有沒有完全不給試看的、付費後的回應長怎樣，都沒查。出處：匿名實測。
 - **F30** B 站的媒體 CDN 限制一次能要的範圍：`upos-hz-mirrorakam.akamaized.net` 對沒有 `Range` 或沒寫結尾的請求回 403，1.6 MB 的檔也是；166 MB 的檔一次要 60 MiB 給、61 MiB 不給。`upos-sz-mirrorcosov.bilivideo.com` 沒寫結尾照給，沒有 `Range` 回 567。App 每次最多要 8 MiB。沒驗過：Akamai 對「結尾超過檔尾」的請求給不給。出處：`docs/evidence/044/cdn-range.txt`。可信度：2026-12-29 匿名實測。
+- **F31** B 站 playurl 的 `baseUrl`、`backupUrl` 會落在好幾家的主機。同一條音訊軌的主網址常派給 P2P 節點（PCDN），備用的才是一般鏡像；P2P 節點用非 443 的連接埠，`upos-*302*` 這種主機用 302 轉到別的網域。插件宣告的 `mediaDomains` 與來源：
+
+  | 宣告 | 是什麼 | 來源 | 我們實際連過 |
+  | --- | --- | --- | --- |
+  | `*.bilivideo.com` | 一般鏡像 `upos-*`、自建節點 `cn-*`、`*-gotcha*` | fixture `resolveStream/first-part.json`、事實 F22、F30、`docs/evidence/044/cdn-range.txt`；外部清單 [1] | 有 |
+  | `upos-hz-mirrorakam.akamaized.net` | Akamai（海外） | 同一份 fixture、事實 F21、F22、F30、044；[1] | 有 |
+  | `upos-bstar1-mirrorakam.akamaized.net` | Akamai（東南亞） | [1] | 沒有 |
+  | `*.mcdn.bilivideo.cn` | PCDN，看過埠 8082 | 舊的重寫版（tag `archive/trellis-rewrite-20261106`）的 `redaction_lists.dart` 與 bilibili 插件筆記；[2] | 沒有 |
+  | `*.edge.mountaintoys.cn` | PCDN，看過埠 4483 | [2]、[3] | 沒有 |
+  | `*.nexusedgeio.com` | `upos-sz-302ppio.bilivideo.com` 轉過去的 PCDN，看過埠 35672 | [4]，只有這一個公開實例（完整的 https 網址）；沒有資料說整個網域只給 B 站用 | 沒有 |
+
+  兩個 PCDN 網域只宣告看過實例的那一層，不含同網域的其他子網域。沒列進去、看過有人提的：`*.szbdyd.com`（說已少見）、`*.ahdohpiechei.com`（只在分類清單裡，沒有完整網址）、`*.bilivideo.net`（[2] 的維護者說沒看過）、`*.smtcdns.net`（只有一篇部落格）、直接寫 IP 的（[5] 說是 App 端沒要 https 時才給）。`akamaized.net` 是大家共用的 CDN，只列得到的那兩台。
+
+  舊版 App（`lib/`）沒有媒體主機的清單，不限制網域。漏列時：有別的網址就用別的，都沒有那首就跳過；log 有 `dropped a media URL on <主機>` 或 `Blocked <主機>`。可信度：前兩列實測，其餘是外部來源（2026-12-30 查）。
+
+  1. <https://github.com/WhiteSevs/TamperMonkeyScript>，`BilibiliCDNServerList.ts`
+  2. <https://github.com/SukkaW/Make-Bilibili-Great-Than-Ever-Before/issues/26>
+  3. <https://github.com/z-mio/ParseHub/pull/212>
+  4. <https://linux.do/t/topic/642419?page=3>
+  5. <https://github.com/the1812/Bilibili-Evolved/issues/3234>
 
 ### YouTube
 
@@ -36,9 +56,11 @@
 
 ### 網易雲音樂
 
-- **F14** 播放串流走 eapi `/eapi/song/enhance/player/url/v1`，有效期看回應的 `expi`，實測約 1200 秒。出處：`legacy:lib/data/sources/netease_source.dart:40,69-70`。可信度：舊版程式碼。
-- **F15** VIP 看 `fee`（1 或 4）；`flag & 4` 不是 VIP 標記（歌曲 139774 是 `flag=6`，匿名就拿到 320 kbps）。`cloudsearch` 的 `privilege.fee` 對 VIP 歌可能回 0，以 `song.fee` 為準。出處：`legacy:lib/data/sources/netease_source.dart:697-698,849-940`。可信度：舊版程式碼。
-- **F16** 未登入時的失敗長相是 `code=404` 或 `301`、`fee=0`、`url=null`，要提示登入而不是引導付費（#87）。出處：`legacy:lib/data/sources/netease_source.dart:849-940`。可信度：舊版程式碼。
-- **F17** 試聽片段（`freeTrialInfo != null`）會被當成完整歌曲回傳；API 在什麼情況下回試聽網址還沒實測過。出處：`legacy:lib/data/sources/netease_source.dart:139-150`。可信度：舊版程式碼（觸發條件未驗）。
-- **F18** eapi 回的串流網址是 `http://`：Android 要 `usesCleartextTraffic`，Apple 要 `NSAllowsArbitraryLoadsForMedia`。出處：`legacy:android/app/src/main/AndroidManifest.xml:33-40`。可信度：舊版程式碼。
+- **F14** 播放串流走 eapi `POST https://interface3.music.163.com/eapi/song/enhance/player/url/v1`，有效期看回應的 `expi`，是 1200 秒。匿名時免費歌給 320 kbps 的 MP3。出處：[`docs/evidence/078/facts-draft.md`](../evidence/078/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
+- **F15** 要不要會員，看曲目詳情或搜尋結果的 `song.fee`：0 免費或沒有版權、1 會員、4 要買專輯（有會員也不行）、8 低音質免費。不能看串流回應或 `privilege` 的 `fee`，匿名時都是 0；`flag & 4` 也不是會員標記。`fee` 的意思照公開文件，4 沒有實測。出處：[`docs/evidence/078/facts-draft.md`](../evidence/078/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
+- **F16** 匿名拿不到網址時，會員歌、`fee=8`、`fee=0` 的歌長得一樣：`code=404`、`fee=0`、`url=null`，要再查一次曲目詳情才分得出；`flag` 有 256 的沒有說原因。`fee=8` 登入後能不能播沒有驗過，提示寫要登入是照舊版 #87。出處：[`docs/evidence/078/facts-draft.md`](../evidence/078/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
+- **F17** 試聽片段（`freeTrialInfo != null`）會被當成完整歌曲回傳。什麼情況下回試聽還沒遇過：2026-12-30 匿名查 5 首，不是給整首就是什麼都不給。出處：`legacy:lib/data/sources/netease_source.dart:139-150`；`docs/evidence/078/facts-draft.md`。可信度：形狀是舊版程式碼，條件未驗。
+- **F18** eapi 回的串流網址是 `http://`，同一個網址改成 `https://` 也收，沒有轉址；插件自己改。出處：[`docs/evidence/078/facts-draft.md`](../evidence/078/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
+- **F32** 網易雲播放網址的簽名在兩處：路徑（時間與雜湊）和參數 `vuutv`；另有參數 `cdntag`（平台與音質）。只遮路徑不夠。出處：[`docs/evidence/078/facts-draft.md`](../evidence/078/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
+- **F33** 網易雲匿名的其他端點：搜尋 `POST /api/cloudsearch/pc`，每首的 `privilege` 都是同一組值，不能判斷播不播得了；曲目詳情 `POST /api/v3/song/detail` 有專輯與 `publishTime`（不知道時是 0），沒有播放數、按讚數、簡介；熱歌榜是歌單 3778678，`POST /api/v6/playlist/detail` 帶 `n` 就有完整曲目，一次請求就夠。封面收 https，`?param=<邊長>y<邊長>` 給那個大小的 JPEG。歌曲頁用 `https://music.163.com/song?id=<id>`。出處：[`docs/evidence/078/facts-draft.md`](../evidence/078/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
 - **F19**【待重驗】QR 登入走 weapi（兩層 AES-128-CBC 加不帶 padding 的 RSA），帶固定的匿名 cookie 偽裝 Windows 客戶端；eapi、weapi 兩套加密並存；搜尋用明文 `/api/*`。出處：`docs/legacy/audit/accounts-network.md`。可信度：上一版文件。

@@ -50,10 +50,14 @@ void main() {
             'version': '1.0.0',
             'capabilities': ['search', 'resolveStream'],
             'domains': ['api.example.com'],
+            'mediaDomains': ['cdn.example.com'],
           }),
           code: '''
             export async function search() { return { tracks: [] }; }
-            export async function resolveStream({ trackId }) {
+            export async function resolveStream({ trackId, refused }) {
+              if (trackId.startsWith('blocked') || refused) {
+                throw new PluginError('source_blocked');
+              }
               if (trackId.startsWith('gone')) {
                 throw new PluginError('not_found');
               }
@@ -735,6 +739,54 @@ void main() {
         expect(failure()!.state.error, isA<VerificationRequired>());
       },
     );
+
+    test('a blocked source stops there without skipping; preloading it says '
+        'nothing until its turn, and playing asks again', () async {
+      await queue().add([track('a'), track('blocked'), track('b')]);
+      await settle();
+      await pumpEventQueue();
+      expect(failure(), isNull);
+      expect(playing(), 'a');
+
+      await queue().next();
+      await settleFailures();
+      final first = failure()!;
+      expect(currentInQueue(), 'blocked');
+      expect(first.outcome, FailureOutcome.stayed);
+      expect(first.state.error, isA<SourceBlocked>());
+
+      await container.read(playbackProvider.notifier).resume();
+      await settleFailures();
+      expect(failure(), isNot(same(first)));
+      expect(currentInQueue(), 'blocked');
+      expect(loaded(), ['a.m4a']);
+    });
+
+    test('a refused URL reaches the plugin as refused, and its block stops '
+        'the queue there', () async {
+      await queue().add([track('a'), track('b')]);
+      await settle();
+      final renew = backend.renews.first!;
+      expect((await renew()).url.path, '/a.m4a');
+      final blocked = await renew(refused: true)
+          .then<Object?>((_) => null, onError: (Object e) => e);
+      expect(blocked, isA<SourceBlocked>());
+
+      backend.emit(
+        backend.state.copyWith(
+          status: AudioBackendStatus.failed,
+          error: () => AudioBackendError(
+            blocked! as AppError,
+            'renewing the stream failed',
+            worthReopening: false,
+          ),
+        ),
+      );
+      await settleFailures();
+      expect(currentInQueue(), 'a');
+      expect(failure()!.outcome, FailureOutcome.stayed);
+      expect(failure()!.state.error, isA<SourceBlocked>());
+    });
   });
 
   group('臨時播放（brief〈播放〉）', () {

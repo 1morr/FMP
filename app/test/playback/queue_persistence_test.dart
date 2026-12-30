@@ -111,6 +111,7 @@ void main() {
             'version': '1.0.0',
             'capabilities': ['search', 'resolveStream'],
             'domains': ['api.example.com'],
+            'mediaDomains': ['cdn.example.com'],
           }),
           code: '''
             export async function search() { return { tracks: [] }; }

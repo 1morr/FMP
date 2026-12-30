@@ -73,11 +73,18 @@ ToastMessage _reasonToast(
       s.verificationRequired(source: source),
       icon: FmpIcons.shield,
     ),
+    SourceBlocked() => ToastMessage(
+      s.sourceBlocked(source: source),
+      icon: FmpIcons.warn,
+    ),
     Unavailable(:final reason) => ToastMessage(switch (reason) {
       UnavailableReason.region => s.region(title: title),
       UnavailableReason.copyright => s.copyright(title: title),
       UnavailableReason.membershipRequired => s.membership(title: title),
       UnavailableReason.trialOnly => s.trialOnly(title: title, source: source),
+      UnavailableReason.private => s.private(title: title),
+      UnavailableReason.live => s.live(title: title),
+      UnavailableReason.other => s.failed(title: title),
     }, icon: FmpIcons.warn),
     NotFound() => ToastMessage(s.notFound(title: title), icon: FmpIcons.warn),
     ParseFailure() => ToastMessage(

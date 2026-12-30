@@ -243,6 +243,7 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
 
   // ---------------------------------------------------------------- 動作
 
+  /// 由 [_removeAll] 呼叫：全部移完才告訴 [_list]。
   void _remove(int id) {
     final queue = ref.read(queueProvider);
     final entries = queue.entries;
@@ -256,8 +257,6 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
     );
     setState(() => _ghosts[id] = ghost);
     unawaited(_queue.remove(index));
-    // 選取馬上移到下一列，不等重建：連按 Delete 能一路刪。
-    _list.order = _order(ref.read(queueProvider));
     ghost.controller.forward().whenCompleteOrCancel(() {
       if (!_reordering) _dropFinishedGhosts();
     });
@@ -272,6 +271,8 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
     ]) {
       _remove(id);
     }
+    // 選取馬上移到下一列，不等重建：連按 Delete 能一路刪。
+    _list.order = _order(ref.read(queueProvider));
   }
 
   void _dropFinishedGhosts() {
@@ -424,7 +425,7 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
       case _MenuAction.moveDown:
         _moveBy(id, 1);
       case _MenuAction.remove:
-        _remove(id);
+        _removeAll([id]);
       case _MenuAction.copyLink:
         await run(TrackAction.copyLink, [track]);
       case _MenuAction.openInBrowser:
@@ -465,7 +466,8 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _publishing = false;
       if (!mounted) return;
-      final id = _list.anchor;
+      // 沒有選取時（焦點那列被取消選取了）沒有東西可做。
+      final id = _list.count == 0 ? null : _list.anchor;
       final at = id == null ? -1 : _indexOf(id);
       _commands.offer(
         this,
@@ -683,7 +685,7 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
           icon: FmpIcons.close,
           tooltip: context.t.queue.remove,
           size: TrackRow.actionSize,
-          onTap: () => _remove(id),
+          onTap: () => _removeAll([id]),
         ),
         if (drag != null)
           ReorderableDragStartListener(

@@ -18,6 +18,7 @@ import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
+import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/selection_action_bar.dart';
@@ -25,11 +26,14 @@ import 'package:fmp/ui/common/track_row.dart';
 import 'package:fmp/ui/home/chart_section.dart';
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/queue/up_next.dart';
+import 'package:fmp/ui/shell/destination.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/a11y.dart';
 import '../support/focus.dart';
 import '../support/motion.dart' as motion;
+import '../support/reselect.dart';
+import '../support/shell.dart';
 
 /// 首頁（`docs/design/home.html`）：近期熱門的各種狀態、繼續聽、四種版面與
 /// 無障礙。排行榜的狀態由測試直接給（抓榜與快取在 `test/charts/`），插件只
@@ -686,6 +690,262 @@ void main() {
       expect(queue.calls.last, 'next demo2 demo4');
       expect(bar, findsNothing);
     });
+
+    for (final locale in AppLocale.values) {
+      testMac('${locale.languageTag}: the action bar and the volume slider '
+          'never overlap, whichever comes first, and neither moves', (
+        tester,
+      ) async {
+        LocaleSettings.setLocaleSync(locale);
+        final bar = find.byType(SelectionActionBar);
+        final panel = find
+            .ancestor(
+              of: find.byKey(const Key('volume-slider')),
+              matching: find.byType(Glass),
+            )
+            .first;
+        for (final width in [
+          600.0, 640.0, 680.0, 720.0, 800.0, 960.0, 1200.0, 1280.0, 1600.0, //
+        ]) {
+          for (final volumeFirst in [true, false]) {
+            await start(
+              tester,
+              Size(width, 560),
+              playback: PlaybackState(
+                track: ten().first,
+                status: PlaybackStatus.paused,
+                duration: const Duration(minutes: 3),
+              ),
+            );
+            final reason = '$width, ${volumeFirst ? 'volume' : 'bar'} first';
+            final mouse = await tester.createGesture(
+              kind: PointerDeviceKind.mouse,
+            );
+            await mouse.addPointer(location: Offset.zero);
+            Future<void> hover() async {
+              await mouse.moveTo(
+                tester.getCenter(find.byKey(const Key('volume-button'))),
+              );
+              await _settle(tester);
+            }
+
+            Future<void> select() async {
+              await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+              for (final title in ['Song demo1', 'Song demo2']) {
+                await tester.tap(rowTitled(title));
+              }
+              await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+              await _settle(tester);
+            }
+
+            await (volumeFirst ? hover : select)();
+            final first = tester.getRect(volumeFirst ? panel : bar);
+            await (volumeFirst ? select : hover)();
+            expect(bar, findsOneWidget, reason: reason);
+            expect(panel, findsOneWidget, reason: reason);
+            expect(
+              tester.getRect(bar).overlaps(tester.getRect(panel)),
+              isFalse,
+              reason:
+                  '$reason: ${tester.getRect(bar)} '
+                  '${tester.getRect(panel)}',
+            );
+            expect(
+              tester.getRect(volumeFirst ? panel : bar),
+              first,
+              reason: reason,
+            );
+            final all = tester.getRect(bar);
+            expect(all.left, greaterThanOrEqualTo(0), reason: reason);
+            expect(all.right, lessThanOrEqualTo(width), reason: reason);
+            await mouse.removePointer();
+            await tester.pumpWidget(const SizedBox());
+          }
+        }
+      });
+    }
+
+    for (final range in [false, true]) {
+      testMac('however the focus comes back to the charts, '
+          '${range ? '⇧' : '⌘'} picks only what is clicked', (tester) async {
+        Future<void> pick(List<String> titles) async {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+          for (final title in titles) {
+            await tester.tap(rowTitled(title), kind: PointerDeviceKind.mouse);
+          }
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+          await _settle(tester);
+        }
+
+        Finder inBar(Finder what) => find.descendant(
+          of: find.byType(SelectionActionBar),
+          matching: what,
+        );
+        Future<void> cleared() async {
+          await pick(['Song demo3', 'Song demo4']);
+          await tester.tap(inBar(find.byTooltip('取消選取（Esc）')));
+          await _settle(tester);
+        }
+
+        Future<void> press(LogicalKeyboardKey key) async {
+          await tester.sendKeyEvent(key);
+          await _settle(tester);
+        }
+
+        final ways = <WayBack>[
+          (name: 'the × of the action bar', go: cleared, left: {}, from: null),
+          (
+            name: 'an action of the bar',
+            go: () async {
+              await pick(['Song demo3', 'Song demo4']);
+              await tester.tap(inBar(find.text('加入佇列')));
+            },
+            left: {},
+            from: null,
+          ),
+          (
+            name: 'Esc',
+            go: () async {
+              await pick(['Song demo3']);
+              await press(LogicalKeyboardKey.escape);
+            },
+            left: {},
+            from: null,
+          ),
+          (
+            name: 'a menu closed with Esc',
+            go: () async {
+              await tester.tap(
+                rowTitled('Song demo3'),
+                buttons: kSecondaryButton,
+                kind: PointerDeviceKind.mouse,
+              );
+              await _settle(tester);
+              await press(LogicalKeyboardKey.escape);
+            },
+            left: {'Song demo3'},
+            from: 'Song demo3',
+          ),
+          (
+            name: 'a menu closed by a click outside',
+            go: () async {
+              await tester.tap(
+                rowTitled('Song demo3'),
+                buttons: kSecondaryButton,
+                kind: PointerDeviceKind.mouse,
+              );
+              await _settle(tester);
+              await tester.tapAt(const Offset(1200, 700));
+            },
+            left: {'Song demo3'},
+            from: 'Song demo3',
+          ),
+          (
+            name: 'the volume slider came and went',
+            go: () async {
+              await cleared();
+              final mouse = TestPointer(1, PointerDeviceKind.mouse);
+              for (final to in [
+                tester.getCenter(find.byKey(const Key('volume-button'))),
+                const Offset(700, 400),
+              ]) {
+                await tester.sendEventToBinding(mouse.hover(to));
+                await _settle(tester);
+              }
+            },
+            left: {},
+            from: null,
+          ),
+          (
+            name: 'another page and back',
+            go: () async {
+              await cleared();
+              await openDestination(tester, Destination.settings);
+              await _settle(tester);
+              await openDestination(tester, Destination.home);
+            },
+            left: {},
+            from: null,
+          ),
+          (
+            name: 'another app and back, after a key',
+            go: () async {
+              await cleared();
+              await press(LogicalKeyboardKey.arrowRight);
+              await switchApps(tester);
+            },
+            left: {},
+            from: null,
+          ),
+          (
+            name: 'another app and back, after Esc',
+            go: () async {
+              await pick(['Song demo3']);
+              await press(LogicalKeyboardKey.escape);
+              await switchApps(tester);
+            },
+            left: {},
+            from: null,
+          ),
+          for (final esc in [true, false])
+            (
+              name: 'the player closed with ${esc ? 'Esc' : 'its button'}',
+              go: () async {
+                await cleared();
+                await tester.tap(find.byKey(const Key('transport-open')));
+                await _settle(tester);
+                await _settle(tester);
+                if (esc) {
+                  await press(LogicalKeyboardKey.escape);
+                } else {
+                  await tester.tap(find.byKey(const Key('player-collapse')));
+                }
+                await _settle(tester);
+              },
+              left: {},
+              from: null,
+            ),
+          (
+            name: 'Space and a shortcut after clearing',
+            go: () async {
+              await cleared();
+              await press(LogicalKeyboardKey.space);
+            },
+            left: {},
+            from: null,
+          ),
+        ];
+        for (final way in ways) {
+          await start(
+            tester,
+            desktop,
+            playback: PlaybackState(
+              track: track('q'),
+              status: PlaybackStatus.paused,
+              duration: const Duration(minutes: 3),
+            ),
+          );
+          await expectOnlyPicked(
+            tester,
+            way,
+            selected: () => {
+              for (final row in tester.widgetList<TrackRow>(
+                find.descendant(
+                  of: find.byType(HomePage),
+                  matching: find.byType(TrackRow),
+                ),
+              ))
+                if (row.selected) row.track.title,
+            },
+            row: rowTitled,
+            pick: ('Song demo6', 'Song demo7'),
+            range: range,
+            order: [for (var i = 1; i <= 10; i++) 'Song demo$i'],
+          );
+          await tester.pumpWidget(const SizedBox());
+        }
+      });
+    }
 
     testMac('resizing across the width classes with a row selected keeps the '
         'semantics intact and the menu key working', (tester) async {

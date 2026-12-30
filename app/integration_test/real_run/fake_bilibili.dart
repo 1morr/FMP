@@ -5,10 +5,11 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import '../../test/support/fragmented_mp4.dart';
+import 'fake_netease.dart';
 
 /// 實跑用的假 B 站：`tool/real_run.dart --fake` 時 App 的所有連線都到這裡，
 /// 不碰真的 B 站與擁有者的帳號、不受風控影響，情境可以跑很多次。開的仍是真的
-/// App、真的插件與播放器。
+/// App、真的插件與播放器。網易雲的連線交給 [FakeNetease]。
 ///
 /// 只聽 127.0.0.1。排行榜、搜尋（每次 20 首）、分 P、影片資訊、playurl、封面都
 /// 有；音訊是無聲的 fragmented MP4，網址照 CDN 的規矩：沒帶 Referer 與瀏覽器的
@@ -24,10 +25,24 @@ class FakeBilibili extends HttpOverrides {
   /// 每首的長度。
   static const length = Duration(seconds: 180);
 
+  /// 這幾首（從 0 數）的播放網址有問題（插件的媒體網域，決定 0038）：主機沒宣告、
+  /// 只有備用網址宣告過、宣告過的主機把它轉去沒宣告的。
+  static const undeclared = 3;
+  static const undeclaredMain = 4;
+  static const redirectedAway = 5;
+
+  /// 沒宣告的媒體主機；[hosts] 裡有它就是連過去了。
+  static const undeclaredHost = 'media.undeclared.example';
+  static const _mediaHost = 'upos-sz-mirror.bilivideo.com';
+
+  /// App 連過的主機。
+  final hosts = <String>{};
+
   /// 這幾首（從 0 數）是多 P。
   static const _parts = {2: 4, 7: 12};
 
   final HttpServer _server;
+  final _netease = FakeNetease(cover: _cover);
   final _file = FragmentedMp4(fragments: length.inSeconds ~/ 5);
 
   /// 連到別的主機的都改連這裡；本機的（本機轉送、假 CDN）照舊。
@@ -36,10 +51,12 @@ class FakeBilibili extends HttpOverrides {
       super.createHttpClient(context)
         // 環境變數設了代理時也直連。
         ..findProxy = ((_) => 'DIRECT')
-        ..connectionFactory = (url, proxyHost, proxyPort) =>
-            url.host == InternetAddress.loopbackIPv4.address
-            ? Socket.startConnect(url.host, url.port)
-            : Socket.startConnect(InternetAddress.loopbackIPv4, _server.port);
+        ..connectionFactory = (url, proxyHost, proxyPort) {
+          hosts.add(url.host);
+          return url.host == InternetAddress.loopbackIPv4.address
+              ? Socket.startConnect(url.host, url.port)
+              : Socket.startConnect(InternetAddress.loopbackIPv4, _server.port);
+        };
 
   static String _bvid(int i) => 'BV1fake${'$i'.padLeft(5, '0')}';
 
@@ -56,7 +73,13 @@ class FakeBilibili extends HttpOverrides {
   Future<void> _handle(HttpRequest request) async {
     final url = request.uri;
     final response = request.response;
+    if (FakeNetease.handles(request.headers.host ?? '')) {
+      return _netease.handle(request);
+    }
     if (url.path == '/audio.m4s') return _audio(request);
+    if (url.path == '/away.m4s') {
+      return response.redirect(Uri.https(undeclaredHost, '/audio.m4s'));
+    }
     if (url.path.startsWith('/bfs/')) {
       response.headers.contentType = ContentType('image', 'png');
       response.add(_cover(url.path.hashCode));
@@ -104,9 +127,7 @@ class FakeBilibili extends HttpOverrides {
         'dash': {
           'audio': [
             {
-              'baseUrl':
-                  'http://127.0.0.1:${_server.port}/audio.m4s'
-                  '?cid=${url.queryParameters['cid']}&deadline=4102444800',
+              ..._urls(url.queryParameters['cid']!),
               'bandwidth': 134695,
               'codecs': 'mp4a.40.2',
               'SegmentBase': {
@@ -128,6 +149,24 @@ class FakeBilibili extends HttpOverrides {
     response.headers.contentType = ContentType.json;
     response.add(utf8.encode(jsonEncode({'code': 0, 'data': data})));
     await response.close();
+  }
+
+  /// 主機要在插件宣告的媒體網域裡；[createHttpClient] 都連到這裡。
+  static Map<String, Object?> _urls(String cid) {
+    String on(String host, [String path = '/audio.m4s']) =>
+        'https://$host$path?cid=$cid&deadline=4102444800&upsig=FAKE';
+    return switch (int.parse(cid) ~/ 100) {
+      undeclared => {
+        'baseUrl': on(undeclaredHost),
+        'backupUrl': [on('b.$undeclaredHost')],
+      },
+      undeclaredMain => {
+        'baseUrl': on(undeclaredHost),
+        'backupUrl': [on(_mediaHost)],
+      },
+      redirectedAway => {'baseUrl': on(_mediaHost, '/away.m4s')},
+      _ => {'baseUrl': on(_mediaHost)},
+    };
   }
 
   Future<void> _audio(HttpRequest request) async {

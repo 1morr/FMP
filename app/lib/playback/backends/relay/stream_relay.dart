@@ -61,13 +61,16 @@ class StreamRelay {
     );
     List<MediaSegment>? segments;
     if (stream.segmentBase case final base? when hls) {
-      final index = BytesBuilder(copy: false);
+      // 索引通常緊接在開頭的 init 後面：從 0 一起要，才看得到檔頭是不是清單
+      // （[Upstream.read]），不是的話還來得及換備用網址。
+      final from = base.index.first <= _headAtMost ? 0 : base.index.first;
+      final head = BytesBuilder(copy: false);
       await upstream
-          .read(base.index.first, last: base.index.last, waitWhileAway: false)
-          .forEach(index.add);
+          .read(from, last: base.index.last, waitWhileAway: false)
+          .forEach(head.add);
       try {
         segments = readSegmentIndex(
-          index.takeBytes(),
+          Uint8List.sublistView(head.takeBytes(), base.index.first - from),
           indexOffset: base.index.first,
         );
       } on FormatException catch (e) {
@@ -87,6 +90,9 @@ class StreamRelay {
       stream.segmentBase?.initialization,
     );
   }
+
+  /// 索引在這個位置之前時，連檔頭一起要。
+  static const _headAtMost = 64 * 1024;
 
   static const _playlistName = 'index.m3u8';
   static const _initializationName = 'init.mp4';

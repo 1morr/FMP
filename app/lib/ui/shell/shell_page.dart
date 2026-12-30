@@ -40,11 +40,15 @@ class ShellInsets extends InheritedWidget {
     super.key,
     required this.padding,
     required this.topBar,
+    this.transport,
     required super.child,
   });
 
   final EdgeInsets padding;
   final ShellTopBar topBar;
+
+  /// 播放列離內容區的左、右、底多遠（面板沒叫出時）；手機沒有播放列，是 null。
+  final EdgeInsets? transport;
 
   static ShellInsets? _of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ShellInsets>();
@@ -60,9 +64,14 @@ class ShellInsets extends InheritedWidget {
     return ShellTopBar(top: 0, height: 50, left: pad, right: pad);
   }
 
+  static EdgeInsets? transportOf(BuildContext context) =>
+      _of(context)?.transport;
+
   @override
   bool updateShouldNotify(ShellInsets old) =>
-      old.padding != padding || old.topBar != topBar;
+      old.padding != padding ||
+      old.topBar != topBar ||
+      old.transport != transport;
 }
 
 /// 把 [context] 那一塊捲到頁面上看得到的地方：讓出浮在頁面上的側欄、頂列與

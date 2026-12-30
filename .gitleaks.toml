@@ -10,6 +10,44 @@
 [extend]
 useDefault = true
 
+# 這台電腦的使用者名稱那一條不在這裡：`scripts/gitleaks_config.sh` 在執行時加上。
+#
+# 家目錄路徑：帶使用者名稱的 macOS、Linux、Windows 路徑。改成代稱（`<repo>`、
+# `<資料目錄>`）。`/Users/<name>`、`$USER`、`%USERNAME%`、`...` 這種示範寫法的名稱
+# 不是字母或數字開頭，不會命中。只把名稱那一段當 secret：預設設定的全域排除會放行
+# 整段是 `/Users/a/b` 的值。
+#
+# `/Users/` 不看前一個字元：大寫開頭，網址裡很少見，`-I/Users/`、`file/Users/`、
+# `/System/Volumes/Data/Users/`、色碼後面都算。`/home/`、Windows 的斜線寫法要看，
+# 不然網址與套件路徑裡的 `home`、`users` 全會中；前面是寫成字面的 `\n`、`\t` 或
+# 終端機色碼（含清行、移游標的控制碼）時也算開頭。斜線前面可以有反斜線（JSON 的 `\/`）。`%2F`、`\u002F`
+# 由 gitleaks 先解碼，不用寫。
+#
+# `/home/detail` 這種 App 路由也會命中（repo 裡現在沒有）。遇到時不要放寬規則，
+# 在下面加一條 `[[allowlists]]`：`targetRules = ["local-home-path"]`、
+# `condition = "AND"`、`paths` 指到那個檔、`regexes = ['''^detail$''']`。
+[[rules]]
+id = "local-home-path"
+description = "macOS or Linux home directory path with a user name"
+regex = '''(?:/Users|(?:^|[^A-Za-z0-9_.~-]|\\[ntrfvb]|(?:\x1b|\\(?:e|033|x1[bB]|u001[bB]))\[[0-9;]*[A-Za-z])\\{0,8}/home)\\{0,8}/([\p{L}\p{N}_][\p{L}\p{N}_.-]*)'''
+secretGroup = 1
+keywords = ["users", "home"]
+
+# 反斜線寫法（含跳脫後的兩個、四個）沒有網址會長這樣，不看前一個字元。斜線寫法與
+# Git Bash、WSL、Cygwin 的 `/c/users` 要看（大寫的 `/Users/` 上一條已經收了）。
+[[rules]]
+id = "local-home-path-windows"
+description = "Windows home directory path with a user name"
+regex = '''(?:[A-Za-z]:\\{1,8}(?i:users)(?:\\{1,8}|\\{0,8}/)|(?:(?:^|[^A-Za-z0-9_]|\\[ntrfvb]|(?:\x1b|\\(?:e|033|x1[bB]|u001[bB]))\[[0-9;]*[A-Za-z])[A-Za-z]:|(?:^|[^A-Za-z0-9_.~-]|\\[ntrfvb]|(?:\x1b|\\(?:e|033|x1[bB]|u001[bB]))\[[0-9;]*[A-Za-z])\\{0,8}/(?:(?:mnt|cygdrive)\\{0,8}/)?[a-z])\\{0,8}/(?i:users)\\{0,8}/)([\p{L}\p{N}_][\p{L}\p{N}_.-]*)'''
+secretGroup = 1
+keywords = ["users"]
+
+# macOS 的共用資料夾，不屬於任何人。
+[[allowlists]]
+description = "the shared folder on macOS, not a user name"
+targetRules = ["local-home-path"]
+regexes = ['''^Shared\.*$''']
+
 # 三個音源的登入憑證：預設規則抓不到。三種寫法（Cookie 標頭、JSON、程式裡的
 # 常數）都是「名稱、分隔、值」：名稱可以帶後綴（sessdataCookie、csrf_token），
 # 分隔是 `=`、`:`（含 TypeScript 的型別註記）、Tab（cookies.txt、DevTools 表格）
@@ -84,3 +122,11 @@ targetRules = ["generic-api-key"]
 condition = "AND"
 paths = ['''^test/core/logger/redaction_test\.dart$''']
 regexes = ['''^sk-live-[a-z0-9]{5}f123$''']
+
+# 舊版啟動失敗畫面的測試：假的 log 路徑（名稱就是 someone），舊版凍結不改內容。
+[[allowlists]]
+description = "placeholder Windows path in a legacy widget test"
+targetRules = ["local-home-path-windows"]
+condition = "AND"
+paths = ['''^test/ui/startup_failure_app_test\.dart$''']
+regexes = ['''^someone$''']

@@ -1,5 +1,6 @@
 ---
-status: todo
+status: done
+reviewed: 2387c531
 phase: 6
 feature: 音源
 needs: 077
@@ -37,6 +38,8 @@ needs: 077
 - `app/plugins/bilibili/`、`app/plugins/host.d.ts`、`docs/decisions/0038-*.md`、`0039-*.md`：插件怎麼寫。
 
 ## Notes
+- 先驗這件事：宿主的媒體只收 https（決定 0165），網易雲給的串流網址是 `http://`（事實 F18）。插件要自己改成 https，`music.126.net` 收不收還沒驗過；不收就停下來問大腦，不要放寬檢查。
+- 簽名在路徑裡，用 `redact.mediaPath`。宿主不把回應的 `Set-Cookie` 交給插件；舊版匿名時也沒有讀它。
 - 全程匿名，不用擁有者的帳號。真的連線只做最少次，其餘用 fixture 與假的 CDN。
 - 加密用的 JS 函式庫要先查授權與大小；加新依賴先問大腦。
 - 串流網址的有效期照回應的 `expi`；簽名在網址路徑裡，要照 077 宣告遮蔽。
@@ -45,3 +48,12 @@ needs: 077
 - 改到共用的播放路徑時，四個平台都要各播一首；只改插件時照 `docs/WORKFLOW.md`〈機器擋什麼〉。Windows 在 `winpc`。
 
 ## Evidence
+
+- 每一條驗收、截圖與測試在 [`docs/evidence/078/`](../evidence/078/README.md)。真的網易雲搜一次、播一首免費的歌：3:43 整首、320 kbps。
+- 完整檢查（`fa5bfa33`，沒有 Windows）：41 個過、4 個紅。三個是播放驗收的替身多載入了網易雲，改好後三個平台各 23 項全過（`999a8062`）；一個是 Android 的斷網測試時過時不過，原因在假 CDN（`docs/ISSUES.md` 第 45 條）。iOS、Android 用假音源走過整段情境。
+- 審查後的改動只有測試：中性的主機編號、播放驗收只載入 B 站、榜名不綁語言。
+- 沒驗的：Windows、真的試聽片段與限流、登入後的情況。
+
+## Review
+
+- 第一輪核准 `2387c531`（Opus 5.6，沒參與實作）：在 macOS 走過全部情境，真的網易雲搜一次播一首；加密和 Node 比 2,336 次都一樣。三個不擋：主機編號已換；預載一直重問另外修（第 39 條）；`refused` 的範圍太寬由票 080 改。

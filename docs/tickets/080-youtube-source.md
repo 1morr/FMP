@@ -24,7 +24,7 @@ needs: [077, 079]
 - 播超過一小時（網址會過期）仍然接得下去，不從頭、不跳歌。
 - YouTube、網易雲、B 站的歌排在同一個佇列，輪流播，關掉重開都還在。
 - 不能看的影片（私人、地區、要登入、直播中）：YouTube 有說原因就寫明，沒有就說這首不能播，照平常的方式跳下一首。
-- YouTube 擋掉播放方式，或要求驗證時：停下來，提示說 YouTube 現在播不了，不重試、不換身分；其他音源不受影響。
+- 一條播放網址被拒：換一條接著播。同樣的網路換過一條又被拒，或 YouTube 要求驗證時：停下來，提示說 YouTube 現在播不了，不再試、不換身分；其他音源不受影響。
 - 首頁拿得到 YouTube 的音樂榜（怎麼排在首頁由 081 做）；匿名拿不到就寫清楚，由大腦問擁有者。
 
 ## Approach
@@ -39,7 +39,8 @@ needs: [077, 079]
 - `app/plugins/bilibili/`、`app/plugins/host.d.ts`。
 
 ## Notes
-- 發現被擋：解析時 `playabilityStatus` 不是 `OK`，或沒有帶 `url` 的 AAC；播放中媒體回 403 而網址離過期還久。`LOGIN_REQUIRED` 可能是要求驗證，不能一律當成「要登入」。
+- 遮蔽要宣告：`visitorData`、`X-Goog-Visitor-Id` 寫進 `redact.fields`，`sig`、`lsig`、`ip`、`ei`、`id` 寫進 `redact.mediaParams`（票 077）。
+- 發現被擋：解析時 `playabilityStatus` 不是 `OK`，或沒有帶 `url` 的 AAC；播放中媒體回 403、換一條新網址又 403（同一個 IP）。`LOGIN_REQUIRED` 可能是要求驗證，不能一律當成「要登入」。
 - `live` 測試對一首固定的歌解析一次，從頭連續讀過 90 秒的量（約 1.5 MB）再抓結尾：只抓三小段會漏掉播到約 60 秒才斷的那種。
 - 長片有兩條 itag 140，跳過標 `isDrc` 的那條（壓縮過音量）。
 - 榜用 YT Music 的 `FEmusic_charts`，匿名、100 首，依網路位置決定地區；證據、fixture 與 log 不能看得出擁有者的地區。

@@ -8,7 +8,6 @@ import 'package:fmp/charts/charts.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/playback/play_history.dart';
-import 'package:fmp/playback/playback.dart';
 import 'package:fmp/ui/common/expanding_rows.dart';
 import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/track_actions.dart';
@@ -16,7 +15,6 @@ import 'package:fmp/ui/common/track_list.dart';
 import 'package:fmp/ui/home/chart_section.dart';
 import 'package:fmp/ui/home/home_list.dart';
 import 'package:fmp/ui/home/recent_section.dart';
-import 'package:fmp/ui/now_playing/transport_bar.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -209,19 +207,10 @@ class _HomePageState extends ConsumerState<HomePage> {
         child: page,
       );
     } else {
-      final playing = ref.watch(playbackProvider.select((s) => s != null));
       page = TrackList(
         controller: _list,
         onAction: (action, keys) =>
             unawaited(trackActionRunner(context, ref)(action, _tracksOf(keys))),
-        // 浮在播放列上面，和搜尋頁一樣。
-        barInsets: EdgeInsets.only(
-          left: insets.left,
-          right: insets.right,
-          bottom: playing
-              ? TransportBar.heightOf(touch: false) + 2 * FmpSpace.s4
-              : FmpSpace.s6,
-        ),
         // 頁面裡的按鈕自成一組、排在榜後面，Tab 走到底不會又繞回榜。
         child: FocusTraversalGroup(child: page),
       );

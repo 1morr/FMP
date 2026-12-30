@@ -19,37 +19,94 @@ bool isMenuKey(KeyEvent event) =>
 
 /// [node] 有焦點、而且最後一下輸入是鍵盤（`:focus-visible` 的語意）時為真：
 /// 按下滑鼠或手指就不算，即使焦點是點出來的。框架的 highlight mode 在滑鼠
-/// 之後仍是 traditional，所以自己看最後一下輸入。
+/// 之後仍是 traditional，所以自己看最後一下輸入。單獨按修飾鍵（按住 ⌘ 準備點
+/// 選）不算輸入。
+///
+/// [onEnter] 是使用者用鍵盤把焦點移到了 [node]（Tab、⇧Tab、方向鍵）。關掉選單、
+/// 切回 App、收起播放頁時框架把焦點還回來不算，之後又按了別的鍵也不算。
 class KeyboardFocus extends ValueNotifier<bool> {
-  KeyboardFocus(this.node) : super(false) {
-    node.addListener(_update);
+  KeyboardFocus(this.node, {this.onEnter}) : super(false) {
+    node.addListener(_onFocus);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
     HardwareKeyboard.instance.addHandler(_onKey);
+    _app;
+    _had;
   }
 
   final FocusNode node;
+  final VoidCallback? onEnter;
   bool _lastInputWasKey = false;
 
+  /// 最後一下輸入是移動焦點的鍵。
+  bool _moving = false;
+  late bool _had = node.hasPrimaryFocus;
+
+  /// 離開 App 以前按的不算：回來時焦點是框架還的。
+  late final _app = AppLifecycleListener(onInactive: () => _moving = false);
+
+  static final _modifiers = {
+    LogicalKeyboardKey.metaLeft,
+    LogicalKeyboardKey.metaRight,
+    LogicalKeyboardKey.shiftLeft,
+    LogicalKeyboardKey.shiftRight,
+    LogicalKeyboardKey.altLeft,
+    LogicalKeyboardKey.altRight,
+    LogicalKeyboardKey.controlLeft,
+    LogicalKeyboardKey.controlRight,
+    LogicalKeyboardKey.capsLock,
+    LogicalKeyboardKey.fn,
+  };
+
+  static bool _movesFocus(KeyEvent event) {
+    final keys = HardwareKeyboard.instance;
+    if (keys.isMetaPressed || keys.isControlPressed || keys.isAltPressed) {
+      return false;
+    }
+    return switch (event.logicalKey) {
+      LogicalKeyboardKey.tab => true,
+      LogicalKeyboardKey.arrowUp ||
+      LogicalKeyboardKey.arrowDown ||
+      LogicalKeyboardKey.arrowLeft ||
+      LogicalKeyboardKey.arrowRight => !keys.isShiftPressed,
+      _ => false,
+    };
+  }
+
   void _onPointer(PointerEvent event) {
-    if (event is PointerDownEvent && _lastInputWasKey) {
+    if (event is! PointerDownEvent) return;
+    _moving = false;
+    if (_lastInputWasKey) {
       _lastInputWasKey = false;
       _update();
     }
   }
 
   bool _onKey(KeyEvent event) {
-    if (event is KeyDownEvent && !_lastInputWasKey) {
+    if (event is KeyUpEvent || _modifiers.contains(event.logicalKey)) {
+      return false;
+    }
+    _moving = _movesFocus(event);
+    if (!_lastInputWasKey) {
       _lastInputWasKey = true;
       _update();
     }
     return false;
   }
 
+  void _onFocus() {
+    final has = node.hasPrimaryFocus;
+    final entered = has && !_had && _moving;
+    _had = has;
+    if (entered) onEnter?.call();
+    _update();
+  }
+
   void _update() => value = node.hasPrimaryFocus && _lastInputWasKey;
 
   @override
   void dispose() {
-    node.removeListener(_update);
+    node.removeListener(_onFocus);
+    _app.dispose();
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();

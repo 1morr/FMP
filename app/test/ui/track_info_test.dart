@@ -66,6 +66,7 @@ void main() {
             'version': '1.0.0',
             'capabilities': ['search', 'resolveStream', 'trackInfo'],
             'domains': ['api.example.com'],
+            'mediaDomains': ['cdn.example.com'],
           }),
           code: '',
         ),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart' show HttpClientAdapter;
 import 'package:fjs/fjs.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode, visibleForTesting;
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/audio_stream.dart';
@@ -27,12 +28,16 @@ class PluginBundle {
 /// K11），下一次呼叫重建（architecture〈執行形態〉）。`callTimeout` 要比宿主網路單次請求
 /// 的上限（連線 15 秒加讀取 30 秒）長，慢的網路才會以 `network` 回到插件，
 /// 不會被當成插件卡住。
+///
+/// `allowLoopbackMedia` 只給測試：讓串流可以在本機的假 CDN
+/// （`http://127.0.0.1`）。release 版給了也沒用。
 class PluginHost {
   PluginHost({
     required List<PluginBundle> bundles,
     required Log log,
     HttpClientAdapter? httpAdapter,
     Duration callTimeout = const Duration(seconds: 60),
+    @visibleForTesting bool allowLoopbackMedia = false,
   }) : _network = HostNetwork(log: log, adapter: httpAdapter) {
     final plugins = <Plugin>[];
     for (final bundle in bundles) {
@@ -41,8 +46,19 @@ class PluginHost {
         if (plugins.any((p) => p.manifest.id == manifest.id)) {
           throw FormatException('duplicate plugin id "${manifest.id}"');
         }
+        log.addRedaction(manifest.id, manifest.redaction);
         plugins.add(
-          Plugin._(manifest, bundle.code, _network, log, callTimeout),
+          Plugin._(
+            manifest,
+            bundle.code,
+            _network,
+            log,
+            callTimeout,
+            MediaHosts(
+              manifest.mediaDomains,
+              loopback: allowLoopbackMedia && !kReleaseMode,
+            ),
+          ),
         );
       } on FormatException catch (e) {
         log.error('Skipped a plugin with a bad manifest: ${e.message}');
@@ -83,13 +99,21 @@ class SearchResults {
 /// 插件或音源造成的失敗丟 [AppError]，宿主自己的程式錯誤（例如原生庫
 /// 載入失敗）照原樣丟出。
 class Plugin {
-  Plugin._(this.manifest, this._code, this._network, this._log, this._timeout);
+  Plugin._(
+    this.manifest,
+    this._code,
+    this._network,
+    this._log,
+    this._timeout,
+    this._mediaHosts,
+  );
 
   final PluginManifest manifest;
   final String _code;
   final HostNetwork _network;
   final Log _log;
   final Duration _timeout;
+  final MediaHosts _mediaHosts;
   Future<JsEngine>? _engine;
 
   /// 插件能力 `search`：用 [query] 搜尋曲目，取第 [page] 頁（從 1 起）。
@@ -124,7 +148,14 @@ class Plugin {
   /// 插件能力 `resolveStream`：把 [ref] 這首曲目解析成串流。[ref] 要是這個
   /// 插件的曲目（[PluginHost.pluginFor] 找到的），否則是程式錯誤，丟
   /// [ArgumentError]。
-  Future<AudioStream> resolveStream(TrackRef ref) async {
+  ///
+  /// 不在 [PluginManifest.mediaDomains] 的網址丟掉，用剩下的；一個都不剩，或
+  /// header 有 [plainHeaders] 以外的，就是這個插件播不了它，丟 [Unsupported]。
+  /// [refused] 是上次給的網址被媒體伺服器明白拒絕，照樣告訴插件。
+  Future<AudioStream> resolveStream(
+    TrackRef ref, {
+    bool refused = false,
+  }) async {
     if (ref.pluginId != manifest.id) {
       throw ArgumentError.value(
         ref,
@@ -134,6 +165,7 @@ class Plugin {
     }
     final result = await _invoke(PluginCapability.resolveStream, {
       'trackId': ref.trackId,
+      if (refused) 'refused': true,
     });
     return _parse(PluginCapability.resolveStream, () {
       final json = result as Map;
@@ -150,11 +182,22 @@ class Plugin {
           'a backup url is not an absolute http(s) url',
         );
       }
+      final urls = [url, ...backupUrls].where(_isDeclaredMedia).toList();
+      if (urls.isEmpty) throw const Unsupported();
       final headers = json['headers'] as Map? ?? const {};
+      for (final name in headers.keys) {
+        if (!plainHeaders.contains((name as String).toLowerCase())) {
+          _log.warning(
+            'plugin ${manifest.id}: blocked a stream with a $name header',
+          );
+          throw const Unsupported();
+        }
+      }
       final expiresAtMs = _whole(json['expiresAtMs'], 'expiresAtMs');
       return AudioStream(
-        url: url,
-        backupUrls: backupUrls,
+        url: urls.first,
+        backupUrls: urls.sublist(1),
+        mediaHosts: _mediaHosts,
         headers: {
           for (final MapEntry(:key, :value) in headers.entries)
             key as String: value as String,
@@ -174,6 +217,16 @@ class Plugin {
         },
       );
     });
+  }
+
+  bool _isDeclaredMedia(Uri url) {
+    if (_mediaHosts.allows(url)) return true;
+    // 只寫主機：不在清單裡的多半是音源的新 CDN，看得到才補得了。
+    _log.warning(
+      'plugin ${manifest.id}: dropped a media URL on '
+      '${url.scheme}://${url.host}, not https on its mediaDomains',
+    );
+    return false;
   }
 
   /// 插件能力 `listParts`：列出 [parent] 所屬影片的全部分 P，依順序，每個分 P
@@ -405,9 +458,18 @@ class Plugin {
     try {
       if (request is Map && request['op'] == 'http.request') {
         final headers = request['headers'];
-        final response = await _network.get(
+        final body = request['body'];
+        if (body is! String?) {
+          throw const PluginFailure(
+            PluginErrorCode.unsupported,
+            'the body must be a string',
+          );
+        }
+        final response = await _network.request(
           manifest,
           '${request['url']}',
+          method: '${request['method']}',
+          body: body,
           headers: {
             if (headers is Map)
               for (final MapEntry(:key, :value) in headers.entries)

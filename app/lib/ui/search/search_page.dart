@@ -90,7 +90,8 @@ class _SearchPageState extends ConsumerState<SearchPage>
   void initState() {
     super.initState();
     _dock = ref.read(dockHiddenProvider.notifier);
-    _keyboard = KeyboardFocus(_focus)..addListener(_onKeyboardFocus);
+    _keyboard = KeyboardFocus(_focus, onEnter: _onEnter)
+      ..addListener(() => setState(() {}));
     _scroll.addListener(_maybeLoadMore);
     _afterFrame(_maybeLoadMore);
   }
@@ -221,15 +222,14 @@ class _SearchPageState extends ConsumerState<SearchPage>
 
   /// 用鍵盤移進表格時，還沒選取就選第一首，外框才有地方畫
   /// （`table_focus.dart`）。
-  void _onKeyboardFocus() {
+  void _onEnter() {
     final tracks = _tracksOf(
       ref.read(searchProvider),
       ref.read(searchFilterProvider),
     );
-    if (_keyboard.value && _anchor == null && tracks.isNotEmpty) {
-      _selectOnly(tracks.first.ref);
+    if (_anchor == null && tracks.isNotEmpty) {
+      setState(() => _selectOnly(tracks.first.ref));
     }
-    setState(() {});
   }
 
   /// 畫面上的結果：全部音源交錯，或篩選的那一個（同 [build]）。
@@ -422,7 +422,6 @@ class _SearchPageState extends ConsumerState<SearchPage>
       ],
     );
 
-    final playing = ref.watch(playbackProvider.select((s) => s != null));
     final count = _selected.length;
     Widget page = Stack(
       children: [
@@ -449,22 +448,17 @@ class _SearchPageState extends ConsumerState<SearchPage>
             ),
           )
         else
-          Positioned(
+          Positioned.fill(
             key: const ValueKey('selection bar slot'),
-            left: 0,
-            right: 0,
-            bottom: playing ? 94 : 24,
-            child: Center(
-              child: AppearSwitcher(
-                child: (table ? count >= 2 : _selecting && count > 0)
-                    ? SelectionActionBar(
-                        key: const ValueKey('selection bar'),
-                        count: count,
-                        onAction: (a) => _runSelection(a, tracks),
-                        onClear: _clearSelection,
-                      )
-                    : null,
-              ),
+            child: SelectionBarSlot(
+              bar: (table ? count >= 2 : _selecting && count > 0)
+                  ? SelectionActionBar(
+                      key: const ValueKey('selection bar'),
+                      count: count,
+                      onAction: (a) => _runSelection(a, tracks),
+                      onClear: _clearSelection,
+                    )
+                  : null,
             ),
           ),
       ],

@@ -45,6 +45,9 @@ class TransportBar extends ConsumerStatefulWidget {
     required this.onQueue,
   });
 
+  /// 最寬多少；更寬的視窗裡置中（決定 0143）。
+  static const maxWidth = 1080.0;
+
   /// 平板版（`.transport.touch`）的高度；滑鼠版 64。
   static double heightOf({required bool touch}) => touch ? 68 : 64;
 

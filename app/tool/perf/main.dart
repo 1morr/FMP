@@ -288,6 +288,8 @@ class _Run {
               bundles: await _bundles(),
               log: log,
               httpAdapter: _FakeBilibili(),
+              // ignore: invalid_use_of_visible_for_testing_member -- 量性能用的 App，音訊在本機的假 CDN
+              allowLoopbackMedia: true,
             ),
           ),
           audioBackendOverride(() => createAudioBackend(log)),

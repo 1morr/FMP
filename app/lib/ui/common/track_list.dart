@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
-import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/row_selection.dart';
 import 'package:fmp/ui/common/selection_action_bar.dart';
 import 'package:fmp/ui/common/table_focus.dart';
@@ -50,7 +49,8 @@ class TrackListController<K extends Object> extends ChangeNotifier {
 
   /// 整張清單是一個 Tab 停點，焦點在這裡。
   final FocusNode focus;
-  late final _keyboard = KeyboardFocus(focus)..addListener(_onKeyboardFocus);
+  late final _keyboard = KeyboardFocus(focus, onEnter: _onEnter)
+    ..addListener(notifyListeners);
   late final selectedRow = SelectedRow(focus);
 
   final _selection = RowSelection<K>();
@@ -68,38 +68,47 @@ class TrackListController<K extends Object> extends ChangeNotifier {
 
   List<K> get order => _order;
 
-  /// 清單換了（移除、拖動、換歌、榜重抓）：選取跟著身分走，不在了的不算。焦點那
-  /// 列不在了就移到原本的下一列，沒有就上一列；都沒選了就選它，連按 Delete 才能
-  /// 一路刪。在 build 裡設，不通知。
+  /// 清單換了（移除、拖動、換歌、榜重抓）：選取跟著身分走，不在了的不算。原本有
+  /// 選取的話，之後一定還有一列被選取、而且焦點在它上面，連按 Delete 才能一路刪：
+  /// 選到的都不在了就選焦點那列，它也不在了就選原本的下一列，沒有就上一列。一次
+  /// 拿掉好幾列時只設一次，結果才和拿掉的先後無關。在 build 裡設，不通知。
   set order(List<K> next) {
     if (identical(next, _order)) return;
     final old = _order;
     _order = next;
     final anchor = _selection.anchor;
+    final hadSelection = !_selection.isEmpty;
     final there = next.toSet();
     _selection.retain(there);
-    if (anchor == null || there.contains(anchor)) return;
+    if (anchor == null) return;
+    // 焦點原本那個位置之後的，再來是之前的，都由近到遠。
     final at = old.indexOf(anchor);
-    final near = old
-        .skip(at + 1)
-        .followedBy(old.take(math.max(0, at)).toList().reversed)
-        .where(there.contains)
-        .firstOrNull;
-    if (near == null) return;
-    _selection.isEmpty ? _selection.only(near) : _selection.moveAnchor(near);
+    final near = [
+      ...old.skip(at),
+      ...old.take(math.max(0, at)).toList().reversed,
+    ].where(there.contains);
+    if (hadSelection && _selection.isEmpty) {
+      if (near.firstOrNull case final row?) _selection.only(row);
+    } else if (!there.contains(anchor)) {
+      final row = near.where(_selection.contains).firstOrNull;
+      if (row ?? near.firstOrNull case final row?) _selection.moveAnchor(row);
+    }
   }
 
   /// 開始聽鍵盤焦點；[TrackList] 掛上時叫。
   void _attach() => _keyboard;
 
-  void _onKeyboardFocus() {
-    if (_keyboard.value && anchor == null) {
-      if (start?.call() ?? _order.firstOrNull case final first?) {
-        _selection.only(first);
-      }
+  /// 用鍵盤走進清單、還沒有選取時選一列，外框才有地方畫：上次焦點所在的，沒有就
+  /// 是 [start]。
+  void _onEnter() {
+    if (!_selection.isEmpty) return;
+    if (anchor ?? _firstRow case final row?) {
+      _selection.only(row);
+      notifyListeners();
     }
-    notifyListeners();
   }
+
+  K? get _firstRow => start?.call() ?? _order.firstOrNull;
 
   TrackListRowState stateOf(K key) {
     final here = key == anchor;
@@ -128,6 +137,8 @@ class TrackListController<K extends Object> extends ChangeNotifier {
       _selection.only(key);
       notifyListeners();
     }
+    // 關掉選單後鍵盤接著從這裡走。
+    focus.requestFocus();
     onMenu(selected, at);
   }
 
@@ -154,9 +165,15 @@ class TrackListController<K extends Object> extends ChangeNotifier {
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowUp || LogicalKeyboardKey.arrowDown
           when _order.isNotEmpty:
-        final at = anchor == null ? -1 : _order.indexOf(anchor);
         final by = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
-        _selection.only(_order[(at + by).clamp(0, _order.length - 1)]);
+        _selection.only(
+          anchor == null
+              ? _firstRow!
+              : _order[(_order.indexOf(anchor) + by).clamp(
+                  0,
+                  _order.length - 1,
+                )],
+        );
         notifyListeners();
         unawaited(selectedRow.reveal());
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter
@@ -185,22 +202,20 @@ class TrackListController<K extends Object> extends ChangeNotifier {
 
 /// 清單的外框：把 [controller] 的鍵盤焦點接到 [child]（整頁或整張清單）上。
 ///
-/// 給了 [onAction] 時，選到兩首以上就浮出動作列（[SelectionActionBar]），在
-/// [barInsets] 以內靠底置中；出現與消失從底部滑上來。按了動作就清掉選取。
+/// 給了 [onAction] 時，選到兩首以上就浮出動作列（[SelectionBarSlot]）；按了動作就
+/// 清掉選取。
 class TrackList<K extends Object> extends StatefulWidget {
   const TrackList({
     super.key,
     required this.controller,
     required this.child,
     this.onAction,
-    this.barInsets = EdgeInsets.zero,
   });
 
   final TrackListController<K> controller;
 
   /// 對選到的每一列（照畫面由上到下）做一件事；null 是這張清單沒有動作列。
   final void Function(TrackAction action, List<K> keys)? onAction;
-  final EdgeInsets barInsets;
   final Widget child;
 
   @override
@@ -225,23 +240,18 @@ class _TrackListState<K extends Object> extends State<TrackList<K>> {
         : Stack(
             children: [
               Positioned.fill(child: widget.child),
-              Positioned(
-                left: widget.barInsets.left,
-                right: widget.barInsets.right,
-                bottom: widget.barInsets.bottom,
-                child: Center(
-                  child: ListenableBuilder(
-                    listenable: widget.controller,
-                    builder: (context, _) => AppearSwitcher(
-                      child: widget.controller.count < 2
-                          ? null
-                          : SelectionActionBar(
-                              key: const ValueKey('selection bar'),
-                              count: widget.controller.count,
-                              onAction: _act,
-                              onClear: widget.controller.clear,
-                            ),
-                    ),
+              Positioned.fill(
+                child: ListenableBuilder(
+                  listenable: widget.controller,
+                  builder: (context, _) => SelectionBarSlot(
+                    bar: widget.controller.count < 2
+                        ? null
+                        : SelectionActionBar(
+                            key: const ValueKey('selection bar'),
+                            count: widget.controller.count,
+                            onAction: _act,
+                            onClear: widget.controller.clear,
+                          ),
                   ),
                 ),
               ),
