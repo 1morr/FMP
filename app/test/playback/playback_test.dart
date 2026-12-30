@@ -32,6 +32,9 @@ void main() {
   final start = DateTime.utc(2027, 1, 15, 8);
   late DateTime now;
 
+  /// 開始播多久沒聲音算卡住；第一次播之前可以改。
+  late Duration startingStall;
+
   const playable = Track(
     ref: TrackRef(pluginId: 'songs', trackId: 'ok'),
     title: 'Ok',
@@ -79,6 +82,7 @@ void main() {
     backend = FakeAudioBackend();
     network = FakeNetwork();
     now = start;
+    startingStall = const Duration(milliseconds: 300);
     container = ProviderContainer(
       overrides: [
         logProvider.overrideWithValue(log),
@@ -86,10 +90,10 @@ void main() {
         networkCheckProvider.overrideWithValue(network),
         audioBackendProvider.overrideWithValue(backend),
         playbackClockProvider.overrideWithValue(() => now),
-        stallTimeoutsProvider.overrideWithValue(
-          const StallTimeouts(
-            starting: Duration(milliseconds: 300),
-            playing: Duration(milliseconds: 200),
+        stallTimeoutsProvider.overrideWith(
+          (_) => StallTimeouts(
+            starting: startingStall,
+            playing: const Duration(milliseconds: 200),
           ),
         ),
       ],
@@ -748,6 +752,8 @@ void main() {
 
     test('a slow start within the start threshold is not cut short, though '
         'it is longer than the playing one', () async {
+      // 看門狗用真的時鐘，機器忙時下面的 250 毫秒會拖得更久，門檻要離得夠遠。
+      startingStall = const Duration(seconds: 30);
       backend.holdLoad = Completer<void>();
       final playing = playback().play(playable);
       await _until(() => backend.calls.isNotEmpty);
