@@ -20,7 +20,7 @@ import 'src/shared_devices.dart';
 ///   時報錯（[SharedDevices.acquireMissing]）。收到 SIGINT、SIGTERM、
 ///   SIGHUP 時轉給指令，等它結束才放鎖。拿到鎖後先跑一次
 ///   `adb start-server`（server 在跑時什麼都不做；沒要 Android 時不跑），
-///   指令與它都帶 [sharedDeviceEnvironment]（`ADB_MDNS=0`）。
+///   指令與它都帶 [sharedDeviceEnvironment]。
 /// - 第二種（`--held`）：這個 worktree 持有這些鎖時退出碼 0，否則 1。給
 ///   `tool/winpc/lock_guard.sh` 用。
 ///

@@ -1,11 +1,19 @@
 import 'dart:convert';
 import 'dart:io';
 
-/// 碰共用裝置的指令帶的環境變數（完整閘門與包裝指令都加）：讓它們順手
-/// 叫起來的 adb server 不開 mDNS。platform-tools 37.0.1 的 adb server 會被
-/// 區網的 mDNS 封包弄當（brief 事實 K15）。只在 server 啟動時有作用，不影響
-/// 已經在跑的 server。
-const sharedDeviceEnvironment = {'ADB_MDNS': '0'};
+/// 完整閘門、實跑與包裝指令開的每個指令都帶的環境變數。
+///
+/// - `ADB_MDNS`：讓它們順手叫起來的 adb server 不開 mDNS。platform-tools 37.0.1 的
+///   adb server 會被區網的 mDNS 封包弄當（brief 事實 K15）。只在 server 啟動時有
+///   作用，不影響已經在跑的 server。
+/// - `CARGO_*`：Android 的 debug 版不留 Rust（fjs）的除錯資訊與增量編譯的檔，
+///   `build/fjs` 從約 13 GB 降到 5 GB。Android 的建置、integration_test、實跑都要
+///   帶一樣的，不然 cargo 另編一份、兩份並存。代價是 Rust 閃退的堆疊沒有行號。
+const sharedDeviceEnvironment = {
+  'ADB_MDNS': '0',
+  'CARGO_PROFILE_DEV_DEBUG': '0',
+  'CARGO_INCREMENTAL': '0',
+};
 
 /// 讓 adb server 以 `ADB_MDNS=0` 跑起來（brief 事實 K15）：server 不在時
 /// 啟動它，在跑時什麼都不做，不會打斷別的 session。Orca 等閘門外的工具叫起來
