@@ -1,0 +1,39 @@
+# 完整閘門 --skip-windows，2026-12-30
+
+## 第一輪：9a03d37b（併了 main 0f3692dc，含 063）
+
+全過：i18n、codegen、format、analyze、test、schema snapshot、doc gate、doc gate tests、secret scan、
+dependency audit、build macos、build macos native tests、build ios、build android、native tests macos、plugin bundles。
+integration_test：macOS 11 條過 5 條，iOS 11 條過 10 條，Android 11 條過 1 條。
+
+紅的：
+- app_test，三個平台：這張票造成的。main() 先建 App 自己的 binding，測試的已經在了，再建一次觸發斷言。App 正常。
+  d8135b95 只改測試，改叫 runFmp()。
+- macOS 的 network_loss_acceptance、parts、preload、stream_refresh、youtube_stream：測試視窗整個被蓋住，macOS 不給
+  畫面，超過 4 分鐘由旁觀的程式結束，等於沒跑。
+- Android 的 network_loss_acceptance：「斷網（refused）30 秒：停在原地等，回來自己接著播」，同一個檔另外 10 條過。
+  ISSUES 第 45 條記過同一個例子，這次沒有另外查，也沒有補跑。
+- Android 的 parts 跑到一半模擬器不見了，原因沒查到；後面七條找不到模擬器，沒跑。
+
+## 第二輪：補跑，d8135b95
+
+macOS 用臨時入口把測試視窗浮在最上面（幾乎透明、不搶前景），測試本身沒改。Android 用自己開的、沒有視窗的模擬器。
+
+ok   macos_app 44s
+ok   macos_network_loss_acceptance 413s
+ok   macos_parts 102s
+ok   macos_preload 72s
+ok   macos_stream_refresh 59s
+ok   macos_youtube_stream 30s
+ok   ios_app 73s
+ok   android_app 67s
+ok   android_parts 48s
+ok   android_playback_acceptance 224s
+ok   android_preload 54s
+ok   android_queue 37s
+ok   android_search_and_play 20s
+ok   android_stream_duration 36s
+ok   android_stream_refresh 21s
+ok   android_youtube_stream 27s
+
+剩下沒過的只有 Android 的 network_loss_acceptance（已知）。Windows 沒跑。性能九項還沒量。

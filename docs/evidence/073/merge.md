@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | `app/lib/ui/home/recent_section.dart` | 算欄數時先扣 `InterfaceScale.slackOf(context)` | 063 新增的「最近播放」和排行榜用同一條欄數規則，但沒有扣掉分級放大多出來的寬度。慢慢拖視窗、面板寬 348 時，欄數會 2→3→2→3 |
 | `app/test/interface_scale/slow_drag_test.dart` | 也看「最近播放」的欄數，加一個面板寬 348 的案例 | 預設的面板寬度剛好避開那個位置，測不出來。修正前這個案例紅：`2@1600, 3@1661, 2@1664, 3@1669` |
+| `app/integration_test/app_test.dart` | `app.main()` 改成 `app.runFmp()` | `main()` 會先建 App 自己的 binding，和測試的撞在一起。`main()` 是這張票在 `ea91e299` 改的，不是合併造成的 |
 
 ## 看過、沒有改的
 
