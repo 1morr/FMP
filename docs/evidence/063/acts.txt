@@ -1,3 +1,9 @@
+ok   two charts, nothing heard yet 
+ok   a song that fails before it sounds is not heard 
+ok   songs of both sources, the latest first ['900000002', 'BV1fake00022', '900000001']
+ok   selecting across the sections brings up the bar ['已選擇 4 首']
+ok   the menu adds them in the order on screen, the song in both places once ['BV1fake00022', 'BV1fake00024', '900000106']
+merged: 5/5
 ok   nothing heard yet: no section 
 ok   three songs, the latest first ['BV1fake00027', 'BV1fake00026', 'BV1fake00025', 'BV1fake00020']
 ok   and that is what the page shows ['27', '26', '25', '20']

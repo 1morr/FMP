@@ -39,6 +39,7 @@ import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/playback/queue_saver.dart';
+import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/search/search_history.dart';
 import 'package:fmp/ui/common/cover_shelf.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
@@ -153,7 +154,7 @@ Future<Object> _command(Uri uri, ProviderContainer c) async {
         c
             .read(chartsProvider)
             .sources
-            .single
+            .firstWhere((s) => s.manifest.id == 'bilibili')
             .chart!
             .tracks
             .take(int.parse(q['n']!))
@@ -172,6 +173,13 @@ Future<Object> _command(Uri uri, ProviderContainer c) async {
               box.size.height,
             ],
       ]);
+    case '/netease':
+      // 假的榜上沒有能播的，從真插件的搜尋拿第 i 首來臨時播放。
+      final host = await c.read(pluginHostProvider.future);
+      final found = await host.plugins
+          .firstWhere((p) => p.manifest.id == 'netease')
+          .search('x');
+      await queue.playTemporarily(found.tracks[int.parse(q['i']!)]);
     case '/pause':
       await playback.pause();
     case '/end':
@@ -213,7 +221,25 @@ Future<Object> _command(Uri uri, ProviderContainer c) async {
       });
       await lab.wait(300);
     case '/click':
-      lab.click(_at(q));
+      lab.click(_at(q), right: q['right'] == '1');
+    case '/meta':
+      // 按住或放開 ⌘。
+      final at = Duration(milliseconds: DateTime.now().millisecondsSinceEpoch);
+      const physical = PhysicalKeyboardKey.metaLeft;
+      const logical = LogicalKeyboardKey.metaLeft;
+      HardwareKeyboard.instance.handleKeyEvent(
+        q['down'] == '1'
+            ? KeyDownEvent(
+                physicalKey: physical,
+                logicalKey: logical,
+                timeStamp: at,
+              )
+            : KeyUpEvent(
+                physicalKey: physical,
+                logicalKey: logical,
+                timeStamp: at,
+              ),
+      );
     case '/hover':
       lab.hover(_at(q));
     case '/drag' || '/swipe':
