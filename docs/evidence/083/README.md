@@ -12,7 +12,14 @@
 | 完整檢查做完一種就放那一把 | `full_gate_test.dart`、`device_lock_failure_test.dart`，外部指令換成假的 | 每個指令執行時只持有自己那台；測試失敗、寫不了 `.holder` 時也放 | `b5ee1947` |
 | 舊分支同時在跑，不會一起動同一台 | `split_device_lock_test.dart`，用拆開之前的包裝指令（`test/tool/support/old_branch/`） | 兩個方向、三種裝置都互擋。真的跑時也多次等 `r080`、`t080` 等舊分支放鎖才開始 | `4cd8d1eb` |
 
-沒做：真的跑一次四平台完整檢查。每一段的順序與持鎖只用假的外部指令驗過。
+## 真的跑一次完整閘門
+
+2026-12-31 00:02 到 00:56，commit `dc877c6a`（已併 main `a15b8b28`），`--skip-windows`，用 `gate_run.py` 看著跑，每一步與每把鎖的時間在 `gate.txt`。
+
+- 結束碼 0：macOS、iOS、Android 各 11 個 integration_test 全過，其他步驟也全過。Windows 的步驟全是 SKIP，沒有驗。
+- 裝置鎖各拿了：macOS 17:41、iOS 14:33、Android 12:37，之後獨占那一段三把一起拿 2:59。前一段放掉，下一段才拿。拆開之前，這 47 分 51 秒三台會一起鎖住。
+- 整次占住機器（`heavy.py`）54:09，裝置鎖以外是建置與快速檢查。
+- 當時沒有別的 worktree 要裝置，所以這次沒有遇到等待。
 
 ## 計時測試要不要獨占
 
