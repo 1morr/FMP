@@ -40,9 +40,16 @@ void main() {
     }
 
     await resize('1280x800');
-    await run.waitFor(find.text('熱歌榜', skipOffstage: false));
-    await tester.ensureVisible(find.text('熱歌榜', skipOffstage: false).first);
-    expect(await run.step('home-chart'), contains('熱歌榜'));
+    // 榜名跟著 App 的語言，模擬器多半是英文。
+    final chart = find.byWidgetPredicate(
+      (w) =>
+          w is Text && const {'熱歌榜', '热歌榜', 'Hot songs chart'}.contains(w.data),
+      skipOffstage: false,
+    );
+    await run.waitFor(chart);
+    await tester.ensureVisible(chart.first);
+    await run.step('home-chart');
+    expect(chart, findsOneWidget);
 
     await openSearch(tester);
     await tester.enterText(find.byType(TextField), 'lofi');
