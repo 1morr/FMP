@@ -1,3 +1,8 @@
+ok   three charts, nothing heard yet ['音樂區排行榜', '熱歌榜', '音樂影片排行榜']
+ok   one song of each source, the latest first ['BV1fake00022', '900000001', 'fake0000041']
+ok   still there after a restart ['BV1fake00022', '900000001', 'fake0000041']
+ok   and the YouTube song plays from there ['fake0000041', 'BV1fake00022', '900000001']
+three: 4/4
 ok   two charts, nothing heard yet 
 ok   a song that fails before it sounds is not heard 
 ok   songs of both sources, the latest first ['900000002', 'BV1fake00022', '900000001']

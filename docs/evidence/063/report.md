@@ -5,7 +5,8 @@
 macOS 的每個驗收例子都過。要先知道的：
 
 - 封面架是在試驗頁驗的，正式首頁還沒有它；歌單在票 064 放進去。
-- iOS、Android、Windows 還沒跑，等核准後的完整閘門。
+- iOS 與 Android 在併完 `main` 後跑過，兩條紅的都不是 App 的問題（`gate.txt`）；Windows 沒跑。
+- 併進 062、078、080 之後還沒有量過性能：電腦太忙，而且別的 FMP Dev 開著（`perf.txt` 是併之前 `7c9f35b1` 的數字）。
 - 連播一支多 P 影片，最近播放會全是它的分 P（每個分 P 是一首獨立的曲目，Dart 端不解讀曲目 id）。要合併得由插件多給影片的 id。
 - 退回程式碼：舊版打開 schema 7 的資料庫時那次什麼都不保存，原檔不動；裝回新版就好。
 
@@ -34,6 +35,10 @@ macOS 的每個驗收例子都過。要先知道的：
 
 ## 5. 下一個人要知道的
 
+- 電腦很忙時，worktree 的 git 目錄會留下空的 `index.lock`（這張票遇到兩次），之後 commit 都失敗。確認沒有行程開著它、也沒有 git 在跑，再移走。
+- macOS 的整合測試視窗被整個蓋住就停在那裡。量露出多少、把視窗浮起來再跑的做法在 `gate.txt`；`app/tool/perf/mac_process.dart` 的 `MacWindow.main().floatUnseen()` 可以直接用。
+- `perf.dart` 看到別的 FMP Dev 開著就不量，退出碼 2。
+- 完整閘門不會自己開 Android 模擬器：沒開的話那一段全紅，要先開好。
 - `docs/ISSUES.md` 第 17 條（「接下來」第一首的外框只剩下緣）票 062 已經修好：佇列的列把外框畫在裡面（`b58db33e`），`up_next_test` 的「the ring stays inside the list」守著。
 - `dart run tool/check.dart --help` 不會印說明，會直接跑完整閘門。
 - macOS 沒有 `timeout`；接了 `| tail` 的指令失敗時退出碼是 0。
