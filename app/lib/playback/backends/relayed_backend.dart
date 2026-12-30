@@ -157,7 +157,7 @@ class RelayedBackend implements AudioBackend {
     final hadNext = _next != null;
     _dropNext();
     final player = _player;
-    if (onTopOf == null || player == null) return;
+    if (onTopOf == null || player == null || _ended) return;
     final turn = _preloads;
     // 先撤掉舊的：要新的這段時間目前這條播完，也不會接到它。
     if (hadNext) await player.preload(null);
@@ -169,7 +169,8 @@ class RelayedBackend implements AudioBackend {
       // 預載壞了不報（介面的約定）；輪到它時重開，那時才報。
       return;
     }
-    if (turn != _preloads || !identical(onTopOf, _current)) {
+    // 開的這段時間播完了也不給：它會自己接著播。
+    if (turn != _preloads || !identical(onTopOf, _current) || _ended) {
       return relayed.release();
     }
     final item = _next = _Item(stream, relayed);
@@ -184,6 +185,8 @@ class RelayedBackend implements AudioBackend {
     await player.preload(item.local);
     item.accepted = true;
   }
+
+  bool get _ended => _state.status == AudioBackendStatus.completed;
 
   void _dropNext() {
     ++_preloads;

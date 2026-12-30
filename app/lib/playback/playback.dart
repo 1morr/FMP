@@ -231,6 +231,9 @@ class Playback extends Notifier<PlaybackState?> {
 
   bool _finished = false;
 
+  /// 播完之後拖動了，後端還沒報離開播完：這時的播完是拖動之前的，不算。
+  bool _staleEnd = false;
+
   /// 後端照 [_wantsToPlay] 開始播了；之後它自己停下來是系統暫停的（來電、
   /// 拔耳機，事實 K30），之前只是還沒輪到。
   bool _backendStarted = false;
@@ -383,6 +386,7 @@ class Playback extends Notifier<PlaybackState?> {
     _sounding = false;
     _sounded = false;
     _finished = false;
+    _staleEnd = false;
     _backendStarted = false;
     _pausedBySystem = false;
     _zeroDurationLogged = false;
@@ -644,7 +648,9 @@ class Playback extends Notifier<PlaybackState?> {
 
   /// 這一首已經出聲時，讓後端排著的預載對上佇列的下一首。
   void _syncPreload() {
-    if (!_sounded || _phase != _Phase.loaded) return;
+    // 播完停著時不排：播完的播放器收到下一條會自己接著播（決定 0151：沒有人
+    // 按，就不自己出聲）。又出聲了再排。
+    if (!_sounded || _finished || _phase != _Phase.loaded) return;
     final wanted = _wantedNext;
     if (_next case final next? when next.track == wanted) {
       if (_nextHanded) return;
@@ -710,6 +716,7 @@ class Playback extends Notifier<PlaybackState?> {
     final generation = _generation;
     _seekingTo = position;
     _sounding = false;
+    _staleEnd |= _finished;
     _finished = false; // 播完的又要接著播。
     _publish(position: position);
     try {
@@ -907,6 +914,7 @@ class Playback extends Notifier<PlaybackState?> {
       _wantsToPlay = false;
       _pausedBySystem = true;
     }
+    if (backend.status != AudioBackendStatus.completed) _staleEnd = false;
     final wasSounding = _sounding;
     _sounding =
         _wantsToPlay &&
@@ -917,6 +925,7 @@ class Playback extends Notifier<PlaybackState?> {
     _finished =
         _wantsToPlay &&
         _seekingTo == null &&
+        !_staleEnd &&
         backend.status == AudioBackendStatus.completed;
     if (_sounding && backend.position - _startFrom >= _healthyAfter) {
       _reopened = false;
