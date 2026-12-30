@@ -255,9 +255,6 @@ class FakePlayer implements AudioBackend {
 
   bool get audible => state.playing && state.status == AudioBackendStatus.ready;
 
-  /// 正在換到準備好的那條；換完之前 [state] 說沒在播。
-  bool switching = false;
-
   bool get stopped => state.status == AudioBackendStatus.failed;
 
   /// 手上的網址是被拒之後換來的：再被拒就是整個音源被擋。
@@ -455,7 +452,7 @@ class FakePlayer implements AudioBackend {
     }
     final load = ++_loads;
     ++_turn;
-    final switching = this.switching = identical(stream, _next?.stream);
+    final switching = identical(stream, _next?.stream);
     if (!switching) _running = false;
     final item = _item = switching ? _next! : _Item(stream, renew);
     _next = null;
@@ -471,7 +468,6 @@ class FakePlayer implements AudioBackend {
     if (load != _loads) {
       return supersededLoadsHang ? Completer<void>().future : null;
     }
-    this.switching = false;
     error ??= state.error;
     if (error != null) {
       fail(error);

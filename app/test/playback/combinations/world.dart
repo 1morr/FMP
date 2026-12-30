@@ -55,7 +55,6 @@ class Violation {
 }
 
 /// 這張票找到、編號是 docs/ISSUES.md 的。
-const leftWhileSwitching = 60;
 const placeOfAnotherEntry = 61;
 const draggedBack = 62;
 const placeOfSameSong = 63;
@@ -133,9 +132,6 @@ class World {
   int? _changesAtWrite;
   String? _liveAtWrite;
 
-  /// 換到準備好的那首、還沒換完時，又按了別的。
-  bool _pressedWhileSwitching = false;
-
   Duration get elapsed => async.elapsed;
   DateTime _now() => DateTime.utc(2027, 1, 15, 8).add(async.elapsed);
 
@@ -181,17 +177,8 @@ class World {
   }
 
   void violate(Rule rule, String expected, String actual, {int? issue}) {
-    issue ??= _soundLeftBehind ? leftWhileSwitching : null;
     violations.add(Violation(rule, expected, actual, issue: issue));
   }
-
-  /// 換歌途中又換走，前一次播的還在響（[leftWhileSwitching]）：出聲的不是畫面上的
-  /// 那條串流（同一首歌再播一次也是另一條），而且還沒進入「等網路」。進了還響，或
-  /// 響的就是畫面那條，是別的錯。
-  bool get _soundLeftBehind =>
-      _pressedWhileSwitching &&
-      !identical(player.state.stream, state?.stream) &&
-      status != PlaybackStatus.waitingForNetwork;
 
   Playing? _current() {
     if (temporary case final t?) {
@@ -265,10 +252,7 @@ class World {
     if (s.status == PlaybackStatus.waitingForNetwork) {
       _waitingSince ??= elapsed;
     }
-    if (s.status == PlaybackStatus.playing) {
-      _parked = null;
-      _pressedWhileSwitching = player.switching;
-    }
+    if (s.status == PlaybackStatus.playing) _parked = null;
     final playing = _playing;
     if (playing == null || s.track != playing.track) return;
     final place = _place;
@@ -369,7 +353,6 @@ class World {
     Duration? place,
     Duration? seekTo,
   }) {
-    _pressedWhileSwitching |= player.switching;
     if (wants != null) {
       this.wants = wants;
       _systemPaused = false;
@@ -738,7 +721,6 @@ class World {
     _seekingAfterLoad.clear();
     _draggedBack.clear();
     _odd.clear();
-    _pressedWhileSwitching = false;
     _leftTemporary = _leftSameSong = false;
     wants = false;
     _systemPaused = false;

@@ -653,9 +653,13 @@ class Playback extends Notifier<PlaybackState?> {
     _publish();
   }
 
-  /// 叫後端別出聲；沒在播就不動。
+  /// 叫後端別出聲；沒在播就不動。載入中報的「沒在播」不算：換到預載的那條時
+  /// 播放器照舊在播，換完才報。
   void _silence() {
-    if (_backendOrNull case final backend? when backend.state.playing) {
+    final backend = _backendOrNull;
+    if (backend == null) return;
+    if (backend.state.playing ||
+        backend.state.status == AudioBackendStatus.loading) {
       unawaited(backend.pause());
     }
   }
