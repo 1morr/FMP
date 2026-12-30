@@ -42,6 +42,7 @@ void main() {
     List<String> domains = const ['api.example.com'],
     Object? mark,
     Object? searchSorts,
+    Object? needsLogin,
     Object? chartTitle,
   }) => jsonEncode({
     'id': id,
@@ -53,6 +54,7 @@ void main() {
       'mediaDomains': ['*.example.com', 'a.example.org'],
     'mark': ?mark,
     'searchSorts': ?searchSorts,
+    'needsLogin': ?needsLogin,
     'chartTitle': ?chartTitle,
   });
 
@@ -246,6 +248,32 @@ void main() {
         expect(m.searchSorts, [SearchSort.date, SearchSort.relevance]);
       },
     );
+
+    test('a capability that needs a login is offered only with one', () {
+      final m = only(
+        host(
+          echo,
+          manifestJson: manifest(
+            needsLogin: ['search', 'readPlaylist', 'somethingNew'],
+          ),
+        ),
+      ).manifest;
+      expect(m.capabilities, {PluginCapability.search});
+      expect(m.needsLogin, {PluginCapability.search});
+      expect(m.offers(PluginCapability.search, signedIn: false), isFalse);
+      expect(m.offers(PluginCapability.search, signedIn: true), isTrue);
+      expect(m.offers(PluginCapability.readPlaylist, signedIn: true), isFalse);
+      final open = only(host(echo)).manifest;
+      expect(open.needsLogin, isEmpty);
+      expect(open.offers(PluginCapability.search, signedIn: false), isTrue);
+    });
+
+    test('needsLogin that is not a list of names skips the plugin', () {
+      expect(
+        host(echo, manifestJson: manifest(needsLogin: 'search')).plugins,
+        isEmpty,
+      );
+    });
 
     test('a manifest without searchSorts declares none', () {
       expect(only(host(echo)).manifest.searchSorts, isEmpty);

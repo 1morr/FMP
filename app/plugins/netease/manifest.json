@@ -10,6 +10,7 @@
     "recommendedPlaylists",
     "readPlaylist"
   ],
+  "needsLogin": ["recommendedPlaylists"],
   "chartTitle": {
     "en": "Hot songs chart",
     "zh-TW": "熱歌榜",

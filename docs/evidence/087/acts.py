@@ -1,7 +1,8 @@
 """從真的 App 走一遍這張票的每個例子，截圖並印出看到的。資料全是假的，不聯網、不出聲。
 
 在 app/ 裡：dart run tool/device_lock.dart -- python3 -B ../docs/evidence/087/acts.py <App> <輸出目錄> <段>
-段：walk（操作）、looks（四種大小、深淺色）、states（載入中、沒網路、空的）、motion（轉場途中）。
+段：walk（操作）、looks（四種大小、深淺色）、states（載入中、沒網路、空的）、motion（轉場途中）、
+signed_out（沒登入的首頁）。別段都假裝登入了網易雲，推薦才有它的歌單可以開。
 每段不到兩分鐘；到時間就把自己開的 App 停掉。
 """
 import json, os, signal, subprocess, sys, time, urllib.parse, urllib.request
@@ -51,7 +52,9 @@ def mine():
             if len(l.split(None, 1)) == 2 and l.split(None, 1)[1].startswith(APP + '/')]
 
 
-def start(**env):
+def start(signed_in=True, **env):
+    if signed_in:
+        env['SIGNED_IN'] = 'netease'
     args = [a for k, v in env.items() for a in ('--env', f'{k}={v}')]
     subprocess.run(['open', '-g', '-n', *args, APP], check=True)
     until(lambda: call('state'), 'the lab answering', 30)
@@ -86,9 +89,9 @@ def tap(t, **q):
 LONG = '下班回家路上聽的歌，名字故意取得很長，用來看三行放不放得下'
 
 
-def home(w=1280, h=800):
+def home(w=1280, h=800, cards=18):
     call('size', w=w, h=h)
-    until(lambda: state()['recommended'] == 18, 'the recommendations')
+    until(lambda: state()['recommended'] == cards, 'the recommendations')
     time.sleep(1)
 
 
@@ -153,6 +156,28 @@ def walk():
     tap(find(LONG))
     until(lambda: has('305 首，45 首現在聽不到'), 'the saved playlist')
     check('offline: a saved playlist opens whole', True)
+
+
+def signed_out():
+    start()
+    home()
+    stop()
+    # 存著網易雲的推薦，沒登入再開。
+    start(signed_in=False, KEEP=1)
+    home(cards=6)
+    names = lambda: [t[0] for t in texts()]
+    check('signed out: only YouTube, though more is saved',
+          not has(LONG) and any(n.startswith('YouTube 假的歌單') for n in names()))
+    shot('signed-out')
+    call('size', w=390, h=844)
+    time.sleep(1)
+    shot('signed-out-phone')
+    call('go', p='/recommended')
+    time.sleep(.6)
+    check('see all: the same', not has(LONG) and any(n.startswith('YouTube 假的歌單') for n in names()))
+    call('go', p='/playlist/netease/7000')
+    until(lambda: has('305 首'), 'a NetEase playlist')
+    check('a NetEase playlist still opens', True)
 
 
 def looks():
@@ -274,7 +299,8 @@ signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(SystemExit('FAIL 
 signal.alarm(170)
 stop()
 try:
-    {'walk': walk, 'looks': looks, 'states': states, 'motion': motion}[PART]()
+    {'walk': walk, 'looks': looks, 'states': states, 'motion': motion,
+     'signed_out': signed_out}[PART]()
 finally:
     stop()
 sys.exit(0 if all(checks) else 1)

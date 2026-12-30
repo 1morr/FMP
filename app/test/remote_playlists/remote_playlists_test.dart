@@ -57,7 +57,12 @@ void main() {
       get('/read/' + playlistId + (pageToken ? '?from=' + pageToken : ''));
   ''';
 
-  ProviderContainer open(List<String> ids) {
+  /// [needLogin] 的推薦歌單要登入才給，[signedIn] 是登入了的；登入狀態可以中途換。
+  ProviderContainer open(
+    List<String> ids, {
+    Set<String> needLogin = const {},
+    Set<String> Function()? signedIn,
+  }) {
     final host = PluginHost(
       bundles: [
         for (final id in ids)
@@ -67,6 +72,8 @@ void main() {
               'name': id,
               'version': '1.0.0',
               'capabilities': ['recommendedPlaylists', 'readPlaylist'],
+              if (needLogin.contains(id))
+                'needsLogin': ['recommendedPlaylists'],
               'domains': ['api.example.com'],
             }),
             code: plugin(id),
@@ -88,6 +95,8 @@ void main() {
         pluginHostProvider.overrideWith((_) => host),
         appDatabaseProvider.overrideWithValue(database),
         remotePlaylistsClockProvider.overrideWithValue(() => now),
+        if (signedIn != null)
+          signedInSourcesProvider.overrideWith((_) => signedIn()),
       ],
     );
     addTearDown(container.dispose);
@@ -223,6 +232,58 @@ void main() {
       respond['/one/list'] = () => list(['a']);
       now = now.add(const Duration(minutes: 31));
       expect(titles(await show(c)), ['a']);
+    });
+
+    group('a source whose recommendations need a login', () {
+      setUp(() {
+        respond['/one/list'] = () => list(['a', 'b']);
+        respond['/two/list'] = () => list(['x', 'y']);
+      });
+
+      test('is not asked and not shown without one', () async {
+        final c = open(['one', 'two'], needLogin: {'one'});
+        expect(titles(await show(c)), ['x', 'y']);
+        await c.read(recommendationsProvider.notifier).refresh();
+        await c.read(recommendationsProvider.notifier).refresh(only: 'one');
+        now = now.add(const Duration(days: 2));
+        final state = await show(c);
+        expect(titles(state), ['x', 'y']);
+        expect(state.sources.map((s) => s.manifest.id), ['two']);
+        expect(asked.toSet(), {'/two/list'});
+      });
+
+      test('what was saved while signed in stays hidden once signed out, and a '
+          'playlist of it still opens', () async {
+        await show(open(['one', 'two']));
+        asked.clear();
+        final c = open(['one', 'two'], needLogin: {'one'});
+        expect(titles(await show(c)), ['x', 'y']);
+        expect(asked, isEmpty);
+
+        respond['/one/read/p'] = () => page('p', from: 0, count: 2, total: 2);
+        openPlaylist(c);
+        expect((await settled(c)).tracks, hasLength(2));
+      });
+
+      test('is asked as soon as there is one, and gone when it ends', () async {
+        var signedIn = <String>{};
+        final c = open(
+          ['one', 'two'],
+          needLogin: {'one'},
+          signedIn: () => signedIn,
+        );
+        await show(c);
+        asked.clear();
+        signedIn = {'one'};
+        c.invalidate(signedInSourcesProvider);
+        expect(titles(await show(c)), ['a', 'x', 'b', 'y']);
+        expect(asked, ['/one/list']);
+
+        signedIn = {};
+        c.invalidate(signedInSourcesProvider);
+        expect(titles(await show(c)), ['x', 'y']);
+        expect(asked, ['/one/list']);
+      });
     });
 
     test('a cache that cannot be read is no cache', () async {

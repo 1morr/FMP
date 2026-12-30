@@ -2,7 +2,8 @@
 // 只有網路是假的 B 站，音訊無聲；不接系統媒體控制，不蓋掉別的 App 的。視窗幾乎
 // 透明、不搶前景，用 http://127.0.0.1:47994/<指令> 操作。怎麼跑見 README.md。
 //
-// 環境變數：KEEP=1 接著上一次的資料開（重開 App）。
+// 環境變數：KEEP=1 接著上一次的資料開（重開 App）；SIGNED_IN=netease 假裝登入了它，
+// 不給就和現在的 App 一樣沒有登入。
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -84,6 +85,8 @@ Future<void> main() async {
     savedPlayHistoryProvider.overrideWithValue(storage.recent),
     storageNoticeProvider.overrideWithValue(storage.notice),
     audioBackendOverride(() => createAudioBackend(log)),
+    if (env['SIGNED_IN'] case final source?)
+      signedInSourcesProvider.overrideWithValue({source}),
   ];
   runApp(buildRoot(overrides: overrides));
   await WidgetsBinding.instance.waitUntilFirstFrameRasterized;

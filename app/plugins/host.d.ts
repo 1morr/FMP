@@ -276,7 +276,10 @@ interface PluginPlaylist {
   url?: string;
 }
 
-/** 插件能力 recommendedPlaylists：音源推薦的公開歌單，不需登入，不分頁。 */
+/**
+ * 插件能力 recommendedPlaylists：音源推薦的公開歌單，不分頁。沒登入時推薦的多半播不了，
+ * 就在 manifest 的 `needsLogin` 列出它：宿主沒有這個音源的登入身分時不問，也不顯示。
+ */
 interface RecommendedPlaylistsRequest {
   /** 最多幾張；宿主一律會給。 */
   limit: number;

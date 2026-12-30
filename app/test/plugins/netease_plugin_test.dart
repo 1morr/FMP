@@ -84,6 +84,8 @@ void main() {
       PluginCapability.recommendedPlaylists,
       PluginCapability.readPlaylist,
     });
+    // 沒登入時推薦的歌單幾乎都播不了；讀一張歌單不用登入。
+    expect(manifest.needsLogin, {PluginCapability.recommendedPlaylists});
     expect(manifest.domains, ['music.163.com', 'interface3.music.163.com']);
     expect(manifest.mediaDomains.patterns, ['*.music.126.net']);
     expect(manifest.searchSorts, isEmpty);

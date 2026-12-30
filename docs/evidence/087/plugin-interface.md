@@ -18,7 +18,7 @@ interface PluginPlaylist {
   url?: string;
 }
 
-// recommendedPlaylists：不需登入，一次一批，不分頁
+// recommendedPlaylists：一次一批，不分頁
 interface RecommendedPlaylistsRequest { limit: number }
 interface RecommendedPlaylistsResponse { playlists: PluginPlaylist[] }
 
@@ -35,6 +35,14 @@ interface ReadPlaylistResponse {
 - **用權杖，不用頁碼**：照 YouTube Data API `playlistItems.list` 的 `pageToken`、`nextPageToken`。YouTube 只有權杖；搜尋用頁碼，跳頁得從頭走過去。權杖自己帶夠資料，引擎重開後還能接著讀。
 - **首數對得上**：每頁的 `tracks` 加 `unavailableCount`，全部加起來要等於 `trackCount`。票寫的「標示的首數等於讀到的首數」照字面做不到：網易雲一張標 737 首的，前 500 首有 51 首下架（F45）；YouTube 標 61 首的藏了 7 首（F43）。所以少的要說出來，畫面能寫「98 首，3 首聽不到」。契約測試照權杖讀到最後一頁再算；實際執行時對不上，寫 log 並標成不完整，不當成失敗。
 - **記憶體**：宿主一次拿一頁，不替呼叫者湊整張。網易雲一頁 200 首（第一頁兩個請求，之後各一個），YouTube 一頁最多 100。
+
+## 登入了才用的能力
+
+manifest 選填的 `needsLogin` 列出要登入這個音源才用的能力，例如 `"needsLogin": ["recommendedPlaylists"]`。寫法和 `searchSorts` 一樣：不認得的名稱、沒宣告的能力略過；不是字串陣列時整個插件不載入。
+
+- 宿主沒有這個音源的登入身分時，不問、也不顯示存著的；存著的不刪。別的能力照用。
+- 現在只有推薦歌單看它。網易雲列了 `recommendedPlaylists`：沒登入時推薦的多半播不了（[facts-draft.md](facts-draft.md)、[live.txt](live.txt)）。`readPlaylist` 沒有列，匯入公開歌單不用登入。
+- 登入狀態只從 `signedInSourcesProvider`（`app/lib/plugins/src/providers.dart`）來，現在一律是空的。做登入的那張票改它，推薦歌單會自己重算、去問。
 
 ## 現在聽不到的歌
 

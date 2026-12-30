@@ -4,11 +4,12 @@
 
 ## 第二段：畫面與播放
 
-畫面是真的 App（`playlist_lab.dart`）：照 `main` 組起來，真的資料庫、播放器與插件；音源的回應、封面與歌名是假的，音訊無聲。視窗幾乎透明、不搶前景，不動游標與鍵盤。輸出在 [acts.txt](acts.txt)。
+畫面是真的 App（`playlist_lab.dart`）：照 `main` 組起來，真的資料庫、播放器與插件；音源的回應、封面與歌名是假的，音訊無聲。除了 `signed_out` 那一段，都假裝登入了網易雲（`SIGNED_IN`），所以其他截圖的首頁有網易雲的歌單，現在的 App 沒有。視窗幾乎透明、不搶前景，不動游標與鍵盤。輸出在 [acts.txt](acts.txt)。
 
 | 驗收例子 | 怎麼驗 | 結果 |
 | --- | --- | --- |
-| 首頁一排，網易雲和 YouTube 交錯；標題點進去看全部 | `acts.txt`、`wide.jpg`、`live.txt`；`playlist_page_test` | 過 |
+| 沒登入時（現在的 App），首頁那一排與看全部只有 YouTube，存著的網易雲推薦也不出現；網易雲的歌單照樣打得開 | `acts.txt` 的 `signed_out`、`signed-out.jpg`；`remote_playlists_test`（不送請求、有身分時會問） | 過 |
+| 登入了網易雲之後：兩個音源交錯；標題點進去看全部 | `acts.txt`、`wide.jpg`、`live.txt`；`playlist_page_test` | 過 |
 | 封面移到標頭；名稱、音源、幾首；播放全部、隨機播放、單擊臨時播放 | `acts.txt`、`transition.jpg` | 過 |
 | 「305 首，45 首現在聽不到」，不無聲少掉；只有一兩種原因時分開寫 | `acts.txt`：標 305，260 首進佇列；`playlist_page_test` | 過 |
 | 現在聽不到的：字變淡、時長旁寫「會員」「付費」「聽不到」；整份播跳過，單擊照舊；整張都是時標頭寫原因、播放鈕停用 | `acts.txt`、`members.jpg`；`play_remote_playlist_test`、`playlist_page_test` | 過 |
@@ -53,8 +54,8 @@
 在 `app/`：
 
 1. `flutter build macos --profile -t ../docs/evidence/087/playlist_lab.dart --dart-define=FMP_SCRATCH_DATA=fmp-087-lab`
-2. `dart run tool/device_lock.dart -- python3 -B ../docs/evidence/087/acts.py <App> <輸出目錄> <段>`，段是 `walk`、`states`、`motion`、`looks`。
-3. 手機：`dart run tool/real_run.dart -d ios --fake integration_test/real_run/playlist_run.dart`；不加 `--fake` 是真的音源，省著跑。
+2. `dart run tool/device_lock.dart -- python3 -B ../docs/evidence/087/acts.py <App> <輸出目錄> <段>`，段是 `walk`、`states`、`motion`、`looks`、`signed_out`。
+3. 手機：`dart run tool/real_run.dart -d ios --fake integration_test/real_run/playlist_run.dart`；不加 `--fake` 是真的音源，省著跑。沒登入，所以現在只會開 YouTube 的；`phone.jpg` 和 `live.txt` 裡網易雲的部分是改之前跑的。
 
 ## 第一段：插件與資料
 

@@ -1,26 +1,30 @@
 == walk
 ok   one from each source in turn ['首頁', '305 首', '頻道 0', '98 首']
 ok   play all: 305 stated, 260 can be heard now, all queued ['網易雲的歌 0 一首標題有點長、用來看排版的歌', '網易雲的歌 1 一首標題有點長、用來看排版的歌', '網易雲的歌 2 一首標題有點長、用來看排版的歌']
-ok   the page says so 
-ok   play all became pause 
+ok   the page says so
+ok   play all became pause
 ok   one click plays only that song 網易雲的歌 1 一首標題有點長、用來看排版的歌
-ok   shuffle: all of it, mixed ['網易雲的歌 1280 一首標題有點長、用來看排版的歌', '網易雲的歌 1033 一首標題有點長、用來看排版的歌', '網易雲的歌 1059 一首標題有點長、用來看排版的歌', '網易雲的歌 1256 一首標題有點長、用來看排版的歌', '網易雲的歌 1037 一首標題有點長、用來看排版的歌', '網易雲的歌 1203 一首標題有點長、用來看排版的歌']
-ok   Esc goes back 
+ok   shuffle: all of it, mixed ['網易雲的歌 1272 一首標題有點長、用來看排版的歌', '網易雲的歌 1212 一首標題有點長、用來看排版的歌', '網易雲的歌 1060 一首標題有點長、用來看排版的歌', '網易雲的歌 1293 一首標題有點長、用來看排版的歌', '網易雲的歌 1189 一首標題有點長、用來看排版的歌', '網易雲的歌 1253 一首標題有點長、用來看排版的歌']
+ok   Esc goes back
 ok   leaving the page keeps reading [171, 341]
 ok   cleared half way: nothing comes back None
-ok   offline after a restart: the row is still there 
-ok   offline: a saved playlist opens whole 
+ok   offline after a restart: the row is still there
+ok   offline: a saved playlist opens whole
 == states
-ok   all for members: the play button is off 
-ok   none can be played: the play button is off 
-ok   retry while still offline says so again 
-ok   retry when back online reads it 
+ok   all for members: the play button is off
+ok   none can be played: the play button is off
+ok   retry while still offline says so again
+ok   retry when back online reads it
 == motion
 ok   home is where it was [[280.0, 310.66666666666663], [280.0, 310.66666666666663]]
 == looks
-ok   2560x1440: the interface is at 120% 
-ok   1280x800: the interface is at 100% 
-ok   720x560: the interface is at 100% 
-ok   390x844: the interface is at 100% 
+ok   2560x1440: the interface is at 120%
+ok   1280x800: the interface is at 100%
+ok   720x560: the interface is at 100%
+ok   390x844: the interface is at 100%
 ok   fixed at 120%, dark 1.2
 ok   fixed at 120%, light 1.2
+== signed_out
+ok   signed out: only YouTube, though more is saved
+ok   see all: the same
+ok   a NetEase playlist still opens

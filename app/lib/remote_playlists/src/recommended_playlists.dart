@@ -42,7 +42,8 @@ class SourceRecommendations {
   );
 }
 
-/// 每個宣告 `recommendedPlaylists` 的插件一份，依插件的順序。
+/// 每個現在給得出推薦歌單的插件一份（[PluginManifest.offers]），依插件的順序。要登入
+/// 而沒登入的不在裡面：不問，存著的也不顯示。
 class RecommendationsState {
   const RecommendationsState({this.sources = const []});
 
@@ -92,10 +93,12 @@ class Recommendations extends Notifier<RecommendationsState> {
     _restored = Future.value();
     final host = ref.watch(pluginHostProvider).value;
     if (host == null) return const RecommendationsState();
+    final signedIn = ref.watch(signedInSourcesProvider);
     final sources = [
       for (final plugin in host.plugins)
-        if (plugin.manifest.capabilities.contains(
+        if (plugin.manifest.offers(
           PluginCapability.recommendedPlaylists,
+          signedIn: signedIn.contains(plugin.manifest.id),
         ))
           SourceRecommendations(manifest: plugin.manifest, loading: true),
     ];
