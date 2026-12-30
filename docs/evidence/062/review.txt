@@ -11,5 +11,17 @@ ok   zh-CN: 8 or more between them bar 190-544, panel 552-696
 ok   zh-CN: the bar does not move 
 ok   en: 8 or more between them bar 173-544, panel 552-696
 ok   en: the bar does not move 
-ok   the × clears the selection, the volume stays a playing 13s Volume(0.6)
-14/14
+ok   the × clears the selection, the volume stays a playing 14s Volume(0.6)
+ok   add to the queue: cleared ''
+ok   add to the queue: holding ⌘ picks nothing ''
+ok   add to the queue: only the two clicked Demo Song 6,示範歌曲 7
+ok   add to the queue: two more in the queue 6 Demo Song 6,示範歌曲 7
+ok   the ×: cleared ''
+ok   the ×: holding ⌘ picks nothing ''
+ok   the ×: only the two clicked Demo Song 6,示範歌曲 7
+ok   the ×: two more in the queue 8 Demo Song 6,示範歌曲 7
+ok   Esc: cleared ''
+ok   Esc: holding ⌘ picks nothing ''
+ok   Esc: only the two clicked Demo Song 6,示範歌曲 7
+ok   Esc: two more in the queue 10 Demo Song 6,示範歌曲 7
+26/26

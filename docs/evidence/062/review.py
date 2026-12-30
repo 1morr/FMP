@@ -33,10 +33,11 @@ def check(name, ok, seen=''):
     print('ok  ' if ok else 'FAIL', name, seen, flush=True)
 
 
-def pick(*titles):
+def pick(*titles, last=1):
+    """同名的歌首頁與佇列都有時，last=1 是佇列那邊的。"""
     call('hold', k='meta', down=1)
     for t in titles:
-        call('click', text=t, last=1)
+        call('click', text=t, last=last)
         time.sleep(.2)
     call('hold', k='meta', down=0)
 
@@ -94,7 +95,7 @@ def reselect():
         return list(map(float, f[0][1:])) if f else None
 
     for name in ('add to the queue', 'the ×', 'Esc'):
-        pick('Demo Song 3', '示範歌曲 4')
+        pick('Demo Song 3', '示範歌曲 4', last=0)
         time.sleep(.6)
         if name == 'the ×':
             b = bar()
@@ -109,7 +110,7 @@ def reselect():
         time.sleep(.3)
         check(f'{name}: holding ⌘ picks nothing', call('picked') == '', repr(call('picked')))
         call('hold', k='meta', down=0)
-        pick('Demo Song 6', '示範歌曲 7')
+        pick('Demo Song 6', '示範歌曲 7', last=0)
         time.sleep(.6)
         check(f'{name}: only the two clicked', call('picked') == 'Demo Song 6,示範歌曲 7', call('picked'))
         if name == 'add to the queue':

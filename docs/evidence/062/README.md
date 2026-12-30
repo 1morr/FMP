@@ -17,6 +17,7 @@
 | 「沒有接下來的歌」換成清單不跳動 | `queue-arrival.jpg`：放慢 6 倍的中途；`up_next_test` | 過 |
 | 首頁多選有動作列，右鍵對選到的都生效 | `acts.txt`、`home-multi.jpg` | 過 |
 | 分開多選後連按 Delete，每一下都移除；720×560 的動作列不和音量浮層重疊（審查打回） | `review.txt`、`delete-after-multi.jpg`、`bar-and-volume-720.jpg` | 過 |
+| 清掉多選後按住 ⌘ 選下一批，只有點到的（審查第二次打回） | `review.txt`、`second-batch.jpg` | 過 |
 | 捲遠後點「接下來」回開頭 | `acts.txt` | 過 |
 | 拖進度經過按鈕只看得到時間（`docs/ISSUES.md` 第 29 條） | `acts.txt`、`seek-over-buttons.jpg` | 過 |
 
