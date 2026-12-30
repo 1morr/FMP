@@ -53,12 +53,12 @@ class Violation {
       '  實際：$actual';
 }
 
-/// 這張票找到、還沒有編號的（編號由大腦給）。
-const endedThenBroke = 9001;
-const leftWhileSwitching = 9002;
-const placeOfAnotherEntry = 9003;
-const draggedBack = 9004;
-const placeOfSameSong = 9005;
+/// 這張票找到、編號是 docs/ISSUES.md 的。
+const endedThenBroke = 59;
+const leftWhileSwitching = 60;
+const placeOfAnotherEntry = 61;
+const draggedBack = 62;
+const placeOfSameSong = 63;
 
 /// 正在播的是哪一個：試聽的那組與第幾個，否則佇列的那一格。同一首歌排兩次算
 /// 兩個。
