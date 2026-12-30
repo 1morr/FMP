@@ -14,6 +14,7 @@ import 'steps.dart';
 ///   鎖時那一段的步驟判失敗、不執行；有步驟失敗也照樣放。Windows 的同步與建置碰
 ///   `winpc`，在它那一段裡；[skipWindows] 時整段跳過。Mac 上的建置（三個平台與
 ///   macOS 的原生測試）只寫這個 worktree 的 `build/`，在鎖外先做，縮短持鎖時間。
+///   Android 的 [androidAlone] 另外一段，三把都拿。
 /// - 一次只給 `flutter test` 一個 integration_test 檔（docs/development.md〈平台〉 的怪癖）。
 /// - 每個 integration_test 都帶 `FMP_SCRATCH_DATA=`[integrationTestScratchData]：
 ///   開真的 App 的測試把資料放在裝置的系統暫存目錄、先清空，不寫擁有者 dev 版的
@@ -51,22 +52,34 @@ List<CheckStep> platformSteps({
       ], workingDirectory: app) ==
       0;
 
-  List<CheckStep> section(SharedDevice device, List<CheckStep> steps) {
-    final lock = locksFor({device});
+  CheckStep androidTest(String file) =>
+      CheckStep('integration_test android: $file', () async {
+        // adb server 不在時以 ADB_MDNS=0 叫起來（brief 事實 K15），在跑時
+        // 什麼都不做；先叫起來，`flutter devices` 才看得到模擬器。
+        await shell.run('adb', ['start-server'], workingDirectory: app);
+        return testOnEmulator(file, await androidEmulator(shell, app));
+      });
+
+  List<CheckStep> section(
+    String name,
+    Set<SharedDevice> devices,
+    List<CheckStep> steps,
+  ) {
+    final lock = locksFor(devices);
     return [
-      CheckStep('lock ${device.name}', () async {
+      CheckStep('lock $name', () async {
         await lock.acquire(out);
         return true;
       }),
       for (final step in steps)
         CheckStep(step.name, () async {
-          if (!lock.holds(device)) {
+          if (!devices.every(lock.holds)) {
             out.writeln('Skipped: the shared-device lock is not held.');
             return false;
           }
           return step.run();
         }),
-      CheckStep('unlock ${device.name}', () async {
+      CheckStep('unlock $name', () async {
         await lock.release();
         return true;
       }),
@@ -85,17 +98,21 @@ List<CheckStep> platformSteps({
     'build/macos',
   ];
   final windows = Winpc(app, shell, out, winpcLogs);
-  final windowsSection = section(SharedDevice.winpc, [
-    CheckStep('build windows', windows.build),
-    for (final file in integrationTests)
-      CheckStep(
-        'integration_test windows: $file',
-        () => windows.integrationTest(
-          file,
-          extra: ['-ScratchData', integrationTestScratchData],
+  final windowsSection = section(
+    'winpc',
+    {SharedDevice.winpc},
+    [
+      CheckStep('build windows', windows.build),
+      for (final file in integrationTests)
+        CheckStep(
+          'integration_test windows: $file',
+          () => windows.integrationTest(
+            file,
+            extra: ['-ScratchData', integrationTestScratchData],
+          ),
         ),
-      ),
-  ]);
+    ],
+  );
 
   return [
     flutter('build macos', ['build', 'macos', '--debug']),
@@ -105,44 +122,61 @@ List<CheckStep> platformSteps({
     ], workingDirectory: app),
     flutter('build ios', ['build', 'ios', '--simulator', '--debug']),
     flutter('build android', ['build', 'apk', '--debug']),
-    ...section(SharedDevice.macos, [
-      // macos/RunnerTests 跑在 Mac 的 App 裡，讀真的視窗（紅綠燈的位置，事實 M13）；
-      // 建置在鎖外（[macosNativeTests] 的 build-for-testing）。
-      commandStep('native tests macos', shell, 'xcodebuild', [
-        'test-without-building',
-        ...macosNativeTests,
-        '-only-testing:RunnerTests',
-      ], workingDirectory: app),
-      for (final file in integrationTests)
-        flutter('integration_test macos: $file', [
-          'test',
-          file,
-          '-d',
-          'macos',
-          scratch,
-        ]),
-    ]),
-    ...section(SharedDevice.ios, [
-      for (final file in integrationTests)
-        CheckStep('integration_test ios: $file', () async {
-          // 每個檔都重查：模擬器可能在兩個檔之間被關掉。
-          final device = await ensureBootedIPhone(shell, app, out);
-          return testOnEmulator(file, device);
-        }),
-    ]),
-    ...section(SharedDevice.android, [
-      for (final file in integrationTests)
-        CheckStep('integration_test android: $file', () async {
-          // adb server 不在時以 ADB_MDNS=0 叫起來（brief 事實 K15），在跑時
-          // 什麼都不做；先叫起來，`flutter devices` 才看得到模擬器。
-          await shell.run('adb', ['start-server'], workingDirectory: app);
-          return testOnEmulator(file, await androidEmulator(shell, app));
-        }),
-    ]),
+    ...section(
+      'macos',
+      {SharedDevice.macos},
+      [
+        // macos/RunnerTests 跑在 Mac 的 App 裡，讀真的視窗（紅綠燈的位置，事實 M13）；
+        // 建置在鎖外（[macosNativeTests] 的 build-for-testing）。
+        commandStep('native tests macos', shell, 'xcodebuild', [
+          'test-without-building',
+          ...macosNativeTests,
+          '-only-testing:RunnerTests',
+        ], workingDirectory: app),
+        for (final file in integrationTests)
+          flutter('integration_test macos: $file', [
+            'test',
+            file,
+            '-d',
+            'macos',
+            scratch,
+          ]),
+      ],
+    ),
+    ...section(
+      'ios',
+      {SharedDevice.ios},
+      [
+        for (final file in integrationTests)
+          CheckStep('integration_test ios: $file', () async {
+            // 每個檔都重查：模擬器可能在兩個檔之間被關掉。
+            final device = await ensureBootedIPhone(shell, app, out);
+            return testOnEmulator(file, device);
+          }),
+      ],
+    ),
+    ...section(
+      'android',
+      {SharedDevice.android},
+      [
+        for (final file in integrationTests)
+          if (!androidAlone.contains(file)) androidTest(file),
+      ],
+    ),
+    if (integrationTests.any(androidAlone.contains))
+      ...section('android alone', SharedDevice.mac, [
+        for (final file in integrationTests)
+          if (androidAlone.contains(file)) androidTest(file),
+      ]),
     for (final step in windowsSection)
       skipWindows ? CheckStep.skipped(step.name, windowsSkipReason) : step,
   ];
 }
+
+/// 在 Android 模擬器上要獨占的計時測試：跑的時候 Mac 上三種裝置都拿著。單獨跑 5 次
+/// 全過，旁邊有 macOS 的測試時 5 次有 2 次超時；同一批在 macOS 上 21 次全過，不必
+/// （docs/evidence/083/）。
+const androidAlone = {'integration_test/playback_acceptance_test.dart'};
 
 /// `--skip-windows` 跳過的步驟在結果裡註明的原因。
 const windowsSkipReason =

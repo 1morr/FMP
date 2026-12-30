@@ -207,6 +207,34 @@ void main() {
       expect(shell.held(), isEmpty);
     });
 
+    test('the Android run of the timing test that fails beside other work has '
+        'every Mac device to itself; the rest hold one', () async {
+      const timing = 'integration_test/playback_acceptance_test.dart';
+      expect(
+        await runGate(tests: ['integration_test/app_test.dart', timing]),
+        0,
+      );
+
+      expect(
+        [
+          for (final (command, held) in shell.heldDuring)
+            if (command.startsWith('flutter test $timing')) held,
+        ],
+        [
+          ['macos'],
+          ['ios'],
+          ['macos', 'ios', 'android'],
+        ],
+      );
+      expect(
+        shell.heldDuring
+            .where((r) => r.$1.startsWith('flutter test'))
+            .where((r) => r.$2.length > 1),
+        hasLength(1),
+      );
+      expect(shell.held(), isEmpty);
+    });
+
     test('mutation: without the lock step, the check goes red', () async {
       final noLock = [
         for (final step in steps())
