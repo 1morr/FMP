@@ -194,10 +194,10 @@ void main() {
     await runDry();
     final asked = asks;
     network.asked.clear();
-    await settle();
+    // 等到檢查過好幾次，不看過了多久：機器忙的時候同樣的時間檢查得少。
+    await _until(() => network.asked.length > 3);
 
     expect(asks, asked);
-    expect(network.asked.length, greaterThan(3));
     expect(network.asked.toSet(), {'api.example.com'});
     reconnect();
     await _until(playing);
