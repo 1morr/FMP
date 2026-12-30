@@ -247,7 +247,7 @@ final presses = [
   Operation('清空', (w) {
     w.press('清空', w.controller.clear, wants: false, place: Duration.zero);
   }),
-  Operation('關掉再開', (w) => w.restart()),
+  restarts,
 ];
 
 /// 外面發生的。
@@ -288,10 +288,17 @@ final events = [
   Operation('播放器自己出錯', (w) => w.playerBreaks()),
   Operation('系統暫停', (w) => w.systemPauses()),
   Operation('系統繼續', (w) => w.systemResumes()),
-  Operation('過了 11 分鐘', (w) => w.run(const Duration(minutes: 11))),
+  Operation('過了 11 分鐘', (w) {
+    // 只有等網路時有上限；在播的過 1 分鐘就看得出來。
+    final playing = w.status == PlaybackStatus.playing;
+    w.run(Duration(minutes: playing ? 1 : 11));
+  }),
   Operation('背景時間用完', (w) => w.backgroundTimeRunsOut()),
   savingFails,
 ];
+
+/// 收尾會先播一陣子，存錯的會被之後的進度蓋掉；當第二步才看得到馬上關掉的。
+final restarts = Operation('關掉再開', (w) => w.restart(), second: true);
 
 /// 前後差一點就不一樣：兩步的組合裡每種間隔都跑。
 final savingFails = Operation('存檔失敗一次', (w) => w.store.failNext = true);

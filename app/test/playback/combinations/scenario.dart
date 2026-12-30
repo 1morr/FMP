@@ -19,6 +19,7 @@ const knownIssues = {
   leftWhileSwitching: {Rule.quiet, Rule.honest},
   placeOfAnotherEntry: {Rule.samePosition},
   draggedBack: {Rule.samePosition},
+  placeOfSameSong: {Rule.saved},
 };
 
 /// 做一步，再等 `wait`。
@@ -186,6 +187,14 @@ Iterable<Scenario> twoSteps(int part, {required int of}) sync* {
               (operation: first, wait: wait),
               (operation: next, wait: waits.last),
             ], offline: offline);
+            // 存檔還在失敗時就關掉。
+            if (first == savingFails && next != restarts) {
+              yield Scenario(stage, [
+                (operation: first, wait: wait),
+                (operation: next, wait: waits[1]),
+                (operation: restarts, wait: waits.last),
+              ], offline: offline);
+            }
           }
         }
       }

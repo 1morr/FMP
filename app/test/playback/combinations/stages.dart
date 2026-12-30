@@ -146,7 +146,9 @@ final stages = [
   Stage('出錯後正在看有沒有網路', (w) {
     _play(w);
     w.outside.dead.add(w.state!.track.ref);
-    for (var i = 0; i < 400 && !_is(w, PlaybackStatus.resolving); i++) {
+    // 手上的播完、再等 19 秒才放棄；快到了才走細步。
+    w.run(second * 27);
+    for (var i = 0; i < 100 && !_is(w, PlaybackStatus.resolving); i++) {
       w.run(_ms * 90);
     }
   }, (w) => _is(w, PlaybackStatus.resolving)),

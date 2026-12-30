@@ -58,6 +58,7 @@ const endedThenBroke = 9001;
 const leftWhileSwitching = 9002;
 const placeOfAnotherEntry = 9003;
 const draggedBack = 9004;
+const placeOfSameSong = 9005;
 
 /// 正在播的是哪一個：試聽的那組與第幾個，否則佇列的那一格。同一首歌排兩次算
 /// 兩個。
@@ -201,6 +202,8 @@ class World {
     if (_same(before, now)) return;
     _playing = now;
     _known = Duration.zero;
+    _leftTemporary = before?.group != null && now != null && now.group == null;
+    _leftSameSong = _leftTemporary && before!.track == now!.track;
     if (_pressing) return;
     if (_mayMoveOn == 0) {
       violate(Rule.sameTrack, '還是 ${_name(before)}', '自己換到 ${_name(now)}');
@@ -217,6 +220,10 @@ class World {
   }
 
   int? _stopEntry;
+
+  /// 目前這首是試聽完回來的；與試聽的就是同一首。
+  bool _leftTemporary = false;
+  bool _leftSameSong = false;
 
   static String _name(Playing? p) => p == null ? '沒有歌' : p.track.title;
 
@@ -268,6 +275,9 @@ class World {
             issue: switch (_parked) {
               (playing: final parked, :final position)
                   when parked.track == playing.track &&
+                      // 試聽的和佇列的是同一首時分得清（票 074 修過），不算這一條。
+                      playing.group == null &&
+                      !_leftTemporary &&
                       position == s.position =>
                 placeOfAnotherEntry,
               _ => _draggedBack ? draggedBack : null,
@@ -505,7 +515,8 @@ class World {
   /// 停著的那首還沒播就拖了：之後接回它就從拖到的地方。
   void parkedMovesTo(Duration position) {
     final parked = _parked;
-    if (parked == null || !_same(parked.playing, _playing)) return;
+    // App 只看是不是同一首歌（[placeOfAnotherEntry]），這裡跟著它才認得出來。
+    if (parked == null || parked.playing.track != _playing?.track) return;
     _parked = (playing: parked.playing, position: position);
   }
 
@@ -674,6 +685,9 @@ class World {
             Rule.saved,
             '存下 ${_name(_playing)} 的 ${_time(at)}（${s.status.name}）',
             '存的是 ${_time(saved.position)}',
+            issue: _leftSameSong && !_positionKnown(s.status)
+                ? placeOfSameSong
+                : null,
           );
         }
       }
@@ -689,6 +703,7 @@ class World {
     _draggedBack = false;
     _odd.clear();
     _brokeAfterEnd = _pressedWhileSwitching = false;
+    _leftTemporary = _leftSameSong = false;
     wants = false;
     _systemPaused = false;
     _waitingSince = null;

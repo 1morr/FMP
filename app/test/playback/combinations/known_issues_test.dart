@@ -22,6 +22,10 @@ void main() {
       ('清空', now),
       ('把第二首再插到下一首', later),
     ]),
+    placeOfSameSong: scenario('試聽佇列目前那首時重開', [
+      ('點同一首', const Duration(milliseconds: 250)),
+      ('關掉再開', later),
+    ]),
     draggedBack: scenario('拖動還沒跳完', [('拖出去馬上拖回來', later)]),
   };
 
