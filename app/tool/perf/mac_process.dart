@@ -125,6 +125,18 @@ final _Id _metal = _process.lookupFunction<_Id Function(), _Id Function()>(
 /// 這個行程的圖與畫布在 Metal 那邊還佔著的，MB。
 double graphicsMegabytes() => _integer(_metal, 'currentAllocatedSize') / 1e6;
 
+/// `NSRect`。
+final class _Rect extends Struct {
+  @Double()
+  external double x;
+  @Double()
+  external double y;
+  @Double()
+  external double width;
+  @Double()
+  external double height;
+}
+
 /// `NSEventType` 裡用到的幾種。
 enum MacMouse {
   leftDown(1),
@@ -192,17 +204,20 @@ class MacWindow {
 
   /// [target] 的 [name]；沒有這個方法時丟錯，不讓 Objective-C runtime 直接當掉。
   static _Id _own(_Id target, String name) {
-    final has =
-        _msgSend
-            .cast<NativeFunction<Bool Function(_Id, _Id, _Id)>>()
-            .asFunction<bool Function(_Id, _Id, _Id)>()(
-          target,
-          _sel('respondsToSelector:'),
-          _sel(name),
-        );
-    if (!has) throw StateError('the engine has no $name any more');
+    if (!_responds(target, name)) {
+      throw StateError('the engine has no $name any more');
+    }
     return _object(target, name);
   }
+
+  static bool _responds(_Id target, String name) =>
+      _msgSend
+          .cast<NativeFunction<Bool Function(_Id, _Id, _Id)>>()
+          .asFunction<bool Function(_Id, _Id, _Id)>()(
+        target,
+        _sel('respondsToSelector:'),
+        _sel(name),
+      );
 
   /// 直接送一個滑鼠事件給視窗，走原生端完整的路；系統的游標不動。[x]、[y] 從視窗
   /// 左上量，[height] 是視窗的高。
@@ -273,6 +288,38 @@ class MacWindow {
       moved ? _object(_window, 'contentViewController') : _window,
       _sel(moved ? 'mouseMoved:' : 'sendEvent:'),
       event,
+    );
+  }
+
+  /// 輸入法會把候選字放在哪：正在打字的輸入框第一個字的框，從視窗左上量
+  /// （`NSTextInputClient` 的 `firstRectForCharacterRange:`，系統問的就是它）。沒有在
+  /// 打字時是 null。
+  ({double x, double y, double width, double height})? get inputRect {
+    final client = _object(_window, 'firstResponder');
+    const name = 'firstRectForCharacterRange:actualRange:';
+    if (client == nullptr || !_responds(client, name)) return null;
+    final rect =
+        _msgSend
+            .cast<
+              NativeFunction<
+                _Rect Function(_Id, _Id, Uint64, Uint64, Pointer<Void>)
+              >
+            >()
+            .asFunction<_Rect Function(_Id, _Id, int, int, Pointer<Void>)>()(
+          client,
+          _sel(name),
+          0,
+          0,
+          nullptr,
+        );
+    final frame = _msgSend
+        .cast<NativeFunction<_Rect Function(_Id, _Id)>>()
+        .asFunction<_Rect Function(_Id, _Id)>()(_window, _sel('frame'));
+    return (
+      x: rect.x - frame.x,
+      y: frame.y + frame.height - rect.y - rect.height,
+      width: rect.width,
+      height: rect.height,
     );
   }
 

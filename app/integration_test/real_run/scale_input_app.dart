@@ -230,6 +230,31 @@ class _Run {
       );
     }
 
+    // 點搜尋欄開始打字：系統問到的插入點要在看到的插入點上，候選字才不會偏。
+    await click(onWindow(find((w) => w is EditableText)!).center);
+    await wait(500);
+    final field = find((w) => w is EditableText);
+    if (field != null) {
+      final editable = ((field as StatefulElement).state as EditableTextState)
+          .renderEditable;
+      final caret = editable.getLocalRectForCaret(
+        const TextPosition(offset: 0),
+      );
+      final seen = editable.localToGlobal(caret.topLeft) * _scale;
+      final told = _window.inputRect;
+      check(
+        'the input method is told where the caret is seen',
+        ok:
+            told != null &&
+            (told.x - seen.dx).abs() < 2 &&
+            (told.y - seen.dy).abs() < 3,
+        saw: 'told $told, seen $seen (unscaled would be ${seen / _scale})',
+      );
+      await shot('typing');
+      router.go(Destination.home.path);
+      await wait(600);
+    }
+
     // 播放列拖進度到一半，時間照看到的位置。
     final bar = onWindow(find((w) => w.key == const Key('transport-seek'))!);
     final y = bar.center.dy;
