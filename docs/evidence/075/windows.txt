@@ -44,3 +44,9 @@ Machine, before and after: the same
    nvlddmkm total=35 latest=2026-12-29T00:20:54
    LiveKernelReports files=1
    no fmp.exe running, winpc lock released, no restart
+
+Rebuilt once at 12:33-12:42 with the owner's consent, code 60333671, Defender settings unchanged: blocked again.
+   exit pubget=0 slang=0 codegen=0 build=1
+   Defender 12:41:41, llrt_encoding\...\out\build_script_build.exe, Trojan:Win32/Cloxer, started by cargo.exe.
+   DidThreatExecute False, IsActive False. Signatures 1.469.20.0 (2026-12-29T13:11:18).
+   Our build command still returned 0; the failure is only in build.log.
