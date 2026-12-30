@@ -10,4 +10,5 @@
 {"check":"dragging the volume to a quarter sets a quarter","ok":true,"saw":"1.0 -> 0.25","scale":1.2}
 {"check":"a click on the bar opens the player","ok":true,"saw":"null","scale":1.2}
 {"check":"its collapse button closes it","ok":true,"saw":"null","scale":1.2}
-{"check":"double-clicking the top changes the window and changes it back","ok":true,"saw":"[2560.0x1320.0, 800.0x600.0, 2560.0x1320.0]","scale":1.2}
+{"check":"double-clicking the top changes the window and changes it back","ok":true,"saw":"[2560.0x1320.0, 1456.0x818.0, 2560.0x1320.0]","scale":1.2}
+{"check":"the interface goes straight to its new size","ok":true,"saw":"[1.2, 1.0, 1.2]","scale":1.2}

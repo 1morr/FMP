@@ -11,3 +11,4 @@
 {"check":"a click on the bar opens the player","ok":true,"saw":"null","scale":1.4}
 {"check":"its collapse button closes it","ok":true,"saw":"null","scale":1.4}
 {"check":"double-clicking the top changes the window and changes it back","ok":true,"saw":"[1720.0x1000.0, 2560.0x1320.0, 1720.0x1000.0]","scale":1.4}
+{"check":"the interface goes straight to its new size","ok":true,"saw":"[1.4]","scale":1.4}
