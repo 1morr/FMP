@@ -8,6 +8,7 @@ import 'package:fmp/core/host_patterns.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/core/redaction/redaction_rules.dart';
 import 'package:fmp/domain/audio_stream.dart';
+import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/plugins/plugins.dart';
 
@@ -42,6 +43,7 @@ void main() {
     Object? mark,
     Object? searchSorts,
     Object? charts,
+    Object? needsLogin,
   }) => jsonEncode({
     'id': id,
     'name': 'Demo',
@@ -53,6 +55,7 @@ void main() {
     'mark': ?mark,
     'searchSorts': ?searchSorts,
     'charts': ?charts,
+    'needsLogin': ?needsLogin,
   });
 
   PluginHost host(
@@ -245,6 +248,32 @@ void main() {
         expect(m.searchSorts, [SearchSort.date, SearchSort.relevance]);
       },
     );
+
+    test('a capability that needs a login is offered only with one', () {
+      final m = only(
+        host(
+          echo,
+          manifestJson: manifest(
+            needsLogin: ['search', 'readPlaylist', 'somethingNew'],
+          ),
+        ),
+      ).manifest;
+      expect(m.capabilities, {PluginCapability.search});
+      expect(m.needsLogin, {PluginCapability.search});
+      expect(m.offers(PluginCapability.search, signedIn: false), isFalse);
+      expect(m.offers(PluginCapability.search, signedIn: true), isTrue);
+      expect(m.offers(PluginCapability.readPlaylist, signedIn: true), isFalse);
+      final open = only(host(echo)).manifest;
+      expect(open.needsLogin, isEmpty);
+      expect(open.offers(PluginCapability.search, signedIn: false), isTrue);
+    });
+
+    test('needsLogin that is not a list of names skips the plugin', () {
+      expect(
+        host(echo, manifestJson: manifest(needsLogin: 'search')).plugins,
+        isEmpty,
+      );
+    });
 
     test('a manifest without searchSorts declares none', () {
       expect(only(host(echo)).manifest.searchSorts, isEmpty);
@@ -1378,6 +1407,98 @@ void main() {
       );
     },
   );
+
+  group('playlists', () {
+    const ref = RemotePlaylistRef(pluginId: 'demo', playlistId: 'p');
+    Plugin reading(String response) => only(
+      host(
+        'export const readPlaylist = ({ playlistId, pageToken }) => ($response);\n'
+        'export const recommendedPlaylists = () => ($response);',
+        manifestJson: manifest(
+          capabilities: ['readPlaylist', 'recommendedPlaylists'],
+        ),
+      ),
+    );
+
+    test('long texts are cut, also between two halves of an emoji', () async {
+      final page = await reading(
+        "{ playlist: { id: 'p', title: '\u{1F3B5}'.repeat(400), "
+        "description: 'd'.repeat(9000) }, "
+        "tracks: [{ id: 't', title: 'x'.repeat(400), author: '' }] }",
+      ).readPlaylist(ref);
+      expect(page.playlist!.title, '\u{1F3B5}' * 300);
+      expect(page.playlist!.description, hasLength(2000));
+      expect(page.tracks.single.title, hasLength(300));
+      expect(page.unavailableCount, 0);
+      expect(page.nextPageToken, isNull);
+    });
+
+    for (final (what, response) in [
+      ('a first page without the playlist', '{ tracks: [] }'),
+      (
+        'another playlist than asked',
+        "{ playlist: { id: 'q', title: 'Q' }, tracks: [] }",
+      ),
+      ('no title', "{ playlist: { id: 'p', title: ' ' }, tracks: [] }"),
+      (
+        'too many tracks in one page',
+        "{ playlist: { id: 'p', title: 'P' }, tracks: Array.from("
+            "{ length: 501 }, (_, i) => ({ id: `${'\$'}{i}`, title: 't', author: '' })) }",
+      ),
+      (
+        'a negative number of unavailable tracks',
+        "{ playlist: { id: 'p', title: 'P' }, tracks: [], unavailableCount: -1 }",
+      ),
+    ]) {
+      test('$what is a parse failure', () async {
+        await expectLater(
+          reading(response).readPlaylist(ref),
+          throwsA(isA<ParseFailure>()),
+        );
+      });
+    }
+
+    test('a page token goes back unchanged and is never logged', () async {
+      final plugin = reading(
+        "pageToken === 'SECRET/+=' "
+        "? { tracks: [{ id: 't', title: 'got it', author: '' }], nextPageToken: 5 } "
+        ": { playlist: { id: 'p', title: 'P' }, tracks: [], nextPageToken: 'SECRET/+=' }",
+      );
+      final first = await plugin.readPlaylist(ref);
+      await expectLater(
+        plugin.readPlaylist(ref, pageToken: first.nextPageToken),
+        throwsA(isA<ParseFailure>()),
+      );
+      await log.close();
+      final logged = [
+        for (final f in logDir.listSync().whereType<File>())
+          f.readAsStringSync(),
+      ].join();
+      expect(logged, contains('readPlaylist returned a bad shape'));
+      expect(logged, isNot(contains('SECRET')));
+    });
+
+    test('an access level this host does not know counts as unknown', () async {
+      final page = await reading(
+        "{ playlist: { id: 'p', title: 'P' }, tracks: ["
+        "{ id: 'a', title: 'a', author: '', access: 'membership' },"
+        "{ id: 'b', title: 'b', author: '', access: 'ticket' },"
+        "{ id: 'c', title: 'c', author: '' }] }",
+      ).readPlaylist(ref);
+      expect(page.tracks.map((t) => t.access), [
+        TrackAccess.membership,
+        null,
+        null,
+      ]);
+    });
+
+    test('recommended playlists drop repeats and stop at the limit', () async {
+      final playlists = await reading(
+        "{ playlists: ['a', 'a', 'b', 'c'].map((id) => ({ id, title: id })) }",
+      ).recommendedPlaylists(limit: 2);
+      expect(playlists.map((p) => p.ref.playlistId), ['a', 'b']);
+    });
+  });
 }
 
 /// 照原樣轉給 [inner]；[onWarningOrError] 讓測試在宿主寫 warning 或 error log 的

@@ -252,5 +252,51 @@
   "shelf": {
     "back": "Previous",
     "forward": "Next"
+  },
+  "playlist": {
+    "recommended": "Recommended playlists",
+    "count(plural, param=n)": {
+      "one": "$n song",
+      "other": "$n songs"
+    },
+    "playAll": "Play all",
+    "shuffle": "Shuffle",
+    "find": "Find in playlist",
+    "clearFind": "Clear",
+    "sort": {
+      "label": "Sort: $sort",
+      "own": "Playlist order",
+      "title": "Title",
+      "author": "Artist",
+      "duration": "Length"
+    },
+    "back": "Back",
+    "more": "More",
+    "offline": "No network",
+    "gone": "Can't find this playlist",
+    "failed": "Can't open this playlist",
+    "moreFailed": "Can't load the rest",
+    "capped": "This playlist is too long. Only the first $count songs are listed.",
+    "notPlayed": "Can't play \"$title\". $reason",
+    "partlyQueued": "Only the first $count songs were added. $reason",
+    "countJoin": ", ",
+    "membership": "$n need membership",
+    "purchase": "$n must be bought",
+    "missing": "$n unavailable",
+    "cannotPlay": "$n can’t be played now",
+    "allLocked": "all need membership or purchase",
+    "mostlyMembership": "none can be played now, most need membership",
+    "allUnavailable": "the source offers none of them now",
+    "empty": "This playlist has no songs.",
+    "nothingPlayable": "Every song in this playlist needs membership or purchase.",
+    "nothingOffered": "The source isn’t offering any song in this playlist right now.",
+    "access": {
+      "membership": "Members",
+      "purchase": "Paid",
+      "membershipLabel": "Needs membership",
+      "purchaseLabel": "Needs purchase",
+      "unavailable": "Unavailable",
+      "unavailableLabel": "The source isn’t offering this song right now"
+    }
   }
 }

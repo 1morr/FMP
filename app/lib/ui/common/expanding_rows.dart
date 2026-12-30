@@ -23,7 +23,7 @@ class ExpandingRows extends StatelessWidget {
     }
     return ClipRect(
       key: const Key('expanding-rows-size'),
-      clipper: const _AroundRings(),
+      clipper: const AroundRings(),
       child: AnimatedSize(
         // 由外面那層裁：它自己會貼著框裁掉焦點外框。
         clipBehavior: Clip.none,
@@ -34,19 +34,4 @@ class ExpandingRows extends StatelessWidget {
       ),
     );
   }
-}
-
-/// 裁掉還沒讓出來的部分，四邊多留焦點外框的寬度：外框畫在列外面。
-class _AroundRings extends CustomClipper<Rect> {
-  const _AroundRings();
-
-  @override
-  Rect getClip(Size size) =>
-      (Offset.zero & size).inflate(FocusRing.offset + FocusRing.width);
-
-  @override
-  Rect getApproximateClipRect(Size size) => getClip(size);
-
-  @override
-  bool shouldReclip(_AroundRings old) => false;
 }

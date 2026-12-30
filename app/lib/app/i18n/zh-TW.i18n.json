@@ -252,5 +252,51 @@
   "shelf": {
     "back": "往前翻",
     "forward": "往後翻"
+  },
+  "playlist": {
+    "recommended": "推薦歌單",
+    "count(plural, param=n)": {
+      "one": "$n 首",
+      "other": "$n 首"
+    },
+    "playAll": "播放全部",
+    "shuffle": "隨機播放",
+    "find": "在歌單裡找",
+    "clearFind": "清除",
+    "sort": {
+      "label": "排序：$sort",
+      "own": "歌單的順序",
+      "title": "歌名",
+      "author": "歌手",
+      "duration": "長度"
+    },
+    "back": "返回",
+    "more": "更多",
+    "offline": "沒有網路",
+    "gone": "找不到這張歌單",
+    "failed": "這張歌單打不開",
+    "moreFailed": "後面的歌讀不到",
+    "capped": "這張歌單太長，只列出前面的 $count 首",
+    "notPlayed": "播不了「$title」。$reason",
+    "partlyQueued": "只加入了前 $count 首。$reason",
+    "countJoin": "，",
+    "membership": "$n 首要會員",
+    "purchase": "$n 首要購買",
+    "missing": "$n 首聽不到",
+    "cannotPlay": "$n 首現在聽不到",
+    "allLocked": "全部要會員或購買才聽得到",
+    "mostlyMembership": "現在都聽不到，多半要會員",
+    "allUnavailable": "音源現在都不給聽",
+    "empty": "這張歌單沒有歌。",
+    "nothingPlayable": "這張歌單的歌都要會員或購買才聽得到。",
+    "nothingOffered": "這張歌單的歌，音源現在都不給聽。",
+    "access": {
+      "membership": "需會員",
+      "purchase": "需付費",
+      "membershipLabel": "要會員才聽得到",
+      "purchaseLabel": "要購買才聽得到",
+      "unavailable": "聽不到",
+      "unavailableLabel": "音源現在不給聽"
+    }
   }
 }

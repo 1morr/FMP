@@ -28,6 +28,9 @@ class FmpColors extends ThemeExtension<FmpColors> {
     required this.fill2,
     required this.danger,
     required this.warn,
+    required this.member,
+    required this.memberInk,
+    required this.paid,
     required this.ok,
     required this.scrim,
     required this.coverRing,
@@ -60,6 +63,9 @@ class FmpColors extends ThemeExtension<FmpColors> {
       fill2: Color.fromRGBO(255, 255, 255, .15),
       danger: Color(0xFFFF7167),
       warn: Color(0xFFFFC23D),
+      member: Color(0xFFF2B51D),
+      memberInk: Color(0xFF2E2300),
+      paid: Color(0xFFF2B51D),
       ok: Color(0xFF42D88A),
       scrim: Color.fromRGBO(0, 0, 0, .46),
       coverRing: Color.fromRGBO(255, 255, 255, .08),
@@ -90,6 +96,9 @@ class FmpColors extends ThemeExtension<FmpColors> {
       fill2: Color.fromRGBO(20, 23, 23, .11),
       danger: Color(0xFFC22A1E),
       warn: Color(0xFFB87800),
+      member: Color(0xFFF2B51D),
+      memberInk: Color(0xFF2E2300),
+      paid: Color(0xFF644600),
       ok: Color(0xFF148A4C),
       scrim: Color.fromRGBO(18, 22, 22, .26),
       coverRing: Color.fromRGBO(0, 0, 0, .07),
@@ -130,6 +139,11 @@ class FmpColors extends ThemeExtension<FmpColors> {
 
   final Color danger;
   final Color warn;
+
+  /// 存取等級的徽章：需會員的底與字，需付費的外框與字。
+  final Color member;
+  final Color memberInk;
+  final Color paid;
   final Color ok;
   final Color scrim;
 
@@ -179,6 +193,9 @@ class FmpColors extends ThemeExtension<FmpColors> {
       fill2: on(.24, .20),
       danger: base.danger,
       warn: base.warn,
+      member: base.member,
+      memberInk: base.memberInk,
+      paid: base.paid,
       ok: base.ok,
       scrim: base.scrim,
       coverRing: base.coverRing,
@@ -220,6 +237,9 @@ class FmpColors extends ThemeExtension<FmpColors> {
       fill2: l(fill2, other.fill2),
       danger: l(danger, other.danger),
       warn: l(warn, other.warn),
+      member: l(member, other.member),
+      memberInk: l(memberInk, other.memberInk),
+      paid: l(paid, other.paid),
       ok: l(ok, other.ok),
       scrim: l(scrim, other.scrim),
       coverRing: l(coverRing, other.coverRing),

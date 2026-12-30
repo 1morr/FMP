@@ -96,6 +96,15 @@ interface PluginTrack {
    * 「在瀏覽器開啟」。給了不合格的值，整次搜尋算解析失敗。
    */
   url?: string;
+  /**
+   * 存取等級（GLOSSARY.md）：現在的身分為什麼聽不到整首。要先成為會員（membership）、
+   * 要買下（purchase），或音源不給聽而分不出原因（unavailable）。聽得到、或不知道，就
+   * 不給：宿主照常問 resolveStream。給了的，整份播歌單時不放進佇列。目前只有
+   * readPlaylist 的看。
+   *
+   * 只對讀的當下的身分有效，宿主會連歌單一起存：登入、登出或會員變了，宿主要重讀。
+   */
+  access?: 'membership' | 'purchase' | 'unavailable';
 }
 
 /**
@@ -246,4 +255,64 @@ interface ChartsResponse {
    * `limit` 名；空的或 id 重複，整次算解析失敗。
    */
   tracks: PluginTrack[];
+}
+
+/**
+ * 音源上的一張歌單（GLOSSARY.md〈遠端歌單〉）的外觀，不含曲目。文字太長由宿主截短；
+ * 選填的欄位不知道就不給，給了不合格的值整次算解析失敗。
+ */
+interface PluginPlaylist {
+  /** 格式由插件決定，宿主不解讀，只交回 readPlaylist；最長 256 個字元。 */
+  id: string;
+  title: string;
+  /** 建立者。 */
+  author?: string;
+  description?: string;
+  /** 封面與大封面的 http(s) 網址，規則同 PluginTrack。 */
+  coverUrl?: string;
+  coverLargeUrl?: string;
+  /** 音源標示的首數，非負整數，含下架、聽不到的。 */
+  trackCount?: number;
+  playCount?: number;
+  /** 歌單在音源網站上的頁面。 */
+  url?: string;
+}
+
+/**
+ * 插件能力 recommendedPlaylists：音源推薦的公開歌單，不分頁。沒登入時推薦的多半播不了，
+ * 就在 manifest 的 `needsLogin` 列出它：宿主沒有這個音源的登入身分時不問，也不顯示。
+ */
+interface RecommendedPlaylistsRequest {
+  /** 最多幾張；宿主一律會給。 */
+  limit: number;
+}
+
+interface RecommendedPlaylistsResponse {
+  /** 依音源的順序。給多了宿主只取前 `limit` 張，id 重複的只留第一張。空的算解析失敗。 */
+  playlists: PluginPlaylist[];
+}
+
+/** 插件能力 readPlaylist：讀一張歌單的一頁。 */
+interface ReadPlaylistRequest {
+  playlistId: string;
+  /** 上一頁回的 `nextPageToken`；沒給是第一頁。 */
+  pageToken?: string;
+}
+
+/**
+ * 分頁照 YouTube Data API playlistItems.list 的 `pageToken`、`nextPageToken`。全部
+ * 讀完時，每頁的 `tracks` 與 `unavailableCount` 加起來要等於 `playlist.trackCount`。
+ */
+interface ReadPlaylistResponse {
+  /** 第一頁必給，id 要和問的一樣；之後的頁不用給。 */
+  playlist?: PluginPlaylist;
+  /** 照歌單的順序，同一首可以重複；規則同 SearchResponse.tracks。一頁最多 500 首。 */
+  tracks: PluginTrack[];
+  /** 這一頁少了幾首：下架、被隱藏、讀不懂的。少給一定要算在這裡；沒給是 0。 */
+  unavailableCount?: number;
+  /**
+   * 下一頁的權杖，沒給就是讀完了。引擎可能在兩頁之間重開，權杖要帶夠接著讀的資料。
+   * 宿主原樣交回、不寫 log；插件也不要把它放進錯誤訊息或網址。最長 16384 個字元。
+   */
+  nextPageToken?: string;
 }

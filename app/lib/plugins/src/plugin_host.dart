@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kReleaseMode, visibleForTesting;
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/audio_stream.dart';
+import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/domain/track_info.dart';
 import 'package:fmp/plugins/src/host_network.dart';
@@ -317,6 +318,125 @@ class Plugin {
     });
   }
 
+  /// 插件能力 `recommendedPlaylists`：音源推薦的公開歌單，最多 [limit] 張，
+  /// id 重複的只留第一張；一張都沒有算解析失敗，不能當成抓到了。[limit] 小於 1
+  /// 是程式錯誤，丟 [ArgumentError]。
+  Future<List<RemotePlaylist>> recommendedPlaylists({int limit = 30}) async {
+    if (limit < 1) {
+      throw ArgumentError.value(limit, 'limit', 'must be at least 1');
+    }
+    final result = await _invoke(PluginCapability.recommendedPlaylists, {
+      'limit': limit,
+    });
+    return _parse(PluginCapability.recommendedPlaylists, () {
+      final playlists = <RemotePlaylistRef, RemotePlaylist>{};
+      for (final json in (result as Map)['playlists'] as List) {
+        final playlist = _playlist(json as Map);
+        playlists.putIfAbsent(playlist.ref, () => playlist);
+      }
+      if (playlists.isEmpty) throw const FormatException('no playlists');
+      return playlists.values.take(limit).toList();
+    });
+  }
+
+  /// 插件能力 `readPlaylist`：讀 [ref] 這張歌單的一頁；[pageToken] 是上一頁的
+  /// [RemotePlaylistPage.nextPageToken]，沒給讀第一頁。[ref] 要是這個插件的
+  /// 歌單，否則是程式錯誤，丟 [ArgumentError]。
+  Future<RemotePlaylistPage> readPlaylist(
+    RemotePlaylistRef ref, {
+    String? pageToken,
+  }) async {
+    if (ref.pluginId != manifest.id) {
+      throw ArgumentError.value(
+        ref,
+        'ref',
+        'belongs to another plugin than ${manifest.id}',
+      );
+    }
+    final result = await _invoke(PluginCapability.readPlaylist, {
+      'playlistId': ref.playlistId,
+      'pageToken': ?pageToken,
+    });
+    return _parse(PluginCapability.readPlaylist, () {
+      final json = result as Map;
+      final playlist = switch (json['playlist']) {
+        null => null,
+        final Map<dynamic, dynamic> playlist => _playlist(playlist),
+        _ => throw const FormatException('playlist is not an object'),
+      };
+      if (pageToken == null && playlist?.ref != ref) {
+        throw const FormatException('the first page is not of this playlist');
+      }
+      final tracks = json['tracks'] as List;
+      if (tracks.length > _maxPageTracks) {
+        throw FormatException('${tracks.length} tracks in one page');
+      }
+      final next = json['nextPageToken'] as String?;
+      if (next != null && (next.isEmpty || next.length > _maxTokenLength)) {
+        throw FormatException('a page token of ${next.length} characters');
+      }
+      return RemotePlaylistPage(
+        playlist: pageToken == null ? playlist : null,
+        tracks: [for (final t in tracks) _shortened(_track(t as Map))],
+        unavailableCount:
+            _count(json['unavailableCount'], 'unavailableCount') ?? 0,
+        nextPageToken: next,
+      );
+    });
+  }
+
+  static const _maxPageTracks = 500;
+  static const _maxTokenLength = 16384;
+  static const _maxPlaylistIdLength = 256;
+
+  /// 歌單的文字是任何人都能寫的，截到這麼長（Unicode 字元）。
+  static const _maxNameLength = 300;
+  static const _maxDescriptionLength = 2000;
+
+  static String _short(String text, int length) => text.length <= length
+      ? text
+      : String.fromCharCodes(text.runes.take(length));
+
+  static Track _shortened(Track t) =>
+      t.title.length <= _maxNameLength && t.author.length <= _maxNameLength
+      ? t
+      : Track(
+          ref: t.ref,
+          title: _short(t.title, _maxNameLength),
+          author: _short(t.author, _maxNameLength),
+          duration: t.duration,
+          coverUrl: t.coverUrl,
+          coverLargeUrl: t.coverLargeUrl,
+          playCount: t.playCount,
+          partCount: t.partCount,
+          url: t.url,
+          access: t.access,
+        );
+
+  RemotePlaylist _playlist(Map<dynamic, dynamic> json) {
+    final id = json['id'] as String;
+    if (id.isEmpty || id.length > _maxPlaylistIdLength) {
+      throw FormatException('a playlist id of ${id.length} characters');
+    }
+    String? text(String name, int length) => switch (_text(json[name])) {
+      null => null,
+      final text => _short(text, length),
+    };
+    return RemotePlaylist(
+      ref: RemotePlaylistRef(pluginId: manifest.id, playlistId: id),
+      title:
+          text('title', _maxNameLength) ??
+          (throw const FormatException('a playlist without a title')),
+      author: text('author', _maxNameLength),
+      description: text('description', _maxDescriptionLength),
+      coverUrl: _webUrl(json['coverUrl'], 'coverUrl'),
+      coverLargeUrl: _webUrl(json['coverLargeUrl'], 'coverLargeUrl'),
+      trackCount: _count(json['trackCount'], 'trackCount'),
+      playCount: _count(json['playCount'], 'playCount'),
+      url: _webUrl(json['url'], 'url'),
+    );
+  }
+
   /// 選填的文字欄位，去掉頭尾空白；空的當成沒給。
   static String? _text(Object? value) => switch ((value as String?)?.trim()) {
     null || '' => null,
@@ -395,6 +515,7 @@ class Plugin {
         _ => throw const FormatException('partCount is not a positive integer'),
       },
       url: _webUrl(json['url'], 'url'),
+      access: TrackAccess.named(json['access'] as String?),
     );
   }
 

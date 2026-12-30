@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart' show RequestOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
+import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/plugins/plugins.dart';
 
@@ -79,7 +81,11 @@ void main() {
       PluginCapability.resolveStream,
       PluginCapability.trackInfo,
       PluginCapability.charts,
+      PluginCapability.recommendedPlaylists,
+      PluginCapability.readPlaylist,
     });
+    // 沒登入時推薦的歌單幾乎都播不了；讀一張歌單不用登入。
+    expect(manifest.needsLogin, {PluginCapability.recommendedPlaylists});
     expect(manifest.domains, ['music.163.com', 'interface3.music.163.com']);
     expect(manifest.mediaDomains.patterns, ['*.music.126.net']);
     expect(manifest.searchSorts, isEmpty);
@@ -447,6 +453,173 @@ void main() {
       expect(text, contains('m1.music.126.net/***'));
       expect(text, isNot(contains('0123456789abcdef')));
       expect(text, isNot(contains('SECRET')));
+    });
+  });
+
+  group('readPlaylist', () {
+    const playlist = RemotePlaylistRef(pluginId: 'netease', playlistId: '7');
+
+    /// 有 1 到 [count] 號歌的歌單；[gone] 是下架的。
+    void playlistOf(int count, {Set<int> gone = const {}}) {
+      respond = (request) {
+        if (request.uri.path == '/api/v6/playlist/detail') {
+          return FakeResponse.json({
+            'code': 200,
+            'playlist': {
+              'id': 7,
+              'name': '歌單',
+              'coverImgUrl': 'http://p1.music.126.net/abc==/1.jpg',
+              'creator': {'nickname': '建立者'},
+              'trackCount': count,
+              'playCount': 2.009359E+7,
+              'trackIds': [
+                for (var i = 1; i <= count; i++) {'id': i},
+              ],
+            },
+          });
+        }
+        final ids = [
+          for (final song in jsonDecode(
+            Uri.splitQueryString(http.bodies.last)['c']!,
+          ) as List)
+            (song as Map)['id'] as int,
+        ];
+        final left = ids.where((id) => !gone.contains(id));
+        return left.isEmpty
+            ? FakeResponse.json({'code': 404})
+            : FakeResponse.json({
+                'code': 200,
+                // 順序不能靠回應。
+                'songs': [for (final id in left.toList().reversed) song(id)],
+              });
+      };
+    }
+
+    test('asks for the songs by id, page by page, in order, and says how '
+        'many are gone', () async {
+      playlistOf(450, gone: {3, 4});
+      final first = await netease().readPlaylist(playlist);
+      expect(first.playlist!.title, '歌單');
+      expect(first.playlist!.author, '建立者');
+      expect(first.playlist!.trackCount, 450);
+      expect(first.playlist!.playCount, 20093590);
+      expect(first.tracks.take(3).map((t) => t.ref.trackId), ['1', '2', '5']);
+      expect(first.tracks, hasLength(198));
+      expect(first.unavailableCount, 2);
+
+      final second = await netease().readPlaylist(
+        playlist,
+        pageToken: first.nextPageToken,
+      );
+      expect(second.tracks.first.ref.trackId, '201');
+      final third = await netease().readPlaylist(
+        playlist,
+        pageToken: second.nextPageToken,
+      );
+      expect(third.tracks, hasLength(50));
+      expect(third.nextPageToken, isNull);
+      expect(http.requests, hasLength(4));
+    });
+
+    test(
+      'songs that need membership or purchase say so, others say nothing',
+      () async {
+        playlistOf(4);
+        const fees = {1: 8, 2: 1, 3: 4, 4: 0};
+        final answer = respond;
+        respond = (request) => request.uri.path == '/api/v3/song/detail'
+            ? FakeResponse.json({
+                'code': 200,
+                'songs': [
+                  for (final MapEntry(:key, :value) in fees.entries)
+                    song(key, fee: value),
+                ],
+              })
+            : answer(request);
+        final page = await netease().readPlaylist(playlist);
+        expect(page.tracks.map((t) => t.access), [
+          null,
+          TrackAccess.membership,
+          TrackAccess.purchase,
+          null,
+        ]);
+      },
+    );
+
+    test('whether a song can be heard now is what the source says, not what it '
+        'charges', () async {
+      playlistOf(7);
+      // fee、現在的身分播得了的位元率；2026-12-31 匿名實測到的組合，與登入後的會員。
+      const songs = {
+        1: (8, 320000),
+        2: (8, 0),
+        3: (0, 0),
+        4: (1, 0),
+        5: (4, 0),
+        6: (1, 320000),
+        7: (8, null),
+      };
+      final answer = respond;
+      respond = (request) => request.uri.path == '/api/v3/song/detail'
+          ? FakeResponse.json({
+              'code': 200,
+              'songs': [
+                for (final MapEntry(:key, :value) in songs.entries)
+                  song(key, fee: value.$1),
+              ],
+              'privileges': [
+                for (final MapEntry(:key, :value)
+                    in songs.entries.toList().reversed)
+                  {'id': key, 'pl': ?value.$2},
+              ],
+            })
+          : answer(request);
+      final page = await netease().readPlaylist(playlist);
+      expect(page.tracks.map((t) => t.access), [
+        null,
+        TrackAccess.unavailable,
+        TrackAccess.unavailable,
+        TrackAccess.membership,
+        TrackAccess.purchase,
+        null,
+        null,
+      ]);
+      expect(http.requests, hasLength(2));
+    });
+
+    test(
+      'a page of songs that are all gone is not a missing playlist',
+      () async {
+        playlistOf(2, gone: {1, 2});
+        final page = await netease().readPlaylist(playlist);
+        expect(page.tracks, isEmpty);
+        expect(page.unavailableCount, 2);
+      },
+    );
+
+    test('a page token still works after the engine restarted', () async {
+      playlistOf(201);
+      final page = await netease().readPlaylist(playlist, pageToken: '200');
+      expect(page.tracks.single.ref.trackId, '201');
+      expect(page.playlist, isNull);
+    });
+
+    test('a playlist that does not exist is not found', () async {
+      respond = (_) => FakeResponse.json({'code': 404, 'message': '歌单不存在'});
+      await expectLater(
+        netease().readPlaylist(playlist),
+        throwsA(isA<NotFound>()),
+      );
+    });
+
+    test('being rate limited half way says so', () async {
+      playlistOf(201);
+      final first = await netease().readPlaylist(playlist);
+      respond = (_) => const FakeResponse(429);
+      await expectLater(
+        netease().readPlaylist(playlist, pageToken: first.nextPageToken),
+        throwsA(isA<RateLimited>()),
+      );
     });
   });
 }

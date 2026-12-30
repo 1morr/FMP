@@ -14,4 +14,8 @@ export 'src/manifest.dart'
 export 'src/plugin_host.dart'
     show Plugin, PluginBundle, PluginHost, SearchResults;
 export 'src/providers.dart'
-    show pluginHostProvider, pluginManifestProvider, trackInfoProvider;
+    show
+        pluginHostProvider,
+        pluginManifestProvider,
+        signedInSourcesProvider,
+        trackInfoProvider;

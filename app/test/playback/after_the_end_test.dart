@@ -166,6 +166,24 @@ void main() {
     await _until(() => playing(c));
   });
 
+  test('a player that breaks after the end stays quiet; dragging still plays '
+      'from there (ISSUES 59)', () async {
+    await playToTheEnd();
+    backend.emit(
+      backend.state.copyWith(
+        status: AudioBackendStatus.failed,
+        playing: false,
+        error: () => const AudioBackendError(ParseFailure(), 'x'),
+      ),
+    );
+    await staysQuiet();
+    expect(backend.state.playing, isFalse);
+
+    await playback().seek(const Duration(seconds: 30));
+    await _until(() => playing(b));
+    expect(current()!.position, const Duration(seconds: 30));
+  });
+
   test('next plays what was added; without anything it does nothing', () async {
     await playToTheEnd();
     await queue().next();

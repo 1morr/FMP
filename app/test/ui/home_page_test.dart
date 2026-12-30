@@ -28,6 +28,7 @@ import 'package:fmp/ui/common/track_row.dart';
 import 'package:fmp/ui/home/chart_shelf.dart';
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/home/home_source.dart';
+import 'package:fmp/ui/home/recent_section.dart';
 import 'package:fmp/ui/common/filter_chip_button.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/platform/form_factor.dart';
@@ -1349,7 +1350,10 @@ void main() {
               inExclusiveRange(0, 1),
             );
           } else {
-            final box = find.byKey(const Key('expanding-rows-size'));
+            final box = find.ancestor(
+              of: find.byType(RecentSection),
+              matching: find.byKey(const Key('expanding-rows-size')),
+            );
             final midway = tester.getSize(box).height;
             await _settle(tester);
             expect(midway, inExclusiveRange(0, tester.getSize(box).height));

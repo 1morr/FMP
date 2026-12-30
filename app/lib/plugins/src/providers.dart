@@ -18,6 +18,10 @@ final pluginHostProvider = FutureProvider<PluginHost>((ref) async {
   return host;
 });
 
+/// 有登入身分的音源（插件 id）。登入功能還沒做，所以一律是空的；做的時候改這裡，讀
+/// 它的地方會跟著重算。manifest 的 `needsLogin` 靠它判斷。
+final signedInSourcesProvider = Provider<Set<String>>((ref) => const {});
+
 /// id 是 `pluginId` 的插件的 manifest，畫面用它畫音源標識與音源名稱。宿主還沒
 /// 載入完、或沒有這個插件時是 null。
 final pluginManifestProvider = Provider.family<PluginManifest?, String>(

@@ -1,0 +1,25 @@
+{
+  "input": {
+    "limit": 30
+  },
+  "expect": {
+    "covers": true,
+    "largeCovers": true,
+    "urls": true
+  },
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "body": "{\"contents\":{\"singleColumnBrowseResultsRenderer\":{\"tabs\":[{\"tabRenderer\":{\"content\":{\"sectionListRenderer\":{\"contents\":[{\"musicCarouselShelfRenderer\":{\"contents\":[{},{}]}},{\"musicCarouselShelfRenderer\":{\"contents\":[{\"musicTwoRowItemRenderer\":{\"thumbnailRenderer\":{\"musicThumbnailRenderer\":{\"thumbnail\":{\"thumbnails\":[{\"url\":\"https://yt3.ggpht.com/made-up-1=s192\"},{\"url\":\"https://yt3.ggpht.com/made-up-1=s576\"}]}}},\"title\":{\"runs\":[{\"text\":\"Rainy Day Piano\"}]},\"subtitle\":{\"runs\":[{\"text\":\"Example Channel A\"},{\"text\":\" • \"},{\"text\":\"558K views\"}]},\"navigationEndpoint\":{\"browseEndpoint\":{\"browseId\":\"VLPLmadeUpPlaylist0000000000000001\"}}}},{\"musicTwoRowItemRenderer\":{\"thumbnailRenderer\":{\"musicThumbnailRenderer\":{\"thumbnail\":{\"thumbnails\":[{\"url\":\"https://yt3.ggpht.com/made-up-2=s192\"},{\"url\":\"https://yt3.ggpht.com/made-up-2=s576\"}]}}},\"title\":{\"runs\":[{\"text\":\"Songs for a Long Drive\"}]},\"subtitle\":{\"runs\":[{\"text\":\"Example Channel B\"},{\"text\":\" • \"},{\"text\":\"3.4M views\"}]},\"navigationEndpoint\":{\"browseEndpoint\":{\"browseId\":\"VLPLmadeUpPlaylist0000000000000002\"}}}},{\"musicTwoRowItemRenderer\":{\"thumbnailRenderer\":{\"musicThumbnailRenderer\":{\"thumbnail\":{\"thumbnails\":[{\"url\":\"https://yt3.ggpht.com/made-up-3=s192\"},{\"url\":\"https://yt3.ggpht.com/made-up-3=s576\"}]}}},\"title\":{\"runs\":[{\"text\":\"Slow Sunday Morning\"}]},\"subtitle\":{\"runs\":[{\"text\":\"Example Channel C\"},{\"text\":\" • \"},{\"text\":\"12,345 views\"}]},\"navigationEndpoint\":{\"browseEndpoint\":{\"browseId\":\"VLPLmadeUpPlaylist0000000000000003\"}}}},{\"musicTwoRowItemRenderer\":{\"thumbnailRenderer\":{\"musicThumbnailRenderer\":{\"thumbnail\":{\"thumbnails\":[{\"url\":\"https://yt3.ggpht.com/made-up-1=s192\"},{\"url\":\"https://yt3.ggpht.com/made-up-1=s576\"}]}}},\"title\":{\"runs\":[{\"text\":\"Made-up Official Mix\"}]},\"subtitle\":{\"runs\":[{\"text\":\"Example Artist A\"},{\"text\":\", \"},{\"text\":\"Example Artist B\"}]},\"navigationEndpoint\":{\"browseEndpoint\":{\"browseId\":\"VLRDCLAKmadeUpOfficial00000001\"}}}}]}},{}]}}}}]}}}"
+      }
+    }
+  ]
+}

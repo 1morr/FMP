@@ -65,3 +65,9 @@ class TemporaryPlay {
   /// 又換了別首就不算。
   bool stopsAt(QueueEntry target) => target.id == stopEntryId;
 }
+
+/// 正在播的是哪一個：臨時播放的那組與第幾個，否則佇列的那一格
+/// （[QueueEntry.id]）；沒有是 null。只能拿來比是不是同一個：同一首曲目可以排
+/// 好幾次、也可以同時臨時播放，比曲目分不出來。
+Object? playingItem(Queue queue, TemporaryPlay? temporary) =>
+    temporary == null ? queue.current?.id : (temporary.group, temporary.index);

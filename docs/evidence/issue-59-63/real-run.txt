@@ -1,0 +1,52 @@
+# 真的 macOS App；before 是 7d904bb7 的 lib/，after 是 29f40750
+
+## 60 before
+[real run] offline, 0 ms apart: the wrong song sounded for 5950 ms (the second was asked for 1 times before)
+[real run]   24: loading | 71: buffering playing (not on screen) | 93: ready playing (not on screen) | 6043: ready (not on screen)
+[real run] offline, 20 ms apart: the wrong song sounded for 0 ms (the second was asked for 2 times before)
+[real run]   3: loading | 50: buffering playing | 54: loading
+[real run] offline, 40 ms apart: the wrong song sounded for 0 ms (the second was asked for 3 times before)
+[real run]   11: loading | 86: buffering playing | 93: loading
+[real run] offline, 100 ms apart: the wrong song sounded for 0 ms (the second was asked for 4 times before)
+[real run]   8: loading | 60: buffering playing | 79: ready playing | 112: loading
+[real run] online, 0 ms apart: the wrong song sounded for 0 ms (the second was asked for 5 times before)
+[real run]   3: loading | 62: idle | 69: loading | 82: ready | 104: ready playing | 121: buffering playing | 121: ready playing
+[real run] online, 20 ms apart: the wrong song sounded for 0 ms (the second was asked for 6 times before)
+[real run]   10: loading | 91: buffering playing | 98: buffering (not on screen) | 142: ready (not on screen) | 1750: loading | 1800: ready | 1809: ready playing | 1828: buffering playing | 1829: ready playing
+[real run] online, 40 ms apart: the wrong song sounded for 0 ms (the second was asked for 7 times before)
+[real run]   7: loading | 83: buffering playing | 90: buffering (not on screen) | 133: ready (not on screen) | 1729: loading | 1770: ready | 1780: ready playing | 1798: buffering playing | 1798: ready playing
+[real run] online, 100 ms apart: the wrong song sounded for 0 ms (the second was asked for 8 times before)
+[real run]   2: loading | 54: buffering playing | 72: ready playing | 105: ready (not on screen) | 1685: loading | 1721: ready | 1730: ready playing | 1746: buffering playing | 1747: ready playing
+{offline, 0 ms apart: 5950, offline, 20 ms apart: 0, offline, 40 ms apart: 0, offline, 100 ms apart:
+0, online, 0 ms apart: 0, online, 20 ms apart: 0, online, 40 ms apart: 0, online, 100 ms apart: 0}
+
+  Actual: WhereIterable<int>:[5950]
+02:03 +0 -1: Some tests failed.
+
+## 60 after
+[real run] offline, 0 ms apart: the wrong song sounded for 0 ms (the second was asked for 1 times before)
+[real run]   23: loading | 27: buffering (not on screen) | 123: ready (not on screen)
+[real run] offline, 20 ms apart: the wrong song sounded for 0 ms (the second was asked for 2 times before)
+[real run]   2: loading | 49: buffering playing | 52: loading
+[real run] offline, 40 ms apart: the wrong song sounded for 0 ms (the second was asked for 3 times before)
+[real run]   10: loading | 47: buffering playing | 81: loading
+[real run] offline, 100 ms apart: the wrong song sounded for 0 ms (the second was asked for 4 times before)
+[real run]   9: loading | 72: buffering playing | 93: ready playing | 116: loading
+[real run] online, 0 ms apart: the wrong song sounded for 0 ms (the second was asked for 5 times before)
+[real run]   6: loading | 96: idle | 118: loading | 134: ready | 140: ready playing | 151: buffering playing | 151: ready playing
+[real run] online, 20 ms apart: the wrong song sounded for 0 ms (the second was asked for 6 times before)
+[real run]   9: loading | 42: buffering playing | 52: buffering (not on screen) | 137: ready (not on screen) | 1718: loading | 1763: ready | 1773: ready playing | 1790: buffering playing | 1791: ready playing
+[real run] online, 40 ms apart: the wrong song sounded for 0 ms (the second was asked for 7 times before)
+[real run]   7: loading | 83: buffering playing | 90: buffering (not on screen) | 136: ready (not on screen) | 1726: loading | 1777: ready | 1787: ready playing | 1801: buffering playing | 1802: ready playing
+[real run] online, 100 ms apart: the wrong song sounded for 0 ms (the second was asked for 8 times before)
+[real run]   7: loading | 53: buffering playing | 70: ready playing | 112: ready (not on screen) | 1692: loading | 1745: ready | 1751: ready playing | 1765: buffering playing | 1767: ready playing
+02:03 +1: All tests passed!
+
+## 61 before
+[real run] added again, playing at 0:01:42.804805
+  Actual: Duration:<0:01:42.804805>
+00:07 +0 -1: Some tests failed.
+
+## 61 after
+[real run] added again, playing at 0:00:00.802580
+00:07 +1: All tests passed!

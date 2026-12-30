@@ -50,6 +50,8 @@ class TrackRow extends ConsumerStatefulWidget {
     this.inset = FmpSpace.s2,
     this.showDuration = true,
     this.hoverColor,
+    this.authorColumnFrom = wideFrom,
+    this.showAccess = false,
   });
 
   /// 桌面的列高：一般、排行榜；手機的列高。
@@ -109,6 +111,12 @@ class TrackRow extends ConsumerStatefulWidget {
 
   /// 滑鼠移上去的底色；在卡片上的列用半透明的，沒給是頁面上的那一種。
   final Color? hoverColor;
+
+  /// 列寬到多少作者才自己一欄。
+  final double authorColumnFrom;
+
+  /// 現在聽不到的（[Track.access]）在作者後面標原因；音源不給聽的，歌名也用次要字色。
+  final bool showAccess;
 
   @override
   ConsumerState<TrackRow> createState() => _TrackRowState();
@@ -204,13 +212,14 @@ class _TrackRowState extends ConsumerState<TrackRow> {
   }) {
     final colors = context.fmpColors;
     final track = widget.track;
-    final wide = !touch && width >= TrackRow.wideFrom;
+    final wide = !touch && width >= widget.authorColumnFrom;
     final small = TextStyle(
       fontSize: touch ? 13 : 12,
       height: touch ? 17 / 13 : 16 / 12,
       letterSpacing: 0,
       color: colors.label2,
     ).tabular;
+    final locked = widget.showAccess && now == null ? track.access : null;
     final title = Text(
       track.title,
       maxLines: wide || !_twoLinesFit(context, touch: touch)
@@ -226,7 +235,7 @@ class _TrackRowState extends ConsumerState<TrackRow> {
             : touch
             ? FontWeight.w400
             : FontWeight.w500,
-        color: colors.label,
+        color: locked == TrackAccess.unavailable ? colors.label2 : colors.label,
       ),
     );
     final author = Row(
@@ -248,6 +257,10 @@ class _TrackRowState extends ConsumerState<TrackRow> {
         )) ...[
           const SizedBox(width: FmpSpace.s2),
           PartBadge(count: track.partCount!),
+        ],
+        if (locked != null) ...[
+          const SizedBox(width: FmpSpace.s2),
+          AccessBadge(locked),
         ],
       ],
     );

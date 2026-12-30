@@ -46,6 +46,12 @@
   4. <https://linux.do/t/topic/642419?page=3>
   5. <https://github.com/the1812/Bilibili-Evolved/issues/3234>
 
+- **F41** B 站沒有合適的公開推薦歌單（2026-12-30 查）。看過的兩個來源，匿名各問一次都回 200、`code: 0`：
+  - 音頻區的熱門歌單 `GET https://www.bilibili.com/audio/music-service-c/web/menu/hit?pn=1&ps=6`：總共 11 張，看到的 6 張建於 2017–2018 年，`snum`（首數）全是 0。裡面的歌是音頻稿件（au 號），不是影片；新版的曲目 id 是 bvid，播不了 [1]。
+  - 音樂熱榜 `GET https://api.bilibili.com/x/copyright-music-publicity/toplist/all_period?list_type=1`：每週一期，還在更新（最新第 237 期，2026-12-25），文件說每首附關聯影片的 bvid [2]。它是榜，不是歌單；之後要第二張榜時可以用，每期內容的端點沒有試。
+
+  別人的公開收藏夾讀得到，但沒找到列出「推薦收藏夾」的端點。出處：匿名實測；[1] <https://github.com/pskdje/bilibili-API-collect/blob/main/docs/audio/music_list.md>，[2] 同 repo 的 `docs/audio/rank.md`。可信度：端點與數字是實測，一個網路位置；欄位的意思是外部文件。
+
 ### YouTube
 
 - **F8** YouTube 不登入、不帶 PO token 時各 client 給什麼（2026-12-30）：IOS_PRODUCER 給整首的明文網址，AAC 是 itag 140（約 130 kbps）；VISIONOS 也給，但有時回 `LOGIN_REQUIRED` 要求驗證，實播約 60 秒 CDN 回 403；ANDROID_VR 只給開頭，中段與結尾 403；IOS 只列格式、沒有網址（剩 SABR）。client 每隔幾個月會變。出處：`docs/evidence/079/README.md`。可信度：2026-12-30 匿名實測，一個網路位置。
@@ -69,6 +75,19 @@
 - **F39** `FEmusic_charts` 的影片榜那一排有三張清單；第一張 `VLPL` 開頭的是每日的音樂影片榜，用 WEB 的 `browse` 打開有 100 首（`lockupViewModel`）。前 12 首的 `hq720.jpg` 都在。 出處：[`docs/evidence/080/facts-draft.md`](../evidence/080/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
 - **F40** 封面 `i.ytimg.com/vi/<id>/mqdefault.jpg` 是 320×180、`hq720.jpg` 是 1280×720，不必帶回應裡的 `sqp`、`rs` 參數。太舊的影片沒有 `hq720`。 出處：[`docs/evidence/080/facts-draft.md`](../evidence/080/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
 
+- **F42** YouTube Music 首頁 `FEmusic_home`（WEB_REMIX 的 `browse`，匿名）回一排 20 首歌與一排歌單（`musicTwoRowItemRenderer`）。那一排每次請求可能不同，2026-12-30 看過三次：
+  - 6 張使用者建的，id 是 `VLPL…`，副標是「建立者 • 觀看數」。
+  - 兩次各 10 張 YouTube 官方的，id 是 `VLRDCLAK…`，主題不同，副標是裡面有誰的歌。
+
+  三次都有歌單，沒遇過真的空的；只認 `VLPL` 時後兩次會是 0 張。都沒有首數。內容隨網路位置變，看得出人在哪一帶，不能原樣放進 repo。`continuations` 的權杖放在請求內容的 `continuation` 再問一次，回的是沒有區塊的空頁；別的帶法沒試。出處：匿名實測。可信度：2026-12-30 同一天三次，一個網路位置。
+- **F43** 用 WEB 的 `browse` 開公開播放清單，一頁最多 100 支。標 182 支的那張：第一頁 100，第二頁 82，沒有重複。下一頁的權杖在 `continuationItemViewModel`（搜尋的是 `continuationItemRenderer`）：滿 100 支時和影片放在同一個 `itemSectionRenderer`，沒滿時在它外面，第二頁的影片直接放在 `onResponseReceivedActions[].appendContinuationItemsAction.continuationItems`。
+  - 標頭的「N videos」含看不到的影片：標 61 的給 54 支，`alerts` 寫「7 unavailable videos are hidden」；標 81 的給 78 支、寫 3 支。
+  - 官方歌單（`RDCLAK…`）同一支端點也打得開，但標頭是 `playlistHeaderRenderer`，觀看數一律寫「No views」。它的下一頁會重複前面的：標 101 首的，第二頁 100 首裡 99 首是第一頁有的，去掉重複正好 101。只看過這一張。
+  - 不存在的清單回 200，沒有標頭，`alerts` 是 `ERROR`「The playlist does not exist.」。
+  - 沒滿一頁的清單也給下一頁的權杖，打開是推薦的架子，不是影片；要看首數夠了沒，不能只看有沒有權杖。
+
+  出處：匿名實測，各開一次。可信度：2026-12-30，一個網路位置。
+
 ### 網易雲音樂
 
 - **F14** 播放串流走 eapi `POST https://interface3.music.163.com/eapi/song/enhance/player/url/v1`，有效期看回應的 `expi`，是 1200 秒。匿名時免費歌給 320 kbps 的 MP3。出處：[`docs/evidence/078/facts-draft.md`](../evidence/078/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
@@ -79,3 +98,9 @@
 - **F32** 網易雲播放網址的簽名在兩處：路徑（時間與雜湊）和參數 `vuutv`；另有參數 `cdntag`（平台與音質）。只遮路徑不夠。出處：[`docs/evidence/078/facts-draft.md`](../evidence/078/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
 - **F33** 網易雲匿名的其他端點：搜尋 `POST /api/cloudsearch/pc`，每首的 `privilege` 都是同一組值，不能判斷播不播得了；曲目詳情 `POST /api/v3/song/detail` 有專輯與 `publishTime`（不知道時是 0），沒有播放數、按讚數、簡介；熱歌榜是歌單 3778678，`POST /api/v6/playlist/detail` 帶 `n` 就有完整曲目，一次請求就夠。封面收 https，`?param=<邊長>y<邊長>` 給那個大小的 JPEG。歌曲頁用 `https://music.163.com/song?id=<id>`。出處：[`docs/evidence/078/facts-draft.md`](../evidence/078/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
 - **F19**【待重驗】QR 登入走 weapi（兩層 AES-128-CBC 加不帶 padding 的 RSA），帶固定的匿名 cookie 偽裝 Windows 客戶端；eapi、weapi 兩套加密並存；搜尋用明文 `/api/*`。出處：`docs/legacy/audit/accounts-network.md`。可信度：上一版文件。
+- **F44** 網易雲的推薦歌單 `POST /api/personalized/playlist`（`limit=12`，匿名）回 12 張：`id`、`name`、`picUrl`、`trackCount`、`playCount`（可能是 `2.009359E+7` 這種寫法）。12 張都是 78–737 首。`limit=30` 給 30 張。歌單頁用 `https://music.163.com/playlist?id=<id>`。出處：匿名實測。可信度：2026-12-30，一個網路位置。
+- **F45** 網易雲讀一般歌單，`POST /api/v6/playlist/detail` 匿名只給前 10 首的資料，帶 `n=1000` 也一樣（熱歌榜例外，見事實 F33）；`trackIds` 是全部的編號（98 首、737 首的都齊）。用編號問 `POST /api/v3/song/detail` 補齊：一次 500 個可以，約 1 MB、2.2 秒，順序照問的。
+  - 下架的歌不在回應的 `songs` 裡，沒有說明：500 個編號回 449 首。少的 51 個單獨再問，回 `code: 404`、`songs` 是空的，所以不是被截斷。`trackCount` 仍把它們算進去。
+  - 整批都下架時，`song/detail` 的 404 不是「沒有這張歌單」；歌單不存在是 `playlist/detail` 回 `code: 404`「歌单不存在」。
+
+  出處：匿名實測，各問一次。可信度：2026-12-30，一個網路位置。

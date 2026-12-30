@@ -33,6 +33,86 @@ class TemporaryPlayHolder extends Notifier<TemporaryPlay?> {
   void set(TemporaryPlay? value) => state = value;
 }
 
+/// 佇列現在是哪一份（一張歌單、一張榜）的歌。
+class QueueSource {
+  const QueueSource(this.id, this.entries);
+
+  /// 那一份的身分，由要播它的人定，例如 `RemotePlaylistRef`。
+  final Object id;
+
+  /// 佇列裡屬於它的位置（`QueueEntry.id`）。
+  final Set<int> entries;
+}
+
+/// 沒有整份播過、或清空了是 null；重開 App 也是 null。只有 [QueueController] 改它。
+final queueSourceProvider = NotifierProvider<QueueSourceHolder, QueueSource?>(
+  QueueSourceHolder.new,
+);
+
+/// [queueSourceProvider] 的持有者；只給 [QueueController] 用。
+class QueueSourceHolder extends Notifier<QueueSource?> {
+  @override
+  QueueSource? build() => null;
+
+  void set(QueueSource? value) => state = value;
+}
+
+/// 使用者按了播、第一批歌還沒讀到的那一份（`QueueSource.id`）；沒有是 null。只有
+/// [QueueController] 改它。
+final startingSourceProvider = NotifierProvider<StartingSourceHolder, Object?>(
+  StartingSourceHolder.new,
+);
+
+/// [startingSourceProvider] 的持有者；只給 [QueueController] 用。
+class StartingSourceHolder extends Notifier<Object?> {
+  @override
+  Object? build() => null;
+
+  void set(Object? value) => state = value;
+}
+
+/// 正在播的是哪一份：佇列目前那首屬於它，而且不在臨時播放。都不是時是 null。
+final playingSourceProvider = Provider<Object?>((ref) {
+  final source = ref.watch(queueSourceProvider);
+  if (source == null || ref.watch(temporaryPlayProvider) != null) return null;
+  final current = ref.watch(queueProvider.select((q) => q.current?.id));
+  return source.entries.contains(current) ? source.id : null;
+});
+
+/// 一次「整份播」：先 [start] 播第一批，之後讀到的用 [add] 接在後面，讀完或讀不到
+/// 就 [finish]。使用者做了別的事（清空佇列、另一份開始播；還沒開始時按了別的歌、
+/// 暫停、繼續或另一份）之後就失效（[live]），再叫什麼都不做，所以晚到的歌不會插錯，也不會
+/// 讓停掉的又響起來。離開頁面不影響它。
+class QueueFill {
+  QueueFill._(this._queue, this.id);
+
+  final QueueController _queue;
+  final Object id;
+
+  bool _started = false;
+
+  bool get live => _queue._isLive(this);
+
+  /// 佇列換成 [tracks] 並開始播：從第一首；[shuffle] 時隨機挑一首開始、其餘打亂。
+  /// 已經失效或沒有歌就不播，回 false。
+  bool start(List<Track> tracks, {bool shuffle = false}) {
+    if (!live || _started || tracks.isEmpty) return false;
+    _started = true;
+    _queue._startFill(this, tracks, shuffle: shuffle);
+    return true;
+  }
+
+  /// 接著讀到的。
+  void add(List<Track> tracks) {
+    if (live && _started && tracks.isNotEmpty) _queue._addToFill(tracks);
+  }
+
+  /// 不會再有了。
+  void finish() {
+    if (live) _queue._finishFill(this);
+  }
+}
+
 /// 連續幾首播不了就停止（brief〈播放〉）。
 const maxConsecutiveFailures = 3;
 
@@ -43,6 +123,9 @@ enum FailureOutcome {
 
   /// 臨時播放的曲目播不了，回到佇列原本那首。
   returnedToQueue,
+
+  /// 整份播讀到的最後一首，後面還在讀：先停在這首，讀到就跳過去。
+  waitingForMore,
 
   /// 連續 [maxConsecutiveFailures] 首播不了，停在這首。
   stopped,
@@ -109,16 +192,31 @@ final skipAvailableProvider = Provider<({bool previous, bool next})>((ref) {
 ///
 /// 一首播不了（[Playback] 已重新解析過一次）就跳下一首，臨時曲目回到佇列；
 /// 連續 [maxConsecutiveFailures] 首播不了、沒有下一首、或音源要求驗證、
-/// 整個播不了時停在那首。處理結果放 [playbackFailureProvider]。
+/// 整個播不了時停在那首；整份播的後面還在讀時算有下一首，等讀到。處理結果放
+/// [playbackFailureProvider]。
 ///
 /// 下一首會播哪首（[_upcoming]）一變就告訴 [Playback.preloadNext]，由它預載。
 class QueueController extends Notifier<Queue> {
   /// 連續幾首播不了；有一首開始播就歸零。
   int _failures = 0;
 
+  /// 正在接後面幾頁的整份播。
+  QueueFill? _fill;
+
+  /// 按了播、還沒開始的；真的開始才取代 [_fill]，讀不到時原本那份照樣接完。
+  QueueFill? _starting;
+
+  /// 讀到的最後一首播完或播不了，後面還在讀：讀到就接著播。
+  bool _awaitingMore = false;
+
   @override
   Queue build() {
     ref.listen(playbackProvider, (previous, next) {
+      // 等第一批歌的時候使用者按了暫停或繼續：不要再換成那一份。
+      if ((previous?.status == PlaybackStatus.paused) !=
+          (next?.status == PlaybackStatus.paused)) {
+        _cancelStarting();
+      }
       if (next?.status == PlaybackStatus.completed &&
           previous?.status != PlaybackStatus.completed) {
         unawaited(_onCompleted());
@@ -163,14 +261,14 @@ class QueueController extends Notifier<Queue> {
 
   /// 重啟後要回到的位置（決定 0154）：正在播的那首（臨時播放的，否則佇列的
   /// 目前那首）正在播、暫停或還原時的位置；播完、停止時從頭。還不知道時是
-  /// null，沿用上次存的：解析、載入中、失敗，以及播放還停在別首（剛結束臨時
+  /// null，沿用上次存的：解析、載入中、失敗，以及播放還停在別的（剛結束臨時
   /// 播放、剛換曲還沒開始播）時；換曲時從頭由 [QueueSaver.changed] 處理。
   Duration? _positionToSave() {
-    final track = _temporary?.track ?? state.current?.track;
-    if (track == null) return Duration.zero;
+    final item = _item;
+    if (item == null) return Duration.zero;
     final playback = ref.read(playbackProvider);
     if (playback == null) return Duration.zero;
-    if (playback.track != track) return null;
+    if (_playback.item != item) return null;
     return switch (playback.status) {
       PlaybackStatus.resolving ||
       PlaybackStatus.loading ||
@@ -207,6 +305,9 @@ class QueueController extends Notifier<Queue> {
 
   TemporaryPlay? get _temporary => ref.read(temporaryPlayProvider);
 
+  /// 正在播、或接著要播的是哪一個；改完佇列與 [_temporary] 才讀。
+  Object? get _item => playingItem(state, _temporary);
+
   set _temporary(TemporaryPlay? value) =>
       ref.read(temporaryPlayProvider.notifier).set(value);
 
@@ -216,6 +317,92 @@ class QueueController extends Notifier<Queue> {
 
   /// 循環依序切到下一個：不循環 → 列表 → 單曲 → 不循環。
   void cycleRepeat() => state = state.withRepeat(state.repeat.cycled);
+
+  /// 使用者要播 [id] 這一份：先標成要播，歌讀到了再 [QueueFill.start]。正在播的、
+  /// 正在接的先不動。
+  QueueFill playSource(Object id) {
+    final fill = QueueFill._(this, id);
+    _setStarting(fill);
+    return fill;
+  }
+
+  bool _isLive(QueueFill fill) =>
+      ref.mounted && (_fill == fill || _starting == fill);
+
+  void _setStarting(QueueFill? fill) {
+    _starting = fill;
+    ref.read(startingSourceProvider.notifier).set(fill?.id);
+  }
+
+  QueueSource? get _source => ref.read(queueSourceProvider);
+
+  void _setSource(QueueSource? source) =>
+      ref.read(queueSourceProvider.notifier).set(source);
+
+  void _startFill(QueueFill fill, List<Track> tracks, {required bool shuffle}) {
+    _failures = 0;
+    _setStarting(null);
+    _fill = fill;
+    _awaitingMore = false;
+    _temporary = null;
+    var queue = state.replacedWith(tracks);
+    final ids = {for (final entry in queue.entries) entry.id};
+    if (shuffle) {
+      queue = queue.jumpTo(_random.nextInt(tracks.length)).shuffle(_random);
+    }
+    state = queue;
+    _setSource(QueueSource(fill.id, ids));
+    unawaited(_playback.playFromStart(queue.current!.track, item: _item));
+  }
+
+  void _addToFill(List<Track> tracks) {
+    final source = _source!;
+    final before = state.nextEntryId;
+    final queue = state.fill(tracks, siblings: source.entries, random: _random);
+    _setSource(
+      QueueSource(source.id, {
+        ...source.entries,
+        for (var id = before; id < queue.nextEntryId; id++) id,
+      }),
+    );
+    state = queue;
+    _continueAwaited();
+  }
+
+  void _finishFill(QueueFill fill) {
+    if (_starting == fill) return _setStarting(null);
+    _fill = null;
+    _continueAwaited();
+  }
+
+  /// 目前那首是這一份讀到的最後一首，後面還在讀。
+  bool get _moreToCome =>
+      _fill != null && state.currentIndex == state.entries.length - 1;
+
+  /// 播完（或播不了）在等後面的歌，而且使用者沒有再動過：接著播。
+  void _continueAwaited() {
+    if (!_awaitingMore) return;
+    _awaitingMore = false;
+    final playback = ref.read(playbackProvider);
+    if ((playback?.status == PlaybackStatus.completed ||
+            playback?.status == PlaybackStatus.failed) &&
+        playback?.track == state.current?.track &&
+        _temporary == null) {
+      unawaited(_advance());
+    }
+  }
+
+  /// 還在等第一批歌的整份播不算數了。
+  void _cancelStarting() {
+    if (_starting != null) _setStarting(null);
+  }
+
+  void _cancelFill() {
+    _cancelStarting();
+    _fill = null;
+    _awaitingMore = false;
+    _setSource(null);
+  }
 
   /// 加入佇列：排在最後。佇列是空的就開始播加入的第一首；有目前那首時
   /// （播放中、暫停、播完、重啟後還原）不換、不自動播。
@@ -235,19 +422,20 @@ class QueueController extends Notifier<Queue> {
   /// [playTemporarily]。
   Future<void> playGroupTemporarily(List<Track> group, {int start = 0}) {
     _failures = 0;
+    _cancelStarting();
     final temporary = TemporaryPlay.start(
       group,
       start: start,
       previous: _temporary,
     );
     _temporary = temporary;
-    return _playback.playFromStart(temporary.track);
+    return _playback.playFromStart(temporary.track, item: _item);
   }
 
   /// 臨時播放換到組內的 [part]（上一個或下一個分 P）。
   Future<void> _playPart(TemporaryPlay part) {
     _temporary = part;
-    return _playback.playFromStart(part.track);
+    return _playback.playFromStart(part.track, item: _item);
   }
 
   /// 臨時播放走完了（播完、播不了、按上一首或下一首）：回到佇列，目前那首從頭
@@ -259,18 +447,19 @@ class QueueController extends Notifier<Queue> {
     if (temporary == null || entry == null) return;
     _temporary = null;
     await (temporary.stopsAt(entry)
-        ? _playback.stopAt(entry.track)
-        : _playback.playFromStart(entry.track));
+        ? _playback.stopAt(entry.track, item: _item)
+        : _playback.playFromStart(entry.track, item: _item));
   }
 
   /// 從 [index] 那首開始播；臨時播放就結束。
   Future<void> playAt(int index) {
     _failures = 0;
+    _cancelStarting();
     final interrupted = _temporary != null;
     _temporary = null;
     state = state.jumpTo(index);
     return interrupted
-        ? _playback.playFromStart(state.current!.track)
+        ? _playback.playFromStart(state.current!.track, item: _item)
         : _playCurrent();
   }
 
@@ -278,6 +467,7 @@ class QueueController extends Notifier<Queue> {
   /// 按的，連續失敗重新算。
   Future<void> next() {
     _failures = 0;
+    _cancelStarting();
     return _advance();
   }
 
@@ -298,6 +488,7 @@ class QueueController extends Notifier<Queue> {
   /// 就回到佇列。
   Future<void> previous() async {
     _failures = 0;
+    _cancelStarting();
     if (_temporary case final temporary?) {
       if (temporary.previous case final part?) return _playPart(part);
       return _backToQueue();
@@ -331,10 +522,11 @@ class QueueController extends Notifier<Queue> {
       _temporary = temporary.stoppingAt(state.entries[index - 1]);
     }
     state = state.remove(index, _random);
+    if (state.isEmpty) _cancelFill();
     if (!wasCurrent || temporary != null) return;
     if (state.current case final entry?) {
       await (stepsBack || !wantedToPlay
-          ? _playback.stopAt(entry.track)
+          ? _playback.stopAt(entry.track, item: _item)
           : _playCurrent());
     } else {
       await _playback.stop();
@@ -349,6 +541,7 @@ class QueueController extends Notifier<Queue> {
 
   /// 清空佇列並停止播放，臨時播放也一起停。
   Future<void> clear() async {
+    _cancelFill();
     _temporary = null;
     state = state.clear();
     await _playback.stop();
@@ -359,6 +552,7 @@ class QueueController extends Notifier<Queue> {
   /// 不打斷它，加入的成為回去的地方。
   Future<void> _insert(Queue Function(Queue) insert) async {
     final hadCurrent = state.current != null;
+    if (!hadCurrent) _cancelStarting();
     state = insert(state);
     if (!hadCurrent && _temporary == null) await _playCurrent();
   }
@@ -393,19 +587,22 @@ class QueueController extends Notifier<Queue> {
       outcome = state.current == null
           ? FailureOutcome.stayed
           : FailureOutcome.returnedToQueue;
+    } else if (failed.track == state.current?.track && _moreToCome) {
+      outcome = FailureOutcome.waitingForMore;
     } else if (failed.track == state.current?.track && state.hasNext) {
       outcome = FailureOutcome.skipped;
     } else {
       outcome = FailureOutcome.stayed;
     }
-    if (outcome != FailureOutcome.skipped &&
-        outcome != FailureOutcome.returnedToQueue) {
+    if (outcome == FailureOutcome.stopped || outcome == FailureOutcome.stayed) {
       _failures = 0;
     }
     ref
         .read(playbackFailureProvider.notifier)
         .set(PlaybackFailure(failed, outcome, streak: streak));
     switch (outcome) {
+      case FailureOutcome.waitingForMore:
+        _awaitingMore = true;
       case FailureOutcome.skipped:
         unawaited(Future.microtask(_advance));
       case FailureOutcome.returnedToQueue:
@@ -423,7 +620,12 @@ class QueueController extends Notifier<Queue> {
       if (temporary.next case final part?) return _playPart(part);
       return _endTemporary();
     }
-    return state.repeat == Repeat.one ? _playCurrent() : _advance();
+    if (state.repeat == Repeat.one) return _playCurrent();
+    if (_moreToCome) {
+      _awaitingMore = true;
+      return Future.value();
+    }
+    return _advance();
   }
 
   static bool _jumped(PlaybackState? previous, PlaybackState? next) =>
@@ -432,6 +634,8 @@ class QueueController extends Notifier<Queue> {
       positionJumped(previous.position, next.position);
 
   Future<void> _playCurrent() async {
-    if (state.current case final entry?) await _playback.play(entry.track);
+    if (state.current case final entry?) {
+      await _playback.play(entry.track, item: _item);
+    }
   }
 }

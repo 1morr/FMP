@@ -67,6 +67,21 @@ class _RingPainter extends CustomPainter {
       old.color != color || old.radius != radius || old.inset != inset;
 }
 
+/// 裁切時四邊多留焦點外框的寬度：外框畫在框外面。
+class AroundRings extends CustomClipper<Rect> {
+  const AroundRings();
+
+  @override
+  Rect getClip(Size size) =>
+      (Offset.zero & size).inflate(FocusRing.offset + FocusRing.width);
+
+  @override
+  Rect getApproximateClipRect(Size size) => getClip(size);
+
+  @override
+  bool shouldReclip(AroundRings old) => false;
+}
+
 /// 鍵盤選到的按鈕的快捷鍵：Space 在 App 裡是播放／暫停（`PlaybackShortcuts`），
 /// 不再同時按下按鈕，按鈕用 Enter 按。對話框與選單裡 Space 不是播放鍵，照
 /// 框架預設按下按鈕。給 `FocusableActionDetector.shortcuts` 用。

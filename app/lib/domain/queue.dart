@@ -169,6 +169,61 @@ class Queue {
   /// 也排在播放順序最後，原順序裡同樣在最後。
   Queue add(List<Track> tracks) => _insert(entries.length, tracks, pin: false);
 
+  /// 整份換成 [tracks]，從第一首起；循環照舊，隨機關掉。
+  Queue replacedWith(List<Track> tracks) => Queue._(
+    List.unmodifiable([
+      for (final (i, track) in tracks.indexed) QueueEntry(_nextId + i, track),
+    ]),
+    tracks.isEmpty ? null : 0,
+    _nextId + tracks.length,
+    repeat: repeat,
+  );
+
+  /// 整份播的後面幾頁讀到了：接在同一份（[siblings]，[QueueEntry.id]）的最後一首
+  /// 後面，使用者另外加到佇列最後的留在它們後面。目前那首不變，新的都還沒播。
+  ///
+  /// 隨機時每一首各自插進還沒播的隨機位置，全部讀完就等於整份一起打亂；使用者用
+  /// 「下一首播放」排在最前面的不被隔開。
+  Queue fill(List<Track> tracks, {required Set<int> siblings, Random? random}) {
+    final current = currentIndex;
+    if (tracks.isEmpty || current == null) return this;
+    final added = [
+      for (final (i, track) in tracks.indexed) QueueEntry(_nextId + i, track),
+    ];
+    final filled = [...entries];
+    final original = _original;
+    if (original == null) {
+      final last = entries.lastIndexWhere((e) => siblings.contains(e.id));
+      filled.insertAll(max(last, current) + 1, added);
+      return _with(
+        List.unmodifiable(filled),
+        current,
+        nextId: _nextId + added.length,
+      );
+    }
+    var from = current + 1;
+    while (from < entries.length && _pinned.contains(entries[from].id)) {
+      from++;
+    }
+    final dice = random ?? Random();
+    for (final entry in added) {
+      filled.insert(from + dice.nextInt(filled.length - from + 1), entry);
+    }
+    final last = original.lastIndexWhere(siblings.contains);
+    final at = last < 0 ? original.length : last + 1;
+    return _with(
+      List.unmodifiable(filled),
+      current,
+      nextId: _nextId + added.length,
+      original: List.unmodifiable(
+        [...original]..insertAll(at, added.map((e) => e.id)),
+      ),
+      resume: _resume == _atEnd && at == original.length
+          ? added.first.id
+          : _resume,
+    );
+  }
+
   /// 下一首播放：依序插在目前那首後面。沒有目前那首時排在最後，插入的
   /// 第一首成為目前那首。隨機時一樣是下一首，關掉隨機後排在正在播的那首
   /// 後面。

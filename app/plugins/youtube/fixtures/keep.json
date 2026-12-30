@@ -44,5 +44,41 @@
     "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents.lockupViewModel.contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text",
     "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents.lockupViewModel.metadata.lockupMetadataViewModel.title.content",
     "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents.lockupViewModel.metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content"
+  ],
+  "recommendedPlaylists": [
+    "contents.singleColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.musicCarouselShelfRenderer.contents.musicTwoRowItemRenderer.title.runs.text",
+    "contents.singleColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.musicCarouselShelfRenderer.contents.musicTwoRowItemRenderer.subtitle.runs.text",
+    "contents.singleColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.musicCarouselShelfRenderer.contents.musicTwoRowItemRenderer.navigationEndpoint.browseEndpoint.browseId",
+    "contents.singleColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.musicCarouselShelfRenderer.contents.musicTwoRowItemRenderer.thumbnailRenderer.musicThumbnailRenderer.thumbnail.thumbnails.url"
+  ],
+  "readPlaylist": [
+    "header.playlistHeaderRenderer.title.simpleText",
+    "header.playlistHeaderRenderer.title.runs.text",
+    "header.playlistHeaderRenderer.ownerText.simpleText",
+    "header.playlistHeaderRenderer.ownerText.runs.text",
+    "header.playlistHeaderRenderer.descriptionText.simpleText",
+    "header.playlistHeaderRenderer.descriptionText.runs.text",
+    "header.playlistHeaderRenderer.numVideosText.simpleText",
+    "header.playlistHeaderRenderer.numVideosText.runs.text",
+    "header.pageHeaderRenderer.content.pageHeaderViewModel.title.dynamicTextViewModel.text.content",
+    "header.pageHeaderRenderer.content.pageHeaderViewModel.description.descriptionPreviewViewModel.description.content",
+    "header.pageHeaderRenderer.content.pageHeaderViewModel.metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content",
+    "header.pageHeaderRenderer.content.pageHeaderViewModel.metadata.contentMetadataViewModel.metadataRows.metadataParts.avatarStack.avatarStackViewModel.text.content",
+    "alerts.alertRenderer.type",
+    "alerts.alertWithButtonRenderer.text.simpleText",
+    "alerts.alertWithButtonRenderer.text.runs.text",
+    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents.lockupViewModel.contentId",
+    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents.lockupViewModel.contentType",
+    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents.lockupViewModel.contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text",
+    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents.lockupViewModel.metadata.lockupMetadataViewModel.title.content",
+    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents.lockupViewModel.metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content",
+    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents.continuationItemViewModel.continuationCommand.innertubeCommand.continuationCommand.token",
+    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.continuationItemViewModel.continuationCommand.innertubeCommand.continuationCommand.token",
+    "onResponseReceivedActions.appendContinuationItemsAction.continuationItems.lockupViewModel.contentId",
+    "onResponseReceivedActions.appendContinuationItemsAction.continuationItems.lockupViewModel.contentType",
+    "onResponseReceivedActions.appendContinuationItemsAction.continuationItems.lockupViewModel.contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text",
+    "onResponseReceivedActions.appendContinuationItemsAction.continuationItems.lockupViewModel.metadata.lockupMetadataViewModel.title.content",
+    "onResponseReceivedActions.appendContinuationItemsAction.continuationItems.lockupViewModel.metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content",
+    "onResponseReceivedActions.appendContinuationItemsAction.continuationItems.continuationItemViewModel.continuationCommand.innertubeCommand.continuationCommand.token"
   ]
 }

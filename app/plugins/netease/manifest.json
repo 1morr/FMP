@@ -2,7 +2,15 @@
   "id": "netease",
   "name": "網易雲音樂",
   "version": "0.1.0",
-  "capabilities": ["search", "resolveStream", "trackInfo", "charts"],
+  "capabilities": [
+    "search",
+    "resolveStream",
+    "trackInfo",
+    "charts",
+    "recommendedPlaylists",
+    "readPlaylist"
+  ],
+  "needsLogin": ["recommendedPlaylists"],
   "charts": [
     {
       "id": "hot",

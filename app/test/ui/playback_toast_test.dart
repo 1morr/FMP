@@ -201,6 +201,13 @@ void main() {
       expect(message.action, isNull);
     });
 
+    test('waiting for the rest of the list: only the reason, it has not moved '
+        'on yet', () {
+      final message = toast(FailureOutcome.waitingForMore);
+
+      expect(message.text, '「晴天」需要會員才能播放。');
+    });
+
     test('a temporary track: the reason, then back to the queue', () {
       final message = toast(FailureOutcome.returnedToQueue);
 

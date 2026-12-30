@@ -20,7 +20,12 @@
     "data.br",
     "data.freeTrialInfo"
   ],
-  "trackInfo": ["code", "message", "songs.al.name", "songs.publishTime"],
+  "trackInfo": [
+    "code",
+    "message",
+    "songs.al.name",
+    "songs.publishTime"
+  ],
   "charts": [
     "code",
     "message",
@@ -29,5 +34,34 @@
     "playlist.tracks.ar.name",
     "playlist.tracks.al.picUrl",
     "playlist.tracks.dt"
+  ],
+  "recommendedPlaylists": [
+    "code",
+    "message",
+    "result.id",
+    "result.name",
+    "result.picUrl",
+    "result.trackCount",
+    "result.playCount"
+  ],
+  "readPlaylist": [
+    "code",
+    "message",
+    "playlist.id",
+    "playlist.name",
+    "playlist.description",
+    "playlist.coverImgUrl",
+    "playlist.creator.nickname",
+    "playlist.trackCount",
+    "playlist.playCount",
+    "playlist.trackIds.id",
+    "songs.id",
+    "songs.name",
+    "songs.ar.name",
+    "songs.al.picUrl",
+    "songs.dt",
+    "songs.fee",
+    "privileges.id",
+    "privileges.pl"
   ]
 }

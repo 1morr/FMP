@@ -849,8 +849,9 @@ void main() {
       expect(current()!.track, second);
       expect(current()!.status, PlaybackStatus.playing);
       expect(backend.loaded.last.url.path, '/two.m4a');
-      // 第一首載入完時已經不是它了，不會叫後端播它。
-      expect(backend.calls, ['load', 'load', 'play']);
+      // 第一首載入完時已經不是它了，不會叫後端播它；載入中看不出有沒有在
+      // 出聲，換掉時一律叫停（ISSUES 60）。
+      expect(backend.calls, ['load', 'pause', 'load', 'play']);
     },
   );
 

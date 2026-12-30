@@ -12,6 +12,7 @@ import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/plugins/plugins.dart';
+import 'package:fmp/remote_playlists/remote_playlists.dart';
 import 'package:fmp/ui/common/expanding_rows.dart';
 import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/selection_action_bar.dart';
@@ -21,6 +22,7 @@ import 'package:fmp/ui/home/chart_shelf.dart';
 import 'package:fmp/ui/home/home_list.dart';
 import 'package:fmp/ui/home/home_source.dart';
 import 'package:fmp/ui/home/recent_section.dart';
+import 'package:fmp/ui/playlist/recommended_section.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -89,7 +91,9 @@ class _HomePageState extends ConsumerState<HomePage> {
     super.initState();
     _scroll.addListener(_updateScrolled);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(ref.read(chartsProvider.notifier).refreshStale());
+      if (!mounted) return;
+      unawaited(ref.read(chartsProvider.notifier).refreshStale());
+      unawaited(ref.read(recommendationsProvider.notifier).refreshStale());
     });
   }
 
@@ -210,6 +214,10 @@ class _HomePageState extends ConsumerState<HomePage> {
       children: [
         _heading(sources, source, sides, phone: phone),
         const SizedBox(height: FmpSpace.s6),
+        RecommendedSection(
+          insets: insets,
+          padding: const EdgeInsets.only(bottom: FmpSpace.s8),
+        ),
         if (charts.starting || charts.charts.isNotEmpty) ...[
           _list(
             _chartList,
@@ -267,7 +275,10 @@ class _HomePageState extends ConsumerState<HomePage> {
         edgeOffset: insets.top - FmpSpace.s6,
         color: context.fmpColors.label2,
         backgroundColor: context.fmpColors.cell,
-        onRefresh: ref.read(chartsProvider.notifier).refresh,
+        onRefresh: () => Future.wait([
+          ref.read(chartsProvider.notifier).refresh(),
+          ref.read(recommendationsProvider.notifier).refresh(),
+        ]),
         child: page,
       );
     }
