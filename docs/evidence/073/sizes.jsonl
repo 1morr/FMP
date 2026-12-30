@@ -1,0 +1,8 @@
+{"check":"auto","ok":true,"saw":1.0,"window":"1440x810"}
+{"check":"auto","ok":true,"saw":1.1,"window":"2000x1055"}
+{"check":"auto","ok":true,"saw":1.2,"window":"2560x1320"}
+{"check":"fixed","ok":true,"saw":1.4,"window":"2560x1320"}
+{"check":"fixed","ok":true,"saw":1.4,"window":"1100x800"}
+{"check":"fixed","ok":true,"saw":1.1666666647222221,"window":"700x800"}
+{"check":"fixed","ok":true,"saw":1.0,"window":"560x800"}
+{"check":"restarted","ok":true,"saw":1.4,"window":"1440x810"}

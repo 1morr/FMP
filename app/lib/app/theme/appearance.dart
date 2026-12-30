@@ -26,6 +26,48 @@ class ThemeModeSetting extends EnumSetting<ThemeMode> {
   };
 }
 
+/// 設定「外觀 › 介面大小」，只有電腦有：自動（預設）跟著視窗放大，其他是固定的大小
+/// （決定 0153）。
+enum InterfaceSize {
+  auto(null),
+  percent100(1),
+  percent110(1.1),
+  percent120(1.2),
+  percent130(1.3),
+  percent140(1.4);
+
+  const InterfaceSize(this.fixed);
+
+  /// 固定放大幾倍；自動是 null。
+  final double? fixed;
+}
+
+final interfaceSizeProvider =
+    NotifierProvider<InterfaceSizeSetting, InterfaceSize>(
+      InterfaceSizeSetting.new,
+    );
+
+class InterfaceSizeSetting extends EnumSetting<InterfaceSize> {
+  @override
+  String get key => 'appearance.interfaceSize';
+
+  @override
+  InterfaceSize get fallback => InterfaceSize.auto;
+
+  @override
+  List<InterfaceSize> get values => InterfaceSize.values;
+
+  @override
+  String encode(InterfaceSize value) => switch (value) {
+    InterfaceSize.auto => 'auto',
+    InterfaceSize.percent100 => '100',
+    InterfaceSize.percent110 => '110',
+    InterfaceSize.percent120 => '120',
+    InterfaceSize.percent130 => '130',
+    InterfaceSize.percent140 => '140',
+  };
+}
+
 /// 使用者拖出來的佇列面板寬度，重開 App 還在；null 是照視窗大小的預設。
 final queuePanelWidthProvider = NotifierProvider<QueuePanelWidth, double?>(
   QueuePanelWidth.new,

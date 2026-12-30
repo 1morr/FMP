@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/platform/form_factor.dart';
@@ -65,7 +66,8 @@ class _SettingsPageState extends State<SettingsPage> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final twoColumns =
-                  constraints.maxWidth >= SettingsSection.twoColumnWidth;
+                  constraints.maxWidth - InterfaceScale.slackOf(context) >=
+                  SettingsSection.twoColumnWidth;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

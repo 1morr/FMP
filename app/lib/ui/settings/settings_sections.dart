@@ -5,6 +5,7 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/appearance.dart';
 import 'package:fmp/app/theme/theme.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/ui/common/glass_menu.dart';
 import 'package:fmp/ui/settings/settings_controls.dart';
 import 'package:fmp/ui/settings/settings_previews.dart';
@@ -25,6 +26,12 @@ String languageName(AppLocale locale) => switch (locale) {
   AppLocale.zhCn => '简体中文',
   AppLocale.en => 'English',
 };
+
+String interfaceSizeLabel(Translations t, InterfaceSize size) =>
+    switch (size.fixed) {
+      null => t.settings.interfaceSizeAuto,
+      final fixed => '${(fixed * 100).round()}%',
+    };
 
 /// 設定「玻璃效果」的三個選項，由高到低（完整、輕量、關閉）。
 const glassChoices = [GlassTier.refract, GlassTier.standard, GlassTier.minimal];
@@ -100,7 +107,7 @@ class _MenuRow<T> extends StatelessWidget {
 
 // ---------------------------------------------------------------- 區塊
 
-/// 外觀：主題三張示意圖、語言。手機再加玻璃效果一列，選項的說明在選單裡。
+/// 外觀：主題三張示意圖、語言，電腦再加介面大小。手機再加玻璃效果一列，選項的說明在選單裡。
 class AppearanceSection extends ConsumerWidget {
   const AppearanceSection({
     super.key,
@@ -119,6 +126,7 @@ class AppearanceSection extends ConsumerWidget {
     final theme = ref.watch(themeModeProvider);
     final language = ref.watch(languageProvider);
     final glass = ref.watch(glassEffectProvider);
+    final interfaceSize = ref.watch(interfaceSizeProvider);
     return SettingsSection(
       title: t.settings.appearance,
       style: style,
@@ -168,6 +176,22 @@ class AppearanceSection extends ConsumerWidget {
                   .read(languageProvider.notifier)
                   .set(LanguageSetting.decodeChoice(choice)),
             ),
+            if (InterfaceScale.supported)
+              _MenuRow<InterfaceSize>(
+                style: style,
+                icon: phone ? FmpIcons.windowMaximize : null,
+                title: t.settings.interfaceSize,
+                value: interfaceSizeLabel(t, interfaceSize),
+                items: () => [
+                  for (final size in InterfaceSize.values)
+                    GlassMenuItem(
+                      value: size,
+                      label: interfaceSizeLabel(t, size),
+                      checked: size == interfaceSize,
+                    ),
+                ],
+                onChosen: ref.read(interfaceSizeProvider.notifier).set,
+              ),
             if (phone)
               _MenuRow<GlassTier>(
                 style: style,

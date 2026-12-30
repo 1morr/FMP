@@ -11,6 +11,7 @@ import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/track.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
@@ -24,7 +25,19 @@ import 'package:material_ui/material_ui.dart';
 ///     flutter build macos --profile -t integration_test/real_run/window_app.dart
 ///     FMP_PAGE=player "build/macos/Build/Products/Profile/FMP Dev.app/Contents/MacOS/FMP Dev"
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  final (:navigator, container: _) = await openWindowApp();
+  if (Platform.environment['FMP_PAGE'] == 'player') {
+    await WidgetsBinding.instance.endOfFrame;
+    if (navigator.mounted) unawaited(navigator.push(playerPath));
+  }
+}
+
+/// 開這個 App、放好假資料；[status] 是播放的狀態。別的實跑 App（`scale_*_app.dart`）
+/// 也從這裡開。
+Future<({Element navigator, ProviderContainer container})> openWindowApp({
+  PlaybackStatus status = PlaybackStatus.playing,
+}) async {
+  FmpBinding.ensureInitialized();
   final log = await Log.open(
     Directory.systemTemp.createTempSync('fmp_window_app_'),
     minimumLevel: LogLevel.info,
@@ -84,15 +97,12 @@ Future<void> main() async {
   playback.set(
     PlaybackState(
       track: tracks[5],
-      status: PlaybackStatus.playing,
+      status: status,
       position: const Duration(minutes: 1, seconds: 36),
       duration: tracks[5].duration,
     ),
   );
-  if (Platform.environment['FMP_PAGE'] == 'player') {
-    await WidgetsBinding.instance.endOfFrame;
-    if (navigator.mounted) unawaited(navigator.push(playerPath));
-  }
+  return (navigator: navigator, container: container);
 }
 
 /// 最裡面的 [Navigator] 底下的元件，拿得到路由與 provider。
@@ -202,6 +212,9 @@ Future<Uint8List> _cover(int i) async {
   return bytes!.buffer.asUint8List();
 }
 
+/// 畫面要求跳到哪裡過，依序記著。
+final seeks = <Duration>[];
+
 /// 狀態由情境直接換的播放：不碰音訊後端。
 class _FakePlayback extends Playback {
   @override
@@ -213,7 +226,7 @@ class _FakePlayback extends Playback {
   Future<void> playPause() async {}
 
   @override
-  Future<void> seek(Duration position) async {}
+  Future<void> seek(Duration position) async => seeks.add(position);
 
   @override
   void preloadNext(Track? track) {}
