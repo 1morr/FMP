@@ -262,6 +262,13 @@ void main() {
     },
   );
 
+  test('a playlist without songs says so', () async {
+    respond = {'1': () => page('', first: true)};
+    expect(await play(), (error: null, queued: 0));
+    expect(inQueue(), '');
+    expect(container.read(startingSourceProvider), isNull);
+  });
+
   test('when some are unavailable for another reason, it does not say '
       'membership would help', () async {
     respond = {

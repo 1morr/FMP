@@ -12,6 +12,7 @@ import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/ui/common/cover_hero.dart';
 import 'package:fmp/ui/common/equalizer.dart';
+import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/common/inert.dart';
 import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/motion.dart';
@@ -319,20 +320,25 @@ class _CoverShelfState extends ConsumerState<CoverShelf> {
                   scrollbars: false,
                   dragDevices: PointerDeviceKind.values.toSet(),
                 ),
-                child: SingleChildScrollView(
-                  controller: _scroll,
-                  scrollDirection: Axis.horizontal,
-                  padding: EdgeInsets.only(
-                    left: insets.left,
-                    right: mouse ? 0 : insets.right,
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: CoverShelf.gap,
-                    children: [
-                      for (var i = 0; i < widget.count; i++)
-                        widget.itemBuilder(context, i, size),
-                    ],
+                child: ClipRect(
+                  // 捲動區自己會貼著框裁掉焦點外框。
+                  clipper: const AroundRings(),
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    clipBehavior: Clip.none,
+                    scrollDirection: Axis.horizontal,
+                    padding: EdgeInsets.only(
+                      left: insets.left,
+                      right: mouse ? 0 : insets.right,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: CoverShelf.gap,
+                      children: [
+                        for (var i = 0; i < widget.count; i++)
+                          widget.itemBuilder(context, i, size),
+                      ],
+                    ),
                   ),
                 ),
               ),

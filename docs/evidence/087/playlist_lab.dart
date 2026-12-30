@@ -137,6 +137,10 @@ Future<Object> _command(Uri uri, ProviderContainer c) async {
         'page': lab.all((e) => e.widget is PlaylistView).isNotEmpty,
         'scroll': _scrolls().lastOrNull?.pixels,
         'glassSide': c.read(sideSeeThroughProvider),
+        'focus': _focusName(),
+        'card': FocusManager.instance.primaryFocus?.context
+                ?.findAncestorWidgetOfExactType<CoverCard>() !=
+            null,
         'scale': InterfaceScale.of(lab.all((e) => e.widget is AppShell).first),
       });
     case '/pause':
@@ -195,6 +199,16 @@ Future<Object> _command(Uri uri, ProviderContainer c) async {
   }
   await lab.settle();
   return 'ok';
+}
+
+/// 鍵盤選到的東西的提示文字；沒有是 null。
+String? _focusName() {
+  String? name;
+  FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+    if (e.widget case Tooltip(:final message?)) name = message;
+    return name == null && e.widget is! PlaylistView;
+  });
+  return name;
 }
 
 /// 看得到的頁面的直向捲動區，最上面那頁在最後。

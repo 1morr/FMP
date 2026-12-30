@@ -49,9 +49,10 @@ void playPlaylist(
   );
 }
 
-/// 讀不到歌單的原因，一句話；[source] 是音源名稱。
-String playlistErrorReason(Translations t, AppError error, String source) =>
+/// 播不了歌單的原因，一句話；[error] 是 null 時是沒有歌，[source] 是音源名稱。
+String playlistErrorReason(Translations t, AppError? error, String source) =>
     switch (error) {
+      null => t.playlist.empty,
       NetworkError() => t.search.error.network,
       RateLimited() => t.search.error.rateLimited(source: source),
       Unavailable(reason: UnavailableReason.membershipRequired) =>

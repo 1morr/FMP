@@ -107,7 +107,7 @@ class TrackRow extends ConsumerStatefulWidget {
   /// 列寬到多少作者才自己一欄。
   final double authorColumnFrom;
 
-  /// 現在聽不到的（[Track.access]）字變淡，時長旁寫原因。
+  /// 現在聽不到的（[Track.access]）在作者後面標原因；音源不給聽的，歌名也用次要字色。
   final bool showAccess;
 
   @override
@@ -212,6 +212,7 @@ class _TrackRowState extends ConsumerState<TrackRow> {
       letterSpacing: 0,
       color: colors.label2,
     ).tabular;
+    final locked = widget.showAccess && now == null ? track.access : null;
     final title = Text(
       track.title,
       maxLines: wide || !_twoLinesFit(context, touch: touch)
@@ -227,7 +228,7 @@ class _TrackRowState extends ConsumerState<TrackRow> {
             : touch
             ? FontWeight.w400
             : FontWeight.w500,
-        color: colors.label,
+        color: locked == TrackAccess.unavailable ? colors.label2 : colors.label,
       ),
     );
     final author = Row(
@@ -250,11 +251,12 @@ class _TrackRowState extends ConsumerState<TrackRow> {
           const SizedBox(width: FmpSpace.s2),
           PartBadge(count: track.partCount!),
         ],
+        if (locked != null) ...[
+          const SizedBox(width: FmpSpace.s2),
+          AccessBadge(locked),
+        ],
       ],
     );
-    final locked = widget.showAccess && now == null ? track.access : null;
-    Widget faded(Widget child) =>
-        locked == null ? child : Opacity(opacity: .38, child: child);
     return Row(
       children: [
         if (widget.rank case final rank?)
@@ -266,36 +268,25 @@ class _TrackRowState extends ConsumerState<TrackRow> {
               style: small.copyWith(fontSize: 13, color: colors.label3),
             ),
           ),
-        faded(_cover(context, now, touch: touch)),
+        _cover(context, now, touch: touch),
         const SizedBox(width: FmpSpace.s3),
         if (wide) ...[
-          Expanded(flex: 5, child: faded(title)),
+          Expanded(flex: 5, child: title),
           const SizedBox(width: FmpSpace.s6),
-          Expanded(flex: 3, child: faded(author)),
+          Expanded(flex: 3, child: author),
         ] else
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                faded(title),
+                title,
                 const SizedBox(height: FmpSpace.half),
-                faded(author),
+                author,
               ],
             ),
           ),
         const SizedBox(width: FmpSpace.s3),
-        if (wide && widget.showAccess) ...[
-          // 每一列都留這一格，作者那一欄才對得齊。
-          SizedBox(
-            width: MediaQuery.textScalerOf(context).scale(_AccessLabel.width),
-            child: locked == null ? null : _AccessLabel(locked),
-          ),
-          const SizedBox(width: FmpSpace.s2),
-        ] else if (locked != null) ...[
-          _AccessLabel(locked),
-          const SizedBox(width: FmpSpace.s2),
-        ],
         _trailing(context, small, wide: wide, touch: touch),
       ],
     );
@@ -397,38 +388,6 @@ class _TrackRowState extends ConsumerState<TrackRow> {
           if (swap)
             Row(mainAxisSize: MainAxisSize.min, children: widget.actions),
         ],
-      ),
-    );
-  }
-}
-
-/// 時長旁的「會員」「付費」「聽不到」；不跟著變淡。
-class _AccessLabel extends StatelessWidget {
-  const _AccessLabel(this.access);
-
-  /// 寬版留給它的寬，放得下最長的英文「Unavailable」。
-  static const width = 68.0;
-
-  final TrackAccess access;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.t.playlist.access;
-    final (text, label) = switch (access) {
-      TrackAccess.membership => (t.membership, t.membershipLabel),
-      TrackAccess.purchase => (t.purchase, t.purchaseLabel),
-      TrackAccess.unavailable => (t.unavailable, t.unavailableLabel),
-    };
-    return Text(
-      text,
-      semanticsLabel: label,
-      maxLines: 1,
-      textAlign: TextAlign.end,
-      style: TextStyle(
-        fontSize: 12,
-        height: 16 / 12,
-        letterSpacing: 0,
-        color: context.fmpColors.label2,
       ),
     );
   }

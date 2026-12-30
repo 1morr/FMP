@@ -282,6 +282,50 @@ void main() {
       },
     );
 
+    test('the last one read cannot be played: waits for the next page and goes '
+        'on', () async {
+      final fill = queue().playSource('L')..start([track('gone1')]);
+      await settle();
+      expect(playing(), 'gone1');
+      expect(failure()!.outcome, FailureOutcome.waitingForMore);
+      fill.add(list('bc'));
+      await settle();
+      expect(playing(), 'b');
+      expect(container.read(playbackProvider)!.status, PlaybackStatus.playing);
+    });
+
+    test('waiting after a failure, three in a row still stop', () async {
+      final fill = queue().playSource('L')..start([track('gone1')]);
+      await settle();
+      fill.add([track('gone2')]);
+      await settle();
+      fill.add([track('gone3')]);
+      await settle();
+      expect(failure()!.outcome, FailureOutcome.stopped);
+      fill.add(list('d'));
+      await settle();
+      expect(playing(), 'gone3');
+      expect(container.read(playbackProvider)!.status, PlaybackStatus.failed);
+    });
+
+    test('waiting after a failure, a song pressed meanwhile is left alone, '
+        'and nothing more means it stays', () async {
+      final fill = queue().playSource('L')..start([track('gone1')]);
+      await settle();
+      await queue().playTemporarily(track('t'));
+      await settle();
+      fill.add(list('b'));
+      await settle();
+      expect(playing(), 't');
+
+      final other = queue().playSource('M')..start([track('gone1')]);
+      await settle();
+      other.finish();
+      await settle();
+      expect(playing(), 'gone1');
+      expect(container.read(playbackProvider)!.status, PlaybackStatus.failed);
+    });
+
     test('another list that cannot be read leaves this one going', () async {
       final fill = queue().playSource('L')..start(list('ab'));
       await settle();

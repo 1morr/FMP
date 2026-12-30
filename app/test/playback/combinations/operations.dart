@@ -340,14 +340,20 @@ final listOperations = [
   }),
 ];
 
-/// 播完讀到的最後一首、還在等後面的：讀到了就自己接著播，讀不到而列表循環就繞回去。
+/// 讀到的最後一首播完或播不了、還在等後面的：讀到了就自己接著播，讀不到而列表循環就
+/// 繞回去。
 void _goesOnAfterEnd(World w, {required bool more}) {
   final queue = w.queue;
+  final waits = switch (w.status) {
+    PlaybackStatus.completed => queue.repeat != Repeat.one,
+    PlaybackStatus.failed =>
+      w.failure?.outcome == FailureOutcome.waitingForMore,
+    _ => false,
+  };
   if ((_fills[w]?.live ?? false) &&
-      w.status == PlaybackStatus.completed &&
+      waits &&
       w.temporary == null &&
       queue.currentIndex == queue.entries.length - 1 &&
-      queue.repeat != Repeat.one &&
       (more || queue.repeat == Repeat.all)) {
     w.wants = true;
   }

@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
@@ -205,8 +206,8 @@ class PlaylistRoundButton extends StatelessWidget {
   }
 }
 
-/// 「在歌單裡找」：平常是一顆圓鈕，點了展開成欄位；清空又離開就收回去。[wide] 是
-/// 手機放在清單上面、撐滿一列的樣子，一直開著。
+/// 「在歌單裡找」：平常是一顆圓鈕，按了才展開成欄位；清空又離開就收回去。在欄位裡按
+/// Esc 是清空並離開。[wide] 是手機放在清單上面、撐滿一列的樣子，一直開著。
 class PlaylistFindField extends StatefulWidget {
   const PlaylistFindField({
     super.key,
@@ -215,6 +216,7 @@ class PlaylistFindField extends StatefulWidget {
     required this.clearLabel,
     this.wide = false,
     this.focusNode,
+    this.onLeave,
   });
 
   final TextEditingController controller;
@@ -222,6 +224,9 @@ class PlaylistFindField extends StatefulWidget {
   final String clearLabel;
   final bool wide;
   final FocusNode? focusNode;
+
+  /// [wide] 時按了 Esc：由外面收掉、決定焦點去哪。
+  final VoidCallback? onLeave;
 
   static const openWidth = 180.0;
 
@@ -232,6 +237,16 @@ class PlaylistFindField extends StatefulWidget {
 class _PlaylistFindFieldState extends State<PlaylistFindField> {
   late final _own = widget.focusNode == null ? FocusNode() : null;
   FocusNode get _focus => widget.focusNode ?? _own!;
+
+  /// 按開了；焦點離開就不算。
+  bool _opened = false;
+
+  /// 收著時的圓鈕。
+  final _button = FocusNode(
+    debugLabel: 'find button',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
 
   @override
   void initState() {
@@ -245,10 +260,28 @@ class _PlaylistFindFieldState extends State<PlaylistFindField> {
     _focus.removeListener(_changed);
     widget.controller.removeListener(_changed);
     _own?.dispose();
+    _button.dispose();
     super.dispose();
   }
 
-  void _changed() => setState(() {});
+  void _changed() => setState(() {
+    if (!_focus.hasFocus) _opened = false;
+  });
+
+  void _open() {
+    setState(() => _opened = true);
+    _focus.requestFocus();
+  }
+
+  void _leave() {
+    widget.controller.clear();
+    if (widget.onLeave case final leave?) return leave();
+    _focus.unfocus();
+    // 收回成圓鈕之後焦點停在它上面，Tab 從這裡接著走。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _button.traversalDescendants.firstOrNull?.requestFocus();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -256,7 +289,10 @@ class _PlaylistFindFieldState extends State<PlaylistFindField> {
     final touch = FormFactor.of(context).density == Density.touch;
     final size = PlaylistRoundButton.sizeOf(touch: touch);
     final open =
-        widget.wide || _focus.hasFocus || widget.controller.text.isNotEmpty;
+        widget.wide ||
+        _opened ||
+        _focus.hasFocus ||
+        widget.controller.text.isNotEmpty;
     final field = TextField(
       controller: widget.controller,
       focusNode: _focus,
@@ -273,7 +309,13 @@ class _PlaylistFindFieldState extends State<PlaylistFindField> {
         hintStyle: TextStyle(fontSize: touch ? 16 : 13, color: colors.label2),
       ),
     );
-    return AnimatedContainer(
+    final glyph = SizedBox.square(
+      dimension: size,
+      child: Center(
+        child: FmpIcon(FmpIcons.search, size: 18, color: colors.label),
+      ),
+    );
+    final bar = AnimatedContainer(
       duration: FmpMotion.reduced(context) ? Duration.zero : FmpMotion.mid,
       curve: FmpMotion.morphCurve,
       width: widget.wide
@@ -282,40 +324,33 @@ class _PlaylistFindFieldState extends State<PlaylistFindField> {
           ? PlaylistFindField.openWidth
           : size,
       height: size,
-      clipBehavior: Clip.antiAlias,
+      // 收著時不裁，焦點外框在圓鈕外面。
+      clipBehavior: open ? Clip.antiAlias : Clip.none,
       decoration: BoxDecoration(
         color: widget.wide ? colors.fill : _onField(context),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Stack(
         children: [
-          Positioned.fill(
-            left: size - FmpSpace.s1,
-            right: widget.controller.text.isEmpty ? FmpSpace.s2 : size,
-            // 收著時也選得到：鍵盤走到它就展開。
-            child: Opacity(opacity: open ? 1 : 0, child: field),
-          ),
-          IgnorePointer(
-            ignoring: open,
-            child: Tooltip(
-              message: widget.hint,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                excludeFromSemantics: true,
-                onTap: _focus.requestFocus,
-                child: SizedBox.square(
-                  dimension: size,
-                  child: Center(
-                    child: FmpIcon(
-                      FmpIcons.search,
-                      size: 18,
-                      color: colors.label,
-                    ),
-                  ),
-                ),
+          if (open) ...[
+            Positioned.fill(
+              left: size - FmpSpace.s1,
+              right: widget.controller.text.isEmpty ? FmpSpace.s2 : size,
+              child: field,
+            ),
+            IgnorePointer(child: glyph),
+          ] else
+            Focus.withExternalFocusNode(
+              focusNode: _button,
+              includeSemantics: false,
+              child: ShellButton(
+                onTap: _open,
+                tooltip: widget.hint,
+                label: widget.hint,
+                focusRadius: 999,
+                builder: (_, _) => glyph,
               ),
             ),
-          ),
           if (widget.controller.text.isNotEmpty)
             Positioned(
               right: 0,
@@ -332,6 +367,13 @@ class _PlaylistFindFieldState extends State<PlaylistFindField> {
             ),
         ],
       ),
+    );
+    return CallbackShortcuts(
+      bindings: {
+        // 焦點在欄位或清除鈕上。
+        if (open) const SingleActivator(LogicalKeyboardKey.escape): _leave,
+      },
+      child: bar,
     );
   }
 }

@@ -12,13 +12,14 @@
 | 登入了網易雲之後：兩個音源交錯；標題點進去看全部 | `acts.txt`、`wide.jpg`、`live.txt`；`playlist_page_test` | 過 |
 | 封面移到標頭；名稱、音源、幾首；播放全部、隨機播放、單擊臨時播放 | `acts.txt`、`transition.jpg` | 過 |
 | 「305 首，45 首現在聽不到」，不無聲少掉；只有一兩種原因時分開寫 | `acts.txt`：標 305，260 首進佇列；`playlist_page_test` | 過 |
-| 現在聽不到的：字變淡、時長旁寫「會員」「付費」「聽不到」；整份播跳過，單擊照舊；整張都是時標頭寫原因、播放鈕停用 | `acts.txt`、`members.jpg`；`play_remote_playlist_test`、`playlist_page_test` | 過 |
+| 現在聽不到的：作者後面標「需會員」（金底）、「需付費」（外框），音源不給聽的寫「聽不到」、歌名也用次要字色；整份播跳過，單擊照舊；整張都是時標頭寫原因、播放鈕停用 | `acts.txt`、`members.jpg`；`play_remote_playlist_test`、`playlist_page_test` | 過 |
 | 介面放大：跟著視窗與固定 120% | `scaled.jpg` | 過 |
 | 真的音源開一張、播出聲 | `live.txt`（截圖看得出地區，不放） | YouTube 過。網易雲沒登入時還沒出過聲：前三張推薦歌單（59、96、200 首）讀到的每一首都播不了，標頭照實寫，不再去問播放網址 |
 | 性能 | `perf.txt` | 九項都 ok |
 | 沒有網路：那一排與開過的歌單還在；沒存過的歌單說「沒有網路」，重試讀得到 | `acts.txt`、`states.jpg` | 過 |
 | 兩個音源都沒抓到過：整排不出現 | `playlist_page_test`、`remote_playlists_test` | 過 |
 | 返回時首頁停在原位 | `acts.txt` 的 `motion` | 過 |
+| 鍵盤：Tab 走得過找歌、到得了返回鈕；欄位裡 Esc 先清空並離開，再按才返回；封面卡的外框完整 | `acts.txt` 的 `keyboard`、`keyboard.jpg`；`playlist_page_test`（也看語意樹：找歌是按鈕） | 過 |
 | 減少動態效果時直接換 | `playlist_page_test` | 過 |
 | 讀的途中離開頁面：繼續讀；清空：不會回來 | `acts.txt`：離開後 198 首變 396 首，清空後是 0 | 過 |
 | 切到 B 站這一排不出現 | 首頁還沒有音源切換（票 086）；B 站沒有宣告這個能力 | 等 086 |
@@ -29,14 +30,15 @@
 
 - 第一頁讀到就播，後面的讀到就接在同一份的最後一首後面；使用者自己加到佇列最後的歌留在更後面。
 - 隨機：在第一頁裡隨機挑一首開始；之後讀到的每一首各自插進還沒播的隨機位置，讀完等於整張一起打亂，`queue_fill_test` 用 7,000 次確認每一首出現在每個位置的機會一樣。代價：第一首一定是第一頁的（網易雲前 200 首、YouTube 前 100 首）。開過、存著的歌單一次到位，沒有這個限制。
-- 播完第一頁還在讀：等它，讀到就接著播。
+- 讀到的最後一首播完或播不了，後面還在讀：等它，讀到就接著播。
 - 還沒讀到第一頁時，按了別的歌、上一首、下一首、暫停、繼續、清空、換一張，就不播了。讀的途中清空佇列或換一張，就不再接。
 - 讀到一半失敗：提示「只加入了前 N 首」，不自己重試。關掉 App：佇列留著已經讀到的，不接著讀。
 - 沒有動 `playback.dart`；改的是 `domain/queue.dart` 與 `queue_controller.dart`。票 084 的組合測試加了六個操作：播放全部、隨機播放整張、第一頁都要會員、下一頁也都要會員、下一頁讀到了、後面讀不到。
-- 現在聽不到的（[plugin-interface.md](plugin-interface.md)〈現在聽不到的歌〉）不放進佇列；第一頁都是時接著往下找，找到能播的才開始。
+- 現在聽不到的（[plugin-interface.md](plugin-interface.md)〈現在聽不到的歌〉）不放進佇列；第一頁都是時接著往下找，找到能播的才開始。沒有歌的歌單從卡片按播放，提示「這張歌單沒有歌。」
 
 ### 和樣稿不同的
 
+- 「聽不到」的列：`DESIGN.md` 沒有寫音源不給聽的，用次要字色，不加底色。
 - 找歌展開是 180 寬（樣稿 160），「在歌單裡找」才放得下。
 - 標頭離頂 74（樣稿 76），間距都用 `FmpSpace`。
 - 卡片的播放鈕離邊 8（樣稿 10）。
@@ -54,7 +56,7 @@
 在 `app/`：
 
 1. `flutter build macos --profile -t ../docs/evidence/087/playlist_lab.dart --dart-define=FMP_SCRATCH_DATA=fmp-087-lab`
-2. `dart run tool/device_lock.dart -- python3 -B ../docs/evidence/087/acts.py <App> <輸出目錄> <段>`，段是 `walk`、`states`、`motion`、`looks`、`signed_out`。
+2. `dart run tool/device_lock.dart -- python3 -B ../docs/evidence/087/acts.py <App> <輸出目錄> <段>`，段是 `walk`、`states`、`motion`、`looks`、`keyboard`、`signed_out`。
 3. 手機：`dart run tool/real_run.dart -d ios --fake integration_test/real_run/playlist_run.dart`；不加 `--fake` 是真的音源，省著跑。沒登入，所以現在只會開 YouTube 的；`phone.jpg` 和 `live.txt` 裡網易雲的部分是改之前跑的。
 
 ## 第一段：插件與資料

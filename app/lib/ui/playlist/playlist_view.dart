@@ -124,6 +124,10 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
   final _scroll = ScrollController();
   final _query = TextEditingController();
   final _findFocus = FocusNode(debugLabel: 'find in playlist');
+  final _pageFocus = FocusNode(
+    debugLabel: 'playlist page',
+    skipTraversal: true,
+  );
   final _scrolled = ValueNotifier(false);
   late final _side = ref.read(sideSeeThroughProvider.notifier);
 
@@ -180,6 +184,7 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
     _scroll.dispose();
     _query.dispose();
     _findFocus.dispose();
+    _pageFocus.dispose();
     _scrolled.dispose();
     _arrival.dispose();
     _list.dispose();
@@ -393,8 +398,8 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): _back},
       // 剛打開還沒選到任何東西時，Esc 也要返回。
       child: Focus(
+        focusNode: _pageFocus,
         autofocus: true,
-        skipTraversal: true,
         includeSemantics: false,
         child: ColoredBox(
           color: context.fmpColors.bg,
@@ -690,6 +695,10 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
                 wide: true,
                 controller: _query,
                 focusNode: _findFocus,
+                onLeave: () {
+                  setState(() => _finding = false);
+                  _pageFocus.requestFocus();
+                },
                 hint: context.t.playlist.find,
                 clearLabel: context.t.playlist.clearFind,
               ),

@@ -124,6 +124,9 @@ enum FailureOutcome {
   /// 臨時播放的曲目播不了，回到佇列原本那首。
   returnedToQueue,
 
+  /// 整份播讀到的最後一首，後面還在讀：先停在這首，讀到就跳過去。
+  waitingForMore,
+
   /// 連續 [maxConsecutiveFailures] 首播不了，停在這首。
   stopped,
 
@@ -189,7 +192,8 @@ final skipAvailableProvider = Provider<({bool previous, bool next})>((ref) {
 ///
 /// 一首播不了（[Playback] 已重新解析過一次）就跳下一首，臨時曲目回到佇列；
 /// 連續 [maxConsecutiveFailures] 首播不了、沒有下一首、或音源要求驗證、
-/// 整個播不了時停在那首。處理結果放 [playbackFailureProvider]。
+/// 整個播不了時停在那首；整份播的後面還在讀時算有下一首，等讀到。處理結果放
+/// [playbackFailureProvider]。
 ///
 /// 下一首會播哪首（[_upcoming]）一變就告訴 [Playback.preloadNext]，由它預載。
 class QueueController extends Notifier<Queue> {
@@ -202,7 +206,7 @@ class QueueController extends Notifier<Queue> {
   /// 按了播、還沒開始的；真的開始才取代 [_fill]，讀不到時原本那份照樣接完。
   QueueFill? _starting;
 
-  /// 播到讀到的最後一首了，後面還在讀：讀到就接著播。
+  /// 讀到的最後一首播完或播不了，後面還在讀：讀到就接著播。
   bool _awaitingMore = false;
 
   @override
@@ -368,12 +372,17 @@ class QueueController extends Notifier<Queue> {
     _continueAwaited();
   }
 
-  /// 播完了在等後面的歌，而且使用者沒有再動過：接著播。
+  /// 目前那首是這一份讀到的最後一首，後面還在讀。
+  bool get _moreToCome =>
+      _fill != null && state.currentIndex == state.entries.length - 1;
+
+  /// 播完（或播不了）在等後面的歌，而且使用者沒有再動過：接著播。
   void _continueAwaited() {
     if (!_awaitingMore) return;
     _awaitingMore = false;
     final playback = ref.read(playbackProvider);
-    if (playback?.status == PlaybackStatus.completed &&
+    if ((playback?.status == PlaybackStatus.completed ||
+            playback?.status == PlaybackStatus.failed) &&
         playback?.track == state.current?.track &&
         _temporary == null) {
       unawaited(_advance());
@@ -575,19 +584,22 @@ class QueueController extends Notifier<Queue> {
       outcome = state.current == null
           ? FailureOutcome.stayed
           : FailureOutcome.returnedToQueue;
+    } else if (failed.track == state.current?.track && _moreToCome) {
+      outcome = FailureOutcome.waitingForMore;
     } else if (failed.track == state.current?.track && state.hasNext) {
       outcome = FailureOutcome.skipped;
     } else {
       outcome = FailureOutcome.stayed;
     }
-    if (outcome != FailureOutcome.skipped &&
-        outcome != FailureOutcome.returnedToQueue) {
+    if (outcome == FailureOutcome.stopped || outcome == FailureOutcome.stayed) {
       _failures = 0;
     }
     ref
         .read(playbackFailureProvider.notifier)
         .set(PlaybackFailure(failed, outcome, streak: streak));
     switch (outcome) {
+      case FailureOutcome.waitingForMore:
+        _awaitingMore = true;
       case FailureOutcome.skipped:
         unawaited(Future.microtask(_advance));
       case FailureOutcome.returnedToQueue:
@@ -606,7 +618,7 @@ class QueueController extends Notifier<Queue> {
       return _endTemporary();
     }
     if (state.repeat == Repeat.one) return _playCurrent();
-    if (_fill != null && state.currentIndex == state.entries.length - 1) {
+    if (_moreToCome) {
       _awaitingMore = true;
       return Future.value();
     }

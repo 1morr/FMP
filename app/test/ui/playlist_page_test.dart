@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/app.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
+import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/charts/charts.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
@@ -21,6 +22,7 @@ import 'package:fmp/remote_playlists/remote_playlists.dart';
 import 'package:fmp/ui/common/cover_hero.dart';
 import 'package:fmp/ui/common/cover_shelf.dart';
 import 'package:fmp/ui/common/equalizer.dart';
+import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/common/track_row.dart';
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/playlist/playlist_header.dart';
@@ -229,6 +231,38 @@ void main() {
       expect(opacity(), 0);
     });
 
+    testMac('the focus ring around a card is not cut off', (tester) async {
+      await start(tester, desktop);
+      final card = tester.renderObject<RenderBox>(find.byType(CoverCard).first);
+      final ring = (Offset.zero & card.size).inflate(
+        FocusRing.offset + FocusRing.width,
+      );
+      RenderObject child = card;
+      for (var at = card.parent; at != null; child = at, at = at.parent) {
+        final clip = at.describeApproximatePaintClip(child);
+        if (clip == null) continue;
+        final seen = MatrixUtils.transformRect(card.getTransformTo(at), ring);
+        expect(clip.top, lessThanOrEqualTo(seen.top), reason: '$at');
+        expect(clip.bottom, greaterThanOrEqualTo(seen.bottom), reason: '$at');
+      }
+    });
+
+    testMac('playing one without songs says so', (tester) async {
+      await start(tester, desktop);
+      _FakePlay.failure = (error: null, queued: 0);
+      addTearDown(() => _FakePlay.failure = null);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer();
+      final card = find.byType(CoverCard).first;
+      await mouse.moveTo(tester.getCenter(card));
+      await _settle(tester);
+      await tester.tap(
+        find.descendant(of: card, matching: find.byTooltip('播放')),
+      );
+      await _settle(tester);
+      expect(find.text('播不了「Playlist 0」。這張歌單沒有歌。'), findsOneWidget);
+    });
+
     testWidgets('on a phone there is no play button', (tester) async {
       await start(tester, phone);
       await tester.tapAt(
@@ -396,22 +430,23 @@ void main() {
       expect(find.text('53 首，7 首現在聽不到'), findsOneWidget);
       final row = find.widgetWithText(TrackRow, 'Song 000');
       expect(
-        find.descendant(of: row, matching: find.text('會員')),
+        find.descendant(of: row, matching: find.text('需會員')),
         findsOneWidget,
       );
       expect(find.bySemanticsLabel(RegExp('要會員才聽得到')), findsWidgets);
-      double opacity(String title) => tester
-          .widgetList<Opacity>(
-            find.ancestor(of: find.text(title), matching: find.byType(Opacity)),
-          )
-          .fold(1, (all, o) => all * o.opacity);
-      expect(opacity('Song 000'), closeTo(.38, .001));
-      // 寫了「會員」的列，作者和別列在同一條線上。
+      // 標在作者後面，歌名和別列一樣深、一樣寬。
+      expect(
+        tester
+            .getTopLeft(find.descendant(of: row, matching: find.text('需會員')))
+            .dx,
+        greaterThan(tester.getTopRight(find.text('Artist 9').first).dx),
+      );
       expect(
         tester.getTopLeft(find.text('Artist 9').first).dx,
         tester.getTopLeft(find.text('Artist 5').first).dx,
       );
-      expect(opacity('Song 004'), 1);
+      Text title(String text) => tester.widget<Text>(find.text(text));
+      expect(title('Song 000').style, title('Song 004').style);
       await tester.tap(find.text('Song 000'));
       await _settle(tester);
       expect(temporary, ['0']);
@@ -442,6 +477,132 @@ void main() {
       await tester.tap(find.text('播放全部'));
       await tester.tap(find.text('隨機播放'));
       expect(played, isEmpty);
+    });
+
+    testWidgets('on a phone a badge does not take room from the title', (
+      tester,
+    ) async {
+      Track named(int i, TrackAccess? access) => Track(
+        ref: TrackRef(pluginId: 'one', trackId: '$i'),
+        title: 'A title long enough to need more than one line on a phone $i',
+        author: 'Artist $i',
+        duration: const Duration(minutes: 3),
+        access: access,
+      );
+      await start(
+        tester,
+        phone,
+        state: RemotePlaylistState(
+          playlist: playlist(0, count: 4),
+          tracks: [
+            named(0, null),
+            for (final (i, access) in TrackAccess.values.indexed)
+              named(i + 1, access),
+          ],
+          atEnd: true,
+        ),
+      );
+      await open(tester);
+      double width(int i) =>
+          tester.getSize(find.textContaining('on a phone $i')).width;
+      expect([width(1), width(2), width(3)], everyElement(width(0)));
+      for (final text in ['需會員', '需付費', '聽不到']) {
+        expect(find.text(text), findsOneWidget);
+      }
+      final colors = tester.element(find.byType(PlaylistView)).fmpColors;
+      Color? ink(int i) => tester
+          .widget<Text>(find.textContaining('on a phone $i'))
+          .style!
+          .color;
+      expect(
+        [ink(1), ink(2), ink(3)],
+        [colors.label, colors.label, colors.label2],
+      );
+    });
+
+    test('badges and dimmed titles have a contrast of 4.5', () {
+      for (final brightness in Brightness.values) {
+        final c = FmpColors.of(brightness);
+        for (final on in [c.bg, c.cellHover]) {
+          expect(_contrast(c.label2, on), greaterThanOrEqualTo(4.5));
+          expect(_contrast(c.paid, on), greaterThanOrEqualTo(4.5));
+        }
+        expect(_contrast(c.memberInk, c.member), greaterThanOrEqualTo(4.5));
+      }
+    });
+
+    testMac('Tab goes through the header and on to the back button', (
+      tester,
+    ) async {
+      await start(tester, desktop);
+      await open(tester);
+      final seen = <String>[];
+      for (var i = 0; i < 14; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await _settle(tester);
+        final at = FocusManager.instance.primaryFocus!.context!;
+        String? tip;
+        at.visitAncestorElements((e) {
+          if (e.widget case Tooltip(:final message?)) tip = message;
+          return tip == null && e.widget is! PlaylistView;
+        });
+        if (tip != null) seen.add(tip!);
+        if (tip == '返回') break;
+      }
+      expect(seen, containsAllInOrder(['在歌單裡找', '排序：歌單的順序', '返回']));
+      expect(seen.where((s) => s == '在歌單裡找'), hasLength(1));
+    });
+
+    testMac('finding is a button that opens a field; Escape clears it and '
+        'leaves it, then goes back', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await start(tester, desktop);
+      await open(tester);
+      expect(_findField, findsNothing);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('在歌單裡找')),
+        isSemantics(
+          label: '在歌單裡找',
+          isButton: true,
+          hasTapAction: true,
+          isFocusable: true,
+        ),
+      );
+      await tester.tap(find.byTooltip('在歌單裡找'));
+      await _settle(tester);
+      expect(tester.widget<TextField>(_findField).focusNode!.hasFocus, isTrue);
+      await tester.enterText(_findField, 'song 04');
+      await _settle(tester);
+      expect(shown(tester), hasLength(10));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _settle(tester);
+      expect(find.byType(PlaylistView), findsOneWidget);
+      expect(_findField, findsNothing);
+      expect(shown(tester).first, 'Song 000');
+      // 在清除鈕上也一樣。
+      await tester.tap(find.byTooltip('在歌單裡找'));
+      await _settle(tester);
+      await tester.enterText(_findField, 'song 04');
+      await _settle(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await _settle(tester);
+      expect(tester.widget<TextField>(_findField).focusNode!.hasFocus, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _settle(tester);
+      expect(find.byType(PlaylistView), findsOneWidget);
+      expect(_findField, findsNothing);
+      // 焦點留在圓鈕上，Enter 再打開。
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await _settle(tester);
+      expect(_findField, findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _settle(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _settle(tester);
+      expect(find.byType(PlaylistView), findsNothing);
+      semantics.dispose();
     });
 
     for (final (name, access, missing, text) in [
@@ -534,6 +695,8 @@ void main() {
     testMac('finding a song reads the rest and filters', (tester) async {
       await start(tester, desktop, state: read(100, total: 300, atEnd: false));
       await open(tester);
+      await tester.tap(find.byTooltip('在歌單裡找'));
+      await _settle(tester);
       await tester.enterText(_findField, 'song 04');
       await _settle(tester);
       expect(reader.readsAll, 1);
@@ -784,14 +947,24 @@ class _FakePlay extends PlayRemotePlaylist {
 
   final List<String> played;
 
+  /// 下一次的結果；null 是播了。
+  static PlaylistPlayFailure? failure;
+
   @override
   Future<PlaylistPlayFailure?> call(
     RemotePlaylistRef playlist, {
     bool shuffle = false,
   }) async {
     played.add('${playlist.playlistId}${shuffle ? ' shuffled' : ''}');
-    return null;
+    return failure;
   }
+}
+
+/// WCAG 的對比；[ink] 半透明時先疊在 [on] 上。
+double _contrast(Color ink, Color on) {
+  final a = Color.alphaBlend(ink, on).computeLuminance() + .05;
+  final b = on.computeLuminance() + .05;
+  return a > b ? a / b : b / a;
 }
 
 class _SilentPlayback extends Playback {

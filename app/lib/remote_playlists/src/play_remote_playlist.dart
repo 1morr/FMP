@@ -7,8 +7,9 @@ import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/remote_playlists/src/remote_playlist_reader.dart';
 
-/// 整份播沒有做完：`error` 是原因，`queued` 首已經在佇列裡（0 是一首都沒有）。
-typedef PlaylistPlayFailure = ({AppError error, int queued});
+/// 整份播沒有做完：`error` 是原因，null 是歌單裡沒有歌；`queued` 首已經在佇列裡（0 是
+/// 一首都沒有）。
+typedef PlaylistPlayFailure = ({AppError? error, int queued});
 
 final playRemotePlaylistProvider = Provider<PlayRemotePlaylist>(
   PlayRemotePlaylist.new,
@@ -82,8 +83,9 @@ class PlayRemotePlaylist {
       return switch (state.error) {
         // 整份都在手上，失敗的只是過期重讀。
         final error? when !state.atEnd => (error: error, queued: queued),
+        _ when seen == 0 => (error: null, queued: 0),
         // 整張現在都聽不到；全是要付錢的才說會員有用。
-        _ when seen > 0 && queued == 0 => (
+        _ when queued == 0 => (
           error: Unavailable(
             state.tracks.any((t) => t.access == TrackAccess.unavailable)
                 ? UnavailableReason.other

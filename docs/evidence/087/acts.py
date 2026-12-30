@@ -2,7 +2,7 @@
 
 在 app/ 裡：dart run tool/device_lock.dart -- python3 -B ../docs/evidence/087/acts.py <App> <輸出目錄> <段>
 段：walk（操作）、looks（四種大小、深淺色）、states（載入中、沒網路、空的）、motion（轉場途中）、
-signed_out（沒登入的首頁）。別段都假裝登入了網易雲，推薦才有它的歌單可以開。
+signed_out（沒登入的首頁）、keyboard（Tab 與 Esc）。別段都假裝登入了網易雲，推薦才有它的歌單可以開。
 每段不到兩分鐘；到時間就把自己開的 App 停掉。
 """
 import json, os, signal, subprocess, sys, time, urllib.parse, urllib.request
@@ -158,6 +158,42 @@ def walk():
     check('offline: a saved playlist opens whole', True)
 
 
+def keyboard():
+    start()
+    home()
+    for _ in range(20):
+        call('key', k='tab')
+        if state()['card']:
+            break
+    check('Tab reaches a card', state()['card'])
+    shot('ring')
+    call('go', p='/playlist/netease/7000')
+    until(lambda: has('305 首'), 'the playlist')
+    time.sleep(1)
+    seen = []
+    for _ in range(16):
+        call('key', k='tab')
+        seen.append(state()['focus'])
+        if seen[-1] == '返回':
+            break
+    check('Tab goes past the find button to the back button',
+          seen[-1] == '返回' and seen.count('在歌單裡找') == 1, seen)
+    call('go', p='/home')
+    time.sleep(.5)
+    call('go', p='/playlist/netease/7000')
+    time.sleep(1)
+    while state()['focus'] != '在歌單裡找':
+        call('key', k='tab')
+    call('key', k='enter')
+    time.sleep(.5)
+    shot('find-open')
+    call('key', k='esc')
+    check('Escape in the field stays on the page', state()['page'] and state()['focus'] == '在歌單裡找', state()['focus'])
+    call('key', k='esc')
+    until(lambda: not state()['page'], 'back home')
+    check('Escape again goes back', True)
+
+
 def signed_out():
     start()
     home()
@@ -256,13 +292,13 @@ def states():
     check('retry while still offline says so again', has('沒有網路'))
     call('down', v=0)
     tap(find('重試'))
-    until(lambda: has('98 首'), 'back online')
+    until(lambda: any(t[0].startswith('98 首') for t in texts()), 'back online')
     check('retry when back online reads it', True)
     call('size', w=390, h=844)
     call('go', p='/playlist/netease/7000')
     until(lambda: any(t[0].startswith('網易雲的歌 1 ') for t in texts()), 'songs on a phone')
     call('scroll', to=1000)
-    until(lambda: has('會員'), 'members on a phone')
+    until(lambda: has('需會員'), 'members on a phone')
     time.sleep(.5)
     shot('members-phone')
     call('down', v=1)
@@ -300,7 +336,7 @@ signal.alarm(170)
 stop()
 try:
     {'walk': walk, 'looks': looks, 'states': states, 'motion': motion,
-     'signed_out': signed_out}[PART]()
+     'signed_out': signed_out, 'keyboard': keyboard}[PART]()
 finally:
     stop()
 sys.exit(0 if all(checks) else 1)

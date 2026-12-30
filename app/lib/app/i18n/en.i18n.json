@@ -287,6 +287,7 @@
     "allLocked": "all need membership or purchase",
     "mostlyMembership": "none can be played now, most need membership",
     "allUnavailable": "the source offers none of them now",
+    "empty": "This playlist has no songs.",
     "nothingPlayable": "Every song in this playlist needs membership or purchase.",
     "nothingOffered": "The source isn’t offering any song in this playlist right now.",
     "access": {
