@@ -7,16 +7,20 @@ import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/charts/charts.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/form_factor.dart';
+import 'package:fmp/playback/play_history.dart';
+import 'package:fmp/ui/common/expanding_rows.dart';
 import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/track_actions.dart';
 import 'package:fmp/ui/common/track_list.dart';
 import 'package:fmp/ui/home/chart_section.dart';
+import 'package:fmp/ui/home/home_list.dart';
+import 'package:fmp/ui/home/recent_section.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 首頁：App 打開在這裡（brief〈第一版的功能〉、根目錄 `DESIGN.md` 第 11 節）。
-/// 現在只有排行榜，每個宣告 `charts` 的音源一段；最近播放與歌單有了才加，沒有
-/// 內容的整段不出現。
+/// 最近播放，接著每個宣告 `charts` 的音源一段榜；歌單有了才加。沒有內容的整段
+/// 不出現。
 ///
 /// 每次出現時沒有榜或榜超過 1 小時的音源在背景重抓（ARCHITECTURE〈快取〉）；
 /// 觸控下拉強制重抓。點一首就播（決定 0141）；滑鼠密度時整頁的歌是一個 Tab
@@ -34,8 +38,8 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   final _scroll = ScrollController();
   final _scrolled = ValueNotifier(false);
-  late final _list = TrackListController<TrackRef>(
-    debugLabel: 'home charts',
+  late final HomeList _list = TrackListController(
+    debugLabel: 'home',
     onPlay: (key) {
       if (_tracksOf([key]).firstOrNull case final track?) {
         unawaited(tapTrack(context, ref, track));
@@ -48,7 +52,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   /// 展開了第 6 名以後的榜（只有一欄時才收著）。
   final _expanded = <String>{};
 
-  /// 上一次畫出來的榜分成幾欄；鍵盤要知道哪些歌看得到。
+  /// 上一次畫出來時分成幾欄；鍵盤要知道哪些歌看得到。
   var _columns = 1;
 
   @override
@@ -71,22 +75,37 @@ class _HomePageState extends ConsumerState<HomePage> {
   void _updateScrolled() => _scrolled.value = _scroll.offset > _titleGoneOffset;
 
   /// 畫面上看得到的歌，依 ↑／↓ 的順序：一段接一段，段裡照名次。
-  List<Track> _tracks() => [
+  Map<HomeRow, Track> _tracks() => {
+    for (final track
+        in ref
+            .read(playHistoryProvider)
+            .take(RecentSection.shownCount(_columns)))
+      (chart: null, track: track.ref): track,
     for (final source in ref.read(chartsProvider).sources)
-      ...?source.chart?.tracks.take(
-        ChartSection.shownCount(
-          columns: _columns,
-          expanded: _expanded.contains(source.manifest.id),
-        ),
-      ),
-  ];
+      for (final track
+          in source.chart?.tracks.take(
+                ChartSection.shownCount(
+                  columns: _columns,
+                  expanded: _expanded.contains(source.manifest.id),
+                ),
+              ) ??
+              const <Track>[])
+        (chart: source.manifest.id, track: track.ref): track,
+  };
 
-  List<TrackRef> _order() => [for (final track in _tracks()) track.ref];
+  List<HomeRow> _order() => _tracks().keys.toList();
 
-  /// [keys] 的歌，照它的順序。
-  List<Track> _tracksOf(List<TrackRef> keys) {
-    final all = {for (final track in _tracks()) track.ref: track};
-    return [for (final key in keys) ?all[key]];
+  /// [keys] 的歌，照它的順序；同一首在兩段都選到時只算一次。
+  List<Track> _tracksOf(List<HomeRow> keys) {
+    final all = _tracks();
+    final chosen = [for (final key in keys) ?all[key]];
+    return {for (final track in chosen) track.ref: track}.values.toList();
+  }
+
+  void _onColumns(int columns) {
+    if (columns == _columns) return;
+    _columns = columns;
+    _list.order = _order();
   }
 
   Widget _section(SourceChart source) {
@@ -99,11 +118,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       }),
       onRetry: () =>
           unawaited(ref.read(chartsProvider.notifier).refresh(only: id)),
-      onColumns: (columns) {
-        if (columns == _columns) return;
-        _columns = columns;
-        _list.order = _order();
-      },
+      onColumns: _onColumns,
       list: _list,
     );
   }
@@ -115,6 +130,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final touch = form.density == Density.touch;
     final insets = ShellInsets.of(context);
     final charts = ref.watch(chartsProvider);
+    final recent = ref.watch(playHistoryProvider);
     _list.order = _order();
     final sections = [
       if (charts.starting)
@@ -148,6 +164,18 @@ class _HomePageState extends ConsumerState<HomePage> {
           ),
         ),
         const SizedBox(height: FmpSpace.s6),
+        // 第一次聽了歌才出現：高度跟著讓出來。
+        ExpandingRows(
+          expanded: recent.isNotEmpty,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: FmpSpace.s8),
+            child: RecentSection(
+              tracks: recent,
+              onColumns: _onColumns,
+              list: _list,
+            ),
+          ),
+        ),
         for (final (i, section) in sections.indexed) ...[
           if (i > 0) const SizedBox(height: FmpSpace.s8),
           section,

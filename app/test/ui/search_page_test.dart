@@ -1171,8 +1171,13 @@ void main() {
           await tester.pump();
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 120));
-          final rows = find.byKey(
-            const Key('expanding-rows-size'),
+          // 首頁也有展開的列，只看搜尋頁的。
+          final rows = find.descendant(
+            of: find.byType(SearchPage),
+            matching: find.byKey(
+              const Key('expanding-rows-size'),
+              skipOffstage: false,
+            ),
             skipOffstage: false,
           );
           final part = find.text('深夜電台 Vol.2');

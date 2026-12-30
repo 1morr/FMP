@@ -10,6 +10,7 @@ import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/audio_backend.dart';
 import 'package:fmp/playback/network_check.dart';
+import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/playback/queue_saver.dart';
@@ -75,6 +76,9 @@ void main() {
     retry: (_, _) => null,
   );
 
+  /// 依序記進播放紀錄的曲目 id。
+  late List<String> recorded;
+
   setUpAll(loadFjsForTests);
   setUp(() async {
     logDir = Directory.systemTemp.createTempSync('fmp_waiting_');
@@ -121,6 +125,11 @@ void main() {
     background = _FakeBackgroundTime();
     now = DateTime.utc(2027, 1, 15, 8);
     container = create();
+    recorded = [];
+    container.listen(
+      playHistoryProvider,
+      (_, next) => recorded.add(next.first.ref.trackId),
+    );
   });
   tearDown(() async {
     container.dispose();
@@ -818,6 +827,34 @@ void main() {
     reconnect();
     await settle();
     expect(current()!.status, PlaybackStatus.paused);
+  });
+
+  test('a track that waits for the network counts as heard only once it '
+      'sounds, and going on after a break is the same play', () async {
+    disconnect();
+    unawaited(queue().playTemporarily(a));
+    await _until(waiting);
+    await settle();
+    expect(recorded, isEmpty);
+
+    reconnect();
+    await _until(playing);
+    expect(recorded, ['a']);
+
+    disconnect();
+    backend.emit(
+      backend.state.copyWith(
+        status: AudioBackendStatus.failed,
+        playing: false,
+        error: () => const AudioBackendError.networkAway(),
+      ),
+    );
+    await _until(waiting);
+    await playback().pause();
+    reconnect();
+    await playback().resume();
+    await _until(playing);
+    expect(recorded, ['a']);
   });
 }
 

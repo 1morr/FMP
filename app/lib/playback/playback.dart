@@ -7,6 +7,7 @@ import 'package:fmp/domain/audio_stream.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/audio_backend.dart';
 import 'package:fmp/playback/network_check.dart';
+import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/playback/queue_saver.dart';
 import 'package:fmp/playback/stream_resolver.dart';
 import 'package:fmp/playback/volume.dart';
@@ -232,6 +233,10 @@ class Playback extends Notifier<PlaybackState?> {
 
   bool _finished = false;
 
+  /// 這次播放已經記進播放紀錄。暫停再繼續、緩衝、重開、等網路都是同一次；
+  /// 換一首、播完重播、重啟後接著播才是新的一次。
+  bool _recorded = false;
+
   /// 播完之後拖動了，後端還沒報離開播完：這時的播完是拖動之前的，不算。
   bool _staleEnd = false;
 
@@ -365,6 +370,17 @@ class Playback extends Notifier<PlaybackState?> {
   /// 再播，不會先從開頭出聲），沒給而它是重啟後還原的那首就從保存的位置
   /// 開始（[_resumeFrom]）。連點時只有最後一首會播。
   Future<void> play(Track track, {Duration from = Duration.zero}) {
+    _recorded = false;
+    return _play(track, from: from);
+  }
+
+  /// 再試一次播不了的 [failed]，從它停下的位置。還停在那一次失敗時是同一次播放；
+  /// 已經換過別首，就是重新播它。
+  Future<void> retry(PlaybackState failed) => identical(state, failed)
+      ? resume()
+      : play(failed.track, from: failed.position);
+
+  Future<void> _play(Track track, {required Duration from}) {
     if (from == Duration.zero && _resumeFrom?.track == track) {
       from = _resumeFrom!.position;
     }
@@ -779,6 +795,7 @@ class Playback extends Notifier<PlaybackState?> {
     _sounding = false;
     _sounded = false;
     _finished = false;
+    _recorded = false;
     _pausedBySystem = false;
     _cancelWatchdog();
     _stopWaiting();
@@ -808,7 +825,7 @@ class Playback extends Notifier<PlaybackState?> {
     if (current == null || current.playing) return;
     if (current.status == PlaybackStatus.completed) return play(current.track);
     if (_phase == _Phase.none) {
-      return play(current.track, from: current.position);
+      return _play(current.track, from: current.position);
     }
     _wantsToPlay = true;
     _pausedBySystem = false;
@@ -974,6 +991,10 @@ class Playback extends Notifier<PlaybackState?> {
     if (_sounding && !wasSounding) {
       _stopWaiting();
       _syncPreload();
+      if (!_recorded) {
+        _recorded = true;
+        ref.read(playHistoryProvider.notifier).record(current.track);
+      }
     }
   }
 

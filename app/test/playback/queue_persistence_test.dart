@@ -10,12 +10,14 @@ import 'package:fmp/app/storage_notice.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/database.dart';
+import 'package:fmp/data/play_history_store.dart';
 import 'package:fmp/data/settings_store.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/temporary_play.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/audio_backend.dart';
 import 'package:fmp/playback/network_check.dart';
+import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/playback/queue_saver.dart';
@@ -48,6 +50,9 @@ void main() {
     duration: const Duration(minutes: 3),
     coverUrl: 'https://img.example.com/$id.webp',
     coverLargeUrl: 'https://img.example.com/$id-large.webp',
+    playCount: 1234,
+    partCount: 2,
+    url: 'https://example.com/$id',
   );
 
   File databaseFile() => File('${dir.path}/fmp.sqlite');
@@ -73,6 +78,7 @@ void main() {
         queueRandomProvider.overrideWithValue(Random(1)),
         appDatabaseProvider.overrideWithValue(database),
         savedQueueProvider.overrideWithValue(saved),
+        savedPlayHistoryProvider.overrideWithValue(storage.recent),
       ],
       retry: (_, _) => null,
     );
@@ -83,6 +89,7 @@ void main() {
   /// 等寫入做完，關掉 App 與資料庫，再開一次。
   Future<void> restart() async {
     await container.read(queueSaverProvider)!.idle;
+    await container.read(playHistoryProvider.notifier).idle;
     container.dispose();
     await database.close();
     await launch();
@@ -121,6 +128,7 @@ void main() {
   });
   tearDown(() async {
     await container.read(queueSaverProvider)!.idle;
+    await container.read(playHistoryProvider.notifier).idle;
     container.dispose();
     await database.close();
     await host.close();
@@ -402,6 +410,81 @@ void main() {
     }
   });
 
+  // 選填欄位壞掉只當成不知道，不能讓整組臨時播放、整個佇列或整段紀錄跟著丟。
+  // 每一個是（欄位、JSON 裡的值、SQL 的值）。
+  const badOptional = [
+    ('playCount', '"many"', "'many'"),
+    ('playCount', '-5', '-5'),
+    ('playCount', '1.5', '1.5'),
+    ('partCount', '"two"', "'two'"),
+    ('partCount', '-1', '-1'),
+    ('partCount', '0', '0'),
+    ('url', '12', "x'00ff'"),
+    ('url', '""', "''"),
+  ];
+  Track without(Track t, String field) => Track(
+    ref: t.ref,
+    title: t.title,
+    author: t.author,
+    duration: t.duration,
+    coverUrl: t.coverUrl,
+    coverLargeUrl: t.coverLargeUrl,
+    playCount: field == 'playCount' ? null : t.playCount,
+    partCount: field == 'partCount' ? null : t.partCount,
+    url: field == 'url' ? null : t.url,
+  );
+  String column(String field) => switch (field) {
+    'playCount' => 'play_count',
+    'partCount' => 'part_count',
+    _ => field,
+  };
+
+  for (final (field, json, sql) in badOptional) {
+    test('a saved temporary play whose $field is $json keeps the group and the '
+        'position; only that is unknown', () async {
+      await queue().add([track('a')]);
+      await queue().playGroupTemporarily([track('p1'), track('p2')], start: 1);
+      await settle();
+      playedTo(const Duration(seconds: 70));
+      await container.read(queueSaverProvider)!.idle;
+      final settings = SettingsStore(database);
+      const key = 'playback.temporaryPlay';
+      final saved =
+          jsonDecode((await settings.load())[key]!) as Map<String, Object?>;
+      ((saved['tracks']! as List)[1] as Map)[field] = jsonDecode(json);
+      await settings.write(key, jsonEncode(saved));
+
+      await restart();
+      final temporary = container.read(temporaryPlayProvider);
+      expect(temporary?.group, [track('p1'), without(track('p2'), field)]);
+      expect(temporary?.index, 1);
+      expect(playback()?.position, const Duration(seconds: 70));
+
+      // 之後的寫入也不會把它清掉。
+      queue().cycleRepeat();
+      await restart();
+      expect(container.read(temporaryPlayProvider)?.group, hasLength(2));
+    });
+
+    test('a saved queue track whose $field is $sql keeps the queue', () async {
+      await queue().add([track('a'), track('b')]);
+      await settle();
+      playedTo(const Duration(seconds: 42));
+      await container.read(queueSaverProvider)!.idle;
+      await database.customStatement(
+        "UPDATE queue_entries SET ${column(field)} = $sql WHERE track_id = 'b'",
+      );
+
+      await restart();
+      expect(notice, isNull);
+      expect(
+        [for (final e in current().entries) e.track],
+        [track('a'), without(track('b'), field)],
+      );
+      expect(playback()?.position, const Duration(seconds: 42));
+    });
+  }
+
   test('starting a restored track from its position never saves the start '
       'of the track on the way', () async {
     await queue().add([track('a')]);
@@ -568,7 +651,7 @@ void main() {
     await database.customStatement('DELETE FROM queue_entries');
     await database.customStatement(
       "INSERT INTO queue_entries VALUES (7, 0, NULL, 'songs', 'kept', "
-      "'Kept', 'K', NULL, NULL, NULL)",
+      "'Kept', 'K', NULL, NULL, NULL, NULL, NULL, NULL)",
     );
 
     await restart();
@@ -893,5 +976,203 @@ void main() {
     expect(ids(current()), ['a', 'b']);
     expect(temporary(), isNull);
     expect(playback()?.position, const Duration(seconds: 42));
+  });
+
+  // 播放紀錄（決定 0136）。
+
+  List<String> recent() => [
+    for (final t in container.read(playHistoryProvider)) t.ref.trackId,
+  ];
+
+  /// 資料庫裡的每一筆，舊到新。
+  Future<List<String>> plays() async {
+    await container.read(playHistoryProvider.notifier).idle;
+    return [
+      for (final row
+          in await database.select(database.playHistoryEntries).get())
+        row.trackId,
+    ];
+  }
+
+  Playback player() => container.read(playbackProvider.notifier);
+
+  test('what was heard comes back after a restart, the latest first and each '
+      'track once', () async {
+    for (final id in ['a', 'b', 'c', 'a']) {
+      await queue().playTemporarily(track(id));
+      await settle();
+    }
+    expect(recent(), ['a', 'c', 'b']);
+
+    await restart();
+    expect(recent(), ['a', 'c', 'b']);
+    expect(container.read(playHistoryProvider).first, track('a'));
+    expect(await plays(), ['a', 'b', 'c', 'a']);
+  });
+
+  test('pausing, seeking, buffering and reopening stay one play', () async {
+    await queue().add([track('a')]);
+    await settle();
+    await player().pause();
+    await player().resume();
+    await player().seek(const Duration(seconds: 30));
+    backend.emit(backend.state.copyWith(status: AudioBackendStatus.buffering));
+    backend.emit(backend.state.copyWith(status: AudioBackendStatus.ready));
+    // 壞了從原本的位置重開。
+    backend.emit(
+      backend.state.copyWith(
+        status: AudioBackendStatus.failed,
+        error: () => const AudioBackendError(ParseFailure(), 'broken'),
+      ),
+    );
+    await pumpEventQueue();
+    await settle();
+    expect(loaded(), hasLength(2));
+    expect(playback()?.status, PlaybackStatus.playing);
+    expect(await plays(), ['a']);
+
+    // 出過聲之後失敗，再按播放也還是同一次。
+    backend.failLoadOf = (_) =>
+        const AudioBackendError(ParseFailure(), 'broken');
+    backend.emit(
+      backend.state.copyWith(
+        status: AudioBackendStatus.failed,
+        error: () => const AudioBackendError(ParseFailure(), 'broken'),
+      ),
+    );
+    await pumpEventQueue();
+    await settle();
+    expect(playback()?.status, PlaybackStatus.failed);
+    final failed = playback()!;
+    backend.failLoadOf = null;
+    await player().resume();
+    await settle();
+    expect(playback()?.status, PlaybackStatus.playing);
+    expect(await plays(), ['a']);
+
+    // 換過歌之後才按那個提示的「重試」：重新播它。
+    await queue().playTemporarily(track('b'));
+    await settle();
+    await player().retry(failed);
+    await settle();
+    expect(await plays(), ['a', 'b', 'a']);
+  });
+
+  test('retrying from the notice after it had sounded is the same play, from '
+      'where it stopped', () async {
+    await queue().add([track('a')]);
+    await settle();
+    playedTo(const Duration(seconds: 30));
+    backend.failLoadOf = (_) =>
+        const AudioBackendError(ParseFailure(), 'broken');
+    backend.emit(
+      backend.state.copyWith(
+        status: AudioBackendStatus.failed,
+        error: () => const AudioBackendError(ParseFailure(), 'broken'),
+      ),
+    );
+    await pumpEventQueue();
+    await settle();
+    backend.failLoadOf = null;
+    backend.calls.clear();
+
+    // 提示拿到的是這一份。
+    await player().retry(container.read(playbackFailureProvider)!.state);
+    await settle();
+    expect(playback()?.status, PlaybackStatus.playing);
+    expect(backend.calls, contains('seek 30000'));
+    expect(await plays(), ['a']);
+  });
+
+  test('repeating one track is one play every round, and so is playing it '
+      'again after the end', () async {
+    await queue().add([track('a')]);
+    await settle();
+    queue()
+      ..cycleRepeat()
+      ..cycleRepeat();
+    expect(current().repeat, Repeat.one);
+    for (var i = 0; i < 2; i++) {
+      backend.advance();
+      await pumpEventQueue();
+      await settle();
+    }
+    expect(await plays(), ['a', 'a', 'a']);
+    expect(recent(), ['a']);
+
+    queue().cycleRepeat();
+    await pumpEventQueue();
+    backend.emit(backend.state.copyWith(status: AudioBackendStatus.completed));
+    await pumpEventQueue();
+    expect(playback()?.status, PlaybackStatus.completed);
+    await player().resume();
+    await settle();
+    expect(await plays(), hasLength(4));
+  });
+
+  test('a track that fails before it sounds, or is paused before, was not '
+      'heard', () async {
+    backend.failLoadOf = (_) =>
+        const AudioBackendError(ParseFailure(), 'broken');
+    await queue().playTemporarily(track('a'));
+    await settle();
+    expect(playback()?.status, PlaybackStatus.failed);
+
+    backend.failLoadOf = null;
+    final playing = queue().playTemporarily(track('b'));
+    await player().pause();
+    await playing;
+    await settle();
+    expect(playback()?.status, PlaybackStatus.paused);
+    expect(await plays(), isEmpty);
+    expect(recent(), isEmpty);
+  });
+
+  test('opening the app is not a play; going on from there is, with '
+      'everything known about the track', () async {
+    await queue().add([track('a')]);
+    await settle();
+    await restart();
+    expect(await plays(), ['a']);
+
+    await player().resume();
+    await settle();
+    expect(await plays(), ['a', 'a']);
+    // 佇列也留著網址、播放數與分 P 數。
+    expect(container.read(playHistoryProvider).single, track('a'));
+    expect((await PlayHistoryStore(database).recent(1)).single, track('a'));
+  });
+
+  test('every part is a track of its own', () async {
+    await queue().playGroupTemporarily([track('v'), track('v?p=2')]);
+    await settle();
+    await queue().next();
+    await settle();
+    expect(recent(), ['v?p=2', 'v']);
+  });
+
+  test('a history that cannot be written does not stop the music, and the '
+      'log says nothing about the track', () async {
+    await failWrites('full', 'INSERT', 'play_history_entries');
+    await queue().playTemporarily(track('secret'));
+    await settle();
+    expect(playback()?.status, PlaybackStatus.playing);
+    expect(recent(), ['secret']);
+    expect(await plays(), isEmpty);
+    await heal('full');
+
+    final line = File('${dir.path}/logs/${Log.fileName}')
+        .readAsStringSync()
+        .split('\n')
+        .singleWhere((l) => l.contains('Saving the play history failed'));
+    expect(line, isNot(contains('secret')));
+  });
+
+  test('clearing forgets everything', () async {
+    await queue().playTemporarily(track('a'));
+    await settle();
+    await container.read(playHistoryProvider.notifier).clear();
+    expect(recent(), isEmpty);
+    expect(await plays(), isEmpty);
   });
 }

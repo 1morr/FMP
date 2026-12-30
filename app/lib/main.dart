@@ -21,6 +21,7 @@ import 'package:fmp/platform/log_directory.dart';
 import 'package:fmp/platform/orientation.dart';
 import 'package:fmp/playback/audio_backend.dart';
 import 'package:fmp/playback/media_controls.dart';
+import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_saver.dart';
 
@@ -61,6 +62,7 @@ Future<void> runFmp({
         appDatabaseProvider.overrideWithValue(storage.database),
         savedQueueProvider.overrideWithValue(storage.saved),
         savedSettingsProvider.overrideWithValue(storage.settings),
+        savedPlayHistoryProvider.overrideWithValue(storage.recent),
         storageNoticeProvider.overrideWithValue(storage.notice),
         backgroundTimeProvider.overrideWithValue(createBackgroundTime()),
         mediaControlsProvider.overrideWithValue(mediaControls),
