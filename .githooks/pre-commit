@@ -1,6 +1,7 @@
 #!/bin/sh
 # commit 前的檢查（docs/development.md〈開發環境與閘門〉）。啟用：git config core.hooksPath .githooks
-# - 每次 commit：gitleaks 掃 staged 的改動（設定在 .gitleaks.toml）。
+# - 每次 commit：gitleaks 掃 staged 的改動（密鑰、家目錄路徑、這台電腦的使用者名稱；
+#   設定在 .gitleaks.toml，scripts/gitleaks_config.sh 加上使用者名稱）。
 # - 改到 app/：跑新版的快速閘門（裡面含文件檢查）。
 # - 沒改到 app/、但改到文件或票：只跑文件檢查；改到 scripts/ 的檢查腳本時再跑它們的測試。
 # - 只改舊版：都不跑，舊版的緊急修正不受新版閘門影響。
@@ -15,11 +16,20 @@ if ! command -v gitleaks >/dev/null 2>&1; then
 fi
 # 輸出只有規則、檔案、行號（樣板在 repo 根目錄，hook 的工作目錄就是那裡）。
 # 不用 --verbose：它印的前後文會帶出同一行的其他憑證。
-gitleaks git --pre-commit --staged --redact --no-banner --log-level=warn \
+# 設定含使用者名稱，寫到 repo 外的暫存檔、用 --config 指過去（蓋過環境的
+# GITLEAKS_CONFIG*）。不用 GITLEAKS_CONFIG_TOML：設定寫壞時 gitleaks 會把它整份印出來。
+config_dir=$(mktemp -d "${TMPDIR:-/tmp}/fmp_gitleaks.XXXXXX") || exit 1
+trap 'rm -rf "$config_dir"' EXIT
+trap 'exit 1' HUP INT TERM
+sh scripts/gitleaks_config.sh >"$config_dir/gitleaks.toml" || exit 1
+gitleaks git --config="$config_dir/gitleaks.toml" --pre-commit --staged --redact --no-banner --log-level=warn \
   --report-format=template --report-template=.gitleaks-report.tmpl --report-path=- . || {
-  echo "pre-commit: gitleaks 沒過（上面列了檔案、行號、規則）。真的密鑰：拿掉它；誤報：在 .gitleaks.toml 加一條最小的排除" >&2
+  echo "pre-commit: gitleaks 沒過（上面列了檔案、行號、規則；沒列就是設定讀不進來）。真的密鑰：拿掉它；本機路徑、使用者名稱（local-*）：改成代稱；誤報：在 .gitleaks.toml 加一條最小的排除" >&2
   exit 1
 }
+# 下面會 exec，EXIT 的 trap 不會跑，這裡先刪。
+rm -rf "$config_dir"
+trap - EXIT HUP INT TERM
 
 # git 給 hook 的 GIT_DIR、GIT_INDEX_FILE 等變數會讓 flutter 把自己 SDK 的
 # 版本讀成 0.0.0-unknown，pub get 就解不出依賴；文件檢查的測試也會開暫存 repo。
