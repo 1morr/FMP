@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
@@ -147,7 +148,7 @@ class ChartSection extends ConsumerWidget {
 
   Widget _rows(Widget Function(int columns) builder) => LayoutBuilder(
     builder: (context, box) {
-      final columns = columnsIn(box.maxWidth);
+      final columns = columnsIn(box.maxWidth - InterfaceScale.slackOf(context));
       onColumns?.call(columns);
       return builder(columns);
     },

@@ -21,7 +21,8 @@ import 'window_app.dart';
 ///     flutter build macos --profile -t integration_test/real_run/scale_pages_app.dart
 ///     integration_test/real_run/scale_run.py <FMP Dev.app> <輸出目錄> FMP_SIZES=1440x810,1200x700
 ///
-/// `FMP_PAGES`（逗號分隔，例如 `home,player`）只拍那幾頁；`FMP_THEMES` 是
+/// `FMP_PAGES`（逗號分隔，例如 `home,player`）只拍那幾頁；`FMP_CROP=1200x500` 只拍左上角、
+/// `FMP_SETTLE=80` 換大小後只等這麼多毫秒，連拍拖動用；`FMP_THEMES` 是
 /// `dark,light`。做完交一個 `done` 檔並結束。
 Future<void> main() async {
   final env = Platform.environment;
@@ -33,6 +34,7 @@ Future<void> main() async {
     WidgetsBinding.instance.handleAppLifecycleStateChanged(
       AppLifecycleState.resumed,
     );
+    final settle = int.parse(env['FMP_SETTLE'] ?? '1200');
     final only = env['FMP_PAGES']?.split(',');
     final pages = {
       for (final d in Destination.values) d.name: d.path,
@@ -53,13 +55,13 @@ Future<void> main() async {
           } else {
             router.go(path);
           }
-          await Future<void>.delayed(const Duration(milliseconds: 1200));
+          await Future<void>.delayed(Duration(milliseconds: settle));
           final view = WidgetsBinding.instance.platformDispatcher.views.first;
           final now = view.physicalSize / view.devicePixelRatio;
           if (now != Size(width, height)) {
             throw StateError('the window is ${now.width}x${now.height}');
           }
-          await capture('$theme-$size-$name.png');
+          await capture('$theme-$size-$name.png', crop: env['FMP_CROP']);
           if (path == playerPath) {
             router.pop();
             await Future<void>.delayed(const Duration(milliseconds: 800));
@@ -88,12 +90,21 @@ Future<void> deliver(String name, List<int> bytes) async {
 }
 
 /// 現在的畫面，一個實體像素一點，存成 [name]。
-Future<void> capture(String name) async {
+///
+/// [crop] 是 `1200x500` 這種，只要左上角那一塊。
+Future<void> capture(String name, {String? crop}) async {
   final view = WidgetsBinding.instance.renderViews.single;
   // ignore: invalid_use_of_protected_member -- 要整個畫面，沒有公開的拿法
   final layer = view.layer! as OffsetLayer;
   final image = await layer.toImage(
-    Offset.zero & view.flutterView.physicalSize,
+    Offset.zero &
+        switch (crop?.split('x')) {
+          [final width, final height] => Size(
+            double.parse(width),
+            double.parse(height),
+          ),
+          _ => view.flutterView.physicalSize,
+        },
   );
   final png = await image.toByteData(format: ui.ImageByteFormat.png);
   image.dispose();

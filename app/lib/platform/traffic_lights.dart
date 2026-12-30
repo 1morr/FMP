@@ -59,8 +59,17 @@ class _TrafficLightsState extends State<TrafficLights> {
     super.initState();
     if (!WindowChrome.insetTrafficLights) return;
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'setFullScreen') {
-        _setFullScreen(call.arguments as bool);
+      switch (call.method) {
+        case 'setFullScreen':
+          _setFullScreen(call.arguments as bool);
+        case 'resizingTo':
+          // 視窗要用動畫走到這麼大；走完是 null。
+          final size = call.arguments as Map<Object?, Object?>?;
+          InterfaceScaleBinding.maybeInstance?.windowGoingTo(
+            size == null
+                ? null
+                : Size(size['width']! as double, size['height']! as double),
+          );
       }
     });
   }

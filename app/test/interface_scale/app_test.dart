@@ -84,6 +84,34 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('a window that zooms by itself goes straight to its last size', (
+    tester,
+  ) async {
+    await start(tester, const Size(1440, 810));
+    Future<void> goingTo(Object? size) =>
+        tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(MethodCall('resizingTo', size)),
+          (_) {},
+        );
+    await goingTo({'width': 2560.0, 'height': 1320.0});
+    for (final width in [1440.0, 1700.0, 2100.0, 2560.0]) {
+      tester.view.physicalSize = Size(width, 1320);
+      await tester.pump();
+      expect(scale(tester), closeTo(1.2, 1e-9), reason: '$width');
+      expect(
+        tester.binding.renderViews.single.configuration.devicePixelRatio,
+        closeTo(1.2, 1e-9),
+      );
+    }
+    await goingTo(null);
+    await tester.pumpAndSettle();
+    expect(scale(tester), closeTo(1.2, 1e-9));
+    await resize(tester, const Size(1440, 810));
+    expect(scale(tester), 1);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('the system text size still counts', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 1.5;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);

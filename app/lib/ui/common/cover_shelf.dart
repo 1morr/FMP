@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
@@ -37,10 +38,14 @@ class SideSeeThrough extends Notifier<bool> {
 
 /// 一排放得下幾張封面、每張多大（根目錄 `DESIGN.md` 第 11 節）：整張整張放，
 /// 右邊不切掉半張。
-({int count, double size}) coverGrid(double width) {
-  final base = width >= 1400 ? 184 : 144;
+///
+/// [slack] 是 [width] 裡因為分級放大多出來的（`InterfaceScale.slackOf`），不拿來決定
+/// 放幾張。
+({int count, double size}) coverGrid(double width, {double slack = 0}) {
+  final steady = width - slack;
+  final base = steady >= 1400 ? 184 : 144;
   const gap = CoverShelf.gap;
-  final count = ((width + gap) / (base + gap)).floor().clamp(2, 12);
+  final count = ((steady + gap) / (base + gap)).floor().clamp(2, 12);
   return (count: count, size: (width - gap * (count - 1)) / count);
 }
 
@@ -175,7 +180,10 @@ class _CoverShelfState extends ConsumerState<CoverShelf> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
     return LayoutBuilder(
       builder: (context, box) {
-        final grid = coverGrid(box.maxWidth - insets.horizontal);
+        final grid = coverGrid(
+          box.maxWidth - insets.horizontal,
+          slack: InterfaceScale.slackOf(context),
+        );
         final size = mouse ? grid.size : CoverShelf._touchCover;
         final page = grid.count * (size + CoverShelf.gap);
         final t = context.t.shelf;

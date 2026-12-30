@@ -342,6 +342,13 @@ class _Run {
 
     // 雙擊頂端空白處：放到最大，再雙擊放回去。
     final sizes = [Size(_width, _height)];
+    // 途中每一格的比例：直接到目的地的那一級，不一級一級走。
+    final scales = <double>[];
+    void note(Duration _) {
+      if (scales.lastOrNull != _scale) scales.add(_scale);
+    }
+
+    WidgetsBinding.instance.addPersistentFrameCallback(note);
     for (var i = 0; i < 2; i++) {
       final top = Offset(_width * .45, 12);
       for (var c = 1; c <= 2; c++) {
@@ -357,6 +364,11 @@ class _Run {
       'double-clicking the top changes the window and changes it back',
       ok: sizes[1] != sizes[0] && sizes[2] == sizes[0],
       saw: [for (final s in sizes) '${s.width}x${s.height}'],
+    );
+    check(
+      'the interface goes straight to its new size',
+      ok: scales.length <= 3,
+      saw: scales,
     );
     await shot('after');
   }

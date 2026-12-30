@@ -35,16 +35,24 @@ void main() {
       expect(auto(2560, 1055), closeTo(1.1, 1e-9));
     });
 
-    test('grows without jumps, and the page never gets smaller', () {
+    test('grows in steps too small to see, never backwards', () {
       var last = 1.0;
-      var width = 1440.0;
       for (var i = 0; i <= 1120; i++) {
-        final window = Size(1440.0 + i, 810 + i * 490 / 1120);
-        final scale = auto(window.width, window.height);
-        expect(scale - last, inInclusiveRange(0, .0003));
-        expect(window.width / scale, greaterThanOrEqualTo(width - 1e-9));
-        (last, width) = (scale, window.width / scale);
+        final scale = auto(1440.0 + i, 810 + i * 490 / 1120);
+        expect(scale - last, inInclusiveRange(0, interfaceScaleStep + 1e-9));
+        final steps = (scale - 1) / interfaceScaleStep;
+        expect(steps, closeTo(steps.roundToDouble(), 1e-6));
+        last = scale;
       }
+      expect(last, closeTo(1.2, 1e-9));
+    });
+
+    test('without steps it is continuous', () {
+      const window = Size(1501, 1300);
+      expect(
+        interfaceScale(window, step: 0),
+        closeTo(1 + .2 * 61 / 1120, 1e-12),
+      );
     });
   });
 
