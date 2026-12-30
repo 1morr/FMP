@@ -55,7 +55,6 @@ class Violation {
 }
 
 /// 這張票找到、編號是 docs/ISSUES.md 的。
-const endedThenBroke = 59;
 const leftWhileSwitching = 60;
 const placeOfAnotherEntry = 61;
 const draggedBack = 62;
@@ -134,9 +133,6 @@ class World {
   int? _changesAtWrite;
   String? _liveAtWrite;
 
-  /// 播完之後播放器才出錯。
-  bool _brokeAfterEnd = false;
-
   /// 換到準備好的那首、還沒換完時，又按了別的。
   bool _pressedWhileSwitching = false;
 
@@ -185,11 +181,7 @@ class World {
   }
 
   void violate(Rule rule, String expected, String actual, {int? issue}) {
-    issue ??= _soundLeftBehind
-        ? leftWhileSwitching
-        : _brokeAfterEnd
-        ? endedThenBroke
-        : null;
+    issue ??= _soundLeftBehind ? leftWhileSwitching : null;
     violations.add(Violation(rule, expected, actual, issue: issue));
   }
 
@@ -379,7 +371,6 @@ class World {
   }) {
     _pressedWhileSwitching |= player.switching;
     if (wants != null) {
-      _brokeAfterEnd = false;
       this.wants = wants;
       _systemPaused = false;
       _waitingSince = null;
@@ -465,7 +456,6 @@ class World {
   void playerBreaks() {
     final ref = player.playingRef;
     if (ref == null || player.state.status == AudioBackendStatus.failed) return;
-    _brokeAfterEnd |= status == PlaybackStatus.completed;
     _playerErrors.update(ref, (n) => n + 1, ifAbsent: () => 1);
     player.fail(const AudioBackendError(ParseFailure(), 'the player broke'));
   }
@@ -748,7 +738,7 @@ class World {
     _seekingAfterLoad.clear();
     _draggedBack.clear();
     _odd.clear();
-    _brokeAfterEnd = _pressedWhileSwitching = false;
+    _pressedWhileSwitching = false;
     _leftTemporary = _leftSameSong = false;
     wants = false;
     _systemPaused = false;

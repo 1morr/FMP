@@ -751,6 +751,8 @@ class Playback extends Notifier<PlaybackState?> {
     if (current == null || current.status == PlaybackStatus.failed) return;
     if (position.isNegative) position = Duration.zero;
     if (_phase != _Phase.loaded) {
+      // 播完之後播放器壞了：和沒壞時一樣，拖回去就接著播。
+      if (_finished) return _play(current.track, from: position);
       _startFrom = position;
       if (_resumeFrom?.track == current.track) {
         _resumeFrom = (track: current.track, position: position);
@@ -873,7 +875,8 @@ class Playback extends Notifier<PlaybackState?> {
       default:
         _log.error(programErrorMessage, error: error, stackTrace: stackTrace);
     }
-    if (!_wantsToPlay) return _putDown();
+    // 播完停著時也是：沒有人按，就不自己出聲（決定 0151）。
+    if (!_wantsToPlay || _finished) return _putDown();
     if (error is NetworkAway ||
         error is AudioBackendError && error.networkAway) {
       return _waitForNetwork(track, current.position);

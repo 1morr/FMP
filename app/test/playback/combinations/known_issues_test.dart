@@ -13,7 +13,6 @@ void main() {
     48: scenario('播放中、下一首還沒準備好', [('音源有一次連不上', later)]),
     49: scenario('出錯後正在看有沒有網路', [('點同一首', later), ('下一首', later)]),
     56: scenario('播放中、下一首還沒準備好', [('斷網', later)]),
-    endedThenBroke: scenario('佇列播完', [('播放器自己出錯', later)]),
     leftWhileSwitching: scenario('播放中、下一首準備好了', [
       ('下一首', now),
       ('下一首', later),

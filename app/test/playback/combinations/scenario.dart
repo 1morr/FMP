@@ -15,7 +15,6 @@ const knownIssues = {
   48: {Rule.prepared},
   49: {Rule.finishes},
   56: {Rule.prepared},
-  endedThenBroke: {Rule.quiet},
   leftWhileSwitching: {Rule.quiet, Rule.honest},
   placeOfAnotherEntry: {Rule.samePosition},
   draggedBack: {Rule.samePosition},
