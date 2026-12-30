@@ -1,7 +1,7 @@
 """每個驗收例子從真的 App 走一遍，截圖並印出看到的。
 
 在 app/ 裡：dart run tool/device_lock.dart -- python3 -B ../docs/evidence/063/acts.py <home_lab 的 App> <輸出目錄> <old.sqlite> <段>
-段：play、upgrade、shelf、looks。每段不到一分鐘。
+段：play、ring、upgrade、shelf、looks。每段不到一分鐘。
 """
 import base64, gzip, json, os, signal, subprocess, sys, time, urllib.parse, urllib.request
 
@@ -147,7 +147,11 @@ def part_play():
     shot('home-restarted')
     # 單曲循環每圈一筆：先聽完一首臨時播放的，回到佇列，再讓它自己轉一圈。
     call('repeat'), call('repeat')
-    play(21, last=True)
+    # 先等榜出現；點不在佇列也不在最近播放裡的，找到的一定是榜上那一列。
+    call('size', w=1280, h=800)
+    until(lambda: song(22), 'the chart after a restart')
+    time.sleep(.5)
+    play(22)
     call('end')
     until(lambda: state()['temporary'] is None and state()['status'] == 'playing', 'back to the queue')
     n, front = len(rows()), state()['recent']
@@ -223,6 +227,30 @@ def part_shelf():
     call('scroll', to=0)
     time.sleep(.5)
     check('and glass again when it is back', state()['glassSide'])
+
+
+def part_ring():
+    """只用鍵盤走進最近播放：第一欄與最右欄的外框。接著 play 的資料跑。"""
+    start(KEEP=1)
+    call('size', w=1280, h=800)
+    until(lambda: song(22), 'the chart')
+    recent = min(t[2] for t in texts() if t[0] == '最近播放')
+    chart = next(t[2] for t in texts() if t[0].startswith('音樂區'))
+    ring = lambda: json.loads(call('ring'))
+    for _ in range(12):
+        call('key', k='tab')
+        at = ring()
+        if at and recent < at[0][1] < chart:
+            break
+    first = at[0]
+    shot('ring-first')
+    for _ in range(8):
+        if ring()[0][0] > first[0] + 100:
+            break
+        call('key', k='down')
+    last = ring()[0]
+    shot('ring-last')
+    check('the ring walks from the first column to the last', recent < last[1] < chart and last[0] > first[0] + 100, [first, last])
 
 
 def part_looks():

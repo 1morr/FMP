@@ -9,7 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
+import 'package:flutter/rendering.dart' show RenderBox, ScrollCacheExtent;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,6 +41,7 @@ import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/playback/queue_saver.dart';
 import 'package:fmp/search/search_history.dart';
 import 'package:fmp/ui/common/cover_shelf.dart';
+import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/shell/app_shell.dart';
 import 'package:fmp/ui/shell/destination.dart';
@@ -158,6 +159,19 @@ Future<Object> _command(Uri uri, ProviderContainer c) async {
             .take(int.parse(q['n']!))
             .toList(),
       );
+    case '/ring':
+      return jsonEncode([
+        for (final e in lab.all(
+          (e) => e.widget is FocusRing && (e.widget as FocusRing).visible,
+        ))
+          if (e.renderObject case final RenderBox box)
+            [
+              box.localToGlobal(Offset.zero).dx,
+              box.localToGlobal(Offset.zero).dy,
+              box.size.width,
+              box.size.height,
+            ],
+      ]);
     case '/pause':
       await playback.pause();
     case '/end':
@@ -192,6 +206,12 @@ Future<Object> _command(Uri uri, ProviderContainer c) async {
         lab.all((e) => e.widget is SectionTitle).first,
         axis: Axis.vertical,
       ).position.jumpTo(double.parse(q['to']!));
+    case '/key':
+      _press(switch (q['k']) {
+        'tab' => LogicalKeyboardKey.tab,
+        _ => LogicalKeyboardKey.arrowDown,
+      });
+      await lab.wait(300);
     case '/click':
       lab.click(_at(q));
     case '/hover':
@@ -203,6 +223,23 @@ Future<Object> _command(Uri uri, ProviderContainer c) async {
   }
   await lab.settle();
   return 'ok';
+}
+
+/// 走和真的鍵盤一樣的路（全域的處理，再來是焦點）。
+void _press(LogicalKeyboardKey key) {
+  final physical = PhysicalKeyboardKey(key.keyId);
+  final at = Duration(milliseconds: DateTime.now().millisecondsSinceEpoch);
+  for (final event in [
+    KeyDownEvent(physicalKey: physical, logicalKey: key, timeStamp: at),
+    KeyUpEvent(physicalKey: physical, logicalKey: key, timeStamp: at),
+  ]) {
+    if (HardwareKeyboard.instance.handleKeyEvent(event)) continue;
+    // ignore: deprecated_member_use -- 測試綁定以外送按鍵只有這條路。
+    ServicesBinding.instance.keyEventManager.keyMessageHandler?.call(
+      // ignore: deprecated_member_use
+      KeyMessage([event], null),
+    );
+  }
 }
 
 Offset _at(Map<String, String> q) =>

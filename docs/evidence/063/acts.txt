@@ -6,8 +6,10 @@ ok   but two plays in the database ['BV1fake00020', 'BV1fake00025', 'BV1fake0002
 ok   playing from the recent ones leaves the queue alone ['BV1fake00026', ['BV1fake00020', 'BV1fake00021'], 0]
 ok   still there after a restart ['BV1fake00026', 'BV1fake00024', 'BV1fake00020', 'BV1fake00027', 'BV1fake00025']
 ok   opening the app plays nothing and records nothing 
-ok   repeating one song is a play every round, once on the page ['BV1fake00021', 'BV1fake00020', 'BV1fake00020']
+ok   repeating one song is a play every round, once on the page ['BV1fake00022', 'BV1fake00020', 'BV1fake00020']
 play: 9/9
+ok   the ring walks from the first column to the last [[272.0, 158.0, 324.0, 66.0], [612.0, 158.0, 324.0, 66.0]]
+ring: 1/1
 ok   queue, position, temporary play [40, 7, 'all', 'BV1fake1101', 83, 'paused']
 ok   settings dark
 ok   search history 12

@@ -24,6 +24,8 @@ macOS 的每個驗收例子都過。要先知道的：
 - **音樂庫的三張**：最近的在中間，再來左、右。
 - **順手修的**：`SectionTitle` 的箭頭沒有靠右，停在中間（元件一直沒上過畫面，沒人看到）。
 - **結束 App**：佇列與播放紀錄一起等，共用 2 秒。
+- **提示的「重試」**走 `Playback.retry`：還停在那一次失敗時接著那一次播，不多記一筆；已經換過歌就重新播它，算新的一次。
+- **`ExpandingRows` 四邊多留焦點外框的寬度才裁**，首頁的榜與搜尋頁的分 P 一起好。
 - `PlayHistory.clear()` 有了，畫面沒有。
 
 `docs/WORKFLOW.md` 的表，「3 小時長片」那列建議寫成：「3 小時長片（在音樂庫量，畫面上只剩進度條在動；有別的在動就是 `VOID`）」。
@@ -44,6 +46,7 @@ macOS 的每個驗收例子都過。要先知道的：
 
 ## 5. 下一個人要知道的
 
+- `docs/ISSUES.md` 第 17 條（「接下來」第一首的外框只剩下緣）票 062 已經修好：佇列的列把外框畫在裡面（`b58db33e`），`up_next_test` 的「the ring stays inside the list」守著。
 - `dart run tool/check.dart --help` 不會印說明，會直接跑完整閘門。
 - macOS 沒有 `timeout`；接了 `| tail` 的指令失敗時退出碼是 0。
 - 首頁一直掛著一個 `ExpandingRows`（最近播放），別頁的測試用 `skipOffstage: false` 找展開的列時要限在自己那一頁。
