@@ -50,3 +50,8 @@ Rebuilt once at 12:33-12:42 with the owner's consent, code 60333671, Defender se
    Defender 12:41:41, llrt_encoding\...\out\build_script_build.exe, Trojan:Win32/Cloxer, started by cargo.exe.
    DidThreatExecute False, IsActive False. Signatures 1.469.20.0 (2026-12-29T13:11:18).
    Our build command still returned 0; the failure is only in build.log.
+
+What changed between the last good build and the first block: Defender's own log shows signatures
+   1.469.17.0 -> 1.469.20.0 at 00:56:20 on 2026-12-30. The last good build was 00:45, the first block 05:36.
+   Same pinned source both times. This fits a false alarm that came with 1.469.20.0; still not proof.
+   The owner agreed to update the signatures and rebuild once more, settings unchanged.
