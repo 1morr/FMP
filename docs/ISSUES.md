@@ -300,3 +300,9 @@ macOS 的可用高度小於 560（視窗最小高度）才會遇到，例如 128
 - from: agent
 
 點了才知道。等帳號與存取等級（Phase 7）一起做標記。
+
+## 47: B 站的搜尋或榜裡有一筆資料壞掉，整頁都載入失敗
+- status: open
+- from: agent
+
+應該只略過那一筆。位置在 `app/plugins/bilibili/src/index.ts` 的 `toTrack` 與 `rankedTrack`。YouTube 的在票 080 改；網易雲的也要看一眼。本來就有，票 080 審查發現。
