@@ -8,12 +8,13 @@ import '../test/support/fragmented_mp4.dart';
 import 'src/dart_heap.dart';
 import 'src/device_lock.dart';
 import 'src/perf.dart';
+import 'src/shared_devices.dart';
 
 /// 性能檢查（決定 0134、0144、0157），macOS 的 profile 版。在 `app/` 裡跑：
 ///
 ///     dart run tool/perf.dart [選項]
 ///
-/// 建置量測用的 App、拿共用裝置鎖、開起來量約一分半，逐項印出 `ok`、`FAIL` 或
+/// 建置量測用的 App、拿 Mac 上三種裝置的鎖（獨占）、開起來量約一分半，逐項印出 `ok`、`FAIL` 或
 /// `VOID`。退出碼：0 全過；1 有一項不過；2 沒有不過，但有的這次不算（視窗沒有
 /// 畫面，或數字太散）；64 用法不對。
 ///
@@ -60,9 +61,9 @@ Future<void> main(List<String> args) async {
     if (await build.exitCode != 0) exit(1);
   }
 
-  final lock = DeviceLock.forRepo(app);
-  final held = await lock.heldByThisWorktree();
-  if (!held) await lock.acquire(stderr);
+  // 量的時候別的裝置也不能有人用，免得搶 CPU。
+  final devices = SharedDevices.forRepo(app, SharedDevice.mac);
+  await devices.acquireMissing(stderr);
   int code;
   try {
     final other = _openApps();
@@ -76,7 +77,7 @@ Future<void> main(List<String> args) async {
       code = await _measure(bundle, options);
     }
   } finally {
-    if (!held) await lock.release();
+    await devices.release();
   }
   exit(code);
 }

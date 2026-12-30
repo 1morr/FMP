@@ -48,10 +48,15 @@ void main() {
       'build macos native tests',
       'build ios',
       'build android',
-      'lock shared devices',
-      'build windows',
-      'native tests macos',
-      for (final platform in ['macos', 'ios', 'android', 'windows']) ...[
+      // 一種裝置一段，各拿各的鎖。
+      for (final (platform, lock, before) in [
+        ('macos', 'macos', 'native tests macos'),
+        ('ios', 'ios', null),
+        ('android', 'android', null),
+        ('windows', 'winpc', 'build windows'),
+      ]) ...[
+        'lock $lock',
+        ?before,
         'integration_test $platform: integration_test/app_test.dart',
         'integration_test $platform: '
             'integration_test/network_loss_acceptance_test.dart',
@@ -63,8 +68,8 @@ void main() {
         'integration_test $platform: integration_test/search_and_play_test.dart',
         'integration_test $platform: integration_test/stream_duration_test.dart',
         'integration_test $platform: integration_test/stream_refresh_test.dart',
+        'unlock $lock',
       ],
-      'unlock shared devices',
       'plugin bundles (esbuild)',
     ]);
   });
