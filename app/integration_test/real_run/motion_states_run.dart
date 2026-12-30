@@ -239,7 +239,11 @@ class _FakePlayback extends Playback {
   PlaybackState? build() => null;
 
   @override
-  Future<void> play(Track track, {Duration from = Duration.zero}) async =>
+  Future<void> play(
+    Track track, {
+    Duration from = Duration.zero,
+    Object? item,
+  }) async =>
       state = PlaybackState(track: track, status: PlaybackStatus.paused);
 
   @override

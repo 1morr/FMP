@@ -15,7 +15,6 @@ const knownIssues = {
   48: {Rule.prepared},
   49: {Rule.finishes},
   56: {Rule.prepared},
-  placeOfAnotherEntry: {Rule.samePosition},
   draggedBack: {Rule.samePosition},
   placeOfSameSong: {Rule.saved},
 };

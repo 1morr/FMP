@@ -485,6 +485,30 @@ void main() {
     });
   }
 
+  for (final (name, press) in [
+    (
+      'added again after clearing the queue',
+      () async {
+        await queue().clear();
+        await queue().add([track('a')]);
+      },
+    ),
+    ('at another place in the queue', () => queue().playAt(1)),
+  ]) {
+    test('the restored song $name starts over (ISSUES 61)', () async {
+      await queue().add([track('a'), track('a')]);
+      await settle();
+      playedTo(const Duration(seconds: 42));
+      await restart();
+      expect(playback()?.position, const Duration(seconds: 42));
+
+      await press();
+      await settle();
+      expect(playback()?.status, PlaybackStatus.playing);
+      expect(backend.calls, ['load', 'play']);
+    });
+  }
+
   test('starting a restored track from its position never saves the start '
       'of the track on the way', () async {
     await queue().add([track('a')]);

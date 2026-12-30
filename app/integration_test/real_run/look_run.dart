@@ -306,13 +306,16 @@ class _StillPlayback extends Playback {
   );
 
   @override
-  Future<void> play(Track track, {Duration from = Duration.zero}) async =>
-      state = PlaybackState(
-        track: track,
-        status: PlaybackStatus.playing,
-        position: from,
-        duration: track.duration,
-      );
+  Future<void> play(
+    Track track, {
+    Duration from = Duration.zero,
+    Object? item,
+  }) async => state = PlaybackState(
+    track: track,
+    status: PlaybackStatus.playing,
+    position: from,
+    duration: track.duration,
+  );
 
   @override
   Future<void> playPause() async {}

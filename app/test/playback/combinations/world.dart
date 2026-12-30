@@ -55,7 +55,6 @@ class Violation {
 }
 
 /// 這張票找到、編號是 docs/ISSUES.md 的。
-const placeOfAnotherEntry = 61;
 const draggedBack = 62;
 const placeOfSameSong = 63;
 
@@ -268,16 +267,7 @@ class World {
           Rule.samePosition,
           '${s.track.title} 在 ${_time(place)}',
           '變成 ${_time(s.position)}（${s.status.name}）',
-          issue: switch (_parked) {
-            (playing: final parked, :final position)
-                when parked.track == playing.track &&
-                    // 試聽的和佇列的是同一首時分得清（票 074 修過），不算這一條。
-                    playing.group == null &&
-                    !_leftTemporary &&
-                    position == s.position =>
-              placeOfAnotherEntry,
-            _ => _flashesTo(s.position) ? draggedBack : null,
-          },
+          issue: _flashesTo(s.position) ? draggedBack : null,
         );
       }
     }
@@ -381,7 +371,7 @@ class World {
     if (wants == false && place != null) {
       _parked = switch (_playing) {
         final playing? => (playing: playing, position: place),
-        null => _parked, // 清空了：之後再加回同一首，看得出是不是接到它。
+        null => null,
       };
     }
     if (done == null) return;
@@ -532,10 +522,10 @@ class World {
 
   /// 停著的那首還沒播就拖了：之後接回它就從拖到的地方。
   void parkedMovesTo(Duration position) {
-    final parked = _parked;
-    // App 只看是不是同一首歌（[placeOfAnotherEntry]），這裡跟著它才認得出來。
-    if (parked == null || parked.playing.track != _playing?.track) return;
-    _parked = (playing: parked.playing, position: position);
+    if (_parked case (:final playing, position: _)
+        when _same(playing, _playing)) {
+      _parked = (playing: playing, position: position);
+    }
   }
 
   /// 試聽打斷的那一格（[QueueEntry.id]）；在試聽裡又換一首時還是原本那格。

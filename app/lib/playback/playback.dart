@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/audio_stream.dart';
+import 'package:fmp/domain/temporary_play.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/audio_backend.dart';
 import 'package:fmp/playback/network_check.dart';
@@ -250,7 +251,10 @@ class Playback extends Notifier<PlaybackState?> {
   /// 重啟後還原的那首要從哪裡開始。播它（播放鈕、Toast 的重試、佇列接回
   /// 它）都從這裡開始，直到真的開始播了（任何一首）才丟掉：第一次播失敗時
   /// 再按播放仍從這裡開始。
-  ({Track track, Duration position})? _resumeFrom;
+  ({Object? item, Duration position})? _resumeFrom;
+
+  /// 正在播的是哪一個（[playingItem]），[play] 時給的。
+  Object? _item;
 
   /// 這一首已經重開過；再壞就是失敗。順利播了 [_healthyAfter] 就還回來：
   /// 長片播了很久才出錯還救得回來，播一下就壞的也不會一直重來。
@@ -307,7 +311,8 @@ class Playback extends Notifier<PlaybackState?> {
     // 按播放才解析並從這個位置開始。
     final saved = ref.read(savedQueueProvider);
     if (saved?.playing case final track?) {
-      _resumeFrom = (track: track, position: saved!.position);
+      _item = playingItem(saved!.queue, saved.temporary);
+      _resumeFrom = (item: _item, position: saved.position);
       return PlaybackState(
         track: track,
         status: PlaybackStatus.paused,
@@ -367,10 +372,15 @@ class Playback extends Notifier<PlaybackState?> {
   }
 
   /// 播放 [track]，取代正在播的；給了 [from] 就從那裡開始（載入後先跳過去
-  /// 再播，不會先從開頭出聲），沒給而它是重啟後還原的那首就從保存的位置
-  /// 開始（[_resumeFrom]）。連點時只有最後一首會播。
-  Future<void> play(Track track, {Duration from = Duration.zero}) {
+  /// 再播，不會先從開頭出聲），沒給而 [item]（[playingItem]）是重啟後還原的那個
+  /// 就從保存的位置開始（[_resumeFrom]）。連點時只有最後一首會播。
+  Future<void> play(
+    Track track, {
+    Duration from = Duration.zero,
+    Object? item,
+  }) {
     _recorded = false;
+    _item = item;
     return _play(track, from: from);
   }
 
@@ -378,11 +388,16 @@ class Playback extends Notifier<PlaybackState?> {
   /// 已經換過別首，就是重新播它。
   Future<void> retry(PlaybackState failed) => identical(state, failed)
       ? resume()
-      : play(failed.track, from: failed.position);
+      : play(
+          failed.track,
+          from: failed.position,
+          item: failed.track == state?.track ? _item : null,
+        );
 
   Future<void> _play(Track track, {required Duration from}) {
-    if (from == Duration.zero && _resumeFrom?.track == track) {
-      from = _resumeFrom!.position;
+    if (_resumeFrom case (:final item, :final position)
+        when from == Duration.zero && item == _item) {
+      from = position;
     }
     _reopened = false;
     _wantsToPlay = true;
@@ -404,9 +419,9 @@ class Playback extends Notifier<PlaybackState?> {
 
   /// 從頭播 [track]：換了要播的那一個（換臨時播放、回到佇列），就算是同一首
   /// 曲目，重啟後還原的位置也不是它的。
-  Future<void> playFromStart(Track track) {
+  Future<void> playFromStart(Track track, {Object? item}) {
     _resumeFrom = null;
-    return play(track);
+    return play(track, item: item);
   }
 
   /// 解析 [track] 的串流（給了 [preloaded] 就用它）、交給後端開、跳到
@@ -758,8 +773,8 @@ class Playback extends Notifier<PlaybackState?> {
       // 播完之後播放器壞了：和沒壞時一樣，拖回去就接著播。
       if (_finished) return _play(current.track, from: position);
       _startFrom = position;
-      if (_resumeFrom?.track == current.track) {
-        _resumeFrom = (track: current.track, position: position);
+      if (_resumeFrom case (:final item, position: _) when item == _item) {
+        _resumeFrom = (item: _item, position: position);
       }
       return _publish(position: position);
     }
@@ -786,8 +801,9 @@ class Playback extends Notifier<PlaybackState?> {
 
   /// 停在 [track] 的開頭、不出聲，也不載入：和重啟後還原的一樣，按播放才解析
   /// 並開始。
-  Future<void> stopAt(Track track) {
-    _resumeFrom = (track: track, position: Duration.zero);
+  Future<void> stopAt(Track track, {Object? item}) {
+    _item = item;
+    _resumeFrom = (item: item, position: Duration.zero);
     return _halt(PlaybackState(track: track, status: PlaybackStatus.paused));
   }
 
@@ -829,7 +845,9 @@ class Playback extends Notifier<PlaybackState?> {
   Future<void> resume() async {
     final current = state;
     if (current == null || current.playing) return;
-    if (current.status == PlaybackStatus.completed) return play(current.track);
+    if (current.status == PlaybackStatus.completed) {
+      return play(current.track, item: _item);
+    }
     if (_phase == _Phase.none) {
       return _play(current.track, from: current.position);
     }
