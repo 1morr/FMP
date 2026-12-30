@@ -39,6 +39,24 @@ void main() {
     expect((await store.load())[top]!.fetchedAt, at);
   });
 
+  test('a chart saved before what cannot be played was recorded is outdated, '
+      'until it is saved again', () async {
+    await store.save(top, chart([track('a'), track('b')]));
+    await store.save(fresh, chart([track('c')]));
+    expect((await store.load()).values.map((c) => c.outdated), [false, false]);
+
+    await database.customStatement(
+      "UPDATE chart_entries SET access = NULL WHERE chart_id = 'top'",
+    );
+    final old = await store.load();
+    expect(old[top]!.outdated, isTrue);
+    expect(old[top]!.fetchedAt, at);
+    expect(old[fresh]!.outdated, isFalse);
+
+    await store.save(top, chart([track('a')]));
+    expect((await store.load())[top]!.outdated, isFalse);
+  });
+
   test('why a song cannot be played comes back; an unknown reason is not '
       'known', () async {
     await store.save(

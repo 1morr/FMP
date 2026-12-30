@@ -7,12 +7,19 @@ typedef ChartRef = ({String pluginId, String chartId});
 
 /// 一份排行榜（`GLOSSARY.md`〈排行榜〉）：依名次的曲目，和抓到它的時間。
 class Chart {
-  const Chart({required this.tracks, required this.fetchedAt});
+  const Chart({
+    required this.tracks,
+    required this.fetchedAt,
+    this.outdated = false,
+  });
 
   /// 依名次，第一個是第 1 名。
   final List<Track> tracks;
 
   final DateTime fetchedAt;
+
+  /// 以前的版本存的：只有前 20 首，也不知道哪些聽不到。不管多新都該重抓。
+  final bool outdated;
 }
 
 /// 「今日熱門」在佇列裡的身分；[source] 是首頁只看哪個音源，null 是全部。

@@ -51,6 +51,9 @@ void playPlaylist(
       ),
     ).then((failure) {
       if (failure == null) return;
+      if (failure case (error: NotFound(), queued: 0)) {
+        plays.forget(playlist.ref);
+      }
       final reason = playlistErrorReason(t, failure.error, source);
       toasts.show(
         ToastMessage(

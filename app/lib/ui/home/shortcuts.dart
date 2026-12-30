@@ -132,12 +132,20 @@ class ShortcutSection extends ConsumerStatefulWidget {
 }
 
 class _ShortcutSectionState extends ConsumerState<ShortcutSection> {
-  /// 首頁打開時的次數：看著首頁播一張時，格子不會在手底下換位置。
+  /// 首頁打開時的次數：看著首頁播一張時，格子不會在手底下換位置。音源說不在了的
+  /// （[ListPlays.forget]）照樣拿掉。
   List<PlayedList>? _played;
 
   @override
   Widget build(BuildContext context) {
-    final played = _played ??= ref.watch(listPlaysProvider);
+    final now = ref.watch(listPlaysProvider);
+    final kept = {for (final p in now ?? const <PlayedList>[]) p.list};
+    final played = _played = now == null
+        ? _played
+        : [
+            for (final p in _played ?? now)
+              if (kept.contains(p.list)) p,
+          ];
     final recommended = ref
         .watch(recommendationsProvider)
         .only(widget.source)

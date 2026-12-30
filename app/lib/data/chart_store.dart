@@ -19,6 +19,9 @@ class ChartStore {
 
   final AppDatabase _database;
 
+  /// 聽得到的歌記的字；和以前的版本沒記的（null）分開，才認得出該重抓的舊榜。
+  static const _playable = 'playable';
+
   /// 存著的每一份榜。
   Future<Map<ChartRef, Chart>> load() async {
     final snapshots = await _database.select(_database.chartSnapshots).get();
@@ -26,16 +29,16 @@ class ChartStore {
         .customSelect('SELECT * FROM chart_entries ORDER BY rank')
         .get();
     final tracks = <ChartRef, List<Track>>{};
+    final outdated = <ChartRef>{};
     for (final row in rows) {
       final ref = (
         pluginId: row.read<String>('plugin_id'),
         chartId: row.read<String>('chart_id'),
       );
+      final access = optionalText(row.data['access']);
+      if (access == null) outdated.add(ref);
       (tracks[ref] ??= []).add(
-        trackFromColumns(
-          row,
-          access: TrackAccess.named(optionalText(row.data['access'])),
-        ),
+        trackFromColumns(row, access: TrackAccess.named(access)),
       );
     }
     return {
@@ -43,6 +46,7 @@ class ChartStore {
         (pluginId: pluginId, chartId: chartId): Chart(
           fetchedAt: DateTime.fromMillisecondsSinceEpoch(fetchedAt),
           tracks: tracks[(pluginId: pluginId, chartId: chartId)] ?? const [],
+          outdated: outdated.contains((pluginId: pluginId, chartId: chartId)),
         ),
     };
   }
@@ -70,7 +74,7 @@ class ChartStore {
             RawValuesInsertable<ChartEntryRow>({
               ...trackColumnValues(track),
               'chart_id': Variable(ref.chartId),
-              'access': Variable(track.access?.name),
+              'access': Variable(track.access?.name ?? _playable),
               'rank': Variable(rank),
             }),
         ]),

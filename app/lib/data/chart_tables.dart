@@ -21,7 +21,8 @@ class ChartSnapshots extends Table {
 class ChartEntries extends Table with TrackColumns {
   TextColumn get chartId => text()();
 
-  /// 抓到時為什麼聽不到（`TrackAccess` 的名稱）；聽得到或不知道是 null。
+  /// 抓到時為什麼聽不到（`TrackAccess` 的名稱），聽得到是 `playable`；null 是
+  /// schema 9 之前存的，那時沒有記。
   TextColumn get access => text().nullable()();
 
   /// 名次，從 0 起（第 1 名是 0）。

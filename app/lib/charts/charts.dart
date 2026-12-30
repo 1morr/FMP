@@ -8,6 +8,8 @@ import 'package:fmp/data/chart_store.dart';
 import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/plugins/plugins.dart';
+import 'package:fmp/remote_playlists/remote_playlists.dart'
+    show sourceAccessProvider;
 
 /// 現在幾點；排行榜多舊、該不該重抓看它。測試換成假的時鐘。
 final chartsClockProvider = Provider<DateTime Function()>(
@@ -179,8 +181,8 @@ class Charts extends Notifier<ChartsState> {
     unawaited(_fetchStale());
   }
 
-  /// 首頁出現、網路恢復、切回 App 時叫：沒有榜、比 [chartStaleAfter] 舊、或上次
-  /// 因為沒有網路抓不到的，在背景重抓。正在抓的不重複抓。插件還沒載入完時不用
+  /// 首頁出現、網路恢復、切回 App 時叫：沒有榜、比 [chartStaleAfter] 舊、以前的
+  /// 版本存的（[Chart.outdated]）、或上次因為沒有網路抓不到的，在背景重抓。正在抓的不重複抓。插件還沒載入完時不用
   /// 再叫：載入完、讀回快取後自己會抓一次。
   Future<void> refreshStale() async {
     await _restored;
@@ -194,32 +196,39 @@ class Charts extends Notifier<ChartsState> {
           s.error is NetworkError ||
           switch (s.chart) {
             null => true,
-            final chart => now.difference(chart.fetchedAt) > chartStaleAfter,
+            final chart =>
+              chart.outdated ||
+                  now.difference(chart.fetchedAt) > chartStaleAfter,
           },
+      byUser: false,
     );
   }
 
-  /// 不管新舊都重抓：[only] 給了只抓那一張（重試、重新整理），沒給抓全部（下拉
-  /// 刷新）。正在抓的不重複抓，等它抓完。
+  /// 使用者要的，不管新舊都重抓，音源還在停（[sourceAccessProvider]）也試一次：
+  /// [only] 給了只抓那一張（重試、重新整理），沒給抓全部（下拉刷新）。正在抓的不
+  /// 重複抓，等它抓完。
   Future<void> refresh({ChartRef? only}) async {
     await _restored;
-    await _fetchWhere((s) => only == null || s.ref == only);
+    await _fetchWhere((s) => only == null || s.ref == only, byUser: true);
   }
 
-  Future<void> _fetchWhere(bool Function(SourceChart) which) {
+  Future<void> _fetchWhere(
+    bool Function(SourceChart) which, {
+    required bool byUser,
+  }) {
     final generation = _generation;
     return Future.wait([
       for (final s in state.charts.where(which))
         if (_inFlight[s.ref] case final running?)
           running
         else
-          _inFlight[s.ref] = _fetch(s, generation).whenComplete(() {
+          _inFlight[s.ref] = _fetch(s, generation, byUser).whenComplete(() {
             if (generation == _generation) _inFlight.remove(s.ref);
           }),
     ]);
   }
 
-  Future<void> _fetch(SourceChart asked, int generation) async {
+  Future<void> _fetch(SourceChart asked, int generation, bool byUser) async {
     final (:pluginId, :chartId) = asked.ref;
     // 沒有榜時清掉上次的失敗，畫面從說明回到骨架，看得出正在重試；有榜時留著，
     // 背景重抓的途中照樣寫著沒有網路。
@@ -232,35 +241,26 @@ class Charts extends Notifier<ChartsState> {
     );
     final Chart chart;
     try {
-      final host = await ref.read(pluginHostProvider.future);
-      final plugin = host.plugins.firstWhere((p) => p.manifest.id == pluginId);
-      chart = Chart(
-        tracks: await plugin.charts(chartId, limit: chartLength),
-        fetchedAt: ref.read(chartsClockProvider)(),
+      final tracks = await ref.read(sourceAccessProvider).run(
+        pluginId,
+        () async {
+          final host = await ref.read(pluginHostProvider.future);
+          return host.plugins
+              .firstWhere((p) => p.manifest.id == pluginId)
+              .charts(chartId, limit: chartLength);
+        },
+        byUser: byUser,
       );
-    } catch (error, stackTrace) {
       if (!ref.mounted || generation != _generation) return;
-      final AppError reason;
-      if (error is AppError) {
-        reason = error;
-      } else {
-        // 錯誤分類以外的例外是程式錯誤，畫面說載入不了，細節留在 log。
-        ref
-            .read(logProvider)
-            .error(
-              'Fetching the chart $pluginId/$chartId failed',
-              error: error,
-              stackTrace: stackTrace,
-            );
-        reason = const ParseFailure();
-      }
+      chart = Chart(tracks: tracks, fetchedAt: ref.read(chartsClockProvider)());
+    } on AppError catch (error) {
+      if (!ref.mounted || generation != _generation) return;
       _update(
         asked.ref,
-        (s) => s._copyWith(loading: false, error: () => reason),
+        (s) => s._copyWith(loading: false, error: () => error),
       );
       return;
     }
-    if (!ref.mounted || generation != _generation) return;
     _update(
       asked.ref,
       (s) => s._copyWith(chart: chart, loading: false, error: () => null),

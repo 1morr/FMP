@@ -48,17 +48,27 @@ class ListPlayStore {
     ];
   }
 
+  static (String, String, String) _keyOf(Object list) => switch (list) {
+    final ChartRef chart => (_chart, chart.pluginId, chart.chartId),
+    final RemotePlaylistRef list => (_playlist, list.pluginId, list.playlistId),
+    _ => throw ArgumentError.value(list, 'list'),
+  };
+
+  /// 刪掉 [list] 的次數；沒播過就什麼都不做。
+  Future<void> forget(Object list) async {
+    final (kind, pluginId, listId) = _keyOf(list);
+    await (_database.delete(_database.listPlays)..where(
+          (p) =>
+              p.kind.equals(kind) &
+              p.pluginId.equals(pluginId) &
+              p.listId.equals(listId),
+        ))
+        .go();
+  }
+
   /// [played] 又播了一次：次數在資料庫裡加一，名稱、封面與時間換成這次的。
   Future<void> record(PlayedList played) {
-    final (kind, pluginId, listId) = switch (played.list) {
-      final ChartRef chart => (_chart, chart.pluginId, chart.chartId),
-      final RemotePlaylistRef list => (
-        _playlist,
-        list.pluginId,
-        list.playlistId,
-      ),
-      final other => throw ArgumentError.value(other, 'list'),
-    };
+    final (kind, pluginId, listId) = _keyOf(played.list);
     final at = played.lastPlayedAt.millisecondsSinceEpoch;
     return _database
         .into(_database.listPlays)

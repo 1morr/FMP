@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/domain/remote_playlist.dart';
+import 'package:fmp/library/list_plays.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/remote_playlists/remote_playlists.dart';
 import 'package:fmp/ui/playlist/play_playlist.dart';
@@ -54,7 +55,14 @@ class _RemotePlaylistDetailPageState
   @override
   Widget build(BuildContext context) {
     final t = context.t;
-    final state = ref.watch(remotePlaylistProvider(widget.playlist));
+    final provider = remotePlaylistProvider(widget.playlist);
+    final state = ref.watch(provider);
+    ref.listen(provider, (_, now) {
+      // 讀到一半的下一頁不算：前面的才剛讀到，歌單還在。
+      if (now.error is NotFound && (now.tracks.isEmpty || now.atEnd)) {
+        ref.read(listPlaysProvider.notifier).forget(widget.playlist);
+      }
+    });
     final read = state.playlist;
     final recommended = _recommended;
     final cover = recommended?.coverUrl == null ? read : recommended;

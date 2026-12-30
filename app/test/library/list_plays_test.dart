@@ -90,6 +90,34 @@ void main() {
     expect(saved.lastPlayedAt, now);
   });
 
+  test('a list that is gone is forgotten, also after a restart; the chart '
+      'with the same id stays', () async {
+    final c = open();
+    for (final list in [playlist, playlist, same]) {
+      play(c, list);
+    }
+    c.read(listPlaysProvider.notifier).forget(playlist);
+    expect(await read(c), [(same, 1)]);
+    expect(await read(open()), [(same, 1)]);
+
+    // 又出現了就從頭算。
+    play(c, playlist);
+    expect(await read(c), [(playlist, 1), (same, 1)]);
+  });
+
+  test('forgotten before the saved ones are read', () async {
+    final first = open();
+    play(first, playlist);
+    play(first, hot);
+    await first.read(listPlaysProvider.notifier).idle;
+
+    final c = open();
+    expect(c.read(listPlaysProvider), isNull);
+    c.read(listPlaysProvider.notifier).forget(playlist);
+    expect(await read(c), [(hot, 1)]);
+    expect(await read(open()), [(hot, 1)]);
+  });
+
   test('a kind this version does not know is left out, not lost', () async {
     await database.customStatement(
       "INSERT INTO list_plays VALUES ('later', 'p', 'x', 'T', NULL, NULL, 9, 1)",

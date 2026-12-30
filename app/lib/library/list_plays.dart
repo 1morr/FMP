@@ -20,8 +20,8 @@ class ListPlays extends Notifier<List<PlayedList>?> {
   /// 讀回與寫入依序進行。
   Future<void> _last = Future.value();
 
-  /// 讀回來之前就播了的。
-  final _early = <PlayedList>[];
+  /// 讀回來之前就有的變動，讀回來時照順序補上。
+  final _early = <List<PlayedList> Function(List<PlayedList>)>[];
 
   @override
   List<PlayedList>? build() {
@@ -39,8 +39,8 @@ class ListPlays extends Notifier<List<PlayedList>?> {
       _failed('Loading', error);
     }
     if (!ref.mounted) return;
-    for (final played in _early) {
-      saved = _counted(saved, played);
+    for (final change in _early) {
+      saved = change(saved);
     }
     state = [...saved]..sort(PlayedList.byUse);
     _early.clear();
@@ -60,15 +60,31 @@ class ListPlays extends Notifier<List<PlayedList>?> {
       coverLargeUrl: coverLargeUrl,
       lastPlayedAt: ref.read(listPlaysClockProvider)(),
     );
+    _change((all) => _counted(all, played), (store) => store.record(played));
+  }
+
+  /// [list] 在音源上不在了：次數拿掉，捷徑不再有它。
+  void forget(Object list) => _change(
+    (all) => [
+      for (final played in all)
+        if (played.list != list) played,
+    ],
+    (store) => store.forget(list),
+  );
+
+  void _change(
+    List<PlayedList> Function(List<PlayedList>) change,
+    Future<void> Function(ListPlayStore) write,
+  ) {
     if (state case final now?) {
-      state = _counted(now, played)..sort(PlayedList.byUse);
+      state = change(now)..sort(PlayedList.byUse);
     } else {
-      _early.add(played);
+      _early.add(change);
     }
     final store = ref.read(listPlayStoreProvider);
     if (store == null) return;
     _last = _last
-        .then((_) => store.record(played))
+        .then((_) => write(store))
         .catchError((Object error) => _failed('Saving', error));
   }
 

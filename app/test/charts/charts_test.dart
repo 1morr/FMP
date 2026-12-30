@@ -12,6 +12,7 @@ import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/database.dart';
 import 'package:fmp/plugins/plugins.dart';
 
+import '../drift/app_database/generated/schema_v8.dart' as v8;
 import '../support/fake_http.dart';
 import '../support/fjs.dart';
 
@@ -236,6 +237,49 @@ void main() {
     expect(after.chart!.tracks.first.title, 'one #1 (fetch 2)');
     expect(after.chart!.fetchedAt, now);
     expect(after.loading, isFalse);
+  });
+
+  test('a chart saved by the version before is fetched again at once; offline '
+      'it stays and keeps its time', () async {
+    final file = File('${logDir.path}/old.sqlite');
+    final fetchedAt = now.subtract(const Duration(minutes: 10));
+    final old = v8.DatabaseAtV8(NativeDatabase(file));
+    await old.customStatement(
+      "INSERT INTO chart_snapshots VALUES ('netease', "
+      '${fetchedAt.millisecondsSinceEpoch})',
+    );
+    for (var i = 0; i < 20; i++) {
+      await old.customStatement(
+        'INSERT INTO chart_entries (rank, plugin_id, track_id, title, author) '
+        "VALUES ($i, 'netease', '$i', 'old $i', 'A')",
+      );
+    }
+    await old.close();
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+    ProviderContainer reopen() => open(
+      ['netease'],
+      db: db,
+      charts: {
+        'netease': ['hot'],
+      },
+    );
+
+    respond['netease-hot'] = () => const FakeResponse(503);
+    final offline = (await show(reopen())).charts.single;
+    expect(fetches['netease-hot'], 1);
+    expect(offline.chart!.tracks, hasLength(20));
+    expect(offline.chart!.fetchedAt, fetchedAt);
+    expect(offline.error, isA<NetworkError>());
+
+    respond.clear();
+    final online = (await show(reopen())).charts.single;
+    expect(fetches['netease-hot'], 2);
+    expect(online.chart!.tracks.first.title, 'netease-hot #1 (fetch 2)');
+    expect(online.chart!.fetchedAt, now);
+
+    await show(reopen());
+    expect(fetches['netease-hot'], 2);
   });
 
   test('staying on the home page past the hour fetches again the next time '
