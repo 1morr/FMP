@@ -9,7 +9,7 @@
 | 一個 worktree 跑 Android，另一個同時跑 macOS，兩邊都過 | `together.sh`：兩個真的 worktree、真的鎖，各跑 3 個 integration_test | 16:18 到 16:23 那一輪 6 個測試全過，macOS 三個檔有 96% 以上的時間和 Android 重疊（`timing.txt`） | `a9c172fb` |
 | 同一種裝置，後到的等，印出誰、從何時 | `split_device_lock_test.dart`，暫存 repo 的兩個 worktree 跑真的包裝指令，三種裝置各一次 | 印出 `held by worktree …, pid …, since …`，前一個放掉才跑。真的鎖上也等過舊分支，印的格式一樣 | `4cd8d1eb` |
 | 當掉或被強制結束，鎖自動放開 | 同上，`kill -9` 持有者 | 下一個立刻拿到 | `4cd8d1eb` |
-| 完整檢查做完一種就放那一把 | `full_gate_test.dart`、`device_lock_failure_test.dart`，外部指令換成假的 | 每個指令執行時只持有自己那台；測試失敗、寫不了 `.holder` 時也放 | `a9c172fb` |
+| 完整檢查做完一種就放那一把 | `full_gate_test.dart`、`device_lock_failure_test.dart`，外部指令換成假的 | 每個指令執行時只持有自己那台；測試失敗、寫不了 `.holder` 時也放 | `bc5a8a5b` |
 | 舊分支同時在跑，不會一起動同一台 | `split_device_lock_test.dart`，用拆開之前的包裝指令（`test/tool/support/old_branch/`） | 兩個方向、三種裝置都互擋。真的跑時也多次等 `r080`、`t080` 等舊分支放鎖才開始 | `4cd8d1eb` |
 
 沒做：真的跑一次四平台完整檢查。每一段的順序與持鎖只用假的外部指令驗過。
