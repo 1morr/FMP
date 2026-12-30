@@ -1,6 +1,6 @@
 # 票 078 的證據
 
-全部在 `1fccd35d` 上驗，2026-12-30。實跑只在 macOS；iOS、Android 與完整閘門等審查核准後跑，Windows 沒碰。實跑時的內容和這個 commit 相同，commit 是跑完才 amend 的。
+下面到〈測試〉為止在 `1fccd35d` 上驗，2026-12-30，實跑是 macOS。手機與完整閘門在〈合併前〉，Windows 沒碰。實跑時的內容和這個 commit 相同，commit 是跑完才 amend 的。
 
 假音源的情境（播放器、插件、資料庫都是真的，伺服器是假的）與重開：
 
@@ -40,3 +40,23 @@ dart run tool/real_run.dart -d macos integration_test/real_run/netease_live_run.
 - commit 的快速閘門全過；重新打包的插件和提交的逐位元組相同。
 
 查到的 API 行為在 [facts-draft.md](facts-draft.md)。
+
+## 合併前
+
+輸出在 [final.txt](final.txt)。
+
+| 項目 | 結果 |
+| --- | --- |
+| 完整閘門 `--skip-windows`，`fa5bfa33` | 紅 4 個，其他全過：三個平台的 `playback_acceptance`，Android 的 `network_loss_acceptance` 一條 |
+| `playback_acceptance` 補跑，`999a8062` | macOS、iOS、Android 各 23 條全過。原因是驗收的假音源只有 B 站，卻載入了所有插件 |
+| `netease_run`（假音源） | iOS 在 `999a8062` 過。Android 第一次找不到榜名，因為情境寫死中文、模擬器是英文；改好後過，就是 `0b4aaadf` 的內容 |
+| Android 斷網那條，`999a8062` | 開始時負載都低於 12，單獨跑兩次：一次過，一次紅 |
+
+斷網那條（預載的下一首播完，網路回來後 5 秒內接著播）紅的原因在假 CDN。它恢復時先快給 90,000 位元組，之後每秒 3,000，所有連線合用。暫時加紀錄跑 6 次：
+
+- 4 次只開一條連線，1.5 秒接上。
+- 2 次先從檔案開頭讀，把快的那段吃到剩 230 與 467 位元組，再另開一條從 69,334 讀，花 7.9 與 6.7 秒。
+
+這次沒有改到那條路徑，測試也還沒修，所以 Android 上它還會時過時不過。
+
+合併時要改的文件列在 [merge-notes.md](merge-notes.md)。
