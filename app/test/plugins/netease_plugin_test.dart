@@ -240,7 +240,7 @@ void main() {
 
   group('resolveStream', () {
     const signed =
-        'http://m801.music.126.net/20261230070000/0123456789abcdef/jd-musicrep-ts/'
+        'http://m1.music.126.net/20261230070000/0123456789abcdef/jd-musicrep-ts/'
         'aa/bb/cc/file.mp3?vuutv=SECRETSIGNATURE&cdntag=SECRETTAG';
 
     /// 匿名拿得到的歌（2026-12-30 實測的形狀）。
@@ -423,7 +423,7 @@ void main() {
       log.warning('media $signed failed');
       await log.close();
       final text = File('${logDir.path}/${Log.fileName}').readAsStringSync();
-      expect(text, contains('m801.music.126.net/***'));
+      expect(text, contains('m1.music.126.net/***'));
       expect(text, isNot(contains('0123456789abcdef')));
       expect(text, isNot(contains('SECRET')));
     });

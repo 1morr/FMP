@@ -17,7 +17,7 @@
         "headers": {
           "content-type": "application/json;charset=UTF-8"
         },
-        "body": "{\"data\":[{\"url\":\"http://m801.music.126.net/***/***/***/***/***/***/***/***/***/aafb8f1b4a8781fa043237c294e9a7b9.mp3?vuutv=***&cdntag=***\",\"br\":320000,\"code\":200,\"expi\":1200,\"type\":\"mp3\",\"flag\":6,\"freeTrialInfo\":null}],\"code\":200}"
+        "body": "{\"data\":[{\"url\":\"http://m1.music.126.net/***/***/***/***/***/***/***/***/***/aafb8f1b4a8781fa043237c294e9a7b9.mp3?vuutv=***&cdntag=***\",\"br\":320000,\"code\":200,\"expi\":1200,\"type\":\"mp3\",\"flag\":6,\"freeTrialInfo\":null}],\"code\":200}"
       }
     }
   ]

@@ -143,6 +143,7 @@ void main() {
     await openQueue(tester);
     final playing = await run.step('playing-netease');
     expect(playing, containsAll([netease[0].title, bilibili[0].title]));
+    await closeQueue(tester);
 
     if (Platform.isMacOS) {
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
