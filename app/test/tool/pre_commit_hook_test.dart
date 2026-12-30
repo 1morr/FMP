@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_credentials.dart';
+import 'support/fake_local.dart';
 
 /// `.githooks/pre-commit`：每次 commit 先用 gitleaks 掃 staged 的改動（真的
 /// gitleaks 加真的 `.gitleaks.toml`）；接著 staged 檔案含 `app/` 時跑
@@ -36,13 +37,23 @@ void main() {
 
   File marker() => File('${repo.path}/check-ran');
 
+  late Directory fakeBin;
+  final realPath = env['PATH']!;
+
   setUp(() {
     repo = Directory.systemTemp.createTempSync('fmp_hook_');
+    final (bin, path) = fakeIdPath(realPath);
+    fakeBin = bin;
+    env['PATH'] = path;
     git(['init', '-q']);
     write('.githooks/pre-commit', hook.readAsStringSync());
     Process.runSync('chmod', ['+x', '${repo.path}/.githooks/pre-commit']);
     git(['config', 'core.hooksPath', '.githooks']);
-    for (final config in ['.gitleaks.toml', '.gitleaks-report.tmpl']) {
+    for (final config in [
+      '.gitleaks.toml',
+      '.gitleaks-report.tmpl',
+      'scripts/gitleaks_config.sh',
+    ]) {
       write(config, File('../$config').readAsStringSync());
     }
     write('app/tool/check.dart', '''
@@ -59,7 +70,10 @@ void main(List<String> args) {
     git(['commit', '-q', '--no-verify', '-m', 'init']);
   });
 
-  tearDown(() => repo.deleteSync(recursive: true));
+  tearDown(() {
+    repo.deleteSync(recursive: true);
+    fakeBin.deleteSync(recursive: true);
+  });
 
   test('a commit touching app/ runs the quick gate', () {
     write('app/lib/main.dart', 'void main() {}\n');
@@ -248,6 +262,89 @@ sys.exit(1 if os.path.exists("DOCS_FAIL") else 0)
     git(['add', '-A']);
     final result = git(['commit', '-q', '-m', 'fixture']);
     expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+  });
+
+  // 只改 docs/ 或 scripts/ 的 commit 也要擋：掃描排在分流之前。
+  for (final file in ['docs/evidence/note.md', 'scripts/x.sh', 'lib/a.dart']) {
+    test('a home path or user name added to $file blocks the commit with file '
+        'and line only', () {
+      for (final MapEntry(key: name, value: line) in localLines.entries) {
+        write(file, 'first\n$line\n');
+        git(['add', '-A']);
+        final result = git(['commit', '-q', '-m', 'leak']);
+        final output = '${result.stdout}${result.stderr}';
+        expect(result.exitCode, isNot(0), reason: name);
+        expect(output, contains('$file:2'), reason: name);
+        expect(output, isNot(contains(line)), reason: name);
+      }
+      expect(commits(), 1);
+    });
+  }
+
+  test('placeholders and words that only contain the name pass', () {
+    write('lib/a.md', '${placeholderLines.join('\n')}\n');
+    git(['add', '-A']);
+    final result = git(['commit', '-q', '-m', 'placeholders']);
+    expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+  });
+
+  test('an old line with a path does not block an unrelated change', () {
+    write('lib/a.md', '${localLines['a macOS path']}\n');
+    git(['add', '-A']);
+    git(['commit', '-q', '--no-verify', '-m', 'old']);
+    write('lib/a.md', '${localLines['a macOS path']}\nnew line\n');
+    git(['add', '-A']);
+    final result = git(['commit', '-q', '-m', 'new']);
+    expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+  });
+
+  group('the temporary config holding the user name', () {
+    late Directory temp;
+
+    setUp(() {
+      temp = Directory.systemTemp.createTempSync('fmp_hook_tmp_');
+      env['TMPDIR'] = temp.path;
+      write('lib/main.dart', 'void main() {}\n');
+      git(['add', '-A']);
+    });
+    tearDown(() {
+      env.remove('TMPDIR');
+      temp.deleteSync(recursive: true);
+    });
+
+    test('a broken config blocks the commit without printing the name', () {
+      final config = File('${repo.path}/.gitleaks.toml');
+      config.writeAsStringSync('[[rules\n', mode: FileMode.append);
+
+      final result = git(['commit', '-q', '-m', 'broken config']);
+      final output = '${result.stdout}${result.stderr}';
+      expect(result.exitCode, isNot(0), reason: output);
+      expect(output, contains('toml'));
+      expect(output, isNot(contains('($fakeUser)')));
+      expect(output, isNot(contains('local-user-name')));
+      expect(temp.listSync(), isEmpty);
+    });
+
+    test('is removed after a commit', () {
+      final result = git(['commit', '-q', '-m', 'clean']);
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(temp.listSync(), isEmpty);
+    });
+
+    test('is removed when the hook is interrupted', () {
+      // 假的 gitleaks 對 hook 送 TERM，再裝作掃過了。
+      File('${fakeBin.path}/gitleaks').writeAsStringSync(
+        '#!/bin/sh\necho ran > "\$TMPDIR.ran"\nkill -TERM \$PPID\n',
+      );
+      Process.runSync('chmod', ['+x', '${fakeBin.path}/gitleaks']);
+      final ran = File('${temp.path}.ran');
+      addTearDown(() => ran.existsSync() ? ran.deleteSync() : null);
+
+      expect(git(['commit', '-q', '-m', 'interrupted']).exitCode, isNot(0));
+      expect(ran.existsSync(), isTrue);
+      expect(commits(), 1);
+      expect(temp.listSync(), isEmpty);
+    });
   });
 
   test('without gitleaks the commit fails and says how to install it', () {
