@@ -7,7 +7,7 @@
 
 ## Waiting on you
 
-（沒有）
+- [075] Windows 測試機更新病毒碼後再建一次，Defender 2026-12-30 13:24 照樣擋下 `llrt_encoding` 與 `llrt_json` 的建置小程式。照約定停下，決定之前 Windows 不再建置。要選：交給微軟檢查，或由你只對那個建置資料夾加排除（細節在 `docs/evidence/075/windows.txt`）。
 
 ## Unverified
 

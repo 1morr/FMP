@@ -55,3 +55,7 @@ What changed between the last good build and the first block: Defender's own log
    1.469.17.0 -> 1.469.20.0 at 00:56:20 on 2026-12-30. The last good build was 00:45, the first block 05:36.
    Same pinned source both times. This fits a false alarm that came with 1.469.20.0; still not proof.
    The owner agreed to update the signatures and rebuild once more, settings unchanged.
+
+Third rebuild, 13:16-13:24, code 7d487dfe, signatures updated to 1.469.35.0 first, settings unchanged: blocked again.
+   exit pubget=0 slang=0 codegen=0 build=1; llrt_encoding and llrt_json, same threat name, last detection 13:24:28.
+   So the newer signatures do not fix it. Stopped here, as agreed with the owner.
