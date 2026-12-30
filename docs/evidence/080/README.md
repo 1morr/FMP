@@ -1,6 +1,6 @@
 # 票 080 的證據
 
-2026-12-30，全部在 macOS。假音源的畫面、混合佇列、真的 YouTube 與 `perf.dart` 在 `c7b0df4a` 的內容上跑；之後的 `42653fd0` 只收窄「網址被拒絕」告訴插件的條件，`youtube_stream_test`、`stream_refresh_test` 與兩條播放驗收在它上面重跑。iOS、Android 等審查核准後和完整閘門一起跑；Windows 沒碰。
+2026-12-30，全部在 macOS。假音源的畫面、混合佇列、真的 YouTube 與 `perf.dart` 在 `c7b0df4a` 的內容上跑；之後的 `42653fd0` 只收窄「網址被拒絕」告訴插件的條件，`youtube_stream_test`、`stream_refresh_test` 與兩條播放驗收在它上面重跑。iOS、Android 與完整閘門在〈合併前〉；Windows 沒碰。
 
 截圖除了 `real-search.jpg` 都用假的音源（`--fake`）：真的首頁有依網路位置決定的地區榜，不能公開。
 
@@ -28,7 +28,7 @@
 
 ## 其他檢查
 
-既有的 macOS 整合測試 9 個檔都過，`perf.dart` 9 項都 ok（`checks.txt`）。完整閘門還沒跑。播放驗收的 S01、S02 起先沒過：測試假設只有一個音源，改成只載入 B 站後通過。
+既有的 macOS 整合測試 9 個檔都過，`perf.dart` 9 項都 ok（`checks.txt`）。播放驗收的 S01、S02 起先沒過：測試假設只有一個音源，改成只載入 B 站後通過。
 
 ## 真的連線
 
@@ -45,7 +45,28 @@ B 站首頁的榜在實跑時被限流（`-352`），沒有重試。
 - 私人、地區、會員、年齡限制的真回應：沒有去找這種影片，分類照字眼推，用改寫過的句子測。認不得時說「無法播放」。
 - 播放中被 YouTube 真的擋掉：只用假的 CDN。
 - 連續播很多首之後會不會被擋。
-- iOS、Android、Windows。
+- Windows；iOS 與 Android 只用假音源播，沒有連真的 YouTube。
+
+## 合併前
+
+輸出與數字在 [final.txt](final.txt)。
+
+| 項目 | 結果 |
+| --- | --- |
+| 完整閘門 `--skip-windows`，`e9b83739` | macOS 與 iOS 的步驟全過。紅 4 個：單元測試一步（3 條），Android 的 `youtube_stream_test`、`queue_test`、`network_loss_acceptance_test` |
+| Android 補跑，併了 062 之後 | `youtube_stream_test`、`queue_test` 過；`network_loss_acceptance_test` 11 條紅 1 條 |
+| iOS 與 Android 模擬器實際播出 | 兩邊的 `youtube_stream_test` 都用真的播放器從頭播、跳、換網址；App 裡播假的 YouTube 歌見 [fake-phones.jpg](fake-phones.jpg)（左二 iOS，右二 Android）。Android 上蓋著模擬器系統的「System UI isn't responding」 |
+
+紅的原因：
+
+- Android `youtube_stream_test`：測試自己的錯。假 CDN 等回應送完才記下請求，Android 一次要一長段，檢查時還沒記到。`b0b7d62b` 改成開始回應時就記。
+- Android `queue_test`：測試的歌只有 3 秒，機器慢時已經播完；062 改長了。
+- Android 斷網：補跑時紅的是 `docs/ISSUES.md` 第 45 條，假 CDN 恢復時快給的額度被從檔頭重讀的那次用完。閘門那次紅的是另一條（斷網 30 秒），之後 5 次都過，當時的請求沒有紀錄，是不是同一個原因不知道。
+- 單元測試 3 條：時限只有 0.1 到 0.2 秒，機器停頓一下就紅。放大停頓做得出一樣的紅，和這張票無關。
+
+`youtube_stream_test` 原本會時過時不過：第一條網址 4 秒後就快過期，測試卻等播到第 5 秒才檢查。現在有效期與「一分鐘內」都看測試自己撥的時鐘，和機器快慢無關；假 CDN 限速，一步的時限內抓不到一小時後的內容，所以每次跳都一定要重新要。
+
+完整閘門之後併了 062、改了兩個測試檔，沒有再跑一次整個閘門。
 
 ## 重跑
 
