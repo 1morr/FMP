@@ -1,0 +1,20 @@
+# dart run tool/real_run.dart -d macos integration_test/real_run/youtube_run.dart
+23:26:40.886255Z DEBUG plugin youtube: POST https://music.youtube.com/youtubei/v1/browse?prettyPrint=false -> 200 in 316ms
+23:26:40.919745Z WARNING plugin bilibili: charts failed with rate_limited: code -352: -352
+23:26:41.330403Z DEBUG plugin youtube: POST https://www.youtube.com/youtubei/v1/browse?prettyPrint=false -> 200 in 438ms
+[real run] 01-launch
+23:26:43.328553Z DEBUG plugin youtube: POST https://www.youtube.com/youtubei/v1/search?prettyPrint=false -> 200 in 1561ms
+[real run] 02-search
+23:26:47.526985Z DEBUG plugin youtube: POST https://www.youtube.com/youtubei/v1/search?prettyPrint=false -> 200 in 609ms
+[real run] 03-second-page
+23:26:49.185449Z DEBUG plugin youtube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false -> 200 in 168ms
+23:26:50.162467Z DEBUG plugin youtube: POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false -> 200 in 445ms
+23:26:50.164832Z INFO Preloaded the next track: youtube/dQw4w9WgXcQ
+[real run] 04-past-70-seconds
+23:28:09.255135Z INFO Playing the preloaded stream: youtube/dQw4w9WgXcQ
+[real run] 05-next-track
+01:31 +1: All tests passed!
+
+# 截圖時讀回的播放列（04 播過 70 秒、05 接到下一首）
+04-past-70-seconds: 1:10 / 3:33
+05-next-track: 0:01 / 3:33
