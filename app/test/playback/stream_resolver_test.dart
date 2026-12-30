@@ -57,4 +57,23 @@ void main() {
       expect((await one).url.path, '/new');
     }
   });
+
+  test('a last chance is not used again: the next play asks anew', () async {
+    final renewed = resolver.renew(track, refused: true);
+    await pumpEventQueue();
+    asked[0].complete(
+      AudioStream(
+        url: Uri.parse('https://cdn.example.com/last'),
+        expiresAt: now.add(const Duration(hours: 2)),
+        blockedIfRefused: true,
+      ),
+    );
+    expect((await renewed).blockedIfRefused, isTrue);
+
+    final again = resolver.resolve(track);
+    await pumpEventQueue();
+    expect(asked, hasLength(2));
+    asked[1].complete(stream('new'));
+    expect((await again).url.path, '/new');
+  });
 }

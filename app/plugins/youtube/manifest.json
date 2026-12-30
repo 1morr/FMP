@@ -1,0 +1,34 @@
+{
+  "id": "youtube",
+  "name": "YouTube",
+  "version": "0.1.0",
+  "capabilities": ["search", "resolveStream", "trackInfo", "charts"],
+  "searchSorts": ["relevance", "viewCount"],
+  "chartTitle": {
+    "en": "Music video chart",
+    "zh-TW": "音樂影片排行榜",
+    "zh-CN": "音乐视频排行榜"
+  },
+  "domains": ["www.youtube.com", "music.youtube.com"],
+  "mediaDomains": ["*.googlevideo.com"],
+  "redact": {
+    "mediaParams": ["sig", "lsig", "ip", "ei", "id", "mn", "mm", "pl", "bui", "spc"],
+    "fields": ["visitorData", "X-Goog-Visitor-Id"]
+  },
+  "mark": {
+    "short": "YouTube",
+    "color": "#E8372C",
+    "paths": [
+      {
+        "pathData": "M4.6 2.8h6.8a3.2 3.2 0 0 1 3.2 3.2v4a3.2 3.2 0 0 1-3.2 3.2H4.6a3.2 3.2 0 0 1-3.2-3.2v-4a3.2 3.2 0 0 1 3.2-3.2z",
+        "fillColor": "#E8372C"
+      },
+      {
+        "pathData": "M6.9 6.1v3.8L10 8z",
+        "fillColor": "#FFFFFF",
+        "strokeColor": "#FFFFFF",
+        "strokeWidth": 1
+      }
+    ]
+  }
+}

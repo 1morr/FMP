@@ -22,8 +22,8 @@ flowchart TB
   PLAY["playback 佇列、臨時播放、預載"]
   RELAY["本機轉送（dart:io HttpServer，續傳、換網址）"]
   HOST["plugins 插件宿主（fjs / QuickJS）"]
-  BILI["bilibili、netease 插件（TypeScript）"]
-  YT["youtube、lrclib 插件（規劃中）"]
+  BILI["bilibili、netease、youtube 插件（TypeScript）"]
+  YT["lrclib 插件（規劃中）"]
   DATA["data 資料庫（drift / SQLite）"]
   PLAT["platform 平台能力、系統媒體控制"]
   LIB["library 歌單、accounts 帳號、lyrics 歌詞（規劃中）"]
@@ -135,7 +135,7 @@ app/
 
 第一版只有下面這些快取；清除快取在設定的「儲存空間」（M5）。
 
-- 串流網址：只在記憶體，不進資料庫，重啟後重新解析。知道有效期的記最近 32 首，離過期超過 2 分鐘就直接用；同一首同時只問一次。播放中快過期或被拒絕（403），由本機轉送換一個新的、從同一個位元組接著要：因為壞掉的每分鐘最多換一次，一條串流最多 10 次。插件給了備用網址時先換備用的，試過一輪才要新的。
+- 串流網址：只在記憶體，不進資料庫，重啟後重新解析。知道有效期的記最近 32 首，離過期超過 2 分鐘就直接用；同一首同時只問一次。播放中快過期或被拒絕（403），由本機轉送換一個新的、從同一個位元組接著要：因為壞掉的每分鐘最多換一次，一條串流最多 10 次。插件可以把換來的那條標成最後一次機會（`blockedIfRefused`），一分鐘內它又被拒絕（401、403、410）就算整個音源被擋：停在那首並提示，不跳下一首；這種網址不留在快取。插件給了備用網址時先換備用的，試過一輪才要新的。
 - 沒有網路：停在原地等，不算這首播不了（決定 0155、0163）。有聲音時由本機轉送等並從斷的位元組接著要，手上的播完後由播放層等（`waitingForNetwork`），從停下的位置重開；判斷在 `playback/network_check.dart`。
 - 佇列與臨時播放：佇列在自己的表；臨時播放放在設定表（鍵值）的 `playback.temporaryPlay`、`playback.temporaryPlayPositionMs`，插隊的歌在原順序的位置放在 `playback.queueResumeBefore`，和佇列同一個交易寫入。讀不懂臨時播放的那幾筆時只丟掉它們。`QueueSaver` 分開記「想要存成什麼」和「確定寫成功的」，一次寫入失敗時下一次照後者算差異；進度每 5 秒存一次，App 正常結束前最多等排著的寫入 2 秒。
 - 排行榜：每個音源最後一份榜存 drift，帶抓取時間。首頁先顯示快取，超過 1 小時才在背景重抓，下拉刷新強制重抓；沒有網路時照樣顯示並寫抓取多久了（`docs/design/DESIGN.md` §6.7）。
@@ -166,7 +166,7 @@ app/
 
 ## 風險與回寫點
 
-- YouTube 的 client 會變（事實 F8）：解析串流準備候選序列；壞了就更新插件。
+- YouTube 的 client 會變（事實 F8）：只用一個、沒有備援（決定 0160），被擋時提示並停下。client 的常數集中在 `app/plugins/youtube/src/clients.ts`，壞了改那裡；`test/plugins/youtube_live_test.dart` 手動跑，用來發現又改了。
 - B 站風控（事實 F2）：網路層依音源限流；登入後要確實帶憑證。
 - `flutter_inappwebview` 的穩定版停在 2024-10（事實 R1、K8）：登入票先實測四個平台。建置與開頁 已驗過（`scripts/experiments/inappwebview/`，要加的設定見事實 A4、W8、M3、K17）。Apple 端沒有 SwiftPM，Flutter 已警告將來會變成錯誤（事實 K17）：升級 Flutter 前先用 `scripts/experiments/inappwebview/` 建一次 iOS、macOS。
 - Windows 的 libmpv 是舊快照（事實 W3）：遇到 Windows 獨有的播放失敗先懷疑它。

@@ -1,0 +1,9 @@
+# flutter test integration_test/youtube_stream_test.dart -d macos（9caca075）
+00:13 +1: All tests passed!
+
+# mixed_queue_run.dart 接 restore_run.dart（--fake，併了 078 之後）
+[mixed] heard bilibili → netease → youtube → bilibili → netease → youtube
+00:35 +1: All tests passed!
+[restore] back at 0:01:00.000000 (saved 0:00:58.219000–0:01:04.219000)
+[restore] playing again at 0:01:00.066436
+00:07 +1: All tests passed!

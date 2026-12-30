@@ -193,7 +193,8 @@ void main() {
   }
 
   // 比「長四倍要花幾倍時間」，不看秒數：機器忙的時候絕對時間不準。線性約 4 倍，
-  // 每個字都從頭再掃一次的話是 16 倍。取三次最快的，兩種長度輪流量。
+  // 每個字都從頭再掃一次的話是 16 倍。兩種長度輪流量，各取最快的一次；還不像線性
+  // 就再量，最多十五輪：別的程式搶走 CPU 只會讓單次變慢，真的 16 倍再量也是 16 倍。
   double timesSlower(String Function(int length) text) {
     int once(String text) {
       final watch = Stopwatch()..start();
@@ -203,12 +204,13 @@ void main() {
 
     final (short, long) = (text(1), text(4));
     var (shortest, longest) = (once(short), once(long));
-    for (var i = 0; i < 2; i++) {
+    // 太快的量不準，至少當成 2 毫秒。
+    double ratio() => longest / max(shortest, 2000);
+    for (var i = 1; i < 15 && (i < 3 || ratio() > 6); i++) {
       shortest = min(shortest, once(short));
       longest = min(longest, once(long));
     }
-    // 太快的量不準，至少當成 2 毫秒。
-    return longest / max(shortest, 2000);
+    return ratio();
   }
 
   group('long text does not make it slow', () {

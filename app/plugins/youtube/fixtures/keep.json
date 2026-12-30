@@ -1,0 +1,48 @@
+{
+  "search": [
+    "contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents.itemSectionRenderer.contents.videoRenderer.videoId",
+    "contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents.itemSectionRenderer.contents.videoRenderer.title.runs.text",
+    "contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents.itemSectionRenderer.contents.videoRenderer.ownerText.runs.text",
+    "contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents.itemSectionRenderer.contents.videoRenderer.lengthText.simpleText",
+    "contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents.itemSectionRenderer.contents.videoRenderer.viewCountText.simpleText",
+    "contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents.itemSectionRenderer.contents.videoRenderer.viewCountText.runs.text",
+    "contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents.continuationItemRenderer.continuationEndpoint.continuationCommand.token",
+    "onResponseReceivedCommands.appendContinuationItemsAction.continuationItems.itemSectionRenderer.contents.videoRenderer.videoId",
+    "onResponseReceivedCommands.appendContinuationItemsAction.continuationItems.itemSectionRenderer.contents.videoRenderer.title.runs.text",
+    "onResponseReceivedCommands.appendContinuationItemsAction.continuationItems.itemSectionRenderer.contents.videoRenderer.ownerText.runs.text",
+    "onResponseReceivedCommands.appendContinuationItemsAction.continuationItems.itemSectionRenderer.contents.videoRenderer.lengthText.simpleText",
+    "onResponseReceivedCommands.appendContinuationItemsAction.continuationItems.itemSectionRenderer.contents.videoRenderer.viewCountText.simpleText",
+    "onResponseReceivedCommands.appendContinuationItemsAction.continuationItems.itemSectionRenderer.contents.videoRenderer.viewCountText.runs.text",
+    "onResponseReceivedCommands.appendContinuationItemsAction.continuationItems.continuationItemRenderer.continuationEndpoint.continuationCommand.token"
+  ],
+  "resolveStream": [
+    "playabilityStatus.status",
+    "playabilityStatus.reason",
+    "videoDetails.isLive",
+    "videoDetails.isLiveContent",
+    "videoDetails.isUpcoming",
+    "streamingData.adaptiveFormats.itag",
+    "streamingData.adaptiveFormats.url",
+    "streamingData.adaptiveFormats.mimeType",
+    "streamingData.adaptiveFormats.bitrate",
+    "streamingData.adaptiveFormats.isDrc",
+    "streamingData.adaptiveFormats.audioTrack.audioIsDefault",
+    "streamingData.adaptiveFormats.initRange",
+    "streamingData.adaptiveFormats.indexRange"
+  ],
+  "trackInfo": [
+    "contents.twoColumnWatchNextResults.results.results.contents.videoPrimaryInfoRenderer.viewCount.videoViewCountRenderer.originalViewCount",
+    "contents.twoColumnWatchNextResults.results.results.contents.videoPrimaryInfoRenderer.viewCount.videoViewCountRenderer.isLive",
+    "contents.twoColumnWatchNextResults.results.results.contents.videoPrimaryInfoRenderer.dateText.simpleText",
+    "contents.twoColumnWatchNextResults.results.results.contents.videoPrimaryInfoRenderer.videoActions.menuRenderer.topLevelButtons.segmentedLikeDislikeButtonViewModel.likeCountEntity.likeCountIfIndifferentNumber",
+    "contents.twoColumnWatchNextResults.results.results.contents.videoSecondaryInfoRenderer.attributedDescription.content"
+  ],
+  "charts": [
+    "contents.singleColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.musicCarouselShelfRenderer.contents.musicTwoRowItemRenderer.navigationEndpoint.browseEndpoint.browseId",
+    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents.lockupViewModel.contentId",
+    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents.lockupViewModel.contentType",
+    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents.lockupViewModel.contentImage.thumbnailViewModel.overlays.thumbnailBottomOverlayViewModel.badges.thumbnailBadgeViewModel.text",
+    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents.lockupViewModel.metadata.lockupMetadataViewModel.title.content",
+    "contents.twoColumnBrowseResultsRenderer.tabs.tabRenderer.content.sectionListRenderer.contents.itemSectionRenderer.contents.lockupViewModel.metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows.metadataParts.text.content"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "input": {
+    "trackId": "q0ff3e-A7DY"
+  },
+  "expect": {
+    "expiresAt": true,
+    "segmentBase": true
+  },
+  "recorded": "2026-12-30",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "body": "{\"playabilityStatus\":{\"status\":\"OK\"},\"streamingData\":{\"adaptiveFormats\":[{\"itag\":139,\"url\":\"https://rr1---sn-example.googlevideo.com/videoplayback?expire=1798606963&ei=***&ip=***&id=***&itag=***&source=***&requiressl=***&mime=***&gir=***&clen=***&dur=***&lmt=***&c=***&sig=***&lsig=***\",\"mimeType\":\"audio/mp4; codecs=\\\"mp4a.40.5\\\"\",\"bitrate\":57055,\"initRange\":{\"start\":\"0\",\"end\":\"731\"},\"indexRange\":{\"start\":\"732\",\"end\":\"9643\"}},{\"itag\":140,\"url\":\"https://rr1---sn-example.googlevideo.com/videoplayback?expire=1798606963&ei=***&ip=***&id=***&itag=***&source=***&requiressl=***&mime=***&gir=***&clen=***&dur=***&lmt=***&c=***&sig=***&lsig=***\",\"mimeType\":\"audio/mp4; codecs=\\\"mp4a.40.2\\\"\",\"bitrate\":137648,\"initRange\":{\"start\":\"0\",\"end\":\"722\"},\"indexRange\":{\"start\":\"723\",\"end\":\"9634\"}}]},\"videoDetails\":{\"isLiveContent\":false}}"
+      }
+    }
+  ]
+}
