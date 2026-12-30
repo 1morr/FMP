@@ -17,47 +17,45 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../tool/perf/mac_process.dart';
-import 'scale_pages_app.dart' show capture;
+import 'scale_pages_app.dart' show capture, deliver;
 import 'window_app.dart';
 
 /// 票 073：介面放大後，點擊、拖動都落在看到的位置。滑鼠事件送給原生的視窗
 /// （`MacWindow.mouse`），走 AppKit、引擎、縮放的換算到畫面，系統的游標不動。
 ///
 ///     flutter build macos --profile -t integration_test/real_run/scale_input_app.dart
-///     open -g -n --env FMP_OUT=<目錄> --env FMP_SIZE=2560x1400 --env FMP_FIXED=auto "<FMP Dev.app>"
+///     integration_test/real_run/scale_run.py <FMP Dev.app> <輸出目錄> FMP_SIZE=2560x1400 FMP_FIXED=auto
 ///
-/// `FMP_FIXED` 是設定存的字串（`auto`、`140`）。每一項寫一行到 `checks.jsonl`，每一步存
-/// 一張圖；做完寫 `done` 檔並結束。
+/// `FMP_FIXED` 是設定存的字串（`auto`、`140`）。每一項一行放進 `checks.jsonl`，每一步
+/// 存一張圖；做完交 `done` 檔並結束。
 Future<void> main() async {
   final env = Platform.environment;
-  final run = _Run(Directory(env['FMP_OUT']!)..createSync(recursive: true));
+  final run = _Run();
   try {
     await run.start(env['FMP_SIZE']!, env['FMP_FIXED'] ?? 'auto');
-    run.done('ok');
+    await run.done('ok');
   } on Object catch (error, stack) {
-    run.done('$error\n$stack');
+    await run.done('$error\n$stack');
   }
   exit(0);
 }
 
 class _Run {
-  _Run(this.out);
-
-  final Directory out;
   late final MacWindow _window;
   late final ProviderContainer _container;
   late final Element _navigator;
   int _shots = 0;
 
-  void done(String how) => File('${out.path}/done').writeAsStringSync(how);
+  /// 交出每一項的結果，再說做完了。
+  Future<void> done(String how) async {
+    await deliver('checks.jsonl', utf8.encode('${_checks.join('\n')}\n'));
+    await deliver('done', utf8.encode(how));
+  }
 
-  void check(
-    String name, {
-    required bool ok,
-    Object? saw,
-  }) => File('${out.path}/checks.jsonl').writeAsStringSync(
-    '${jsonEncode({'check': name, 'ok': ok, 'saw': '$saw', 'scale': _scale})}\n',
-    mode: FileMode.append,
+  final _checks = <String>[];
+
+  void check(String name, {required bool ok, Object? saw}) => _checks.add(
+    jsonEncode({'check': name, 'ok': ok, 'saw': '$saw', 'scale': _scale}),
   );
 
   double get _scale => InterfaceScale.of(_navigator);
@@ -65,7 +63,7 @@ class _Run {
   Future<void> wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
 
   Future<void> shot(String name) =>
-      capture('${out.path}/${'${++_shots}'.padLeft(2, '0')}-$name.png');
+      capture('${'${++_shots}'.padLeft(2, '0')}-$name.png');
 
   Element? find(bool Function(Widget w) test) {
     Element? found;

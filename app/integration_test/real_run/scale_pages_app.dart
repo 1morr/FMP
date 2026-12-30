@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -18,13 +19,12 @@ import 'window_app.dart';
 /// 照螢幕的像素畫的，不經系統截圖，不會拍到別的視窗。
 ///
 ///     flutter build macos --profile -t integration_test/real_run/scale_pages_app.dart
-///     open -g -n --env FMP_OUT=<目錄> --env FMP_SIZES=1440x810,1200x700 "<FMP Dev.app>"
+///     integration_test/real_run/scale_run.py <FMP Dev.app> <輸出目錄> FMP_SIZES=1440x810,1200x700
 ///
 /// `FMP_PAGES`（逗號分隔，例如 `home,player`）只拍那幾頁；`FMP_THEMES` 是
-/// `dark,light`。做完寫一個 `done` 檔並結束。
+/// `dark,light`。做完交一個 `done` 檔並結束。
 Future<void> main() async {
   final env = Platform.environment;
-  final out = Directory(env['FMP_OUT']!)..createSync(recursive: true);
   try {
     // 暫停著，畫面才是靜止的。
     final app = await openWindowApp(status: PlaybackStatus.paused);
@@ -54,7 +54,7 @@ Future<void> main() async {
             router.go(path);
           }
           await Future<void>.delayed(const Duration(milliseconds: 1200));
-          await capture('${out.path}/$theme-$size-$name.png');
+          await capture('$theme-$size-$name.png');
           if (path == playerPath) {
             router.pop();
             await Future<void>.delayed(const Duration(milliseconds: 800));
@@ -62,15 +62,28 @@ Future<void> main() async {
         }
       }
     }
-    File('${out.path}/done').writeAsStringSync('ok');
+    await deliver('done', utf8.encode('ok'));
   } on Object catch (error, stack) {
-    File('${out.path}/done').writeAsStringSync('$error\n$stack');
+    await deliver('done', utf8.encode('$error\n$stack'));
   }
   exit(0);
 }
 
-/// 現在的畫面，一個實體像素一點，存成 [path]。
-Future<void> capture(String path) async {
+/// 把一個檔交給 `scale_run.py`：App 在沙盒裡，自己寫不到外面。
+Future<void> deliver(String name, List<int> bytes) async {
+  final client = HttpClient();
+  final request = await client.openUrl(
+    'POST',
+    Uri.parse('http://127.0.0.1:${Platform.environment['FMP_PORT']}/$name'),
+  );
+  request.contentLength = bytes.length;
+  request.add(bytes);
+  await (await request.close()).drain<void>();
+  client.close();
+}
+
+/// 現在的畫面，一個實體像素一點，存成 [name]。
+Future<void> capture(String name) async {
   final view = WidgetsBinding.instance.renderViews.single;
   // ignore: invalid_use_of_protected_member -- 要整個畫面，沒有公開的拿法
   final layer = view.layer! as OffsetLayer;
@@ -79,5 +92,5 @@ Future<void> capture(String path) async {
   );
   final png = await image.toByteData(format: ui.ImageByteFormat.png);
   image.dispose();
-  File(path).writeAsBytesSync(png!.buffer.asUint8List());
+  await deliver(name, png!.buffer.asUint8List());
 }
