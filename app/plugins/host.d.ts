@@ -130,8 +130,9 @@ interface ResolveStreamRequest {
   /** 搜尋等插件能力回傳的 PluginTrack.id。 */
   trackId: string;
   /**
-   * true 表示上次給的網址被媒體伺服器明白拒絕（例如 403），宿主要換一條新的；
-   * 其他時候不給。再給同一種也會被拒絕時，丟 PluginError('source_blocked')。
+   * true 表示媒體伺服器拒絕了上次給的網址（HTTP 401、403、410），宿主要換一條
+   * 新的。其他時候不給：過期、連不上、別的狀態碼、內容或轉址不能用時也會要新的，
+   * 但那可能只是這一首的問題。再給同一種也會被拒絕時，丟 PluginError('source_blocked')。
    */
   refused?: boolean;
 }

@@ -151,7 +151,7 @@ class Plugin {
   ///
   /// 不在 [PluginManifest.mediaDomains] 的網址丟掉，用剩下的；一個都不剩，或
   /// header 有 [plainHeaders] 以外的，就是這個插件播不了它，丟 [Unsupported]。
-  /// [refused] 是上次給的網址被媒體伺服器明白拒絕，照樣告訴插件。
+  /// [refused] 是媒體伺服器拒絕了上次給的網址，照樣告訴插件。
   Future<AudioStream> resolveStream(
     TrackRef ref, {
     bool refused = false,

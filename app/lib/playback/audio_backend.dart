@@ -2,9 +2,10 @@ import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/domain/audio_stream.dart';
 
 /// 向音源再要一次同一首的串流：網址過期或壞掉時用。要不到時丟錯誤分類；整個
-/// 沒有網路時不問音源，丟 [NetworkAway]。[refused] 是伺服器有回應、明白拒絕（403）：
-/// 那就是有網路，直接問。
-typedef RenewStream = Future<AudioStream> Function({bool refused});
+/// 沒有網路時不問音源，丟 [NetworkAway]。[refused] 是伺服器有回應，但給的不能用
+/// （拒絕、不是同一個檔、轉去不能連的地方）：那就是有網路，直接問。[denied] 是其中
+/// 伺服器拒絕這個網址的（401、403、410），要告訴音源。
+typedef RenewStream = Future<AudioStream> Function({bool refused, bool denied});
 
 /// 整個沒有網路，不是這一首的網址壞了（決定 0155）：值得等，不算失敗。
 class NetworkAway implements Exception {

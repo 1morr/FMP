@@ -762,14 +762,17 @@ void main() {
       expect(loaded(), ['a.m4a']);
     });
 
-    test('a refused URL reaches the plugin as refused, and its block stops '
-        'the queue there', () async {
+    test('a URL the server denied reaches the plugin as refused, and its '
+        'block stops the queue; other unusable answers do not', () async {
       await queue().add([track('a'), track('b')]);
       await settle();
       final renew = backend.renews.first!;
       expect((await renew()).url.path, '/a.m4a');
-      final blocked = await renew(refused: true)
-          .then<Object?>((_) => null, onError: (Object e) => e);
+      expect((await renew(refused: true)).url.path, '/a.m4a');
+      final blocked = await renew(
+        refused: true,
+        denied: true,
+      ).then<Object?>((_) => null, onError: (Object e) => e);
       expect(blocked, isA<SourceBlocked>());
 
       backend.emit(

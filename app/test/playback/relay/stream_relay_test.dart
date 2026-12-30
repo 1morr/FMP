@@ -63,8 +63,10 @@ void main() {
     await cdn.close();
   });
 
-  Future<AudioStream> renew({bool refused = false}) async =>
-      stream('n=${++renewals}');
+  Future<AudioStream> renew({
+    bool refused = false,
+    bool denied = false,
+  }) async => stream('n=${++renewals}');
 
   Future<HttpClientResponse> request(Uri url, {String? range}) async {
     final request = await player.getUrl(url);
@@ -173,7 +175,7 @@ void main() {
       cdn.behave = main;
       final relayed = await relay.open(
         stream(''),
-        renew: ({bool refused = false}) async {
+        renew: ({bool refused = false, bool denied = false}) async {
           lost++;
           throw const NetworkAway();
         },
@@ -295,7 +297,10 @@ void main() {
 
   test('a clock that is wrong does not make it ask over and over', () async {
     final past = start.subtract(const Duration(days: 1));
-    Future<AudioStream> stale({bool refused = false}) async {
+    Future<AudioStream> stale({
+      bool refused = false,
+      bool denied = false,
+    }) async {
       renewals++;
       return stream('n', expiresAt: past);
     }
@@ -343,7 +348,7 @@ void main() {
         : const CdnReply(status: 403);
     final relayed = await relay.open(
       AudioStream(url: cdn.url('main'), backupUrls: [cdn.url('b1')]),
-      renew: ({bool refused = false}) async {
+      renew: ({bool refused = false, bool denied = false}) async {
         asked.add(refused);
         return stream('n');
       },
@@ -353,11 +358,72 @@ void main() {
     expect(asked, [true]);
   });
 
+  for (final (name, reply, denied) in [
+    ('401', const CdnReply(status: 401), true),
+    ('403', const CdnReply(status: 403), true),
+    ('410', const CdnReply(status: 410), true),
+    ('404', const CdnReply(status: 404), false),
+    ('400', const CdnReply(status: 400), false),
+    (
+      'a redirect to a host that is not declared',
+      const CdnReply(status: 302, location: 'https://elsewhere.example/a'),
+      false,
+    ),
+  ]) {
+    test('$name: refused, and ${denied ? '' : 'not '}denied', () async {
+      final asked = <(bool, bool)>[];
+      cdn.behave = (_) => reply;
+      final relayed = await relay.open(
+        stream(''),
+        renew: ({bool refused = false, bool denied = false}) async {
+          asked.add((refused, denied));
+          return stream('n');
+        },
+      );
+      get(relayed.url).ignore();
+      expect((await relayed.broken).refused, isTrue);
+      expect(asked, [(true, denied)]);
+    });
+  }
+
+  test('a playlist: refused, and not denied', () async {
+    final playlist = await FakeCdn.start(utf8.encode('#EXTM3U\n'));
+    addTearDown(playlist.close);
+    final asked = <(bool, bool)>[];
+    final relayed = await relay.open(
+      AudioStream(url: playlist.url()),
+      renew: ({bool refused = false, bool denied = false}) async {
+        asked.add((refused, denied));
+        return AudioStream(url: playlist.url('n'));
+      },
+    );
+    get(relayed.url).ignore();
+    await relayed.broken;
+    expect(asked, [(true, false)]);
+  });
+
+  test('denied is about the last URL that was tried: a backup that is another '
+      'kind of unusable is not denied', () async {
+    final asked = <(bool, bool)>[];
+    cdn.behave = (r) => CdnReply(status: r.uri.query == 'b1' ? 404 : 403);
+    final relayed = await relay.open(
+      AudioStream(url: cdn.url('main'), backupUrls: [cdn.url('b1')]),
+      renew: ({bool refused = false, bool denied = false}) async {
+        asked.add((refused, denied));
+        return stream('n');
+      },
+    );
+    get(relayed.url).ignore();
+    await relayed.broken;
+    expect(asked, [(true, false)]);
+  });
+
   test('why the source gives no new stream is passed on', () async {
     cdn.behave = (_) => const CdnReply(status: 403);
     final relayed = await relay.open(
       stream(''),
-      renew: ({bool refused = false}) async => throw const NotFound(),
+      renew: ({bool refused = false, bool denied = false}) async =>
+          throw const NotFound(),
     );
     get(relayed.url).ignore();
     expect((await relayed.broken).category, isA<NotFound>());
@@ -382,7 +448,7 @@ void main() {
         : const CdnReply();
     final relayed = await relay.open(
       stream('old', expiresAt: start.add(const Duration(hours: 1)), of: file),
-      renew: ({bool refused = false}) async => stream('n'),
+      renew: ({bool refused = false, bool denied = false}) async => stream('n'),
     );
     now = start.add(const Duration(hours: 1));
     get(relayed.url).ignore();
@@ -491,7 +557,10 @@ void main() {
       up = false;
       checks = 0;
     });
-    Future<AudioStream> check({bool refused = false}) async {
+    Future<AudioStream> check({
+      bool refused = false,
+      bool denied = false,
+    }) async {
       checks++;
       if (!up) throw const NetworkAway();
       return renew();
@@ -635,7 +704,7 @@ void main() {
       await expectLater(
         relay.open(
           stream('', of: file),
-          renew: ({bool refused = false}) async {
+          renew: ({bool refused = false, bool denied = false}) async {
             renewals++;
             return stream('n', of: file);
           },
