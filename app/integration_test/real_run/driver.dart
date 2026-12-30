@@ -176,8 +176,8 @@ List<String> readBack(WidgetTester tester, [Finder? within]) {
   final paragraphs = within == null
       ? find.byType(RichText)
       : find.descendant(of: within, matching: find.byType(RichText));
-  final view = tester.view;
-  final screen = Offset.zero & (view.physicalSize / view.devicePixelRatio);
+  // 版面的大小；介面放大時比視窗小（`InterfaceScale`）。
+  final screen = Offset.zero & tester.binding.renderViews.first.size;
   return [
     for (final element in paragraphs.evaluate())
       if (element.renderObject case final RenderBox box

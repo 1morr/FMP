@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/platform/window_chrome.dart';
 import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/now_state.dart';
@@ -440,8 +441,13 @@ class _SearchTableRowState extends ConsumerState<SearchTableRow> {
       ],
     );
     return LayoutBuilder(
-      builder: (context, box) =>
-          _row(context, number, author, small, wide: box.maxWidth >= _wideFrom),
+      builder: (context, box) => _row(
+        context,
+        number,
+        author,
+        small,
+        wide: box.maxWidth - InterfaceScale.slackOf(context) >= _wideFrom,
+      ),
     );
   }
 

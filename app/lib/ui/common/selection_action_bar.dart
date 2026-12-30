@@ -13,6 +13,7 @@ import 'package:fmp/ui/now_playing/transport_bar.dart';
 import 'package:fmp/ui/now_playing/volume_button.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
+import 'package:fmp/ui/common/hairline.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 多選動作列（[bar]，null 是沒有）在頁面上的位置，首頁與搜尋共用：在播放列上方
@@ -192,11 +193,16 @@ class SelectionActionBar extends StatelessWidget {
                 t.queue.actions.addToQueue,
                 TrackAction.addToQueue,
               ),
-              Container(
-                width: 1,
-                height: 20,
-                margin: const EdgeInsets.symmetric(horizontal: 6),
-                color: colors.glassInk.withValues(alpha: .14),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: SizedBox(
+                  height: 20,
+                  child: Hairline(
+                    axis: Axis.vertical,
+                    thickness: 1,
+                    color: colors.glassInk.withValues(alpha: .14),
+                  ),
+                ),
               ),
               PlainIconButton(
                 icon: FmpIcons.close,

@@ -6,6 +6,7 @@ import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/ui/common/motion.dart';
+import 'package:fmp/ui/common/hairline.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 選單的一列或一條分隔線。
@@ -329,14 +330,15 @@ class _GlassMenuState<T> extends State<_GlassMenu<T>> {
                               : const EdgeInsets.fromLTRB(8, 5, 8, 8),
                           child: header,
                         ),
-                        Container(
-                          height: 0.5,
-                          margin: EdgeInsets.only(
+                        Padding(
+                          padding: EdgeInsets.only(
                             bottom: touch ? 5 : 4,
                             left: touch ? 0 : 8,
                             right: touch ? 0 : 8,
                           ),
-                          color: colors.glassInk.withValues(alpha: 0.14),
+                          child: Hairline(
+                            color: colors.glassInk.withValues(alpha: 0.14),
+                          ),
                         ),
                       ],
                       for (final (i, entry) in entries.indexed)
@@ -348,16 +350,18 @@ class _GlassMenuState<T> extends State<_GlassMenu<T>> {
                             onLeave: _menu.requestFocus,
                             autofocus: byKeyboard && i == _start,
                           ),
-                          GlassMenuDivider<T>(:final thick) => Container(
-                            height: thick ? 7 : 0.5,
-                            margin: thick
-                                ? const EdgeInsets.symmetric(vertical: 4)
-                                : EdgeInsets.symmetric(
-                                    vertical: touch ? 5 : 4,
-                                    horizontal: touch ? 0 : 8,
-                                  ),
-                            color: colors.glassInk.withValues(
-                              alpha: thick ? 0.06 : 0.14,
+                          GlassMenuDivider<T>(thick: true) => Container(
+                            height: 7,
+                            margin: const EdgeInsets.symmetric(vertical: 4),
+                            color: colors.glassInk.withValues(alpha: 0.06),
+                          ),
+                          GlassMenuDivider<T>() => Padding(
+                            padding: EdgeInsets.symmetric(
+                              vertical: touch ? 5 : 4,
+                              horizontal: touch ? 0 : 8,
+                            ),
+                            child: Hairline(
+                              color: colors.glassInk.withValues(alpha: 0.14),
                             ),
                           ),
                         },

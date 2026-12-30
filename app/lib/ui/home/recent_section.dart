@@ -5,6 +5,7 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/form_factor.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/ui/common/cover_shelf.dart' show SectionTitle;
 import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/track_list.dart';
@@ -50,7 +51,9 @@ class RecentSection extends StatelessWidget {
           child: LayoutBuilder(
             key: ValueKey([for (final t in tracks) t.ref.logId].join('\n')),
             builder: (context, box) {
-              final columns = ChartSection.columnsIn(box.maxWidth);
+              final columns = ChartSection.columnsIn(
+                box.maxWidth - InterfaceScale.slackOf(context),
+              );
               onColumns(columns);
               final shown = math.min(tracks.length, shownCount(columns));
               return ChartSection.split(columns, rowsIn(columns), [

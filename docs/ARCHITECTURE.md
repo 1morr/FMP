@@ -95,6 +95,7 @@ app/
 - 不用 Flutter 內建的 `package:flutter/material.dart`、`cupertino.dart`，改用 `material_ui`（事實 T1）。
 - 鍵盤焦點的捲動只走一條路：外殼在使用者按 Tab 或方向鍵後發 `FocusMovedNotification`，頁面用 `revealInPage` 捲（`ui/shell/shell_page.dart`）。清單的選取、焦點與按鍵用 `TrackListController` 加 `TrackList`、`TrackListRow`（`ui/common/track_list.dart`），頁面只給由上到下的順序、怎麼播、開什麼選單與多的按鍵；它不碰播放、佇列與 provider。列用 `TrackRow`，動作列用 `SelectionBarSlot`。搜尋頁還沒接控制器（票 065），仍直接用 `TableFocus`、`SelectedRow`。
 - 畫面的間距只用 `FmpSpace`，`test/architecture/spacing_guard_test.dart` 擋；還沒換的舊頁列在那裡，換一頁刪一行。
+- 拖視窗會經過的版面分界，寬度先扣 `InterfaceScale.slackOf` 再比（`platform/interface_scale.dart`）：放大是一級一級的，不扣的話慢慢拖時版面會換過去又換回來。會放大的版面上，分隔線用 `ui/common/hairline.dart`，粗細才固定是一個實體像素。
 - 會一直動的裝飾性動畫（等化器、播放頁背景、進度條）走共用的拍子 `SharedBeat`、`PacedClock`（`ui/common/paced_clock.dart`），不用 `Ticker` 或 `repeat()`：視窗裡有玻璃時，多畫一格就是整個視窗重新合成一次。`test/architecture/repeating_animation_guard_test.dart` 擋，例外只有載入中的圈。
 - 只有玻璃元件 `app/glass/` 能 import `liquid_glass_easy`，畫面一律用 `Glass`（brief §11）。
 - 音源專屬的邏輯只能在 `app/plugins/` 裡；Dart 端不得出現音源識別碼的字面值分支（ADR 0038）。
