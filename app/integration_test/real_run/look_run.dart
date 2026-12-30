@@ -91,9 +91,10 @@ void main() {
     );
     charts.show(
       ChartsState(
-        sources: [
+        charts: [
           SourceChart(
             manifest: manifest,
+            declaration: manifest.charts.first,
             chart: Chart(
               tracks: [for (var i = 0; i < 20; i++) track(i)],
               fetchedAt: DateTime.now(),
@@ -277,7 +278,7 @@ class _StaticCharts extends Charts {
   Future<void> refreshStale() async {}
 
   @override
-  Future<void> refresh({String? only}) async {}
+  Future<void> refresh({ChartRef? only}) async {}
 }
 
 class _StaticSearch extends Search {

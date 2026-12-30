@@ -205,29 +205,29 @@
   },
   "home": {
     "recent": "最近播放",
-    "showMore": "顯示第 $from–$to 名",
-    "showLess": "收起",
+    "charts": "排行榜",
+    "newSongs": "新 $n 首",
+    "allSources": "全部音源",
+    "sources": "音源",
     "offline": "沒有網路",
-    "notUpdated": "$source 的榜更新不了",
     "age": {
+      "now": "剛剛更新",
       "minutes(plural, param=n)": {
-        "one": "這是 $n 分鐘前的榜",
-        "other": "這是 $n 分鐘前的榜"
+        "one": "$n 分鐘前更新",
+        "other": "$n 分鐘前更新"
       },
       "hours(plural, param=n)": {
-        "one": "這是 $n 小時前的榜",
-        "other": "這是 $n 小時前的榜"
+        "one": "$n 小時前更新",
+        "other": "$n 小時前更新"
       },
       "days(plural, param=n)": {
-        "one": "這是 $n 天前的榜",
-        "other": "這是 $n 天前的榜"
+        "one": "$n 天前更新",
+        "other": "$n 天前更新"
       }
     },
     "error": {
       "title": "$source 的榜載入不了",
-      "failed": "這個音源暫時給不了排行榜。",
-      "offlineTitle": "沒有網路，排行榜載入不了",
-      "offlineBody": "連上網路後按重試。佇列照常可用。"
+      "failed": "這個音源暫時給不了排行榜。"
     }
   },
   "settings": {

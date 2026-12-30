@@ -12,8 +12,12 @@ const PLAYLIST_PATH = '/api/v6/playlist/detail';
 const STREAM_HOST = 'https://interface3.music.163.com';
 const STREAM_PATH = '/song/enhance/player/url/v1';
 
-/** 官方的熱歌榜，是一張公開的歌單。 */
-const HOT_CHART_ID = 3778678;
+/** 官方的榜是公開的歌單：manifest 的榜 id 對歌單 id。 */
+const CHARTS = new Map([
+  ['hot', 3778678],
+  ['rising', 19723756],
+  ['new', 3779629],
+]);
 
 /** `type=1` 是單曲。 */
 const SEARCH_TYPE_SONG = 1;
@@ -48,9 +52,11 @@ export async function search({ query, page = 1 }: SearchRequest): Promise<Search
   };
 }
 
-export async function charts({ limit }: ChartsRequest): Promise<ChartsResponse> {
+export async function charts({ chartId, limit }: ChartsRequest): Promise<ChartsResponse> {
+  const id = CHARTS.get(chartId);
+  if (id === undefined) throw new PluginError('not_found', `no such chart: ${chartId}`);
   // `n` 是附上完整資料的歌數，不用再查一次曲目詳情；`s` 是收藏者數，不要。
-  const body = await post(API + PLAYLIST_PATH, form({ id: HOT_CHART_ID, n: limit, s: 0 }));
+  const body = await post(API + PLAYLIST_PATH, form({ id, n: limit, s: 0 }));
   return { tracks: list(record(body.playlist).tracks).slice(0, limit).map(toTrack) };
 }
 

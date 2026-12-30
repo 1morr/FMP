@@ -86,9 +86,12 @@ void main() {
     expect(manifest.mark!.short, '網易雲');
     // 根目錄 DESIGN.md 的音源色。
     expect(manifest.mark!.color, 0xFFD8402F);
-    expect(manifest.chartTitle('zh-TW'), '熱歌榜');
-    expect(manifest.chartTitle('zh-CN'), '热歌榜');
-    expect(manifest.chartTitle('en'), 'Hot songs chart');
+    expect(
+      [for (final c in manifest.charts) (c.id, c.title('zh-TW'))],
+      [('hot', '熱歌榜'), ('rising', '飆升榜'), ('new', '新歌榜')],
+    );
+    expect(manifest.charts.first.title('zh-CN'), '热歌榜');
+    expect(manifest.charts.first.title('en'), 'Hot songs chart');
   });
 
   group('search', () {
@@ -193,7 +196,7 @@ void main() {
           'tracks': [for (var i = 1; i <= 12; i++) song(i)],
         },
       });
-      final tracks = await netease().charts();
+      final tracks = await netease().charts('hot', limit: 10);
       expect(
         [for (final t in tracks) t.ref.trackId],
         [for (var i = 1; i <= 10; i++) '$i'],
@@ -203,6 +206,24 @@ void main() {
         'https://music.163.com/api/v6/playlist/detail',
       );
       expect(http.bodies.single, 'id=3778678&n=10&s=0');
+    });
+
+    test('every declared chart is its own playlist', () async {
+      respond = (_) => FakeResponse.json({
+        'code': 200,
+        'playlist': {
+          'tracks': [song(1)],
+        },
+      });
+      final plugin = netease();
+      for (final chart in plugin.manifest.charts) {
+        await plugin.charts(chart.id, limit: 100);
+      }
+      expect(http.bodies, [
+        'id=3778678&n=100&s=0',
+        'id=19723756&n=100&s=0',
+        'id=3779629&n=100&s=0',
+      ]);
     });
   });
 

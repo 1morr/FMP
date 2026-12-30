@@ -48,6 +48,8 @@ class TrackRow extends ConsumerStatefulWidget {
     this.height = height66,
     this.titleLines = 2,
     this.inset = FmpSpace.s2,
+    this.showDuration = true,
+    this.hoverColor,
   });
 
   /// 桌面的列高：一般、排行榜；手機的列高。
@@ -102,6 +104,12 @@ class TrackRow extends ConsumerStatefulWidget {
   /// 列底離內容多遠。
   final double inset;
 
+  /// 首頁的榜卡窄，不寫時長。
+  final bool showDuration;
+
+  /// 滑鼠移上去的底色；在卡片上的列用半透明的，沒給是頁面上的那一種。
+  final Color? hoverColor;
+
   @override
   ConsumerState<TrackRow> createState() => _TrackRowState();
 }
@@ -137,6 +145,7 @@ class _TrackRowState extends ConsumerState<TrackRow> {
     final now = widget.placeInQueue
         ? null
         : ref.watch(nowStateFor(widget.track.ref));
+    final hover = widget.hoverColor ?? colors.cellHover;
     final row = AnimatedContainer(
       duration: FmpMotion.fast,
       height: widget.height,
@@ -147,9 +156,7 @@ class _TrackRowState extends ConsumerState<TrackRow> {
       decoration: BoxDecoration(
         color: widget.selected
             ? colors.accentSoft
-            : colors.cellHover.withValues(
-                alpha: _hovered && !touch ? colors.cellHover.a : 0,
-              ),
+            : hover.withValues(alpha: _hovered && !touch ? hover.a : 0),
         borderRadius: BorderRadius.circular(10),
       ),
       child: LayoutBuilder(
@@ -336,7 +343,7 @@ class _TrackRowState extends ConsumerState<TrackRow> {
   }) {
     final duration = widget.track.duration;
     final time = Text(
-      duration == null ? '' : formatDuration(duration),
+      duration == null || !widget.showDuration ? '' : formatDuration(duration),
       style: style,
     );
     if (touch) {

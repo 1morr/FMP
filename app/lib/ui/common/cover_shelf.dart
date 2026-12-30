@@ -98,11 +98,8 @@ class SectionTitle extends StatelessWidget {
   );
 }
 
-/// 一排封面（根目錄 `DESIGN.md` 第 11 節）。放不下時標題右邊有左右箭頭，一次翻
-/// 一排，到底的那顆變淡；也能直接拖、用觸控板橫掃。往左捲時封面從側欄底下過
-/// （[insets] 是內容離頁面兩側多遠）。觸控沒有箭頭，靠右邊露出的一截看得出
-/// 後面還有。
-class CoverShelf extends ConsumerStatefulWidget {
+/// 一排封面（根目錄 `DESIGN.md` 第 11 節），怎麼翻見 [Shelf]。
+class CoverShelf extends StatelessWidget {
   const CoverShelf({
     super.key,
     required this.title,
@@ -124,10 +121,59 @@ class CoverShelf extends ConsumerStatefulWidget {
   itemBuilder;
 
   @override
-  ConsumerState<CoverShelf> createState() => _CoverShelfState();
+  Widget build(BuildContext context) => Shelf(
+    title: title,
+    insets: insets,
+    count: count,
+    gap: gap,
+    touchSize: _touchCover,
+    grid: (width, slack) => coverGrid(width, slack: slack),
+    itemBuilder: itemBuilder,
+  );
 }
 
-class _CoverShelfState extends ConsumerState<CoverShelf> {
+/// 橫的一排（封面、榜卡）。放不下時標題右邊有左右箭頭，一次翻一排，到底的那顆
+/// 變淡；也能直接拖、用觸控板橫掃。往左捲時內容從側欄底下過（[insets] 是內容離
+/// 頁面兩側多遠）。觸控沒有箭頭，靠右邊露出的一截看得出後面還有。
+class Shelf extends ConsumerStatefulWidget {
+  const Shelf({
+    super.key,
+    required this.title,
+    required this.insets,
+    required this.count,
+    required this.gap,
+    required this.touchSize,
+    required this.grid,
+    required this.itemBuilder,
+    this.note,
+  });
+
+  final String title;
+
+  /// 標題右邊、箭頭前面的一小塊。
+  final Widget? note;
+  final EdgeInsets insets;
+  final int count;
+
+  /// 兩張之間。
+  final double gap;
+
+  /// 觸控時每張的寬。
+  final double touchSize;
+
+  /// 滑鼠時一排放幾張、每張多寬。slack 是 width 裡因為分級放大多出來的
+  /// （`InterfaceScale.slackOf`），不拿來決定放幾張。
+  final ({int count, double size}) Function(double width, double slack) grid;
+
+  /// 第 index 張，寬 size。
+  final Widget Function(BuildContext context, int index, double size)
+  itemBuilder;
+
+  @override
+  ConsumerState<Shelf> createState() => _ShelfState();
+}
+
+class _ShelfState extends ConsumerState<Shelf> {
   final _scroll = ScrollController();
   late final SideSeeThrough _side;
 
@@ -222,12 +268,13 @@ class _CoverShelfState extends ConsumerState<CoverShelf> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
     return LayoutBuilder(
       builder: (context, box) {
-        final grid = coverGrid(
+        final grid = widget.grid(
           box.maxWidth - insets.horizontal,
-          slack: InterfaceScale.slackOf(context),
+          InterfaceScale.slackOf(context),
         );
-        final size = mouse ? grid.size : CoverShelf._touchCover;
-        final page = grid.count * (size + CoverShelf.gap);
+        final size = mouse ? grid.size : widget.touchSize;
+        final page = grid.count * (size + widget.gap);
+        final arrows = mouse && widget.count > grid.count;
         final t = context.t.shelf;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -236,29 +283,32 @@ class _CoverShelfState extends ConsumerState<CoverShelf> {
               padding: EdgeInsets.only(left: insets.left, right: insets.right),
               child: SectionTitle(
                 widget.title,
-                trailing: mouse && widget.count > grid.count
+                trailing: arrows || widget.note != null
                     ? Row(
                         mainAxisSize: MainAxisSize.min,
-                        spacing: FmpSpace.s1,
+                        spacing: FmpSpace.s2,
                         children: [
-                          _Arrow(
-                            forward: false,
-                            label: t.back,
-                            enabled: _back,
-                            onTap: () => _turn(-page),
-                          ),
-                          _Arrow(
-                            forward: true,
-                            label: t.forward,
-                            enabled: _forward,
-                            onTap: () => _turn(page),
-                          ),
+                          ?widget.note,
+                          if (arrows) ...[
+                            _Arrow(
+                              forward: false,
+                              label: t.back,
+                              enabled: _back,
+                              onTap: () => _turn(-page),
+                            ),
+                            _Arrow(
+                              forward: true,
+                              label: t.forward,
+                              enabled: _forward,
+                              onTap: () => _turn(page),
+                            ),
+                          ],
                         ],
                       )
                     : null,
               ),
             ),
-            const SizedBox(height: FmpSpace.s3),
+            if (widget.count > 0) const SizedBox(height: FmpSpace.s3),
             Padding(
               padding: EdgeInsets.only(right: mouse ? insets.right : 0),
               child: ScrollConfiguration(
@@ -275,7 +325,7 @@ class _CoverShelfState extends ConsumerState<CoverShelf> {
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: CoverShelf.gap,
+                    spacing: widget.gap,
                     children: [
                       for (var i = 0; i < widget.count; i++)
                         widget.itemBuilder(context, i, size),

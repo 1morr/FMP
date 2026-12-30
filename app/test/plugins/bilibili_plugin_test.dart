@@ -585,9 +585,12 @@ void main() {
     test('the manifest declares charts with a title in every language', () {
       final manifest = bilibili().manifest;
       expect(manifest.capabilities, contains(PluginCapability.charts));
-      expect(manifest.chartTitle('zh-TW'), '音樂區排行榜');
-      expect(manifest.chartTitle('zh-CN'), '音乐区排行榜');
-      expect(manifest.chartTitle('en'), 'Music chart');
+      expect(
+        [for (final c in manifest.charts) (c.id, c.title('zh-TW'))],
+        [('music', '音樂區排行榜'), ('weekly-hot', '音樂熱榜')],
+      );
+      expect(manifest.charts.first.title('zh-CN'), '音乐区排行榜');
+      expect(manifest.charts.first.title('en'), 'Music chart');
     });
 
     test('turns the music ranking into tracks in rank order', () async {
@@ -601,7 +604,7 @@ void main() {
         }),
       );
 
-      final tracks = await bilibili().charts();
+      final tracks = await bilibili().charts('music', limit: 10);
 
       expect(tracks.map((t) => t.ref.trackId), [
         'BV1Z1sA6vEN6',
@@ -634,7 +637,7 @@ void main() {
         }),
       );
 
-      final tracks = await bilibili().charts(limit: 10);
+      final tracks = await bilibili().charts('music', limit: 10);
 
       expect(tracks, hasLength(10));
       expect(tracks.first.ref.trackId, 'BV0');
@@ -649,7 +652,7 @@ void main() {
         }),
       );
 
-      final track = (await bilibili().charts()).single;
+      final track = (await bilibili().charts('music', limit: 10)).single;
 
       expect(track.duration, isNull);
       expect(track.partCount, isNull);
@@ -665,12 +668,71 @@ void main() {
           ],
         }),
       );
-      await expectLater(bilibili().charts(), throwsA(isA<ParseFailure>()));
+      await expectLater(
+        bilibili().charts('music', limit: 10),
+        throwsA(isA<ParseFailure>()),
+      );
+    });
+
+    test('the weekly chart reads the latest period, whatever order the '
+        'periods come in', () async {
+      respond = (request) => switch (request.path.split('/').last) {
+        'all_period' => FakeResponse.json(
+          ok({
+            'list': {
+              '2026': [
+                {'ID': 459, 'priod': 236},
+                {'ID': 461, 'priod': 237},
+              ],
+              '2025': [
+                {'ID': 900, 'priod': 180},
+              ],
+            },
+          }),
+        ),
+        _ => FakeResponse.json(
+          ok({
+            'list': [
+              {
+                'music_title': '歌名',
+                'creation_bvid': 'BV1xx411c7mD',
+                'creation_title': '影片的標題',
+                'creation_nickname': 'UP 主',
+                'creation_duration': 265,
+                'creation_play': 3652505,
+                'creation_cover': 'http://i1.hdslb.com/bfs/archive/a.jpg',
+              },
+            ],
+          }),
+        ),
+      };
+
+      final track = (await bilibili().charts('weekly-hot', limit: 100)).single;
+
+      expect(track.ref.trackId, 'BV1xx411c7mD');
+      expect(track.title, '影片的標題');
+      expect(track.author, 'UP 主');
+      expect(track.duration, const Duration(seconds: 265));
+      expect(track.playCount, 3652505);
+      expect(track.coverLargeUrl, contains('/bfs/archive/a.jpg@1080w'));
+      expect(http.requests.last.uri.queryParameters, {'list_id': '461'});
+    });
+
+    test('a weekly chart without any period is a ParseFailure', () async {
+      respond = (_) => FakeResponse.json(ok({'list': <String, Object?>{}}));
+      await expectLater(
+        bilibili().charts('weekly-hot', limit: 100),
+        throwsA(isA<ParseFailure>()),
+      );
+      expect(http.requests, hasLength(1));
     });
 
     test('risk control (-352) is RateLimited', () async {
       respond = (_) => FakeResponse.json({'code': -352, 'message': '风控校验失败'});
-      await expectLater(bilibili().charts(), throwsA(isA<RateLimited>()));
+      await expectLater(
+        bilibili().charts('music', limit: 10),
+        throwsA(isA<RateLimited>()),
+      );
     });
   });
 

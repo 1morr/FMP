@@ -153,7 +153,11 @@ var DETAIL_PATH = "/api/v3/song/detail";
 var PLAYLIST_PATH = "/api/v6/playlist/detail";
 var STREAM_HOST = "https://interface3.music.163.com";
 var STREAM_PATH = "/song/enhance/player/url/v1";
-var HOT_CHART_ID = 3778678;
+var CHARTS = /* @__PURE__ */ new Map([
+  ["hot", 3778678],
+  ["rising", 19723756],
+  ["new", 3779629]
+]);
 var SEARCH_TYPE_SONG = 1;
 var PAGE_SIZE = 20;
 var LEVEL = "exhigh";
@@ -176,8 +180,10 @@ async function search({ query, page = 1 }) {
     isEnd: songs.length === 0 || page * PAGE_SIZE >= total
   };
 }
-async function charts({ limit }) {
-  const body = await post(API + PLAYLIST_PATH, form({ id: HOT_CHART_ID, n: limit, s: 0 }));
+async function charts({ chartId, limit }) {
+  const id = CHARTS.get(chartId);
+  if (id === void 0) throw new PluginError("not_found", `no such chart: ${chartId}`);
+  const body = await post(API + PLAYLIST_PATH, form({ id, n: limit, s: 0 }));
   return { tracks: list(record(body.playlist).tracks).slice(0, limit).map(toTrack) };
 }
 async function trackInfo({ trackId }) {

@@ -4,11 +4,12 @@
   "version": "0.1.0",
   "capabilities": ["search", "resolveStream", "trackInfo", "charts"],
   "searchSorts": ["relevance", "viewCount"],
-  "chartTitle": {
-    "en": "Music video chart",
-    "zh-TW": "音樂影片排行榜",
-    "zh-CN": "音乐视频排行榜"
-  },
+  "charts": [
+    {
+      "id": "videos",
+      "title": { "en": "Music video chart", "zh-TW": "音樂影片排行榜", "zh-CN": "音乐视频排行榜" }
+    }
+  ],
   "domains": ["www.youtube.com", "music.youtube.com"],
   "mediaDomains": ["*.googlevideo.com"],
   "redact": {

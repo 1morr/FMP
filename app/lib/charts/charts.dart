@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/core/errors/app_error.dart';
@@ -16,20 +17,26 @@ final chartsClockProvider = Provider<DateTime Function()>(
 /// （brief〈之後的里程碑〉的不做清單）。
 const chartStaleAfter = Duration(hours: 1);
 
-/// 首頁的榜取前幾名：最寬時四欄、每欄 5 首（根目錄 `DESIGN.md` 第 11 節）。
-const chartLength = 20;
+/// 每張榜抓前幾名。首頁只畫前三首，其他的在整張榜。
+const chartLength = 100;
 
-/// 一個音源的排行榜（`docs/design/home.html`）：各自抓、各自失敗、各自重試。
+/// 一張排行榜：各自抓、各自失敗、各自重試。
 class SourceChart {
   const SourceChart({
     required this.manifest,
+    required this.declaration,
     this.chart,
     this.loading = false,
     this.error,
   });
 
-  /// 這個音源的插件；畫面用它的名稱、音源標識與榜名。
+  /// 這張榜的插件；畫面用它的名稱與音源標識。
   final PluginManifest manifest;
+
+  /// 插件宣告的這張榜，有它的 id 與榜名。
+  final ChartDeclaration declaration;
+
+  ChartRef get ref => (pluginId: manifest.id, chartId: declaration.id);
 
   /// 最後一份抓到的榜（這次抓的，或資料庫裡上次的）；從沒抓到過是 null。
   final Chart? chart;
@@ -37,8 +44,7 @@ class SourceChart {
   /// 正在讀快取或抓榜；有 [chart] 時是背景重抓，畫面照常顯示它。
   final bool loading;
 
-  /// 最近一次抓榜失敗的原因；下一次抓到時清掉。有 [chart] 時畫面照樣顯示
-  /// 它，並寫明它是多久以前的（2026-11-20 擁有者同意）。
+  /// 最近一次抓榜失敗的原因；下一次抓到時清掉。有 [chart] 時畫面照樣顯示它。
   final AppError? error;
 
   SourceChart _copyWith({
@@ -47,33 +53,45 @@ class SourceChart {
     AppError? Function()? error,
   }) => SourceChart(
     manifest: manifest,
+    declaration: declaration,
     chart: chart ?? this.chart,
     loading: loading ?? this.loading,
     error: error == null ? this.error : error(),
   );
 }
 
-/// 首頁「近期熱門」：每個宣告 `charts` 的插件一張榜，依插件的順序。
+/// 所有的榜：各音源的第一張依插件的順序排在前面，再來是各音源的第二張。
 class ChartsState {
-  const ChartsState({this.starting = false, this.sources = const []});
+  const ChartsState({this.starting = false, this.charts = const []});
 
-  /// 插件還沒載入完，還不知道有哪些音源（畫面照載入中畫）。
+  /// 插件還沒載入完，還不知道有哪些榜（畫面照載入中畫）。
   final bool starting;
 
-  final List<SourceChart> sources;
+  final List<SourceChart> charts;
 
-  /// 每個音源都從沒抓到過、這次又都連不上：畫面把它們合成一張錯誤卡
-  /// （`docs/design/DESIGN.md`〈首頁〉）。
-  bool get neverLoadedOffline =>
-      sources.isNotEmpty &&
-      sources.every((s) => s.chart == null && s.error is NetworkError);
+  /// 有榜因為沒有網路而抓不到。
+  bool get offline => charts.any((c) => c.error is NetworkError);
+
+  SourceChart? find(ChartRef ref) =>
+      charts.where((c) => c.ref == ref).firstOrNull;
+
+  /// 只留 [pluginId] 這個音源的；null 是全部。
+  ChartsState only(String? pluginId) => pluginId == null
+      ? this
+      : ChartsState(
+          starting: starting,
+          charts: [
+            for (final chart in charts)
+              if (chart.manifest.id == pluginId) chart,
+          ],
+        );
 }
 
 final chartsProvider = NotifierProvider<Charts, ChartsState>(Charts.new);
 
-/// 排行榜與它的快取（ARCHITECTURE〈快取〉）：每個音源最後一份榜存資料庫，
-/// 先顯示它；比 [chartStaleAfter] 舊（或沒有）才在背景重抓；[refresh] 不管
-/// 新舊都重抓（下拉刷新、重試）。抓不到時留著上次的榜。
+/// 排行榜與它的快取（ARCHITECTURE〈快取〉）：每張榜最後一份存資料庫，先顯示它；
+/// 比 [chartStaleAfter] 舊（或沒有）才在背景重抓；[refresh] 不管新舊都重抓（下拉
+/// 刷新、重試）。抓不到時留著上次的榜。
 class Charts extends Notifier<ChartsState> {
   /// 這一輪 [build] 讀快取的工作；抓榜前等它，免得讀回的舊榜蓋掉新抓的。
   Future<void> _restored = Future.value();
@@ -81,8 +99,8 @@ class Charts extends Notifier<ChartsState> {
   /// 每次 [build] 加一；上一輪留下的非同步結果不寫進這一輪的狀態。
   int _generation = 0;
 
-  /// 正在抓的音源與它的抓榜工作；再要抓同一個音源時等這個，不重複抓。
-  final _inFlight = <String, Future<void>>{};
+  /// 正在抓的榜與它的抓榜工作；再要抓同一張時等這個，不重複抓。
+  final _inFlight = <ChartRef, Future<void>>{};
 
   @override
   ChartsState build() {
@@ -95,14 +113,26 @@ class Charts extends Notifier<ChartsState> {
       // 插件載入不了（log 由宿主那邊寫）時沒有音源，整區不出現。
       return ChartsState(starting: !hostValue.hasError);
     }
-    final sources = [
-      for (final plugin in host.plugins)
-        if (plugin.manifest.capabilities.contains(PluginCapability.charts))
-          SourceChart(manifest: plugin.manifest, loading: true),
-    ];
+    final manifests = [for (final plugin in host.plugins) plugin.manifest];
+    final most = manifests.map((m) => m.charts.length).fold(0, math.max);
     _restored = _restore(generation);
-    return ChartsState(sources: sources);
+    return ChartsState(
+      charts: [
+        for (var i = 0; i < most; i++)
+          for (final manifest in manifests)
+            if (i < manifest.charts.length)
+              SourceChart(
+                manifest: manifest,
+                declaration: manifest.charts[i],
+                loading: true,
+              ),
+      ],
+    );
   }
+
+  /// 資料庫現在一個音源只存得下一張：先存第一張，其他的重開 App 會重抓。
+  static bool _isSaved(SourceChart s) =>
+      s.declaration.id == s.manifest.charts.first.id;
 
   /// 讀回存著的榜；讀不了只寫 log，當成沒有快取。
   Future<void> _restore(int generation) async {
@@ -125,23 +155,24 @@ class Charts extends Notifier<ChartsState> {
     }
     if (!ref.mounted || generation != _generation) return;
     state = ChartsState(
-      sources: [
-        for (final s in state.sources)
+      charts: [
+        for (final s in state.charts)
           SourceChart(
             manifest: s.manifest,
-            chart: saved[s.manifest.id],
+            declaration: s.declaration,
+            chart: _isSaved(s) ? saved[s.manifest.id] : null,
             error: s.error,
           ),
       ],
     );
-    // 首頁可能在插件載入完之前就叫過 [refreshStale]（那時還沒有音源），這裡
-    // 補抓一次；之後首頁再叫時，正在抓的不會重複抓。
+    // 首頁可能在插件載入完之前就叫過 [refreshStale]（那時還沒有榜），這裡補抓
+    // 一次；之後首頁再叫時，正在抓的不會重複抓。
     unawaited(_fetchStale());
   }
 
-  /// 首頁每次出現時叫：沒有榜、或榜比 [chartStaleAfter] 舊的音源在背景重抓。
-  /// 正在抓的不重複抓。插件還沒載入完時不用再叫：載入完、讀回快取後自己會
-  /// 抓一次。
+  /// 首頁出現、網路恢復、切回 App 時叫：沒有榜、比 [chartStaleAfter] 舊、或上次
+  /// 因為沒有網路抓不到的，在背景重抓。正在抓的不重複抓。插件還沒載入完時不用
+  /// 再叫：載入完、讀回快取後自己會抓一次。
   Future<void> refreshStale() async {
     await _restored;
     await _fetchStale();
@@ -150,39 +181,41 @@ class Charts extends Notifier<ChartsState> {
   Future<void> _fetchStale() async {
     final now = ref.read(chartsClockProvider)();
     await _fetchWhere(
-      (s) => switch (s.chart) {
-        null => true,
-        final chart => now.difference(chart.fetchedAt) > chartStaleAfter,
-      },
+      (s) =>
+          s.error is NetworkError ||
+          switch (s.chart) {
+            null => true,
+            final chart => now.difference(chart.fetchedAt) > chartStaleAfter,
+          },
     );
   }
 
-  /// 不管新舊都重抓：[only] 給了只抓那個音源（重試），沒給抓全部（下拉
+  /// 不管新舊都重抓：[only] 給了只抓那一張（重試、重新整理），沒給抓全部（下拉
   /// 刷新）。正在抓的不重複抓，等它抓完。
-  Future<void> refresh({String? only}) async {
+  Future<void> refresh({ChartRef? only}) async {
     await _restored;
-    await _fetchWhere((s) => only == null || s.manifest.id == only);
+    await _fetchWhere((s) => only == null || s.ref == only);
   }
 
   Future<void> _fetchWhere(bool Function(SourceChart) which) {
     final generation = _generation;
     return Future.wait([
-      for (final s in state.sources.where(which))
-        if (_inFlight[s.manifest.id] case final running?)
+      for (final s in state.charts.where(which))
+        if (_inFlight[s.ref] case final running?)
           running
         else
-          _inFlight[s.manifest.id] = _fetch(s.manifest.id, generation)
-              .whenComplete(() {
-                if (generation == _generation) _inFlight.remove(s.manifest.id);
-              }),
+          _inFlight[s.ref] = _fetch(s, generation).whenComplete(() {
+            if (generation == _generation) _inFlight.remove(s.ref);
+          }),
     ]);
   }
 
-  Future<void> _fetch(String pluginId, int generation) async {
-    // 沒有榜時清掉上次的失敗，畫面從說明卡回到骨架，看得出正在重試；有榜時
-    // 留著，背景重抓的途中照樣寫明榜是多久以前的。
+  Future<void> _fetch(SourceChart asked, int generation) async {
+    final (:pluginId, :chartId) = asked.ref;
+    // 沒有榜時清掉上次的失敗，畫面從說明回到骨架，看得出正在重試；有榜時留著，
+    // 背景重抓的途中照樣寫著沒有網路。
     _update(
-      pluginId,
+      asked.ref,
       (s) => s._copyWith(
         loading: true,
         error: s.chart == null ? () => null : null,
@@ -193,7 +226,7 @@ class Charts extends Notifier<ChartsState> {
       final host = await ref.read(pluginHostProvider.future);
       final plugin = host.plugins.firstWhere((p) => p.manifest.id == pluginId);
       chart = Chart(
-        tracks: await plugin.charts(limit: chartLength),
+        tracks: await plugin.charts(chartId, limit: chartLength),
         fetchedAt: ref.read(chartsClockProvider)(),
       );
     } catch (error, stackTrace) {
@@ -206,24 +239,24 @@ class Charts extends Notifier<ChartsState> {
         ref
             .read(logProvider)
             .error(
-              'Fetching the $pluginId chart failed',
+              'Fetching the chart $pluginId/$chartId failed',
               error: error,
               stackTrace: stackTrace,
             );
         reason = const ParseFailure();
       }
       _update(
-        pluginId,
+        asked.ref,
         (s) => s._copyWith(loading: false, error: () => reason),
       );
       return;
     }
     if (!ref.mounted || generation != _generation) return;
     _update(
-      pluginId,
+      asked.ref,
       (s) => s._copyWith(chart: chart, loading: false, error: () => null),
     );
-    await _save(pluginId, chart);
+    if (_isSaved(asked)) await _save(pluginId, chart);
   }
 
   /// 存榜；失敗只寫 log，畫面照常顯示這次抓到的。
@@ -241,11 +274,9 @@ class Charts extends Notifier<ChartsState> {
     }
   }
 
-  void _update(String pluginId, SourceChart Function(SourceChart) f) {
+  void _update(ChartRef which, SourceChart Function(SourceChart) f) {
     state = ChartsState(
-      sources: [
-        for (final s in state.sources) s.manifest.id == pluginId ? f(s) : s,
-      ],
+      charts: [for (final s in state.charts) s.ref == which ? f(s) : s],
     );
   }
 }

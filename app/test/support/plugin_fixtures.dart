@@ -353,7 +353,11 @@ Future<List<String>> checkContract(
           'charts input needs a positive integer "limit"',
         );
       }
-      final tracks = await plugin.charts(limit: limit);
+      final chartId = input['chartId'];
+      if (chartId is! String) {
+        throw const FormatException('charts input needs a "chartId" string');
+      }
+      final tracks = await plugin.charts(chartId, limit: limit);
       return [
         ...searchContractViolations(
           plugin.manifest.id,

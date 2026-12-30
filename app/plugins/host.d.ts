@@ -230,11 +230,13 @@ interface TrackInfoResponse {
 }
 
 /**
- * 插件能力 charts：這個插件的排行榜（GLOSSARY.md〈排行榜〉，ADR 0039），一個
- * 插件一張、不需登入。榜名在 manifest 的 `chartTitle`。
+ * 插件能力 charts：這個插件的一張排行榜（GLOSSARY.md〈排行榜〉，ADR 0039），
+ * 不需登入。有哪些榜、叫什麼在 manifest 的 `charts`。
  */
 interface ChartsRequest {
-  /** 前幾名；宿主一律會給（首頁是 10）。 */
+  /** 哪一張：manifest 的 `charts` 裡的 `id`。 */
+  chartId: string;
+  /** 前幾名；宿主一律會給（App 要 100）。榜沒有這麼多首就全給。 */
   limit: number;
 }
 

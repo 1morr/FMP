@@ -34,7 +34,9 @@ enum SearchSort {
 ///   "version": "1.0.0",
 ///   "capabilities": ["search"],
 ///   "searchSorts": ["relevance", "viewCount", "date"],
-///   "chartTitle": {"en": "Music chart", "zh-TW": "音樂區排行榜"},
+///   "charts": [
+///     {"id": "music", "title": {"en": "Music chart", "zh-TW": "音樂區排行榜"}}
+///   ],
 ///   "domains": ["api.example.com", "*.example.com"],
 ///   "mediaDomains": ["*.cdn.example.com"],
 ///   "redact": {
@@ -51,8 +53,8 @@ enum SearchSort {
 /// ```
 ///
 /// `mark` 是選填的音源標識（[SourceMark]，ADR 0039）。`searchSorts` 也是選填：
-/// 插件支援的搜尋排序，第一個是它的預設，沒宣告就不能排序。`chartTitle` 是
-/// 排行榜的榜名，宣告 `charts` 時必填（[chartTitle]）。
+/// 插件支援的搜尋排序，第一個是它的預設，沒宣告就不能排序。`charts` 是
+/// 這個插件的每一張榜（[ChartDeclaration]），宣告 `charts` 能力時必填。
 ///
 /// `mediaDomains` 是播放網址（含備用與轉址）可以在哪些主機，寫法同 `domains`，
 /// 宣告 `resolveStream` 時必填。`redact` 是選填，宣告通用的遮蔽認不得、但不能進
@@ -70,7 +72,7 @@ class PluginManifest {
     required this.redaction,
     required this.mark,
     required this.searchSorts,
-    required this.chartTitles,
+    required this.charts,
   });
 
   /// 解析 manifest；缺欄位、型別不對或格式不合時丟 [FormatException]。
@@ -118,9 +120,9 @@ class PluginManifest {
       name: field<String>('name'),
       version: field<String>('version'),
       capabilities: capabilities,
-      chartTitles: capabilities.contains(PluginCapability.charts)
-          ? _parseChartTitles(json['chartTitle'])
-          : const {},
+      charts: capabilities.contains(PluginCapability.charts)
+          ? _parseCharts(json['charts'])
+          : const [],
       hosts: domains,
       mediaDomains: mediaDomains,
       redaction: _parseRedaction(json['redact'], mediaDomains),
@@ -144,6 +146,11 @@ class PluginManifest {
   List<String> get domains => _hosts.patterns;
   final HostPatterns _hosts;
 
+  /// 拿來看這個音源連不連得上的主機；沒宣告任何主機時是 null。
+  String? get apiHost =>
+      domains.where((d) => !d.startsWith('*.')).firstOrNull ??
+      domains.firstOrNull?.substring(2);
+
   /// 播放網址可以在哪些主機；沒宣告 `resolveStream` 時是空的。
   final HostPatterns mediaDomains;
 
@@ -156,14 +163,8 @@ class PluginManifest {
   /// 音源標識；插件沒宣告時是 null，畫面就不畫。
   final SourceMark? mark;
 
-  /// 排行榜的榜名，語言標籤（BCP 47，例如 `zh-TW`）對榜名；沒宣告 `charts`
-  /// 時是空的。畫面用 [chartTitle] 挑。
-  final Map<String, String> chartTitles;
-
-  /// 排行榜的榜名，照 [languageTag] 挑，沒有這個語言就用 `en`（照 Chrome
-  /// 擴充的 `default_locale` 退回，ADR 0039）。沒宣告 `charts` 時是 null。
-  String? chartTitle(String languageTag) =>
-      chartTitles[languageTag] ?? chartTitles['en'];
+  /// 每一張榜，照宣告的順序，第一張是主要的；沒宣告 `charts` 時是空的。
+  final List<ChartDeclaration> charts;
 
   /// [host] 是否在 [domains] 裡（不分大小寫）。
   bool allowsHost(String host) => _hosts.matches(host);
@@ -197,20 +198,55 @@ RedactionRules _parseRedaction(Object? json, HostPatterns mediaDomains) {
 
 final _id = RegExp(r'^[a-z0-9_-]+$');
 
-/// `chartTitle`：語言標籤對不是空的榜名，要有 `en`。
-Map<String, String> _parseChartTitles(Object? json) {
+/// 插件宣告的一張榜。
+class ChartDeclaration {
+  const ChartDeclaration({required this.id, required this._titles});
+
+  /// 在這個插件裡認這張榜，也是插件能力 `charts` 收到的 `chartId`。存進資料庫，
+  /// 發佈後不改。
+  final String id;
+
+  /// 語言標籤（BCP 47，例如 `zh-TW`）對榜名，一定有 `en`。
+  final Map<String, String> _titles;
+
+  /// 榜名，照 [languageTag] 挑，沒有這個語言就用 `en`（照 Chrome 擴充的
+  /// `default_locale` 退回，ADR 0039）。
+  String title(String languageTag) => _titles[languageTag] ?? _titles['en']!;
+}
+
+/// `charts`：至少一張，id 不重複。
+List<ChartDeclaration> _parseCharts(Object? json) {
+  if (json is! List<dynamic> || json.isEmpty) {
+    throw const FormatException('manifest "charts" must list a chart');
+  }
+  final charts = [
+    for (final chart in json)
+      if (chart case {'id': final String id, 'title': final Object title}
+          when _id.hasMatch(id))
+        ChartDeclaration(id: id, titles: _parseChartTitles(title))
+      else
+        throw const FormatException('a manifest chart needs "id" and "title"'),
+  ];
+  if ({for (final chart in charts) chart.id}.length != charts.length) {
+    throw const FormatException('manifest "charts" has duplicate ids');
+  }
+  return List.unmodifiable(charts);
+}
+
+/// 榜名：語言標籤對不是空的字，要有 `en`。
+Map<String, String> _parseChartTitles(Object json) {
   if (json is! Map<String, dynamic>) {
-    throw const FormatException('manifest "chartTitle" must be an object');
+    throw const FormatException('a chart "title" must be an object');
   }
   final titles = <String, String>{};
   for (final MapEntry(:key, :value) in json.entries) {
     if (value is! String || value.trim().isEmpty) {
-      throw FormatException('manifest "chartTitle" for "$key" must be text');
+      throw FormatException('chart "title" for "$key" must be text');
     }
     titles[key] = value;
   }
   if (!titles.containsKey('en')) {
-    throw const FormatException('manifest "chartTitle" needs an "en" title');
+    throw const FormatException('a chart "title" needs "en"');
   }
   return Map.unmodifiable(titles);
 }

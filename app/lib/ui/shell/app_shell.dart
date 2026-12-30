@@ -476,7 +476,7 @@ class _AppShellState extends ConsumerState<AppShell>
             EdgeInsets.fromLTRB(
               under + 24,
               top0 + (touch ? 62 : 66),
-              32,
+              24,
               touch ? 150 : _transportInset,
             ),
             // `.wtop`：離頂 8、高 50（平板 6、52），左 24；右端讓出佇列面板鈕。
@@ -614,7 +614,7 @@ class _AppShellState extends ConsumerState<AppShell>
         background: Padding(
           padding: EdgeInsets.only(left: beside - under, right: taken),
           child: _content(
-            EdgeInsets.fromLTRB(under + 24, top0 + 66, 32, _transportInset),
+            EdgeInsets.fromLTRB(under + 24, top0 + 66, 24, _transportInset),
             ShellTopBar(
               top: top0 + (touch ? 6 : 8),
               height: touch ? 52 : 50,

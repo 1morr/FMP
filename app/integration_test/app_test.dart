@@ -55,12 +55,12 @@ void main() {
     // 沒有榜。其他 integration_test 的請求都進 FakeHttp。
     await tester.runAsync(() async {
       final deadline = DateTime.now().add(const Duration(seconds: 20));
-      while (container.read(chartsProvider).sources.any((s) => s.loading) &&
+      while (container.read(chartsProvider).charts.any((s) => s.loading) &&
           DateTime.now().isBefore(deadline)) {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
     });
-    final charts = container.read(chartsProvider).sources;
+    final charts = container.read(chartsProvider).charts;
     expect(charts, isNotEmpty);
     for (final source in charts) {
       expect(source.chart, isNull, reason: '${source.manifest.id} got a chart');

@@ -290,14 +290,21 @@ class Plugin {
     });
   }
 
-  /// 插件能力 `charts`：這個插件的排行榜前 [limit] 名，依名次（ADR 0039）。
-  /// 插件給多了只取前 [limit] 名；空的、曲目 id 重複算解析失敗。[limit]
-  /// 小於 1 是程式錯誤，丟 [ArgumentError]。
-  Future<List<Track>> charts({int limit = 10}) async {
+  /// 插件能力 `charts`：[chartId] 那張榜（[PluginManifest.charts]）的前 [limit]
+  /// 名，依名次（ADR 0039）。插件給多了只取前 [limit] 名；空的、曲目 id 重複算
+  /// 解析失敗。[limit] 小於 1、沒宣告的 [chartId] 是程式錯誤，丟 [ArgumentError]。
+  Future<List<Track>> charts(String chartId, {required int limit}) async {
     if (limit < 1) {
       throw ArgumentError.value(limit, 'limit', 'must be at least 1');
     }
-    final result = await _invoke(PluginCapability.charts, {'limit': limit});
+    if (manifest.capabilities.contains(PluginCapability.charts) &&
+        !manifest.charts.any((chart) => chart.id == chartId)) {
+      throw ArgumentError.value(chartId, 'chartId', 'not in the manifest');
+    }
+    final result = await _invoke(PluginCapability.charts, {
+      'chartId': chartId,
+      'limit': limit,
+    });
     return _parse(PluginCapability.charts, () {
       final tracks = [
         for (final t in (result as Map)['tracks'] as List) _track(t as Map),

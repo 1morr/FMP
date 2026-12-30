@@ -3,11 +3,20 @@
   "name": "網易雲音樂",
   "version": "0.1.0",
   "capabilities": ["search", "resolveStream", "trackInfo", "charts"],
-  "chartTitle": {
-    "en": "Hot songs chart",
-    "zh-TW": "熱歌榜",
-    "zh-CN": "热歌榜"
-  },
+  "charts": [
+    {
+      "id": "hot",
+      "title": { "en": "Hot songs chart", "zh-TW": "熱歌榜", "zh-CN": "热歌榜" }
+    },
+    {
+      "id": "rising",
+      "title": { "en": "Rising songs chart", "zh-TW": "飆升榜", "zh-CN": "飙升榜" }
+    },
+    {
+      "id": "new",
+      "title": { "en": "New songs chart", "zh-TW": "新歌榜", "zh-CN": "新歌榜" }
+    }
+  ],
   "domains": ["music.163.com", "interface3.music.163.com"],
   "mediaDomains": ["*.music.126.net"],
   "redact": {

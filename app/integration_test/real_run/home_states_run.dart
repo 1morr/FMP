@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/app.dart';
-import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/charts/charts.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
@@ -81,6 +80,7 @@ void main() {
           (p) => p.manifest.capabilities.contains(PluginCapability.charts),
         )
         .manifest;
+    final declaration = manifest.charts.first;
     final ranked = [for (var i = 0; i < 10; i++) _ranked(manifest.id, i)];
     final queued = [for (var i = 0; i < 64; i++) _queued(manifest.id, i)];
     for (final (i, track) in [...ranked, ...queued].indexed) {
@@ -103,11 +103,11 @@ void main() {
       await settle();
     }
 
-    void show(SourceChart source) =>
-        charts.show(ChartsState(sources: [source]));
+    void show(SourceChart source) => charts.show(ChartsState(charts: [source]));
     SourceChart ready({AppError? error, Duration age = Duration.zero}) =>
         SourceChart(
           manifest: manifest,
+          declaration: declaration,
           chart: Chart(tracks: ranked, fetchedAt: now.subtract(age)),
           error: error,
         );
@@ -131,10 +131,22 @@ void main() {
     }
 
     Future<void> states(String width) async {
-      show(SourceChart(manifest: manifest, loading: true));
+      show(
+        SourceChart(
+          manifest: manifest,
+          declaration: declaration,
+          loading: true,
+        ),
+      );
       await settle();
       await both('$width-loading');
-      show(SourceChart(manifest: manifest, error: const RateLimited()));
+      show(
+        SourceChart(
+          manifest: manifest,
+          declaration: declaration,
+          error: const RateLimited(),
+        ),
+      );
       await settle();
       await both('$width-failed');
       show(ready(error: const NetworkError(), age: const Duration(hours: 3)));
@@ -143,15 +155,16 @@ void main() {
       show(ready(error: const RateLimited(), age: const Duration(hours: 3)));
       await settle();
       await both('$width-stale-cached');
-      show(SourceChart(manifest: manifest, error: const NetworkError()));
+      show(
+        SourceChart(
+          manifest: manifest,
+          declaration: declaration,
+          error: const NetworkError(),
+        ),
+      );
       await settle();
       await both('$width-offline-never');
     }
-
-    final scroll = find.descendant(
-      of: find.byType(HomePage),
-      matching: find.byType(Scrollable),
-    );
 
     if (desktop) {
       // 啟動後還沒動過視窗（票 05d 的 `01-launch`；這裡是假的榜，不聯網）。
@@ -196,15 +209,6 @@ void main() {
       playing();
       await settle();
       await both('narrow');
-      await tester.drag(scroll.first, const Offset(0, -240));
-      await settle();
-      await tester.tap(find.text(t.home.showMore(from: 6, to: 10)));
-      await settle();
-      await tester.drag(scroll.first, const Offset(0, -240));
-      await settle();
-      await both('narrow-expanded');
-      await tester.tap(find.text(t.home.showLess));
-      await tester.drag(scroll.first, const Offset(0, 600));
       await settle();
       await states('narrow');
     }
@@ -315,7 +319,7 @@ class _FakeCharts extends Charts {
   Future<void> refreshStale() async {}
 
   @override
-  Future<void> refresh({String? only}) async {}
+  Future<void> refresh({ChartRef? only}) async {}
 }
 
 /// 狀態由情境直接換的播放：不碰音訊後端。

@@ -1,0 +1,41 @@
+{
+  "input": {
+    "chartId": "weekly-hot",
+    "limit": 100
+  },
+  "expect": {
+    "covers": true,
+    "largeCovers": true,
+    "playCounts": true,
+    "urls": true
+  },
+  "recorded": "2026-12-30",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.bilibili.com/x/copyright-music-publicity/toplist/all_period?list_type=1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"code\":0,\"message\":\"OK\",\"data\":{\"list\":{\"2026\":[{\"ID\":461,\"priod\":237},{\"ID\":459,\"priod\":236},{\"ID\":457,\"priod\":235},{\"ID\":455,\"priod\":234},{\"ID\":453,\"priod\":233},{\"ID\":451,\"priod\":232},{\"ID\":449,\"priod\":231},{\"ID\":447,\"priod\":230},{\"ID\":445,\"priod\":229},{\"ID\":443,\"priod\":228},{\"ID\":441,\"priod\":227},{\"ID\":439,\"priod\":226},{\"ID\":437,\"priod\":225},{\"ID\":435,\"priod\":224},{\"ID\":433,\"priod\":223},{\"ID\":431,\"priod\":222},{\"ID\":429,\"priod\":221},{\"ID\":427,\"priod\":220},{\"ID\":425,\"priod\":219},{\"ID\":423,\"priod\":218},{\"ID\":421,\"priod\":217},{\"ID\":419,\"priod\":216},{\"ID\":417,\"priod\":215},{\"ID\":415,\"priod\":214},{\"ID\":413,\"priod\":213},{\"ID\":411,\"priod\":212},{\"ID\":409,\"priod\":211},{\"ID\":407,\"priod\":210},{\"ID\":405,\"priod\":209},{\"ID\":403,\"priod\":208},{\"ID\":401,\"priod\":207},{\"ID\":399,\"priod\":206},{\"ID\":397,\"priod\":205},{\"ID\":395,\"priod\":204},{\"ID\":393,\"priod\":203},{\"ID\":391,\"priod\":202},{\"ID\":389,\"priod\":201},{\"ID\":387,\"priod\":200},{\"ID\":385,\"priod\":199},{\"ID\":383,\"priod\":198},{\"ID\":381,\"priod\":197},{\"ID\":379,\"priod\":196},{\"ID\":377,\"priod\":195},{\"ID\":375,\"priod\":194},{\"ID\":373,\"priod\":193},{\"ID\":371,\"priod\":192},{\"ID\":369,\"priod\":191},{\"ID\":367,\"priod\":190},{\"ID\":365,\"priod\":189},{\"ID\":363,\"priod\":188},{\"ID\":361,\"priod\":187},{\"ID\":358,\"priod\":186}]}}}"
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.bilibili.com/x/copyright-music-publicity/toplist/music_list?list_id=461"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"code\":0,\"message\":\"OK\",\"data\":{\"list\":[{\"creation_bvid\":\"BV1YYUazDEca\",\"creation_cover\":\"http://i1.hdslb.com/bfs/archive/417bde2f5dae12530824de5464c460da2e926004.jpg\",\"creation_title\":\"朋友说，他在MC复刻了《Call Your name》\",\"creation_nickname\":\"爱吃奶酪酱_\",\"creation_duration\":265,\"creation_play\":3652505},{\"creation_bvid\":\"BV1t5CEzZE8S\",\"creation_cover\":\"http://i1.hdslb.com/bfs/archive/aefb6d5ace390de8394ada4ae0f651a891819a5c.jpg\",\"creation_title\":\"恋爱的条件 3.0终极版  我学舞至今跳过的时间最长动作最多 而且还是自学   我的毕生所学皆在于此 不过穿靴子跳还是有点受限  导致脚有点不灵活 不过问题不大\",\"creation_nickname\":\"你如清澈的湖\",\"creation_duration\":94,\"creation_play\":1733863},{\"creation_bvid\":\"BV117ULzdEpU\",\"creation_cover\":\"http://i0.hdslb.com/bfs/archive/6b09111acea02f2f7357d8617accd290ecc5a13a.jpg\",\"creation_title\":\"⚡️原谅我这一生哈撒给给已废废⚡️——《海阔天空》\",\"creation_nickname\":\"Dieorite\",\"creation_duration\":285,\"creation_play\":2061167},{\"creation_bvid\":\"BV14nrkBPEBE\",\"creation_cover\":\"http://i2.hdslb.com/bfs/archive/6cc6e7e4715b0e8615c553fa6183aa3f6e852acd.jpg\",\"creation_title\":\"【𝐇𝐢-𝐑𝐞𝐬无损音质】｜《海屿你》- 马_Crabbit -‘即便是青春的懵懂 但是我们渐行渐远’\",\"creation_nickname\":\"VV音乐局\",\"creation_duration\":296,\"creation_play\":8856532},{\"creation_bvid\":\"BV1Lf4y197Yk\",\"creation_cover\":\"http://i2.hdslb.com/bfs/archive/d0649dfede5da84c298550cd60c75d7665aea1ce.jpg\",\"creation_title\":\"《莫问归期》MV正式上线！\",\"creation_nickname\":\"歌手蒋雪儿\",\"creation_duration\":218,\"creation_play\":5762665},{\"creation_bvid\":\"BV1ouCszsE3h\",\"creation_cover\":\"http://i2.hdslb.com/bfs/archive/941d992dd4e672711abb7c9b5718bed4826b7dec.jpg\",\"creation_title\":\"李荣浩《我不难过》百万豪装录音棚大声听\",\"creation_nickname\":\"JLRS-LeoFM\",\"creation_duration\":301,\"creation_play\":369520},{\"creation_bvid\":\"BV1UP4y1U7uf\",\"creation_cover\":\"http://i1.hdslb.com/bfs/archive/bf440db85c2411d9ebcb21697f7ec7548925bfb6.jpg\",\"creation_title\":\"【4K珍藏】-薛之谦《认真的雪》！雪下得那么深 ，下得那么认真.......\",\"creation_nickname\":\"4K音乐馆\",\"creation_duration\":257,\"creation_play\":2024169},{\"creation_bvid\":\"BV1otmUzNEFB\",\"creation_cover\":\"http://i0.hdslb.com/bfs/archive/bbc6c8a535b780d0e5a64b63347794cf2f44bd24.jpg\",\"creation_title\":\"⚡《AIZO》库奇玛齐以给给版⚡\",\"creation_nickname\":\"浪迹天涯的小光\",\"creation_duration\":100,\"creation_play\":489078},{\"creation_bvid\":\"BV118411B7XU\",\"creation_cover\":\"http://i1.hdslb.com/bfs/archive/2f9413f40e8a866590b4d36177fc8a3fed30bc8a.jpg\",\"creation_title\":\"在百万豪装录音棚大声听 杨丞琳《雨爱》【Hi-res】\",\"creation_nickname\":\"JLRS-LeoFM\",\"creation_duration\":263,\"creation_play\":19753927},{\"creation_bvid\":\"BV1RYxc6fEKF\",\"creation_cover\":\"http://i1.hdslb.com/bfs/archive/bc4a57cdd69e8c3115d93659dfce8c63c6e30a22.jpg\",\"creation_title\":\"《the other side of paradise》⚡️司凤版⚡️\",\"creation_nickname\":\"哀丧之风\",\"creation_duration\":270,\"creation_play\":1553996},{\"creation_bvid\":\"BV1Ly411e7DK\",\"creation_cover\":\"http://i1.hdslb.com/bfs/archive/112d9b8efbf6714f5bf2feb3108fd9d0e1513b1a.jpg\",\"creation_title\":\"陈冠希&MC仁&厨房仔&应采儿《Everywhere We Go》百万豪装录音棚大声听【Hi-res】\",\"creation_nickname\":\"JLRS-LeoFM\",\"creation_duration\":261,\"creation_play\":2996988},{\"creation_bvid\":\"BV1DP4y1C7AQ\",\"creation_cover\":\"http://i0.hdslb.com/bfs/archive/c58aa0e8281b63dd1932748d3cc41eadab362043.jpg\",\"creation_title\":\"百万级装备听《Talking to the Moon》- Bruno Mars【Hi-Res】\",\"creation_nickname\":\"JLRS日落fm\",\"creation_duration\":221,\"creation_play\":3207858},{\"creation_bvid\":\"BV1nE411279f\",\"creation_cover\":\"http://i1.hdslb.com/bfs/archive/0ed86d303c46b6006668be500a524ffa68c30361.jpg\",\"creation_title\":\"【4K修复】梁静茹 - 会呼吸的痛 MV\",\"creation_nickname\":\"时光音乐阁\",\"creation_duration\":317,\"creation_play\":1533692},{\"creation_bvid\":\"BV1az4y1J7gZ\",\"creation_cover\":\"http://i1.hdslb.com/bfs/archive/df0ccae3aa6942362f6e9e79b82cc04bde8e9e93.jpg\",\"creation_title\":\"“安安静静地听，认认真真地活！”||《Sacred Play Secret Place》\",\"creation_nickname\":\"星光note\",\"creation_duration\":312,\"creation_play\":6059670},{\"creation_bvid\":\"BV1Qyt6zQEG9\",\"creation_cover\":\"http://i1.hdslb.com/bfs/archive/2b92522778ec328344314f40559e46162163a3c8.jpg\",\"creation_title\":\"【𝐇𝐢-𝐑𝐞𝐬无损音质】｜《稻香》- 周杰伦 -‘还记得你说家是唯一的城堡’\",\"creation_nickname\":\"VV音乐局\",\"creation_duration\":224,\"creation_play\":1303128},{\"creation_bvid\":\"BV1QCCqzSEJB\",\"creation_cover\":\"http://i2.hdslb.com/bfs/archive/8e2dfe77bf46ce944d227440bef1d7de55c3b878.jpg\",\"creation_title\":\"校园歌手大赛开口脆—《如果呢》\",\"creation_nickname\":\"海底月和天上月\",\"creation_duration\":256,\"creation_play\":405794},{\"creation_bvid\":\"BV1rG411j7u9\",\"creation_cover\":\"http://i1.hdslb.com/bfs/archive/23fdbfe11f930ffe42b8b68feee007ee51b38db3.jpg\",\"creation_title\":\"龙族《IVORY TOWER》完整版翻唱\",\"creation_nickname\":\"任舒瞳\",\"creation_duration\":114,\"creation_play\":16827056},{\"creation_bvid\":\"BV1hn4y1f7W1\",\"creation_cover\":\"http://i0.hdslb.com/bfs/archive/a7b009afd6e008b8ccca6f141b8e21df1875902c.jpg\",\"creation_title\":\"银狼翻唱《Everywhere We Go》\",\"creation_nickname\":\"希儿的纸箱子\",\"creation_duration\":115,\"creation_play\":291318},{\"creation_bvid\":\"BV1DM4m1f7G8\",\"creation_cover\":\"http://i1.hdslb.com/bfs/archive/6ab9c6815734119fa99dc56bd237b764a7d6e760.jpg\",\"creation_title\":\"王赫野&姚晓棠《最后一页》百万豪装录音棚大声听\",\"creation_nickname\":\"JLRS-LeoFM\",\"creation_duration\":281,\"creation_play\":3444891},{\"creation_bvid\":\"BV1prUUzJEig\",\"creation_cover\":\"http://i1.hdslb.com/bfs/archive/a2afe3144711821049f56b3e5d21b0dead5605f1.jpg\",\"creation_title\":\"《鸣潮》沙多里斯主题曲「予你无言的心跳」百万级录音棚试听\",\"creation_nickname\":\"JLRS-jayfm\",\"creation_duration\":235,\"creation_play\":340663}]}}"
+      }
+    }
+  ]
+}

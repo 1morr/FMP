@@ -205,29 +205,29 @@
   },
   "home": {
     "recent": "最近播放",
-    "showMore": "显示第 $from–$to 名",
-    "showLess": "收起",
+    "charts": "排行榜",
+    "newSongs": "新 $n 首",
+    "allSources": "全部音源",
+    "sources": "音源",
     "offline": "没有网络",
-    "notUpdated": "$source 的榜更新不了",
     "age": {
+      "now": "刚刚更新",
       "minutes(plural, param=n)": {
-        "one": "这是 $n 分钟前的榜",
-        "other": "这是 $n 分钟前的榜"
+        "one": "$n 分钟前更新",
+        "other": "$n 分钟前更新"
       },
       "hours(plural, param=n)": {
-        "one": "这是 $n 小时前的榜",
-        "other": "这是 $n 小时前的榜"
+        "one": "$n 小时前更新",
+        "other": "$n 小时前更新"
       },
       "days(plural, param=n)": {
-        "one": "这是 $n 天前的榜",
-        "other": "这是 $n 天前的榜"
+        "one": "$n 天前更新",
+        "other": "$n 天前更新"
       }
     },
     "error": {
       "title": "$source 的榜加载不了",
-      "failed": "这个音源暂时给不了排行榜。",
-      "offlineTitle": "没有网络，排行榜加载不了",
-      "offlineBody": "连上网络后按重试。队列照常可用。"
+      "failed": "这个音源暂时给不了排行榜。"
     }
   },
   "settings": {

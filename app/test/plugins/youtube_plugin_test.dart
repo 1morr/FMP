@@ -773,20 +773,29 @@ void main() {
         row('song0000004'),
       ]);
       expect(
-        [for (final t in await youtube().charts(limit: 2)) t.ref.trackId],
+        [
+          for (final t in await youtube().charts('videos', limit: 2))
+            t.ref.trackId,
+        ],
         ['song0000001', 'song0000003'],
       );
     });
 
     test('rows of which none can be read are a parse failure', () async {
       chart([row('song0000001', title: null)]);
-      await expectLater(youtube().charts(), throwsA(isA<ParseFailure>()));
+      await expectLater(
+        youtube().charts('videos', limit: 10),
+        throwsA(isA<ParseFailure>()),
+      );
     });
   });
 
   test('a charts page without a playlist is a parse failure', () async {
     respond = (_, _) => FakeResponse.json({'contents': <String, Object?>{}});
-    await expectLater(youtube().charts(), throwsA(isA<ParseFailure>()));
+    await expectLater(
+      youtube().charts('videos', limit: 10),
+      throwsA(isA<ParseFailure>()),
+    );
     expect(http.requests.single.uri.host, 'music.youtube.com');
   });
 }
