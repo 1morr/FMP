@@ -1,0 +1,36 @@
+{
+  "id": "netease",
+  "name": "網易雲音樂",
+  "version": "0.1.0",
+  "capabilities": ["search", "resolveStream", "trackInfo", "charts"],
+  "chartTitle": {
+    "en": "Hot songs chart",
+    "zh-TW": "熱歌榜",
+    "zh-CN": "热歌榜"
+  },
+  "domains": ["music.163.com", "interface3.music.163.com"],
+  "mediaDomains": ["*.music.126.net"],
+  "redact": {
+    "mediaPath": true,
+    "mediaParams": ["vuutv", "cdntag"]
+  },
+  "mark": {
+    "short": "網易雲",
+    "color": "#D8402F",
+    "paths": [
+      {
+        "pathData": "M8 1.2a6.8 6.8 0 1 1 0 13.6a6.8 6.8 0 1 1 0-13.6z",
+        "fillColor": "#D8402F"
+      },
+      {
+        "pathData": "M8.6 9.8V4.7l2.4 1.2",
+        "strokeColor": "#FFFFFF",
+        "strokeWidth": 1.5
+      },
+      {
+        "pathData": "M7 8.5a1.75 1.75 0 1 1 0 3.5a1.75 1.75 0 1 1 0-3.5z",
+        "fillColor": "#FFFFFF"
+      }
+    ]
+  }
+}

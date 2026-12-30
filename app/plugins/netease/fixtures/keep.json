@@ -1,0 +1,33 @@
+{
+  "search": [
+    "code",
+    "message",
+    "result.songCount",
+    "result.songs.id",
+    "result.songs.name",
+    "result.songs.ar.name",
+    "result.songs.al.picUrl",
+    "result.songs.dt"
+  ],
+  "resolveStream": [
+    "code",
+    "message",
+    "data.url",
+    "data.code",
+    "data.flag",
+    "data.expi",
+    "data.type",
+    "data.br",
+    "data.freeTrialInfo"
+  ],
+  "trackInfo": ["code", "message", "songs.al.name", "songs.publishTime"],
+  "charts": [
+    "code",
+    "message",
+    "playlist.tracks.id",
+    "playlist.tracks.name",
+    "playlist.tracks.ar.name",
+    "playlist.tracks.al.picUrl",
+    "playlist.tracks.dt"
+  ]
+}

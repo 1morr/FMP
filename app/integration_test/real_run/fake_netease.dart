@@ -1,0 +1,177 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+/// 實跑用的假網易雲，和假 B 站同一個伺服器（`fake_bilibili.dart`，`--fake`）：
+/// 搜尋（45 首、三頁）、熱歌榜、曲目詳情、播放網址與音訊。
+///
+/// 前 [resolvable] 首有播放網址的回應，其中 [membersOnly]、[trialOnly]、[loginOnly]
+/// 照 2026-12-30 實測的形狀拿不到整首。音訊是無聲的 WAV，網址是 `http`，簽名在
+/// 路徑裡；沒帶 Referer 與瀏覽器的 User-Agent，或 `Range` 沒寫結尾，就回 403。
+class FakeNetease {
+  FakeNetease({required this.cover});
+
+  static const resolvable = 8;
+  static const membersOnly = 3;
+  static const trialOnly = 4;
+  static const loginOnly = 5;
+
+  /// 假簽名；log 裡不能有它。
+  static const signature = 'fakesignature0123456789';
+
+  static const _total = 45;
+  static const _firstId = 900000000;
+  static const _length = Duration(seconds: 180);
+
+  /// 一張封面圖，照種子換顏色。
+  final Uint8List Function(int seed) cover;
+
+  final _audio = _silentWav(_length);
+
+  static bool handles(String host) =>
+      host.endsWith('music.163.com') || host.endsWith('music.126.net');
+
+  static String title(int i) => '網易雲的歌 $i 一首標題有點長、用來看排版的歌';
+
+  static Map<String, Object?> _song(int i) => {
+    'id': _firstId + i,
+    'name': title(i),
+    'ar': [
+      {'name': '歌手 $i'},
+    ],
+    'al': {'name': '專輯 $i', 'picUrl': 'http://p1.music.126.net/cover==/$i.jpg'},
+    'dt': _length.inMilliseconds,
+    'fee': i == membersOnly || i == trialOnly ? 1 : 8,
+    // 中午（UTC）：截圖上的日期在哪個時區看都一樣。
+    'publishTime': 1126094400000,
+  };
+
+  Future<void> handle(HttpRequest request) async {
+    final path = request.uri.path;
+    final response = request.response;
+    if (path.startsWith('/cover==/')) {
+      response.headers.contentType = ContentType('image', 'png');
+      response.add(cover(path.hashCode));
+      return response.close();
+    }
+    if (path.endsWith('.wav')) return _media(request);
+    final form = Uri.splitQueryString(await utf8.decodeStream(request));
+    final body = switch (path) {
+      '/api/cloudsearch/pc' => {
+        'result': {
+          'songCount': _total,
+          'songs': [
+            for (
+              var i = int.parse(form['offset']!);
+              i < min(int.parse(form['offset']!) + 20, _total);
+              i++
+            )
+              _song(i),
+          ],
+        },
+      },
+      '/api/v6/playlist/detail' => {
+        'playlist': {
+          'tracks': [
+            for (var i = 0; i < int.parse(form['n']!); i++) _song(100 + i),
+          ],
+        },
+      },
+      '/api/v3/song/detail' => {
+        'songs': [
+          for (final song in jsonDecode(form['c']!) as List)
+            _song(((song as Map)['id'] as int) - _firstId),
+        ],
+        'privileges': [
+          {'toast': false},
+        ],
+      },
+      '/eapi/song/enhance/player/url/v1' => {
+        'data': [_stream(_blocks.indexOf(form['params']!.substring(96, 128)))],
+      },
+      _ => null,
+    };
+    if (body == null) response.statusCode = HttpStatus.notFound;
+    response.headers.contentType = ContentType.json;
+    response.add(utf8.encode(jsonEncode({'code': 200, ...?body})));
+    await response.close();
+  }
+
+  static Map<String, Object?> _stream(int i) =>
+      i < 0 || i == membersOnly || i == loginOnly
+      ? {'url': null, 'br': 0, 'code': 404, 'expi': 1200, 'fee': 0, 'flag': 4}
+      : {
+          'url':
+              'http://m1.music.126.net/20261230/$signature/$i.wav'
+              '?vuutv=$signature',
+          'br': 128000,
+          'code': 200,
+          'expi': 1200,
+          'type': 'wav',
+          'flag': 4,
+          'freeTrialInfo': i == trialOnly ? {'start': 0, 'end': 30} : null,
+        };
+
+  /// 加密後的請求裡第 i 首的那 16 個位元組（十六進位）。AES-ECB 同樣的明文區塊
+  /// 出來一樣，而九位數的 id 剛好落在一個區塊裡，不用解密就認得出是哪首。
+  static const _blocks = [
+    'F88483E8E60D1F6362AF176F45E78C41',
+    '3FC221C5FBBC07502032C18EFC8C614C',
+    'B7EAD5E31016BDD08B364AE676A077FE',
+    'A4615F822239802DD1A238EC1CEC8C4A',
+    '618AB74E16D2E4CC9049012C6800CD9E',
+    '7717E8C47CCCCCCFC9A7B8F75A1530FC',
+    '13C5F87145068EB72989766829B08DF2',
+    '78FC69DAA975C72C596D990872C497AA',
+  ];
+
+  Future<void> _media(HttpRequest request) async {
+    final response = request.response;
+    final headers = request.headers;
+    final range = RegExp(r'^bytes=(\d+)-(\d+)$')
+        .firstMatch(headers.value('range') ?? '');
+    if (range == null ||
+        headers.value('referer') != 'https://music.163.com/' ||
+        !(headers.value('user-agent') ?? '').startsWith('Mozilla/')) {
+      response.statusCode = HttpStatus.forbidden;
+      return response.close();
+    }
+    final first = int.parse(range[1]!);
+    final last = min(int.parse(range[2]!), _audio.length - 1);
+    response
+      ..statusCode = HttpStatus.partialContent
+      ..headers.set(
+        HttpHeaders.contentRangeHeader,
+        'bytes $first-$last/${_audio.length}',
+      )
+      ..headers.contentType = ContentType('audio', 'wav')
+      ..headers.set(HttpHeaders.acceptRangesHeader, 'bytes')
+      ..contentLength = last - first + 1
+      ..add(Uint8List.sublistView(_audio, first, last + 1));
+    await response.close();
+  }
+
+  /// 16 位元單聲道 16 kHz。
+  static Uint8List _silentWav(Duration length) {
+    const rate = 16000;
+    final size = rate * 2 * length.inSeconds;
+    final bytes = Uint8List(44 + size);
+    final data = ByteData.sublistView(bytes);
+    void tag(int at, String text) => bytes.setAll(at, ascii.encode(text));
+    tag(0, 'RIFF');
+    data.setUint32(4, 36 + size, Endian.little);
+    tag(8, 'WAVEfmt ');
+    data
+      ..setUint32(16, 16, Endian.little)
+      ..setUint16(20, 1, Endian.little)
+      ..setUint16(22, 1, Endian.little)
+      ..setUint32(24, rate, Endian.little)
+      ..setUint32(28, rate * 2, Endian.little)
+      ..setUint16(32, 2, Endian.little)
+      ..setUint16(34, 16, Endian.little);
+    tag(36, 'data');
+    data.setUint32(40, size, Endian.little);
+    return bytes;
+  }
+}

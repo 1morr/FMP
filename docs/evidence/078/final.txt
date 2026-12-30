@@ -1,0 +1,106 @@
+# 票 078 合併前的檢查，2026-12-30
+
+## 完整閘門 --skip-windows，fa5bfa33
+ok   i18n (slang)
+ok   codegen (build_runner)
+ok   format
+ok   analyze
+ok   test
+ok   schema snapshot (drift)
+ok   doc gate
+ok   doc gate tests
+ok   secret scan (gitleaks)
+ok   dependency audit (osv-scanner)
+ok   build macos
+ok   build macos native tests
+ok   build ios
+ok   build android
+ok   lock shared devices
+ok   native tests macos
+ok   integration_test macos: integration_test/app_test.dart
+ok   integration_test macos: integration_test/network_loss_acceptance_test.dart
+ok   integration_test macos: integration_test/parts_test.dart
+FAIL integration_test macos: integration_test/playback_acceptance_test.dart
+ok   integration_test macos: integration_test/preload_test.dart
+ok   integration_test macos: integration_test/queue_test.dart
+ok   integration_test macos: integration_test/search_and_play_test.dart
+ok   integration_test macos: integration_test/stream_duration_test.dart
+ok   integration_test macos: integration_test/stream_refresh_test.dart
+ok   integration_test ios: integration_test/app_test.dart
+ok   integration_test ios: integration_test/network_loss_acceptance_test.dart
+ok   integration_test ios: integration_test/parts_test.dart
+FAIL integration_test ios: integration_test/playback_acceptance_test.dart
+ok   integration_test ios: integration_test/preload_test.dart
+ok   integration_test ios: integration_test/queue_test.dart
+ok   integration_test ios: integration_test/search_and_play_test.dart
+ok   integration_test ios: integration_test/stream_duration_test.dart
+ok   integration_test ios: integration_test/stream_refresh_test.dart
+ok   integration_test android: integration_test/app_test.dart
+FAIL integration_test android: integration_test/network_loss_acceptance_test.dart
+ok   integration_test android: integration_test/parts_test.dart
+FAIL integration_test android: integration_test/playback_acceptance_test.dart
+ok   integration_test android: integration_test/preload_test.dart
+ok   integration_test android: integration_test/queue_test.dart
+ok   integration_test android: integration_test/search_and_play_test.dart
+ok   integration_test android: integration_test/stream_duration_test.dart
+ok   integration_test android: integration_test/stream_refresh_test.dart
+ok   unlock shared devices
+ok   plugin bundles (esbuild)
+SKIP Windows 的建置與 integration_test（--skip-windows）
+
+## 補跑，999a8062
+play-ios start 17.60 55.44 52.62
+play-ios exit 0 186s load { 82.38 57.78 53.20 }
+02:37 +23: All tests passed!
+netease-ios start 82.38 57.78 53.20
+netease-ios exit 0 85s load { 65.25 64.13 56.49 }
+00:40 +1: All tests passed!
+play-macos start 65.25 64.13 56.49
+play-macos exit 0 175s load { 6.92 37.28 46.65 }
+02:34 +23: All tests passed!
+00:38 +0 -1: NetEase songs are found, played next to Bilibili ones, and say why when they cannot be [E]
+net-android-1 start 11.75 41.25 47.28
+net-android-1 exit 0 396s load { 89.84 49.02 45.65 }
+MEASURE network_back_ms 587
+MEASURE network_back_ms 583
+MEASURE network_back_ms 2051
+MEASURE preload_played_ms 33621
+MEASURE network_back_ms 1566
+MEASURE network_back_ms 484
+06:15 +11: All tests passed!
+net-android-2 start 11.92 36.07 41.93
+net-android-2 exit 1 401s load { 52.66 47.73 43.62 }
+MEASURE network_back_ms 544
+MEASURE network_back_ms 637
+MEASURE network_back_ms 2018
+MEASURE preload_played_ms 33621
+04:23 +5 -1: 斷網時這首播完：預載的下一首有多少播多少，再停在那裡等 [E]
+MEASURE network_back_ms 509
+netease-android start 100.89 105.26 78.41
+netease-android exit 0 166s load { 130.32 108.07 83.45 }
+02:03 +1: All tests passed!
+play-android start 130.32 108.07 83.45
+play-android exit 0 191s load { 26.32 79.43 77.12 }
+02:41 +23: All tests passed!
+
+## 斷網那條的時間花在哪（Android，6 次，暫時加的紀錄）
+00:00 +0: TRACE1 斷網時這首播完：預載的下一首有多少播多少，再停在那裡等
+TRACE resumed in 1531ms
+TRACE   (back at 59100) 60574 open BV1ab411c7i2 0-409983 tokens 90000
+01:00 +1: TRACE2 斷網時這首播完：預載的下一首有多少播多少，再停在那裡等
+TRACE resumed in 1539ms
+TRACE   (back at 58894) 60371 open BV1ab411c7i2 0-409983 tokens 90000
+02:01 +2: TRACE3 斷網時這首播完：預載的下一首有多少播多少，再停在那裡等
+TRACE resumed in 7877ms
+TRACE   (back at 58887) 60473 open BV1ab411c7i2 0-409983 tokens 90000
+TRACE   (back at 58887) 60603 open BV1ab411c7i2 69334-409983 tokens 230
+03:07 +3: TRACE4 斷網時這首播完：預載的下一首有多少播多少，再停在那裡等
+TRACE resumed in 1571ms
+TRACE   (back at 59408) 60906 open BV1ab411c7i2 0-409983 tokens 90000
+04:08 +4: TRACE5 斷網時這首播完：預載的下一首有多少播多少，再停在那裡等
+TRACE resumed in 1524ms
+TRACE   (back at 59014) 60479 open BV1ab411c7i2 0-409983 tokens 90000
+05:09 +5: TRACE6 斷網時這首播完：預載的下一首有多少播多少，再停在那裡等
+TRACE resumed in 6670ms
+TRACE   (back at 59380) 59769 open BV1ab411c7i2 0-409983 tokens 90000
+TRACE   (back at 59380) 59990 open BV1ab411c7i2 69334-409983 tokens 467

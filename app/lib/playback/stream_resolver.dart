@@ -14,7 +14,7 @@ import 'package:fmp/domain/track.dart';
 class StreamResolver {
   StreamResolver({required this._ask, required this._now});
 
-  final Future<AudioStream> Function(Track track) _ask;
+  final Future<AudioStream> Function(Track track, {bool refused}) _ask;
   final DateTime Function() _now;
 
   /// 記得幾首，最近的在最後。
@@ -30,23 +30,26 @@ class StreamResolver {
     Future<bool> Function()? askAgain,
   }) async => _usable(track)?.copy() ?? await _renew(track, askAgain);
 
-  /// 記得的那條壞了或過期了：換一條新的。
-  Future<AudioStream> renew(Track track) => _renew(track, null);
+  /// 記得的那條壞了或過期了：換一條新的。[refused] 是它被伺服器明白拒絕，
+  /// 告訴插件；接到別人先問的那次時不另外問。
+  Future<AudioStream> renew(Track track, {bool refused = false}) =>
+      _renew(track, null, refused: refused);
 
   Future<AudioStream> _renew(
     Track track,
-    Future<bool> Function()? askAgain,
-  ) async {
+    Future<bool> Function()? askAgain, {
+    bool refused = false,
+  }) async {
     final id = track.ref;
     _known.remove(id);
     final joined = _asking.containsKey(id);
     try {
-      return (await _askOrJoin(track)).copy();
+      return (await _askOrJoin(track, refused: refused)).copy();
     } on NetworkError {
       if (!(await askAgain?.call() ?? joined)) rethrow;
     }
     // 這段時間別人可能已經問到了。
-    return (_usable(track) ?? await _askOrJoin(track)).copy();
+    return (_usable(track) ?? await _askOrJoin(track, refused: refused)).copy();
   }
 
   /// 記得而且還能用的；沒有是 null。
@@ -55,18 +58,18 @@ class StreamResolver {
     return known == null || known.expiresSoon(_now()) ? null : known;
   }
 
-  Future<AudioStream> _askOrJoin(Track track) =>
-      _asking[track.ref] ??= _askAndKeep(track);
+  Future<AudioStream> _askOrJoin(Track track, {required bool refused}) =>
+      _asking[track.ref] ??= _askAndKeep(track, refused: refused);
 
   /// 正在要的那次不等了（沒有網路，連線要很久才逾時）：下一次重新要。
   void giveUpAsking(Track track) => _asking.remove(track.ref);
 
-  Future<AudioStream> _askAndKeep(Track track) {
+  Future<AudioStream> _askAndKeep(Track track, {required bool refused}) {
     final id = track.ref;
     late final Future<AudioStream> asking;
     return asking = () async {
       try {
-        final stream = await _ask(track);
+        final stream = await _ask(track, refused: refused);
         if (stream.expiresAt != null) {
           _known[id] = stream;
           if (_known.length > kept) _known.remove(_known.keys.first);

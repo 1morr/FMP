@@ -1,0 +1,26 @@
+{
+  "input": {
+    "limit": 10
+  },
+  "expect": {
+    "covers": true,
+    "largeCovers": true,
+    "urls": true
+  },
+  "recorded": "2026-12-30",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://music.163.com/api/v6/playlist/detail"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": "{\"code\":200,\"playlist\":{\"tracks\":[{\"name\":\"因为你还喜欢\",\"id\":3472139655,\"ar\":[{\"name\":\"知晏\"}],\"al\":{\"picUrl\":\"http://p1.music.126.net/***/109951174509404446.jpg\"},\"dt\":188823},{\"name\":\"两 难\",\"id\":2163210456,\"ar\":[{\"name\":\"加木\"}],\"al\":{\"picUrl\":\"http://p1.music.126.net/***/109951169686160429.jpg\"},\"dt\":170000},{\"name\":\"还是会想你\",\"id\":1827600686,\"ar\":[{\"name\":\"林达浪\"},{\"name\":\"h3R3\"}],\"al\":{\"picUrl\":\"http://p1.music.126.net/***/109951165798773745.jpg\"},\"dt\":190063},{\"name\":\"伞\",\"id\":2729390570,\"ar\":[{\"name\":\"江辰\"}],\"al\":{\"picUrl\":\"http://p1.music.126.net/***/109951172477768747.jpg\"},\"dt\":209017},{\"name\":\"海屿你\",\"id\":1973665667,\"ar\":[{\"name\":\"马也_Crabbit\"}],\"al\":{\"picUrl\":\"http://p1.music.126.net/***/109951170483263672.jpg\"},\"dt\":295940},{\"name\":\"把回忆拼好给你\",\"id\":1403318151,\"ar\":[{\"name\":\"王贰浪\"}],\"al\":{\"picUrl\":\"http://p1.music.126.net/***/109951164485969446.jpg\"},\"dt\":381000},{\"name\":\"愿与愁\",\"id\":2041026502,\"ar\":[{\"name\":\"林俊杰\"}],\"al\":{\"picUrl\":\"http://p1.music.126.net/***/109951168558210782.jpg\"},\"dt\":231586},{\"name\":\"成全\",\"id\":3462903358,\"ar\":[{\"name\":\"江辰\"}],\"al\":{\"picUrl\":\"http://p1.music.126.net/***/109951174306188045.jpg\"},\"dt\":220753},{\"name\":\"我不难过\",\"id\":287398,\"ar\":[{\"name\":\"孙燕姿\"}],\"al\":{\"picUrl\":\"http://p1.music.126.net/***/109951169724216323.jpg\"},\"dt\":320400},{\"name\":\"99\",\"id\":2741144144,\"ar\":[{\"name\":\"TizzyT\"}],\"al\":{\"picUrl\":\"http://p1.music.126.net/***/109951171947326885.jpg\"},\"dt\":282188}]}}"
+      }
+    }
+  ]
+}

@@ -5,10 +5,11 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import '../../test/support/fragmented_mp4.dart';
+import 'fake_netease.dart';
 
 /// 實跑用的假 B 站：`tool/real_run.dart --fake` 時 App 的所有連線都到這裡，
 /// 不碰真的 B 站與擁有者的帳號、不受風控影響，情境可以跑很多次。開的仍是真的
-/// App、真的插件與播放器。
+/// App、真的插件與播放器。網易雲的連線交給 [FakeNetease]。
 ///
 /// 只聽 127.0.0.1。排行榜、搜尋（每次 20 首）、分 P、影片資訊、playurl、封面都
 /// 有；音訊是無聲的 fragmented MP4，網址照 CDN 的規矩：沒帶 Referer 與瀏覽器的
@@ -41,6 +42,7 @@ class FakeBilibili extends HttpOverrides {
   static const _parts = {2: 4, 7: 12};
 
   final HttpServer _server;
+  final _netease = FakeNetease(cover: _cover);
   final _file = FragmentedMp4(fragments: length.inSeconds ~/ 5);
 
   /// 連到別的主機的都改連這裡；本機的（本機轉送、假 CDN）照舊。
@@ -71,6 +73,9 @@ class FakeBilibili extends HttpOverrides {
   Future<void> _handle(HttpRequest request) async {
     final url = request.uri;
     final response = request.response;
+    if (FakeNetease.handles(request.headers.host ?? '')) {
+      return _netease.handle(request);
+    }
     if (url.path == '/audio.m4s') return _audio(request);
     if (url.path == '/away.m4s') {
       return response.redirect(Uri.https(undeclaredHost, '/audio.m4s'));
