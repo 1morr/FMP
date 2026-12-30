@@ -542,6 +542,22 @@ void main() {
       );
     });
 
+    test('--skip-windows leaves out only Windows: every other command still '
+        'runs, the Android timing test that runs alone included', () async {
+      const timing = 'integration_test/playback_acceptance_test.dart';
+      const tests = ['integration_test/app_test.dart', timing];
+      bool onWinpc(String c) =>
+          c.startsWith('tool/winpc/') || c.startsWith('ssh ');
+      expect(await runGate(tests: tests), 0);
+      final full = [...shell.ran];
+      shell.ran.clear();
+
+      expect(await runGate(tests: tests, skipWindows: true), 0);
+
+      expect(shell.ran, full.where((c) => !onWinpc(c)));
+      expect(shell.ran, contains(startsWith('flutter test $timing -d emu')));
+    });
+
     test('--skip-windows still fails the gate when another platform '
         'fails', () async {
       shell.failing.add('flutter build apk');
