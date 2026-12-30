@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/queue_store.dart';
 import 'package:fmp/domain/queue.dart';
@@ -198,6 +199,192 @@ void main() {
       await _until(() => playing(b));
     },
   );
+
+  group('removing the current track (ISSUES 43)', () {
+    late FakeNetwork network;
+    setUp(() {
+      network = container.read(networkCheckProvider) as FakeNetwork;
+    });
+
+    /// 停在 [track] 的開頭、沒有出聲；按播放才從頭播它。
+    Future<void> stoppedAt(Track track) async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(current()!.track, track);
+      expect(current()!.status, PlaybackStatus.paused);
+      expect(current()!.position, Duration.zero);
+      expect(backend.state.playing, isFalse);
+      expect(container.read(queueProvider).current!.track, track);
+
+      await playback().playPause();
+      await _until(() => playing(track));
+    }
+
+    /// 播到 a、b、c 的 b 的一半。
+    Future<void> playB() async {
+      await queue().add([a, b, c]);
+      await queue().playAt(1);
+      await _until(() => playing(b));
+      backend.emit(
+        backend.state.copyWith(position: const Duration(minutes: 1)),
+      );
+    }
+
+    Future<void> removeCurrent() =>
+        queue().remove(container.read(queueProvider).currentIndex!);
+
+    /// 選單照位置的 id 移除。
+    Future<void> removeFromMenu() =>
+        queue().removeEntry(container.read(queueProvider).current!.id);
+
+    for (final (name, remove) in [
+      ('by its place', removeCurrent),
+      ('from the menu', removeFromMenu),
+    ]) {
+      test('$name while paused stops at the next one', () async {
+        await playB();
+        await playback().pause();
+        await remove();
+        await stoppedAt(c);
+      });
+
+      test('$name while playing goes on with the next one', () async {
+        await playB();
+        await remove();
+        await _until(() => playing(c));
+      });
+    }
+
+    test(
+      'while paused, repeating the one track, stops at the next one',
+      () async {
+        await playB();
+        queue()
+          ..cycleRepeat()
+          ..cycleRepeat();
+        await playback().pause();
+        await removeCurrent();
+        await stoppedAt(c);
+      },
+    );
+
+    test(
+      'while paused and shuffled stops at the next one in that order',
+      () async {
+        await playB();
+        queue().toggleShuffle();
+        final next = container.read(queueProvider).upcoming!.track;
+        await playback().pause();
+        await removeCurrent();
+        await stoppedAt(next);
+      },
+    );
+
+    test('the last one while paused stops at the one before; repeating the '
+        'queue, at the first', () async {
+      await playB();
+      await queue().playAt(2);
+      await _until(() => playing(c));
+      await playback().pause();
+      await removeCurrent();
+      await stoppedAt(b);
+
+      queue().cycleRepeat();
+      await playback().pause();
+      await removeCurrent();
+      await stoppedAt(a);
+    });
+
+    test('after it has ended stops at the next one', () async {
+      await playToTheEnd();
+      await queue().add([c]);
+      await removeCurrent();
+      await stoppedAt(c);
+      expect(backend.soundingByItself, isEmpty);
+    });
+
+    test('that cannot play stops at the next one', () async {
+      await queue().add([a]);
+      await _until(() => playing(a));
+      backend.emit(
+        backend.state.copyWith(
+          status: AudioBackendStatus.failed,
+          error: () => const AudioBackendError(
+            Unsupported(),
+            'x',
+            worthReopening: false,
+          ),
+        ),
+      );
+      await _until(() => current()!.status == PlaybackStatus.failed);
+      await queue().add([b]);
+      await removeCurrent();
+      await stoppedAt(b);
+    });
+
+    test('while it waits for the network waits at the next one, and plays it '
+        'when it is back', () async {
+      await playB();
+      network.up = false;
+      backend.emit(
+        backend.state.copyWith(
+          status: AudioBackendStatus.failed,
+          playing: false,
+          error: () => const AudioBackendError.networkAway(),
+        ),
+      );
+      await _until(() => current()!.status == PlaybackStatus.waitingForNetwork);
+      backend.preloaded = null;
+      await removeCurrent();
+      expect(current()!.track, c);
+      expect(current()!.playing, isTrue);
+      network.up = true;
+      await _until(() => playing(c));
+    });
+
+    test('several in a row while paused stays quiet', () async {
+      await playB();
+      await playback().pause();
+      await removeCurrent();
+      await removeCurrent();
+      await stoppedAt(a);
+    });
+
+    test('the only one stops playback', () async {
+      await queue().add([a]);
+      await _until(() => playing(a));
+      await playback().pause();
+      await removeCurrent();
+      expect(current(), isNull);
+      expect(container.read(queueProvider).entries, isEmpty);
+    });
+
+    test('of the queue does not touch a temporary track, playing or '
+        'paused', () async {
+      final x = track('x');
+      await playB();
+      await queue().playTemporarily(x);
+      await _until(() => playing(x));
+      await removeCurrent();
+      expect(playing(x), isTrue);
+      await playback().pause();
+      await removeCurrent();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(current()!.track, x);
+      expect(current()!.status, PlaybackStatus.paused);
+      expect(backend.state.playing, isFalse);
+    });
+
+    test('and another one: removing that one changes nothing', () async {
+      await playB();
+      await playback().pause();
+      await queue().remove(2);
+      await queue().remove(0);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(current()!.track, b);
+      expect(current()!.status, PlaybackStatus.paused);
+      expect(current()!.position, const Duration(minutes: 1));
+    });
+  });
 
   test('after a restart, adding and repeating stay quiet', () async {
     container.dispose();

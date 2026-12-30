@@ -128,4 +128,67 @@ void main() {
     expect(playback().position.inSeconds, inInclusiveRange(5, 8));
     await sounding(second);
   }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('removing the current one while paused, and after the end, stays quiet '
+      'at the next one', () async {
+    final songs = [
+      for (final (i, seconds) in [30, 8, 30].indexed)
+        Song('BV1ab411c7z$i', seconds),
+    ];
+    final w = await World.start(songs);
+    addTearDown(w.close);
+    w.play(songs);
+    await w.sounding(0, from: const Duration(seconds: 2));
+    final container = containerOf(w.slice);
+    final queue = container.read(queueProvider.notifier);
+    final player = container.read(playbackProvider.notifier);
+    PlaybackState playback() => container.read(playbackProvider)!;
+
+    /// 停在 [song] 的開頭 3 秒都沒動；真的播放器也沒有出聲。
+    Future<void> quietAt(Song song) async {
+      final backend = container.read(audioBackendProvider);
+      await w.wait(500); // 暫停送到播放器。
+      final before = backend.state.position;
+      await w.wait(3000);
+      expect(playback().track.ref.trackId, song.id);
+      expect(playback().status, PlaybackStatus.paused);
+      expect(playback().position, Duration.zero);
+      expect(backend.state.playing, isFalse);
+      expect(backend.state.position, before);
+    }
+
+    Future<void> playFromTheStart(Song song) async {
+      await player.playPause();
+      await w.until(
+        () =>
+            playback().track.ref.trackId == song.id &&
+            playback().status == PlaybackStatus.playing,
+        '${song.id} 出聲',
+      );
+      expect(playback().position.inSeconds, lessThan(3));
+    }
+
+    await player.pause();
+    await queue.remove(0);
+    await quietAt(songs[1]);
+    await playFromTheStart(songs[1]);
+
+    // 播到最後一首播完，再加歌、移除播完的那首。
+    await queue.remove(1);
+    await w.until(
+      () => playback().status == PlaybackStatus.completed,
+      '播完',
+      seconds: 20,
+    );
+    await queue.add([
+      Track(
+        ref: TrackRef(pluginId: 'bilibili', trackId: songs[2].id),
+        title: 'c',
+        author: 'A',
+      ),
+    ]);
+    await queue.remove(0);
+    await quietAt(songs[2]);
+    await playFromTheStart(songs[2]);
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }
