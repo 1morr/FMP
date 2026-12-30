@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/data/database.dart';
+import 'package:fmp/data/track_columns.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/temporary_play.dart';
 import 'package:fmp/domain/track.dart';
@@ -103,9 +104,19 @@ class QueueStore {
       _database.queueStates,
     )..where((s) => s.id.equals(_stateId))).getSingleOrNull();
     if (state == null) return null;
-    final rows = await (_database.select(
-      _database.queueEntries,
-    )..orderBy([(e) => OrderingTerm.asc(e.playOrder)])).get();
+    // 這三欄讀不懂時只當成不知道；其他欄位照舊，壞了就是整個佇列對不起來。
+    final rows = [
+      for (final row
+          in await _database
+              .customSelect('SELECT * FROM queue_entries ORDER BY play_order')
+              .get())
+        _database.queueEntries.map({
+          ...row.data,
+          'play_count': optionalInt(row.data['play_count']),
+          'part_count': optionalInt(row.data['part_count'], min: 1),
+          'url': optionalText(row.data['url']),
+        }),
+    ];
     final original = state.shuffled
         ? ([
             for (final row in rows)
@@ -324,9 +335,9 @@ class QueueStore {
             },
             coverUrl: track['coverUrl'] as String?,
             coverLargeUrl: track['coverLargeUrl'] as String?,
-            playCount: track['playCount'] as int?,
-            partCount: track['partCount'] as int?,
-            url: track['url'] as String?,
+            playCount: optionalInt(track['playCount']),
+            partCount: optionalInt(track['partCount'], min: 1),
+            url: optionalText(track['url']),
           ),
       ],
     );

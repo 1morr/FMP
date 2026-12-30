@@ -409,6 +409,81 @@ void main() {
     }
   });
 
+  // 選填欄位壞掉只當成不知道，不能讓整組臨時播放、整個佇列或整段紀錄跟著丟。
+  // 每一個是（欄位、JSON 裡的值、SQL 的值）。
+  const badOptional = [
+    ('playCount', '"many"', "'many'"),
+    ('playCount', '-5', '-5'),
+    ('playCount', '1.5', '1.5'),
+    ('partCount', '"two"', "'two'"),
+    ('partCount', '-1', '-1'),
+    ('partCount', '0', '0'),
+    ('url', '12', "x'00ff'"),
+    ('url', '""', "''"),
+  ];
+  Track without(Track t, String field) => Track(
+    ref: t.ref,
+    title: t.title,
+    author: t.author,
+    duration: t.duration,
+    coverUrl: t.coverUrl,
+    coverLargeUrl: t.coverLargeUrl,
+    playCount: field == 'playCount' ? null : t.playCount,
+    partCount: field == 'partCount' ? null : t.partCount,
+    url: field == 'url' ? null : t.url,
+  );
+  String column(String field) => switch (field) {
+    'playCount' => 'play_count',
+    'partCount' => 'part_count',
+    _ => field,
+  };
+
+  for (final (field, json, sql) in badOptional) {
+    test('a saved temporary play whose $field is $json keeps the group and the '
+        'position; only that is unknown', () async {
+      await queue().add([track('a')]);
+      await queue().playGroupTemporarily([track('p1'), track('p2')], start: 1);
+      await settle();
+      playedTo(const Duration(seconds: 70));
+      await container.read(queueSaverProvider)!.idle;
+      final settings = SettingsStore(database);
+      const key = 'playback.temporaryPlay';
+      final saved =
+          jsonDecode((await settings.load())[key]!) as Map<String, Object?>;
+      ((saved['tracks']! as List)[1] as Map)[field] = jsonDecode(json);
+      await settings.write(key, jsonEncode(saved));
+
+      await restart();
+      final temporary = container.read(temporaryPlayProvider);
+      expect(temporary?.group, [track('p1'), without(track('p2'), field)]);
+      expect(temporary?.index, 1);
+      expect(playback()?.position, const Duration(seconds: 70));
+
+      // 之後的寫入也不會把它清掉。
+      queue().cycleRepeat();
+      await restart();
+      expect(container.read(temporaryPlayProvider)?.group, hasLength(2));
+    });
+
+    test('a saved queue track whose $field is $sql keeps the queue', () async {
+      await queue().add([track('a'), track('b')]);
+      await settle();
+      playedTo(const Duration(seconds: 42));
+      await container.read(queueSaverProvider)!.idle;
+      await database.customStatement(
+        "UPDATE queue_entries SET ${column(field)} = $sql WHERE track_id = 'b'",
+      );
+
+      await restart();
+      expect(notice, isNull);
+      expect(
+        [for (final e in current().entries) e.track],
+        [track('a'), without(track('b'), field)],
+      );
+      expect(playback()?.position, const Duration(seconds: 42));
+    });
+  }
+
   test('starting a restored track from its position never saves the start '
       'of the track on the way', () async {
     await queue().add([track('a')]);

@@ -95,4 +95,60 @@ void main() {
       contains('USING INTEGER PRIMARY KEY'),
     );
   });
+
+  for (final (column, sql) in [
+    ('duration_ms', "'long'"),
+    ('duration_ms', '-1'),
+    ('cover_url', "''"),
+    ('cover_large_url', "x'00ff'"),
+    ('play_count', "'many'"),
+    ('play_count', '-5'),
+    ('part_count', '1.5'),
+    ('part_count', '0'),
+    ('url', "x'00ff'"),
+    ('url', "''"),
+  ]) {
+    test('a row whose $column is $sql is still read, without it', () async {
+      const full = Track(
+        ref: TrackRef(pluginId: 'p', trackId: 'x'),
+        title: 'T',
+        author: 'A',
+        duration: Duration(seconds: 1),
+        coverUrl: 'https://img.example.com/s',
+        coverLargeUrl: 'https://img.example.com/l',
+        playCount: 1,
+        partCount: 1,
+        url: 'https://example.com/x',
+      );
+      await store.record(track('other'), at);
+      await store.record(full, at);
+      await database.customStatement(
+        "UPDATE play_history_entries SET $column = $sql WHERE track_id = 'x'",
+      );
+
+      final read = await store.recent(8);
+      expect([for (final t in read) t.ref.trackId], ['x', 'other']);
+      Object? unless(String name, Object? value) =>
+          name == column ? null : value;
+      final x = read.first;
+      expect(
+        [
+          x.duration,
+          x.coverUrl,
+          x.coverLargeUrl,
+          x.playCount,
+          x.partCount,
+          x.url,
+        ],
+        [
+          unless('duration_ms', full.duration),
+          unless('cover_url', full.coverUrl),
+          unless('cover_large_url', full.coverLargeUrl),
+          unless('play_count', full.playCount),
+          unless('part_count', full.partCount),
+          unless('url', full.url),
+        ],
+      );
+    });
+  }
 }
