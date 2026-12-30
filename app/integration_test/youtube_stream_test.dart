@@ -26,6 +26,11 @@ import '../test/support/no_network.dart';
 /// 再按播放可以重試，按下一首播得了別的音源（決定 0160）。
 ///
 /// 零聯網：插件的請求重播假的回應，串流指向本機的 [LocalAudioServer]。
+///
+/// 不和真的時間賽跑：有效期與「一分鐘內」都看測試自己撥的時鐘；假 CDN 限速，
+/// 播放器在一步的時限（30 秒）內最多先抓 45 分鐘，所以每次跳一小時左右都一定要向
+/// CDN 要新的。`--dart-define=FMP_CDN_DELAY_MS=25` 讓假 CDN 每個請求慢一點，結果要
+/// 一樣。
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   installNoNetworkGuard(allowLoopback: true);
@@ -51,26 +56,32 @@ void main() {
     // 過期的網址與 [refused] 裡的第幾條 YouTube 網址都回 403。
     final refused = <String>{};
     int seconds(DateTime time) => time.millisecondsSinceEpoch ~/ 1000;
+    var now = DateTime.now();
     final cdn = (await tester.runAsync(
       () => LocalAudioServer.start(
         body: file.bytes,
         contentType: ContentType('audio', 'mp4'),
         name: 'audio.m4a',
+        // 一小時的檔約 8 MB：45 分鐘要 30 秒。
+        bytesPerSecond: file.bytes.length ~/ 3 * 45 ~/ 60 ~/ 30,
+        delay: const Duration(
+          milliseconds: int.fromEnvironment('FMP_CDN_DELAY_MS'),
+        ),
         refuse: (url) => switch (url.queryParameters['expire']) {
           null => false,
           final expire =>
             refused.contains(url.queryParameters['n']) ||
-                int.parse(expire) <= seconds(DateTime.now()),
+                int.parse(expire) <= seconds(now),
         },
       ),
     ))!;
-    // 第一條再 4 秒就「快過期」，宿主在用它之前要先換；之後的 6 小時。
+    const validFor = Duration(hours: 6);
     var asked = 0;
     final http = FakeHttp((request) {
       final url = switch (request.uri.path) {
         '/youtubei/v1/player' => cdn.url(
           query:
-              'n=${++asked}&ip=192.0.2.1&expire=${seconds(DateTime.now().add(asked == 1 ? refreshBeforeExpiry + const Duration(seconds: 4) : const Duration(hours: 6)))}',
+              'n=${++asked}&ip=192.0.2.1&expire=${seconds(now.add(validFor))}',
         ),
         _ => cdn.url(query: 'deadline=4102444800'),
       };
@@ -122,7 +133,7 @@ void main() {
       httpAdapter: http,
       allowLoopbackMedia: true,
     );
-    final backend = createAudioBackend(log);
+    final backend = createAudioBackend(log, now: () => now);
     addTearDown(() async {
       // 先停播放器再關伺服器；只有這一個播放器（事實 W5）。
       await tester.runAsync(() async {
@@ -144,6 +155,7 @@ void main() {
           logProvider.overrideWithValue(log),
           pluginHostProvider.overrideWith((_) => host),
           audioBackendProvider.overrideWithValue(backend),
+          playbackClockProvider.overrideWithValue(() => now),
         ],
       ),
     );
@@ -168,11 +180,11 @@ void main() {
         playing()!.position > position;
 
     await container.read(queueProvider.notifier).add([video, other]);
-    await until('starts', () => soundsAfter(video, const Duration(seconds: 5)));
+    await until('starts', () => soundsAfter(video, const Duration(seconds: 1)));
     expect(asked, 1);
 
-    // 第一條已經快過期：跳到還沒抓過的地方，換一條接著播。
-    // 每次都跳得夠遠：本機的 CDN 很快，播放器會先抓好後面幾十分鐘。
+    // 第一條快過期了：跳到還沒抓過的地方，換一條接著播。
+    now = now.add(validFor - refreshBeforeExpiry + const Duration(seconds: 1));
     const middle = Duration(hours: 1);
     await container.read(playbackProvider.notifier).seek(middle);
     await until(

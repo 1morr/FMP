@@ -14,6 +14,8 @@ import 'dart:typed_data';
 /// 部分串流網址那樣（brief 事實 F22）。設了 [cutAfterBytes] 時，每個回應
 /// 傳到那麼多位元組就關掉連線，像 B 站 CDN 偶爾中途斷線（事實 F24）。
 /// [refuse] 對某個網址回真時回 403，像過期或簽名不對的串流網址。
+/// 設了 [bytesPerSecond] 時，所有連線合起來一秒最多給這麼多；[delay] 是每個請求
+/// 先等多久才回。
 class LocalAudioServer {
   LocalAudioServer._(
     this._server,
@@ -24,6 +26,8 @@ class LocalAudioServer {
     this.requireBrowserUserAgent,
     this.cutAfterBytes,
     this.refuse,
+    this.bytesPerSecond,
+    this.delay,
   ) {
     _server.listen(_handle);
   }
@@ -39,6 +43,8 @@ class LocalAudioServer {
     bool requireBrowserUserAgent = false,
     int? cutAfterBytes,
     bool Function(Uri url)? refuse,
+    int? bytesPerSecond,
+    Duration delay = Duration.zero,
   }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     return LocalAudioServer._(
@@ -50,6 +56,8 @@ class LocalAudioServer {
       requireBrowserUserAgent,
       cutAfterBytes,
       refuse,
+      bytesPerSecond,
+      delay,
     );
   }
 
@@ -61,6 +69,12 @@ class LocalAudioServer {
   final bool requireBrowserUserAgent;
   final int? cutAfterBytes;
   final bool Function(Uri url)? refuse;
+  final int? bytesPerSecond;
+  final Duration delay;
+
+  /// 前面排著的都送完是什麼時候（[bytesPerSecond]）。
+  final _clock = Stopwatch()..start();
+  Duration _free = Duration.zero;
 
   /// 收到的每個請求：方法、路徑、查詢字串、小寫 header 名稱對到值與回應的
   /// 狀態碼。
@@ -88,6 +102,7 @@ class LocalAudioServer {
     final response = request.response;
     var detached = false;
     try {
+      if (delay > Duration.zero) await Future<void>.delayed(delay);
       final missing =
           requiredHeaders.entries.any(
             (e) => headers[e.key.toLowerCase()] != e.value,
@@ -144,6 +159,15 @@ class LocalAudioServer {
         socket.destroy();
         return;
       }
+      if (bytesPerSecond case final rate?) {
+        // 自己寫 socket，對方斷線才看得到，不會繼續佔著頻寬。
+        response.persistentConnection = false;
+        final socket = await response.detachSocket();
+        detached = true;
+        await _paced(socket, start, end + 1, rate).catchError((Object _) {});
+        socket.destroy();
+        return;
+      }
       response.add(Uint8List.sublistView(_body, start, end + 1));
     } finally {
       requests.add((
@@ -155,6 +179,19 @@ class LocalAudioServer {
       ));
       // 播放器常常讀到一半就斷線；那不是錯誤。
       if (!detached) await response.close().catchError((_) => null);
+    }
+  }
+
+  Future<void> _paced(Socket socket, int start, int end, int rate) async {
+    const piece = 8 * 1024;
+    for (var at = start; at < end; at += piece) {
+      final to = at + piece < end ? at + piece : end;
+      final now = _clock.elapsed;
+      final from = _free > now ? _free : now;
+      _free = from + Duration(microseconds: (to - at) * 1000000 ~/ rate);
+      if (from > now) await Future<void>.delayed(from - now);
+      socket.add(Uint8List.sublistView(_body, at, to));
+      await socket.flush();
     }
   }
 }
