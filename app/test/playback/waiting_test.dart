@@ -501,6 +501,58 @@ void main() {
     });
   });
 
+  group('a next track that cannot be preloaded (ISSUES 39)', () {
+    /// a 在播，b 預載失敗；之後每次暫停再播、拖動後，b 被問了幾次。
+    Future<int> asksForNext({required bool networkStays}) async {
+      await queue().add([a]);
+      await _until(playing);
+      final before = asks;
+      sourceUp = false;
+      network.up = networkStays;
+      await queue().add([b]);
+      await _until(() => asks > before);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      for (var i = 0; i < 3; i++) {
+        await playback().pause();
+        await playback().resume();
+        await playback().seek(Duration(seconds: 10 + i));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      return asks - before;
+    }
+
+    test('is asked for once, however often the current one is paused or '
+        'dragged; its turn asks again', () async {
+      expect(await asksForNext(networkStays: true), 1);
+      sourceUp = true;
+      await queue().next();
+      await _until(playing);
+      expect(current()!.track, b);
+    });
+
+    test(
+      'is asked for again when another track became next in between',
+      () async {
+        await asksForNext(networkStays: true);
+        final before = asks;
+        sourceUp = true;
+        await queue().playNext([c]);
+        await _until(() => backend.preloaded != null);
+        await queue().remove(1);
+        await _until(() => asks == before + 2);
+        await _until(() => backend.preloaded?.url.pathSegments.last == 'b.m4a');
+      },
+    );
+
+    test('is tried again when only the network was missing', () async {
+      expect(await asksForNext(networkStays: false), greaterThan(1));
+      reconnect();
+      await playback().pause();
+      await playback().resume();
+      await _until(() => backend.preloaded != null);
+    });
+  });
+
   test('a source that stays unreachable with a network is asked twice, then '
       'skipped', () async {
     sourceUp = false;

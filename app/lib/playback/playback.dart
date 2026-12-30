@@ -274,6 +274,10 @@ class Playback extends Notifier<PlaybackState?> {
   /// 正在解析的下一首。
   Track? _resolvingNext;
 
+  /// 解析過、現在不能播的下一首：不再為了預載去問，直到輪到它（[play] 照常
+  /// 問），或下一首換了。
+  Track? _cannotPreload;
+
   /// [_syncPreload] 已經排進 microtask。
   bool _preloadSyncScheduled = false;
 
@@ -351,6 +355,7 @@ class Playback extends Notifier<PlaybackState?> {
     }
     _reopened = false;
     _wantsToPlay = true;
+    if (track == _cannotPreload) _cannotPreload = null;
     AudioStream? preloaded;
     if (_next case final next? when next.track == track) {
       preloaded = next.stream;
@@ -638,6 +643,7 @@ class Playback extends Notifier<PlaybackState?> {
   void preloadNext(Track? track) {
     if (track == _wantedNext) return;
     _wantedNext = track;
+    _cannotPreload = null;
     if (_preloadSyncScheduled) return;
     _preloadSyncScheduled = true;
     scheduleMicrotask(() {
@@ -663,7 +669,11 @@ class Playback extends Notifier<PlaybackState?> {
     _next = null;
     if (_nextHanded) _handToBackend(null);
     _nextHanded = false;
-    if (wanted == null || _resolvingNext == wanted) return;
+    if (wanted == null ||
+        wanted == _resolvingNext ||
+        wanted == _cannotPreload) {
+      return;
+    }
     unawaited(_resolveNext(wanted));
   }
 
@@ -676,6 +686,9 @@ class Playback extends Notifier<PlaybackState?> {
       // 插件宿主已經記過它的錯誤；播到它時照常解析。
       if (!ref.mounted) return;
       _log.warning('Preloading the next track failed: ${track.ref.logId}');
+      // 只是沒有網路的不算，回來以後再試。
+      final broken = error is! NetworkError || await _networkUp(track);
+      if (broken && ref.mounted && _wantedNext == track) _cannotPreload = track;
     }
     if (!ref.mounted || _resolvingNext != track) return;
     _resolvingNext = null;
