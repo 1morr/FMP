@@ -1,0 +1,24 @@
+{
+  "input": {
+    "trackId": "139774"
+  },
+  "expect": {
+    "expiresAt": true
+  },
+  "recorded": "2026-12-30",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://interface3.music.163.com/eapi/song/enhance/player/url/v1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": "{\"data\":[{\"url\":\"http://m1.music.126.net/***/***/***/***/***/***/***/***/***/aafb8f1b4a8781fa043237c294e9a7b9.mp3?vuutv=***&cdntag=***\",\"br\":320000,\"code\":200,\"expi\":1200,\"type\":\"mp3\",\"flag\":6,\"freeTrialInfo\":null}],\"code\":200}"
+      }
+    }
+  ]
+}

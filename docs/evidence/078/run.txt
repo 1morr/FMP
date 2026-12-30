@@ -1,0 +1,40 @@
+# 假音源（netease_run.dart），App 的 log
+DEBUG plugin netease: POST https://music.163.com/api/v6/playlist/detail -> 200 in 132ms
+DEBUG plugin netease: POST https://music.163.com/api/cloudsearch/pc -> 200 in 70ms
+DEBUG plugin netease: POST https://music.163.com/api/cloudsearch/pc -> 200 in 205ms
+DEBUG plugin netease: POST https://interface3.music.163.com/eapi/song/enhance/player/url/v1 -> 200 in 433ms
+INFO Preloaded the next track: bilibili/BV1fake00000
+DEBUG plugin netease: POST https://music.163.com/api/v3/song/detail -> 200 in 6ms
+INFO Playing the preloaded stream: bilibili/BV1fake00000
+DEBUG plugin netease: POST https://interface3.music.163.com/eapi/song/enhance/player/url/v1 -> 200 in 30ms
+INFO Preloaded the next track: netease/900000001
+INFO Playing the preloaded stream: netease/900000001
+DEBUG plugin netease: POST https://interface3.music.163.com/eapi/song/enhance/player/url/v1 -> 200 in 5ms
+DEBUG plugin netease: POST https://music.163.com/api/v3/song/detail -> 200 in 4ms
+WARNING plugin netease: resolveStream failed with unavailable_membership_required: no url: code 404, flag 4, fee 1
+WARNING Preloading the next track failed: netease/900000003
+DEBUG plugin netease: POST https://interface3.music.163.com/eapi/song/enhance/player/url/v1 -> 200 in 81ms
+DEBUG plugin netease: POST https://music.163.com/api/v3/song/detail -> 200 in 4ms
+WARNING plugin netease: resolveStream failed with unavailable_membership_required: no url: code 404, flag 4, fee 1
+DEBUG plugin netease: POST https://interface3.music.163.com/eapi/song/enhance/player/url/v1 -> 200 in 6ms
+DEBUG plugin netease: POST https://interface3.music.163.com/eapi/song/enhance/player/url/v1 -> 200 in 4ms
+WARNING plugin netease: resolveStream failed with unavailable_trial_only: only a trial clip
+WARNING Preloading the next track failed: netease/900000004
+DEBUG plugin netease: POST https://interface3.music.163.com/eapi/song/enhance/player/url/v1 -> 200 in 79ms
+WARNING plugin netease: resolveStream failed with unavailable_trial_only: only a trial clip
+DEBUG plugin netease: POST https://interface3.music.163.com/eapi/song/enhance/player/url/v1 -> 200 in 5ms
+DEBUG plugin netease: POST https://music.163.com/api/v3/song/detail -> 200 in 3ms
+WARNING plugin netease: resolveStream failed with login_required: no url: code 404, flag 4, fee 8
+WARNING Preloading the next track failed: netease/900000005
+DEBUG plugin netease: POST https://interface3.music.163.com/eapi/song/enhance/player/url/v1 -> 200 in 94ms
+DEBUG plugin netease: POST https://music.163.com/api/v3/song/detail -> 200 in 22ms
+WARNING plugin netease: resolveStream failed with login_required: no url: code 404, flag 4, fee 8
+
+# 重開（restore_run.dart）
+00:51 +1: All tests passed!
+[restore] back at 0:01:05.003000 (saved 0:01:01.003000–0:01:07.003000)
+[restore] playing again at 0:01:05.004016
+00:08 +1: All tests passed!
+
+# 真的音源（netease_live_run.dart）
+[netease] 0:03:43.467000 at 0:00:04.128601, mp3 320000

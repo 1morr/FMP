@@ -10,10 +10,18 @@ type PluginErrorCode =
   | 'login_required'
   | 'credential_invalid'
   | 'verification_required'
+  /** 整個音源現在播不了（擋掉了播放方式），換一首也一樣：宿主停下並提示，不跳下一首。 */
+  | 'source_blocked'
+  /** 這首不能播，音源沒說原因或說的認不得；說得出原因的用下面幾個。 */
+  | 'unavailable'
   | 'unavailable_region'
   | 'unavailable_copyright'
   | 'unavailable_membership_required'
   | 'unavailable_trial_only'
+  /** 上傳者設成私人。 */
+  | 'unavailable_private'
+  /** 正在直播或還沒開播。 */
+  | 'unavailable_live'
   | 'not_found'
   | 'parse_failure'
   | 'unsupported';
@@ -121,6 +129,11 @@ interface SearchResponse {
 interface ResolveStreamRequest {
   /** 搜尋等插件能力回傳的 PluginTrack.id。 */
   trackId: string;
+  /**
+   * true 表示上次給的網址被媒體伺服器明白拒絕（例如 403），宿主要換一條新的；
+   * 其他時候不給。再給同一種也會被拒絕時，丟 PluginError('source_blocked')。
+   */
+  refused?: boolean;
 }
 
 /** 串流。欄位命名參考 Spotube 插件的音訊來源（url、codec、bitrate）。 */
