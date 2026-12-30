@@ -6,6 +6,7 @@ import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/data/chart_tables.dart';
 import 'package:fmp/data/database.steps.dart';
+import 'package:fmp/data/play_history_tables.dart';
 import 'package:fmp/data/queue_tables.dart';
 import 'package:fmp/data/search_history_tables.dart';
 import 'package:fmp/data/settings_tables.dart';
@@ -45,6 +46,7 @@ String describeDatabaseError(Object error) {
     ChartSnapshots,
     ChartEntries,
     SettingEntries,
+    PlayHistoryEntries,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -59,32 +61,41 @@ class AppDatabase extends _$AppDatabase {
       customStatement('VACUUM INTO ?', [file.path]);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onUpgrade: stepByStep(
-      from1To2: (m, schema) async {
-        await m.createTable(schema.queueEntries);
-        await m.createTable(schema.queueStates);
-      },
-      from2To3: (m, schema) async {
-        await m.createTable(schema.searchHistoryEntries);
-      },
-      from3To4: (m, schema) async {
-        await m.addColumn(
-          schema.queueEntries,
-          schema.queueEntries.coverLargeUrl,
-        );
-      },
-      from4To5: (m, schema) async {
-        await m.createTable(schema.chartSnapshots);
-        await m.createTable(schema.chartEntries);
-      },
-      from5To6: (m, schema) async {
-        await m.createTable(schema.settingEntries);
-      },
-    ),
+    // 整段升級連同版本號是一個交易：drift 自己不包，做到一半失敗的話，留下的
+    // 欄位會讓之後每次升級都撞到「欄位已存在」。
+    onUpgrade: (m, from, to) => transaction(() => _upgrade(m, from, to)),
+  );
+
+  static final OnUpgrade _upgrade = stepByStep(
+    from1To2: (m, schema) async {
+      await m.createTable(schema.queueEntries);
+      await m.createTable(schema.queueStates);
+    },
+    from2To3: (m, schema) async {
+      await m.createTable(schema.searchHistoryEntries);
+    },
+    from3To4: (m, schema) async {
+      await m.addColumn(schema.queueEntries, schema.queueEntries.coverLargeUrl);
+    },
+    from4To5: (m, schema) async {
+      await m.createTable(schema.chartSnapshots);
+      await m.createTable(schema.chartEntries);
+    },
+    from5To6: (m, schema) async {
+      await m.createTable(schema.settingEntries);
+    },
+    from6To7: (m, schema) async {
+      final queue = schema.queueEntries;
+      await m.addColumn(queue, queue.playCount);
+      await m.addColumn(queue, queue.partCount);
+      await m.addColumn(queue, queue.url);
+      await m.createTable(schema.playHistoryEntries);
+      await m.createIndex(schema.playHistoryTrack);
+    },
   );
 
   /// 檔案裡記的 schema 版本（`PRAGMA user_version`）。查詢會讓資料庫真的

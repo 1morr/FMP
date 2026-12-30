@@ -1,0 +1,108 @@
+# 第一輪：完整閘門 --skip-windows，f30f79b6（併到 062）
+
+ok   i18n (slang)
+ok   codegen (build_runner)
+ok   format
+ok   analyze
+FAIL test
+ok   schema snapshot (drift)
+ok   doc gate
+ok   doc gate tests
+ok   secret scan (gitleaks)
+ok   dependency audit (osv-scanner)
+ok   build macos
+ok   build macos native tests
+ok   build ios
+ok   build android
+ok   lock shared devices
+ok   native tests macos
+ok   integration_test macos: integration_test/after_the_end_test.dart
+ok   integration_test macos: integration_test/app_test.dart
+ok   integration_test macos: integration_test/network_loss_acceptance_test.dart
+ok   integration_test macos: integration_test/parts_test.dart
+ok   integration_test macos: integration_test/playback_acceptance_test.dart
+ok   integration_test macos: integration_test/preload_test.dart
+ok   integration_test macos: integration_test/queue_test.dart
+ok   integration_test macos: integration_test/search_and_play_test.dart
+ok   integration_test macos: integration_test/stream_duration_test.dart
+ok   integration_test macos: integration_test/stream_refresh_test.dart
+ok   integration_test ios: integration_test/after_the_end_test.dart
+ok   integration_test ios: integration_test/app_test.dart
+ok   integration_test ios: integration_test/network_loss_acceptance_test.dart
+ok   integration_test ios: integration_test/parts_test.dart
+ok   integration_test ios: integration_test/playback_acceptance_test.dart
+ok   integration_test ios: integration_test/preload_test.dart
+ok   integration_test ios: integration_test/queue_test.dart
+ok   integration_test ios: integration_test/search_and_play_test.dart
+ok   integration_test ios: integration_test/stream_duration_test.dart
+ok   integration_test ios: integration_test/stream_refresh_test.dart
+FAIL integration_test android: integration_test/after_the_end_test.dart
+FAIL integration_test android: integration_test/app_test.dart
+FAIL integration_test android: integration_test/network_loss_acceptance_test.dart
+FAIL integration_test android: integration_test/parts_test.dart
+FAIL integration_test android: integration_test/playback_acceptance_test.dart
+FAIL integration_test android: integration_test/preload_test.dart
+FAIL integration_test android: integration_test/queue_test.dart
+FAIL integration_test android: integration_test/search_and_play_test.dart
+FAIL integration_test android: integration_test/stream_duration_test.dart
+FAIL integration_test android: integration_test/stream_refresh_test.dart
+ok   unlock shared devices
+ok   plugin bundles (esbuild)
+
+test 紅的是 redaction_rules_test「long text does not make it slow」：量秒數，電腦忙就超過；main 的 79336541 已改成看怎麼增長，併進來後過。
+Android 十條都是「沒有開著的模擬器」，等於沒跑，下面補跑。
+
+# 第二輪：併到 8160f281 之後，a34ffa90
+
+快速閘門：過（合併 commit 的 pre-commit）。
+
+ok   mac_queue 43s 
+FAIL mac_preload 901s over 900s
+ok   mac_playback_acceptance 211s 
+ok   mac_youtube_stream 33s 
+ok   ios_queue 50s 
+ok   ios_preload 90s 
+ok   ios_playback_acceptance 180s 
+ok   ios_youtube_stream 82s 
+ok   android_after_the_end 107s 
+ok   android_app 45s 
+FAIL android_network_loss_acceptance 423s 
+ok   android_parts 62s 
+ok   android_playback_acceptance 195s 
+ok   android_preload 99s 
+ok   android_queue 54s 
+ok   android_search_and_play 32s 
+ok   android_stream_duration 46s 
+ok   android_stream_refresh 32s 
+ok   android_youtube_stream 36s 
+
+## mac_preload：視窗被整個蓋住，macOS 不再給畫面
+
+等待的迴圈 40 秒會放棄，實際卡了 10 分鐘，裡面只有 tester.pump() 會一直等。再跑一次，同時每秒記視窗露出多少：
+
+  18:30:42 no window
+  18:31:42 visible 100%
+  18:31:44 visible 0%
+
+露出變成 0% 之後就停住，到上限。用臨時入口把測試視窗浮在最上面（幾乎透明、不搶前景），測試一個字都沒改：
+
+  00:00 +0: (setUpAll)
+  00:00 +0: the next track is preloaded and played on without resolving it again
+  00:09 +1: a preloaded stream the CDN refuses (403) is resolved again when its turn comes, and plays
+  00:17 +2: streams played through HLS on Apple: the preloaded one takes over at the end and its position moves on
+  00:23 +3: two streams of the same length, straight on the backend switching to the preloaded one takes over at once, from the start
+  00:26 +4: two streams of the same length, straight on the backend moving on by itself reports the end once and never stops playing
+  00:33 +5: (tearDownAll)
+  00:33 +5: All tests passed!
+
+## android_network_loss_acceptance：假 CDN 的額度被提前用完（ISSUES 第 45 條同一個原因）
+
+紅的是「斷網（refused）30 秒：停在原地等，回來自己接著播」，要 5 秒內出聲；同一個檔另外 10 條過。暫時加紀錄單獨跑 5 次，2 次紅：
+
+  第 1 次：52720 reconnect；53361 serve from 0 tokens 90000；network_back_ms 768
+  第 2 次：53404 reconnect；54931 serve from 0 tokens 90000；55260 serve from 46624 tokens 722
+  第 3 次：52169 reconnect；52721 serve from 0 tokens 90000；52785 serve from 46624 tokens 20
+  第 4 次：52446 reconnect；52997 serve from 0 tokens 90000；network_back_ms 627
+  第 5 次：52460 reconnect；52952 serve from 0 tokens 90000；network_back_ms 533
+
+紅的兩次都先從檔案開頭讀，把 90,000 位元組用到剩 722 與 20，再另開一條從 46,624 讀，之後每秒只有 3,000。App 有照常從原位置重開。

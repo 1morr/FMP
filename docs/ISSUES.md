@@ -309,6 +309,8 @@ macOS 的可用高度小於 560（視窗最小高度）才會遇到，例如 128
 
 八次裡約三次超過 5 秒。假 CDN 恢復時只快給 90,000 位元組，播放器先從開頭讀就用完了，之後很慢。要改 `app/integration_test/acceptance/world.dart` 的 `reconnect()`，並確認別的例子沒有因此太容易過。App 沒有錯；真的網路很慢時，從歌的中間恢復也可能超過 5 秒。數字在 `docs/evidence/078/README.md`。
 
+票 080 又遇到一次。同一個檔的「斷網（refused）30 秒」也在完整閘門紅過一次，之後 5 次都過，原因沒抓到（`docs/evidence/080/final.txt`）。票 063 單獨跑五次紅兩次，確認是同一個原因：假 CDN 的額度被提前用完（`docs/evidence/063/gate.txt`）。
+
 ## 46: 要會員的網易雲歌曲，在搜尋結果和榜上看不出來
 - status: open
 - from: agent
@@ -350,3 +352,90 @@ macOS 的可用高度小於 560（視窗最小高度）才會遇到，例如 128
 - from: agent
 
 `parts_test`（兩段各 3 秒，最容易）、`preload_test`（6 秒）、`stream_refresh_test`（要在 0:01 到 0:09 之間看到時間）。App 沒有錯。票 062 的 `queue_test` 因此紅過一次，改成 30 秒再跳到結尾就好；細節在 `docs/evidence/062/report.md`。
+
+## 53: 電腦的 DNS 壞掉時，App 只說「沒有網路」，看不出是電腦的設定
+- status: open
+- from: you
+
+> 怎麼這樣
+
+（2026-12-30，附截圖：首頁兩個榜都寫「沒有網路」，播放停在 0:00 等網路。）
+
+查到的：那時整台 Mac 都查不到網址，直接連 IP 是通的。App 等網路、恢復後接著播，這部分沒有錯；錯在說法，看的人會以為是 App 壞了。應該分得出「沒有連線」和「連得上，但查不到網址（DNS）」，後者請人檢查 DNS、VPN 或代理。DNS 逾時現在在 log 裡也只寫成 `connectionTimeout`。位置在 `app/lib/playback/network_check.dart` 與插件請求的錯誤分類。
+
+## 54: 網路恢復後，電腦上的首頁排行榜還是寫「沒有網路」，也沒有地方按重新整理
+- status: open
+- from: you
+
+> 當前這個排行榜仍然顯示沒有網絡，是3小時前的，可以怎樣刷新之類的嗎
+
+有舊榜可以顯示時，只有首頁重新出現才會再抓一次；網路恢復、切回 App 都不會抓，電腦上也沒有刷新的按鈕（手機可以下拉）。應該：網路恢復或切回 App 時自己重抓；那一行旁邊有「重試」。位置在 `app/lib/charts/charts.dart` 與 `app/lib/ui/home/home_page.dart`。
+
+## 55: 手機寬度有三個音源時，搜尋頁的「YouTube」篩選被排序鈕蓋住
+- status: open
+- from: agent
+- ticket: 081
+
+要先把那一列往左捲才點得到，選中後也不會自己捲進來。
+
+## 56: 斷網時去問下一首，網路回來後那次才失敗，之後換歌會慢一點
+- status: open
+- from: agent
+
+App 會以為是這首有問題，不再先準備它，輪到它才重新問；播得了，只是空檔變長。應該看問的當下有沒有網路，位置在 `app/lib/playback/playback.dart` 的 `_resolveNext`。重現：`waiting_test` 的「is tried again when only the network was missing」把 `answerAfter` 設成 200 毫秒。本來就有，票 080 發現；和第 48 條是同一段。
+
+問的途中斷網也會：第二次問到了，結果被丟掉（票 084 查到）。
+
+## 57: 三條單元測試的時限太短，電腦很忙時會紅
+- status: open
+- from: agent
+
+`stream_relay_test` 的「the ranges of one read share a connection」（0.2 秒沒回應就換連線）、`waiting_test` 的「without a network the source is asked once, and one check decides」（0.1 秒就先查網路）與「is tried again when only the network was missing」（第 56 條的缺口）。單獨跑 5 次都過，數字在 `docs/evidence/080/final.txt`。
+
+## 58: YouTube 限流的句子若中間換行會認不得，跳到下一首
+- status: open
+- from: agent
+
+應該停住並提示。沒見過真的這樣回。位置在 `app/plugins/youtube/src/playability.ts`，把 `.*` 改成 `[\s\S]*`。
+
+## 59: 佇列播完停著，播放器這時出錯，會自己重開並出聲
+- status: open
+- from: agent
+
+票 084 的組合測試測出，只在假的播放器上重現。和決定 0151（播完就安靜）不合。位置：`playback.dart` 的 `_onBroken`，播完後 `_wantsToPlay` 還是真。
+
+## 60: 斷網時連按兩次下一首，畫面是第三首，出聲的是第二首
+- status: open
+- from: agent
+
+票 084 的組合測試測出，只在假的播放器上重現。下一首已準備好時才會，約 3 到 4 秒；有網路時只有取得網址那一下。位置：`playback.dart` 的 `_silence`。
+
+## 61: 重開後清空佇列、再加回同一首，會從上次的位置播，不從頭
+- status: open
+- from: agent
+
+票 084 的組合測試測出，只在假的播放器上重現。佇列裡同一首歌有兩格時也會。位置：`playback.dart` 的 `play`，`_resumeFrom` 只比是不是同一首歌。
+
+## 62: 很快地拖到 A、B、再拖回 A，畫面的位置會閃到 B 再回來
+- status: open
+- from: agent
+
+票 084 的組合測試測出，只在假的播放器上重現；最後的位置是對的。位置：`playback.dart` 的 `seek`，用「位置相同」判斷是不是最後一次拖動。
+
+## 63: 試聽的就是佇列目前那首，重開後點它還沒出聲就關掉，再開時停在試聽的位置
+- status: open
+- from: agent
+
+票 084 的組合測試測出，只在假的播放器上重現；應該停在開頭。位置：`queue_controller.dart` 的 `_positionToSave`，只比是不是同一首歌。
+
+## 64: 同一首歌在最近播放與榜上都選到時，動作列和選單寫的首數不一樣
+- status: open
+- from: agent
+
+動作列寫列數（4 首），右鍵選單寫歌數（3 首）；加進佇列的是 3 首，沒有重複。動作列的數字來自共用的 `TrackListController.count`，要讓頁面能給自己的數字。
+
+## 65: 連播一支多 P 影片，最近播放全是它的分 P
+- status: open
+- from: agent
+
+每個分 P 是一首獨立的曲目，App 不解讀曲目的 id。要合併得由插件多給影片的 id，資料表加一個可空的欄位。

@@ -157,7 +157,7 @@ void main() {
     var renewals = 0;
     await expectBlocked(
       stream(cdn.url()),
-      renew: ({bool refused = false}) async {
+      renew: ({bool refused = false, bool denied = false}) async {
         renewals++;
         return stream(elsewhere());
       },

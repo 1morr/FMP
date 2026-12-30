@@ -103,6 +103,24 @@ void main() {
     expect(cpuOf('home_playing', [20, 25, 30, 35, 40]), PerfVerdict.fail);
   });
 
+  test('the 3-hour track only counts while nothing but the progress bar '
+      'moves', () {
+    PerfResult judged(List<String> alsoMoving, double fps) => judgePerf(
+      samples: [
+        {...sample('long_track', fps: fps), 'alsoMoving': alsoMoving},
+      ],
+      memory: null,
+      fullScreen: false,
+    ).single;
+    expect(judged([], 1).verdict, PerfVerdict.pass);
+    expect(judged([], 13).verdict, PerfVerdict.fail);
+    for (final fps in [1.0, 13.0]) {
+      final result = judged(['Equalizer'], fps);
+      expect(result.verdict, PerfVerdict.void_);
+      expect(result.detail, contains('Equalizer'));
+    }
+  });
+
   test('a window that is not drawn never passes', () {
     final results = judge([
       for (var i = 0; i < 4; i++) sample('home_playing', cpu: .5, fps: 0),

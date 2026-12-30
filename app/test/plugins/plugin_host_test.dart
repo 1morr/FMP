@@ -757,6 +757,24 @@ void main() {
       );
     });
 
+    test(
+      'a stream can be the last chance; it is not unless it says so',
+      () async {
+        Future<bool> last(String more) async => (await only(
+          host(
+            resolving("{ url: 'https://cdn.example.com/a.m4a' $more }"),
+            manifestJson: resolveManifest,
+          ),
+        ).resolveStream(a1)).blockedIfRefused;
+        expect(await last(''), isFalse);
+        expect(await last(', blockedIfRefused: true'), isTrue);
+        await expectLater(
+          last(', blockedIfRefused: 1'),
+          throwsA(isA<ParseFailure>()),
+        );
+      },
+    );
+
     test('a single-file fragmented MP4 says where its index is', () async {
       final h = host(
         resolving('''{

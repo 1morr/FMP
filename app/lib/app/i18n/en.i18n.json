@@ -204,6 +204,7 @@
     "openIn": "Open in $source"
   },
   "home": {
+    "recent": "Recently played",
     "showMore": "Show $from–$to",
     "showLess": "Show less",
     "offline": "No connection",

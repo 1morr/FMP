@@ -30,7 +30,7 @@ class StreamResolver {
     Future<bool> Function()? askAgain,
   }) async => _usable(track)?.copy() ?? await _renew(track, askAgain);
 
-  /// 記得的那條壞了或過期了：換一條新的。[refused] 是它被伺服器明白拒絕，
+  /// 記得的那條壞了或過期了：換一條新的。[refused] 是媒體伺服器拒絕了它的網址，
   /// 告訴插件；接到別人先問的那次時不另外問。
   Future<AudioStream> renew(Track track, {bool refused = false}) =>
       _renew(track, null, refused: refused);
@@ -70,7 +70,8 @@ class StreamResolver {
     return asking = () async {
       try {
         final stream = await _ask(track, refused: refused);
-        if (stream.expiresAt != null) {
+        // 被拒絕後換來的不留：它再被拒絕時，之後重播要從頭問起。
+        if (stream.expiresAt != null && !stream.blockedIfRefused) {
           _known[id] = stream;
           if (_known.length > kept) _known.remove(_known.keys.first);
         }

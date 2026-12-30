@@ -204,6 +204,7 @@
     "openIn": "在 $source 打开"
   },
   "home": {
+    "recent": "最近播放",
     "showMore": "显示第 $from–$to 名",
     "showLess": "收起",
     "offline": "没有网络",
