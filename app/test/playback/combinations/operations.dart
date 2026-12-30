@@ -1,6 +1,7 @@
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/playback.dart';
+import 'package:fmp/playback/queue_controller.dart';
 
 import 'fakes.dart';
 import 'world.dart';
@@ -38,6 +39,24 @@ final parts = [
 final single = song('tube', 'x1');
 final added = song('netease', 'a1');
 final inserted = song('bili', 'i1');
+
+/// 一張歌單：第一頁三首，後面還有兩頁。
+final listed = [
+  for (final id in ['l1', 'l2', 'l3']) song('netease', id),
+];
+final listedLater = [
+  for (final id in ['l4', 'l5']) song('tube', id),
+];
+
+/// 每個 [World] 正在讀的那一張。
+final _fills = Expando<QueueFill>();
+
+void _playList(World w, String name, {bool shuffle = false}) {
+  _go(w, name, () async {
+    _fills[w] = w.controller.playSource('list')
+      ..start(listed, shuffle: shuffle);
+  });
+}
 
 /// 換到別的一首：從頭播。
 void _go(World w, String name, Future<void> Function() press) =>
@@ -297,4 +316,49 @@ final restarts = Operation('關掉再開', (w) => w.restart(), second: true);
 /// 前後差一點就不一樣：兩步的組合裡每種間隔都跑。
 final savingFails = Operation('存檔失敗一次', (w) => w.store.failNext = true);
 
-final operations = [...presses, ...events];
+/// 整份播（票 087）。
+final listOperations = [
+  Operation('播放全部', (w) => _playList(w, '播放全部'), second: true),
+  Operation('隨機播放整張', (w) => _playList(w, '隨機播放整張', shuffle: true)),
+  Operation('播放全部，第一頁都要會員', (w) {
+    _fills[w] = w.controller.playSource('members first');
+  }, second: true),
+  Operation('整份播的下一頁也都要會員', (w) => _fills[w]?.add(const [])),
+  Operation('整份播的下一頁讀到了', (w) {
+    final fill = _fills[w];
+    if (fill != null && fill.live && w.startingSource != null) {
+      // 前面幾頁沒有能放的，找到了才真的開始。
+      return _go(w, '找到能播的', () async => fill.start(listedLater));
+    }
+    _goesOnAfterEnd(w, more: true);
+    _fills[w]?.add(listedLater);
+  }, second: true),
+  Operation('整份播的後面讀不到', (w) {
+    _goesOnAfterEnd(w, more: false);
+    _fills[w]?.finish();
+  }),
+];
+
+/// 讀到的最後一首播完或播不了、還在等後面的：讀到了就自己接著播，讀不到而列表循環就
+/// 繞回去。
+void _goesOnAfterEnd(World w, {required bool more}) {
+  final queue = w.queue;
+  final waits = switch (w.status) {
+    PlaybackStatus.completed => queue.repeat != Repeat.one,
+    PlaybackStatus.failed =>
+      w.failure?.outcome == FailureOutcome.waitingForMore,
+    _ => false,
+  };
+  if ((_fills[w]?.live ?? false) &&
+      waits &&
+      w.temporary == null &&
+      queue.currentIndex == queue.entries.length - 1 &&
+      (more || queue.repeat == Repeat.all)) {
+    w.wants = true;
+  }
+}
+
+/// 沒有整份播的；隨機的那批用它，加了新操作時原本的序列不會跟著變。
+final baseOperations = [...presses, ...events];
+
+final operations = [...baseOperations, ...listOperations];

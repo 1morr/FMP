@@ -12,6 +12,11 @@ abstract final class FmpMotion {
   static const playerClose = Duration(milliseconds: 380);
   static const playerFade = Duration(milliseconds: 200);
 
+  /// 打開歌單：封面從卡片移到標頭（曲線 [morphCurve]），其他內容在前
+  /// [openPageFade] 裡淡入（240 毫秒）。
+  static const openPage = Duration(milliseconds: 420);
+  static const openPageFade = 240 / 420;
+
   /// 選單從按下的地方長出來（曲線 [springCurve]）、縮回去（曲線 [morphCurve]）；
   /// 減少動態效果時直接出現。
   static const menuOpen = Duration(milliseconds: 380);

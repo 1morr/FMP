@@ -40,7 +40,7 @@ String? optionalText(Object? stored) =>
     stored is String && stored.isNotEmpty ? stored : null;
 
 /// 從有 [TrackColumns] 的一列讀回曲目；選填的壞了當成不知道。
-Track trackFromColumns(QueryRow row) => Track(
+Track trackFromColumns(QueryRow row, {TrackAccess? access}) => Track(
   ref: TrackRef(
     pluginId: row.read<String>('plugin_id'),
     trackId: row.read<String>('track_id'),
@@ -56,4 +56,5 @@ Track trackFromColumns(QueryRow row) => Track(
   playCount: optionalInt(row.data['play_count']),
   partCount: optionalInt(row.data['part_count'], min: 1),
   url: optionalText(row.data['url']),
+  access: access,
 );

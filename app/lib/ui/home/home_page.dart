@@ -8,6 +8,7 @@ import 'package:fmp/charts/charts.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/playback/play_history.dart';
+import 'package:fmp/remote_playlists/remote_playlists.dart';
 import 'package:fmp/ui/common/expanding_rows.dart';
 import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/track_actions.dart';
@@ -15,11 +16,12 @@ import 'package:fmp/ui/common/track_list.dart';
 import 'package:fmp/ui/home/chart_section.dart';
 import 'package:fmp/ui/home/home_list.dart';
 import 'package:fmp/ui/home/recent_section.dart';
+import 'package:fmp/ui/playlist/recommended_section.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 首頁：App 打開在這裡（brief〈第一版的功能〉、根目錄 `DESIGN.md` 第 11 節）。
-/// 最近播放，接著每個宣告 `charts` 的音源一段榜；歌單有了才加。沒有內容的整段
+/// 最近播放、推薦歌單，接著每個宣告 `charts` 的音源一段榜；自己的歌單有了才加。沒有內容的整段
 /// 不出現。
 ///
 /// 每次出現時沒有榜或榜超過 1 小時的音源在背景重抓（ARCHITECTURE〈快取〉）；
@@ -60,7 +62,9 @@ class _HomePageState extends ConsumerState<HomePage> {
     super.initState();
     _scroll.addListener(_updateScrolled);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(ref.read(chartsProvider.notifier).refreshStale());
+      if (!mounted) return;
+      unawaited(ref.read(chartsProvider.notifier).refreshStale());
+      unawaited(ref.read(recommendationsProvider.notifier).refreshStale());
     });
   }
 
@@ -143,21 +147,22 @@ class _HomePageState extends ConsumerState<HomePage> {
         for (final source in charts.sources) _section(source),
     ];
 
+    // 歌的列底比內容寬一點；推薦歌單那一排鋪滿整頁，封面橫捲時從側欄底下過。
+    final rows = EdgeInsets.only(
+      left: insets.left - ChartSection.rowInset,
+      right: insets.right - ChartSection.rowInset,
+    );
+
     Widget page = ListView(
       controller: _scroll,
       // 內容不滿一頁時也拉得動，下拉刷新才用得了。
       physics: const AlwaysScrollableScrollPhysics(),
       // 整頁都留著，不卸掉畫面外的：首頁就這幾段。
       scrollCacheExtent: const ScrollCacheExtent.pixels(100000),
-      padding: insets.copyWith(
-        left: insets.left - ChartSection.rowInset,
-        right: insets.right - ChartSection.rowInset,
-      ),
+      padding: insets.copyWith(left: 0, right: 0),
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: ChartSection.rowInset,
-          ),
+          padding: EdgeInsets.only(left: insets.left, right: insets.right),
           child: Semantics(
             header: true,
             child: Text(context.t.shell.nav.home, style: context.fmpText.large),
@@ -168,7 +173,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         ExpandingRows(
           expanded: recent.isNotEmpty,
           child: Padding(
-            padding: const EdgeInsets.only(bottom: FmpSpace.s8),
+            padding: rows + const EdgeInsets.only(bottom: FmpSpace.s8),
             child: RecentSection(
               tracks: recent,
               onColumns: _onColumns,
@@ -176,9 +181,13 @@ class _HomePageState extends ConsumerState<HomePage> {
             ),
           ),
         ),
+        RecommendedSection(
+          insets: insets,
+          padding: const EdgeInsets.only(bottom: FmpSpace.s8),
+        ),
         for (final (i, section) in sections.indexed) ...[
           if (i > 0) const SizedBox(height: FmpSpace.s8),
-          section,
+          Padding(padding: rows, child: section),
         ],
       ],
     );
@@ -203,7 +212,10 @@ class _HomePageState extends ConsumerState<HomePage> {
         edgeOffset: insets.top - FmpSpace.s6,
         color: context.fmpColors.label2,
         backgroundColor: context.fmpColors.cell,
-        onRefresh: ref.read(chartsProvider.notifier).refresh,
+        onRefresh: () => Future.wait([
+          ref.read(chartsProvider.notifier).refresh(),
+          ref.read(recommendationsProvider.notifier).refresh(),
+        ]),
         child: page,
       );
     } else {

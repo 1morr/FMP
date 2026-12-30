@@ -198,11 +198,11 @@ Iterable<Scenario> twoSteps(int part, {required int of}) sync* {
 }
 
 /// 種子 [seed] 的那一條：12 步。
-Scenario randomly(int seed) {
+Scenario randomly(int seed, {List<Operation>? among}) {
   final random = Random(seed);
   T pick<T>(List<T> from) => from[random.nextInt(from.length)];
   return Scenario(pick(stages), [
     for (var i = 0; i < 12; i++)
-      (operation: pick(operations), wait: pick(waits)),
+      (operation: pick(among ?? operations), wait: pick(waits)),
   ], offline: random.nextBool());
 }

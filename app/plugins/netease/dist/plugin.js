@@ -151,6 +151,7 @@ var API = "https://music.163.com";
 var SEARCH_PATH = "/api/cloudsearch/pc";
 var DETAIL_PATH = "/api/v3/song/detail";
 var PLAYLIST_PATH = "/api/v6/playlist/detail";
+var RECOMMENDED_PATH = "/api/personalized/playlist";
 var STREAM_HOST = "https://interface3.music.163.com";
 var STREAM_PATH = "/song/enhance/player/url/v1";
 var HOT_CHART_ID = 3778678;
@@ -179,6 +180,111 @@ async function search({ query, page = 1 }) {
 async function charts({ limit }) {
   const body = await post(API + PLAYLIST_PATH, form({ id: HOT_CHART_ID, n: limit, s: 0 }));
   return { tracks: list(record(body.playlist).tracks).slice(0, limit).map(toTrack) };
+}
+async function recommendedPlaylists({
+  limit
+}) {
+  const body = await post(API + RECOMMENDED_PATH, form({ limit }));
+  const items = list(body.result);
+  const playlists = items.flatMap((item) => {
+    const playlist = toPlaylist(record(item), record(item).picUrl);
+    return playlist === void 0 ? [] : [playlist];
+  });
+  if (playlists.length === 0) {
+    throw new PluginError("parse_failure", `none of ${items.length} playlists can be read`);
+  }
+  return { playlists };
+}
+var PLAYLIST_PAGE_SIZE = 200;
+var playlistSongs = /* @__PURE__ */ new Map();
+var KEPT_PLAYLISTS = 4;
+async function readPlaylist({
+  playlistId,
+  pageToken
+}) {
+  if (!TRACK_ID.test(playlistId)) {
+    throw new PluginError("not_found", "not a netease playlist id");
+  }
+  if (pageToken !== void 0 && !/^[1-9]\d{0,6}$/.test(pageToken)) {
+    throw new PluginError("parse_failure", "not a page token of this plugin");
+  }
+  const start = Number(pageToken ?? 0);
+  let playlist;
+  let songs = pageToken === void 0 ? void 0 : playlistSongs.get(playlistId);
+  if (songs === void 0) {
+    const read = await playlistDetail(playlistId);
+    songs = read.songs;
+    if (pageToken === void 0) playlist = read.playlist;
+  }
+  playlistSongs.delete(playlistId);
+  playlistSongs.set(playlistId, songs);
+  if (playlistSongs.size > KEPT_PLAYLISTS) {
+    playlistSongs.delete(playlistSongs.keys().next().value);
+  }
+  const end = start + PLAYLIST_PAGE_SIZE;
+  const asked = songs.slice(start, end);
+  const tracks = await songsById(asked);
+  return {
+    playlist,
+    tracks,
+    unavailableCount: asked.length - tracks.length,
+    nextPageToken: end < songs.length ? String(end) : void 0
+  };
+}
+async function playlistDetail(id) {
+  const body = await post(API + PLAYLIST_PATH, form({ id, n: 0, s: 0 }), {
+    404: "not_found"
+  });
+  const detail = record(body.playlist);
+  const playlist = toPlaylist(detail, detail.coverImgUrl);
+  if (playlist === void 0 || !Array.isArray(detail.trackIds)) {
+    throw new PluginError("parse_failure", "a playlist without a name or its song ids");
+  }
+  return { playlist, songs: detail.trackIds.map((song) => record(song).id) };
+}
+async function songsById(ids) {
+  const known = ids.filter((id) => count(id));
+  if (known.length === 0) return [];
+  let body;
+  try {
+    const c = JSON.stringify(known.map((id) => ({ id })));
+    body = await post(API + DETAIL_PATH, form({ c }), { 404: "not_found" });
+  } catch (e) {
+    if (e instanceof PluginError && e.code === "not_found") return [];
+    throw e;
+  }
+  const songs = list(body.songs);
+  const playable = new Map(
+    list(body.privileges).map((item) => [record(item).id, count(record(item).pl)])
+  );
+  const byId = /* @__PURE__ */ new Map();
+  for (const song of songs) {
+    try {
+      const { id, fee } = record(song);
+      byId.set(id, { ...toTrack(song), access: accessOf(fee, playable.get(id)) });
+    } catch {
+    }
+  }
+  if (songs.length > 0 && byId.size === 0) {
+    throw new PluginError("parse_failure", `none of ${songs.length} songs can be read`);
+  }
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+function toPlaylist(item, picture) {
+  const id = count(item.id);
+  const title = text(item.name);
+  if (!id || title === void 0) return void 0;
+  return {
+    id: String(id),
+    title,
+    author: text(record(item.creator).nickname),
+    description: text(item.description),
+    coverUrl: coverUrl(picture, 320),
+    coverLargeUrl: coverUrl(picture, 720),
+    trackCount: count(item.trackCount),
+    playCount: count(item.playCount),
+    url: `https://music.163.com/playlist?id=${id}`
+  };
 }
 async function trackInfo({ trackId }) {
   const { song } = await songDetail(checkedId(trackId));
@@ -215,6 +321,12 @@ async function resolveStream({
 }
 var FEE_MEMBERSHIP = 1;
 var FEE_ALBUM = 4;
+function accessOf(fee, bitrate) {
+  if (bitrate) return void 0;
+  if (fee === FEE_MEMBERSHIP) return "membership";
+  if (fee === FEE_ALBUM) return "purchase";
+  return bitrate === 0 ? "unavailable" : void 0;
+}
 var FLAG_NO_RIGHTS = 256;
 var NEEDS_LOGIN = /* @__PURE__ */ new Set([301, 403, 404]);
 async function whyUnplayable(id, stream) {
@@ -279,7 +391,7 @@ function checkedId(trackId) {
   return Number(trackId);
 }
 var RATE_LIMITED = /* @__PURE__ */ new Set([429, 460, 462]);
-async function post(url, body) {
+async function post(url, body, meanings = {}) {
   const res = await host.http.request({
     url,
     method: "POST",
@@ -308,6 +420,8 @@ async function post(url, body) {
   if (typeof code === "number" && RATE_LIMITED.has(Math.abs(code))) {
     throw new PluginError("rate_limited", detail);
   }
+  const meaning = typeof code === "number" ? meanings[code] : void 0;
+  if (meaning !== void 0) throw new PluginError(meaning, detail);
   if (code === 301) throw new PluginError("login_required", detail);
   throw new PluginError("parse_failure", detail);
 }
@@ -328,6 +442,8 @@ function count(value) {
 }
 export {
   charts,
+  readPlaylist,
+  recommendedPlaylists,
   resolveStream,
   search,
   trackInfo

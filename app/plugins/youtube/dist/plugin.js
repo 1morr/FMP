@@ -256,8 +256,152 @@ async function charts({ limit }) {
     throw new PluginError("parse_failure", "the charts page links to no playlist");
   }
   const list = await innerTube(WEB, "browse", { browseId });
-  const videos = (sectionsOf(list.contents?.twoColumnBrowseResultsRenderer) ?? []).flatMap((s) => s?.itemSectionRenderer?.contents ?? []).flatMap((c) => c?.lockupViewModel ? [c.lockupViewModel] : []).filter((v) => v.contentType === "LOCKUP_CONTENT_TYPE_VIDEO");
-  return { tracks: tracksOf(videos, lockupTrack).slice(0, limit) };
+  return { tracks: tracksOf(playlistVideos(list).videos, lockupTrack).slice(0, limit) };
+}
+async function recommendedPlaylists({
+  limit
+}) {
+  const page = await innerTube(WEB_REMIX, "browse", {
+    browseId: "FEmusic_home"
+  });
+  const sections = sectionsOf(page.contents?.singleColumnBrowseResultsRenderer);
+  if (!Array.isArray(sections)) {
+    throw new PluginError("parse_failure", "the home page has no sections");
+  }
+  const playlists = sections.flatMap((s) => s?.musicCarouselShelfRenderer?.contents ?? []).flatMap((c) => homePlaylist(c?.musicTwoRowItemRenderer) ?? []);
+  if (playlists.length === 0) {
+    throw new PluginError(
+      "parse_failure",
+      `no playlists in the ${sections.length} sections of the home page`
+    );
+  }
+  return { playlists: playlists.slice(0, limit) };
+}
+var OFFICIAL = "RDCLAK";
+function homePlaylist(item) {
+  const browseId = item?.navigationEndpoint?.browseEndpoint?.browseId;
+  const title = textOf(item?.title)?.trim();
+  if (typeof browseId !== "string" || !/^VL(PL|RDCLAK)/.test(browseId) || !title) {
+    return void 0;
+  }
+  const id = browseId.slice(2);
+  if (!PLAYLIST_ID.test(id)) return void 0;
+  const official = id.startsWith(OFFICIAL);
+  const subtitle = textOf(item?.subtitle) ?? "";
+  const parts = official ? [] : subtitle.split(" • ");
+  const covers = (item?.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails ?? []).map((t) => t?.url).filter((url) => typeof url === "string").filter((url) => /^https?:\/\/[^/]/.test(url));
+  return {
+    id,
+    title,
+    author: official ? "YouTube Music" : parts.find((part) => part !== "" && parseViews(part) === void 0),
+    description: official ? subtitle : void 0,
+    coverUrl: covers[0],
+    coverLargeUrl: covers.at(-1),
+    playCount: parts.map(parseViews).find((views) => views !== void 0),
+    url: playlistUrl(id)
+  };
+}
+function playlistUrl(id) {
+  return `https://www.youtube.com/playlist?list=${id}`;
+}
+var PLAYLIST_ID = /^[\w-]{2,64}$/;
+var PAGE_TOKEN = /^(\d+)\/(\d*)\/([\w-]*)\/(.+)$/s;
+var KEPT_IDS = 1200;
+async function readPlaylist({
+  playlistId,
+  pageToken
+}) {
+  if (!PLAYLIST_ID.test(playlistId)) {
+    throw new PluginError("not_found", "not a YouTube playlist id");
+  }
+  const token = pageToken === void 0 ? void 0 : PAGE_TOKEN.exec(pageToken);
+  if (token === null) {
+    throw new PluginError("parse_failure", "not a page token of this plugin");
+  }
+  const page = await innerTube(
+    WEB,
+    "browse",
+    token ? { continuation: token[4] } : { browseId: `VL${playlistId}` }
+  );
+  const { videos: given2, next } = playlistVideos(page);
+  if (next !== void 0 && next === token?.[4]) {
+    throw new PluginError("parse_failure", "the next page is this page again");
+  }
+  const official = playlistId.startsWith(OFFICIAL);
+  const read = token?.[3]?.match(/.{11}/g) ?? [];
+  const videos = official ? given2.filter((v) => !read.includes(v.contentId)) : given2;
+  const tracks = tracksOf(videos, lockupTrack);
+  const unavailableCount = videos.length - tracks.length + hiddenVideos(page);
+  const playlist = token ? void 0 : playlistHeader(page, playlistId, videos.map((v) => v.contentId)[0]);
+  const total = token ? token[2] ? Number(token[2]) : void 0 : playlist?.trackCount;
+  const counted = Number(token?.[1] ?? 0) + tracks.length + unavailableCount;
+  const more = next !== void 0 && videos.length > 0 && counted < (total ?? Infinity);
+  const seen = videos.map((v) => v.contentId).filter((id) => VIDEO_ID.test(`${id}`));
+  const ids = official ? [...read, ...seen].slice(-KEPT_IDS).join("") : "";
+  return {
+    playlist,
+    tracks,
+    unavailableCount,
+    nextPageToken: more ? `${counted}/${total ?? ""}/${ids}/${next}` : void 0
+  };
+}
+function playlistVideos(page) {
+  const sections = [
+    ...sectionsOf(page.contents?.twoColumnBrowseResultsRenderer) ?? [],
+    ...(page.onResponseReceivedActions ?? []).flatMap(
+      (a) => a?.appendContinuationItemsAction?.continuationItems ?? []
+    )
+  ];
+  const items = sections.flatMap((s) => [s, ...s?.itemSectionRenderer?.contents ?? []]);
+  const next = items.map(
+    (s) => s?.continuationItemViewModel?.continuationCommand?.innertubeCommand?.continuationCommand?.token
+  ).find((t) => typeof t === "string");
+  return {
+    videos: items.flatMap((c) => c?.lockupViewModel ? [c.lockupViewModel] : []).filter((v) => v.contentType === "LOCKUP_CONTENT_TYPE_VIDEO"),
+    next
+  };
+}
+function hiddenVideos(page) {
+  for (const alert of page.alerts ?? []) {
+    const match = /^([\d,]+) unavailable videos? /.exec(
+      textOf(alert?.alertWithButtonRenderer?.text) ?? ""
+    );
+    if (match) return Number(match[1].replaceAll(",", ""));
+  }
+  return 0;
+}
+function playlistHeader(page, id, firstVideo) {
+  const header = page.header?.pageHeaderRenderer?.content?.pageHeaderViewModel;
+  const official = page.header?.playlistHeaderRenderer;
+  const title = header?.title?.dynamicTextViewModel?.text?.content ?? textOf(official?.title);
+  if (typeof title !== "string" || title === "") {
+    const error = (page.alerts ?? []).some((a) => a?.alertRenderer?.type === "ERROR");
+    throw new PluginError(
+      error ? "not_found" : "parse_failure",
+      "a playlist page without a title"
+    );
+  }
+  const parts = (header?.metadata?.contentMetadataViewModel?.metadataRows ?? []).flatMap((row) => row?.metadataParts ?? []).map((part) => part?.avatarStack?.avatarStackViewModel?.text?.content ?? part?.text?.content).filter((text) => typeof text === "string");
+  const description = header?.description?.descriptionPreviewViewModel?.description?.content ?? textOf(official?.descriptionText);
+  const cover = typeof firstVideo === "string" && VIDEO_ID.test(firstVideo);
+  return {
+    id,
+    title,
+    author: parts.find((part) => part.startsWith("by "))?.slice(3) ?? textOf(official?.ownerText),
+    description: typeof description === "string" ? description : void 0,
+    // YouTube 自己也是拿第一支影片當封面；回應裡的網址帶簽名，不用。
+    coverUrl: cover ? `https://i.ytimg.com/vi/${firstVideo}/mqdefault.jpg` : void 0,
+    coverLargeUrl: cover ? `https://i.ytimg.com/vi/${firstVideo}/hq720.jpg` : void 0,
+    trackCount: [...parts, textOf(official?.numVideosText) ?? ""].map(parseVideoCount).find((n) => n !== void 0),
+    // 官方歌單一律寫「No views」，不給。
+    playCount: parts.map(parseViews).find((n) => n !== void 0),
+    url: playlistUrl(id)
+  };
+}
+function parseVideoCount(text) {
+  if (/^no videos$/i.test(text)) return 0;
+  const match = /^([\d,]+) videos?$/i.exec(text);
+  return match ? Number(match[1].replaceAll(",", "")) : void 0;
 }
 function sectionsOf(tabs) {
   return tabs?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents;
@@ -341,6 +485,8 @@ function digits(text) {
 }
 export {
   charts,
+  readPlaylist,
+  recommendedPlaylists,
   resolveStream,
   search,
   trackInfo

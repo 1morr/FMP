@@ -7,7 +7,15 @@ import 'package:path_parsing/path_parsing.dart';
 /// 插件能力（`GLOSSARY.md`）：插件在 manifest 宣告做得到的事。新增能力時在
 /// 這裡加一個值，值的名稱就是 manifest 裡的字串，也是插件匯出的函式名；
 /// 宿主不認得的字串略過，舊版宿主讀得了新版插件的 manifest。
-enum PluginCapability { search, resolveStream, listParts, trackInfo, charts }
+enum PluginCapability {
+  search,
+  resolveStream,
+  listParts,
+  trackInfo,
+  charts,
+  recommendedPlaylists,
+  readPlaylist,
+}
 
 /// 搜尋的排序（ADR 0039）：值的名稱就是 manifest 與插件參數裡的字串，名字照
 /// YouTube Data API search.list 的 `order`。宿主不認得的字串略過。
@@ -34,6 +42,7 @@ enum SearchSort {
 ///   "version": "1.0.0",
 ///   "capabilities": ["search"],
 ///   "searchSorts": ["relevance", "viewCount", "date"],
+///   "needsLogin": ["recommendedPlaylists"],
 ///   "chartTitle": {"en": "Music chart", "zh-TW": "音樂區排行榜"},
 ///   "domains": ["api.example.com", "*.example.com"],
 ///   "mediaDomains": ["*.cdn.example.com"],
@@ -52,7 +61,8 @@ enum SearchSort {
 ///
 /// `mark` 是選填的音源標識（[SourceMark]，ADR 0039）。`searchSorts` 也是選填：
 /// 插件支援的搜尋排序，第一個是它的預設，沒宣告就不能排序。`chartTitle` 是
-/// 排行榜的榜名，宣告 `charts` 時必填（[chartTitle]）。
+/// 排行榜的榜名，宣告 `charts` 時必填（[chartTitle]）。`needsLogin` 是選填：這些
+/// 能力登入了這個音源才用（[offers]）。
 ///
 /// `mediaDomains` 是播放網址（含備用與轉址）可以在哪些主機，寫法同 `domains`，
 /// 宣告 `resolveStream` 時必填。`redact` 是選填，宣告通用的遮蔽認不得、但不能進
@@ -65,6 +75,7 @@ class PluginManifest {
     required this.name,
     required this.version,
     required this.capabilities,
+    required this.needsLogin,
     required this._hosts,
     required this.mediaDomains,
     required this.redaction,
@@ -113,11 +124,18 @@ class PluginManifest {
       for (final c in PluginCapability.values)
         if (declared.contains(c.name)) c,
     };
+    final needsLogin = json.containsKey('needsLogin')
+        ? strings('needsLogin')
+        : const <String>[];
     return PluginManifest._(
       id: id,
       name: field<String>('name'),
       version: field<String>('version'),
       capabilities: capabilities,
+      needsLogin: {
+        for (final c in capabilities)
+          if (needsLogin.contains(c.name)) c,
+      },
       chartTitles: capabilities.contains(PluginCapability.charts)
           ? _parseChartTitles(json['chartTitle'])
           : const {},
@@ -138,6 +156,15 @@ class PluginManifest {
   final String name;
   final String version;
   final Set<PluginCapability> capabilities;
+
+  /// [capabilities] 裡，登入了這個音源才用的；沒登入時音源給的東西沒有用處（例如
+  /// 推薦的歌單裡沒有一首播得了）。沒宣告是空的。
+  final Set<PluginCapability> needsLogin;
+
+  /// 宣告了 [capability]，而且現在用得上；[signedIn] 是有沒有這個音源的登入身分。
+  bool offers(PluginCapability capability, {required bool signedIn}) =>
+      capabilities.contains(capability) &&
+      (signedIn || !needsLogin.contains(capability));
 
   /// 插件可以連的主機。`*.example.com` 涵蓋 `example.com` 的子網域，不含
   /// `example.com` 本身。

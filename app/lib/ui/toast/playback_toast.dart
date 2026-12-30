@@ -22,7 +22,8 @@ ToastMessage playbackFailedToast(
   final reason = _reasonToast(t, failure.state, source: source, retry: retry);
   final s = t.toast.playback;
   return switch (failure.outcome) {
-    FailureOutcome.stayed => reason,
+    // 等到後面的歌才跳，現在還不能說已經跳了。
+    FailureOutcome.stayed || FailureOutcome.waitingForMore => reason,
     FailureOutcome.skipped => ToastMessage(
       s.skipped(reason: reason.text),
       icon: reason.icon,

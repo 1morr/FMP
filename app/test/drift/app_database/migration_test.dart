@@ -11,6 +11,7 @@ import 'generated/schema_v3.dart' as v3;
 import 'generated/schema_v4.dart' as v4;
 import 'generated/schema_v6.dart' as v6;
 import 'generated/schema_v7.dart' as v7;
+import 'generated/schema_v8.dart' as v8;
 
 /// 升級測試。改 schema 的流程照 architecture〈測試策略〉；`generated/` 是
 /// `dart run drift_dev make-migrations` 依 `drift_schemas/` 的快照產生的
@@ -162,6 +163,63 @@ void main() {
             setting.toJson(),
           );
           expect(await newDb.select(newDb.playHistoryEntries).get(), isEmpty);
+        },
+      );
+    });
+
+    // v8 多了遠端歌單的快取：其他的照舊，新的四張表是空的。
+    test('from 7 to 8', () async {
+      const queued = v7.QueueEntriesData(
+        entryId: 3,
+        playOrder: 0,
+        pluginId: 'songs',
+        trackId: 'a',
+        title: 'Title a',
+        author: 'Author a',
+        playCount: 5,
+      );
+      const played = v7.PlayHistoryEntriesData(
+        id: 1,
+        pluginId: 'songs',
+        trackId: 'a',
+        title: 'Title a',
+        author: 'Author a',
+        playedAt: 9,
+      );
+      const setting = v7.SettingEntriesData(key: 'k', value: 'v');
+      await verifier.testWithDataIntegrity(
+        oldVersion: 7,
+        newVersion: 8,
+        createOld: v7.DatabaseAtV7.new,
+        createNew: v8.DatabaseAtV8.new,
+        openTestedDatabase: AppDatabase.new,
+        createItems: (batch, oldDb) => batch
+          ..insert(oldDb.queueEntries, queued)
+          ..insert(oldDb.playHistoryEntries, played)
+          ..insert(oldDb.settingEntries, setting),
+        validateItems: (newDb) async {
+          expect(
+            (await newDb.select(newDb.queueEntries).getSingle()).toJson(),
+            queued.toJson(),
+          );
+          expect(
+            (await newDb.select(newDb.playHistoryEntries).getSingle()).toJson(),
+            played.toJson(),
+          );
+          expect(
+            (await newDb.select(newDb.settingEntries).getSingle()).toJson(),
+            setting.toJson(),
+          );
+          expect(
+            await newDb.select(newDb.recommendationSnapshots).get(),
+            isEmpty,
+          );
+          expect(
+            await newDb.select(newDb.recommendationEntries).get(),
+            isEmpty,
+          );
+          expect(await newDb.select(newDb.cachedPlaylists).get(), isEmpty);
+          expect(await newDb.select(newDb.cachedPlaylistTracks).get(), isEmpty);
         },
       );
     });

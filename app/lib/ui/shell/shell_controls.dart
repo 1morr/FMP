@@ -3,6 +3,7 @@ import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/glass/glass_flex.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
+import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/common/motion.dart';
 import 'package:material_ui/material_ui.dart';
@@ -246,6 +247,52 @@ class PlainIconButton extends StatelessWidget {
         ),
         alignment: Alignment.center,
         child: FmpIcon(icon, size: 18, color: colors.label),
+      ),
+    );
+  }
+}
+
+/// 打開的一頁左上角的返回鈕：觸控 44、滑鼠 34。底下可能是歌單的有色標頭，也可能是
+/// 捲過去的內容，所以是半透明的白。
+class BackRoundButton extends StatelessWidget {
+  const BackRoundButton({
+    super.key,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final touch = FormFactor.of(context).density == Density.touch;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = context.fmpColors;
+    return ShellButton(
+      onTap: onTap,
+      tooltip: tooltip,
+      label: tooltip,
+      focusRadius: 999,
+      pressScale: FmpMotion.iconPressScale,
+      builder: (context, hovered) => AnimatedContainer(
+        duration: FmpMotion.fast,
+        width: touch ? 44 : 34,
+        height: touch ? 44 : 34,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: dark
+              ? Color.fromRGBO(255, 255, 255, hovered ? .22 : .14)
+              : Color.alphaBlend(
+                  hovered ? colors.fill2 : colors.fill,
+                  const Color(0xB3FFFFFF),
+                ),
+          shape: BoxShape.circle,
+        ),
+        child: RotatedBox(
+          quarterTurns: 2,
+          child: FmpIcon(FmpIcons.chevR, size: 18, color: colors.label),
+        ),
       ),
     );
   }

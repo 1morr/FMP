@@ -1,0 +1,81 @@
+# 完整閘門 --skip-windows，3b5f230f，2026-12-31 04:01 到 04:55
+exit 1, 54:06 in total, free disk now 58 GB
+
+ok   i18n (slang)                                                              0:00
+ok   codegen (build_runner)                                                    0:06
+ok   format                                                                    0:01
+ok   analyze                                                                   0:03
+ok   test                                                                      2:35
+ok   schema snapshot (drift)                                                   0:23
+ok   doc gate                                                                  0:08
+ok   doc gate tests                                                            0:03
+ok   secret scan (gitleaks)                                                    0:03
+ok   dependency audit (osv-scanner)                                            0:00
+ok   build macos                                                               0:21
+ok   build macos native tests                                                  0:07
+ok   build ios                                                                 0:25
+ok   build android                                                             1:12
+ok   lock macos                                                                0:00
+ok   native tests macos                                                        3:04
+ok   integration_test macos: integration_test/after_the_end_test.dart          1:03
+ok   integration_test macos: integration_test/app_test.dart                    0:16
+ok   integration_test macos: integration_test/network_loss_acceptance_test.dart 6:20
+ok   integration_test macos: integration_test/parts_test.dart                  0:50
+ok   integration_test macos: integration_test/playback_acceptance_test.dart    2:54
+ok   integration_test macos: integration_test/preload_test.dart                0:55
+ok   integration_test macos: integration_test/queue_test.dart                  0:23
+ok   integration_test macos: integration_test/search_and_play_test.dart        0:19
+ok   integration_test macos: integration_test/stream_duration_test.dart        0:28
+ok   integration_test macos: integration_test/stream_refresh_test.dart         0:19
+ok   integration_test macos: integration_test/youtube_stream_test.dart         0:24
+ok   unlock macos                                                              0:00
+ok   lock ios                                                                  0:00
+ok   integration_test ios: integration_test/after_the_end_test.dart            1:19
+ok   integration_test ios: integration_test/app_test.dart                      0:43
+ok   integration_test ios: integration_test/network_loss_acceptance_test.dart  6:56
+ok   integration_test ios: integration_test/parts_test.dart                    0:31
+ok   integration_test ios: integration_test/playback_acceptance_test.dart      2:54
+ok   integration_test ios: integration_test/preload_test.dart                  0:52
+ok   integration_test ios: integration_test/queue_test.dart                    0:29
+ok   integration_test ios: integration_test/search_and_play_test.dart          0:21
+ok   integration_test ios: integration_test/stream_duration_test.dart          0:30
+ok   integration_test ios: integration_test/stream_refresh_test.dart           0:24
+ok   integration_test ios: integration_test/youtube_stream_test.dart           0:26
+ok   unlock ios                                                                0:00
+ok   lock android                                                              0:00
+ok   integration_test android: integration_test/after_the_end_test.dart        1:12
+ok   integration_test android: integration_test/app_test.dart                  0:25
+FAIL integration_test android: integration_test/network_loss_acceptance_test.dart 6:38
+ok   integration_test android: integration_test/parts_test.dart                0:38
+ok   integration_test android: integration_test/preload_test.dart              0:56
+ok   integration_test android: integration_test/queue_test.dart                0:41
+ok   integration_test android: integration_test/search_and_play_test.dart      0:26
+ok   integration_test android: integration_test/stream_duration_test.dart      0:41
+ok   integration_test android: integration_test/stream_refresh_test.dart       0:25
+ok   integration_test android: integration_test/youtube_stream_test.dart       0:32
+ok   unlock android                                                            0:00
+ok   lock android alone                                                        0:00
+ok   integration_test android: integration_test/playback_acceptance_test.dart  2:59
+ok   unlock android alone                                                      0:00
+ok   plugin bundles (esbuild)                                                  0:01
+
+locks (taken, released, held):
+  macos    04:07:08 04:24:29 17:20
+  macos    04:52:37 04:55:37 2:59
+  ios      04:24:29 04:39:59 15:29
+  ios      04:52:37 04:55:37 2:59
+  android  04:39:59 04:52:37 12:38
+  android  04:52:37 04:55:37 2:59
+
+notes:
+  04:07:11 booted iPhone 18 Pro: exit 0
+  04:24:35 booted the Android emulator: exit 0
+  04:55:40 closed my ios simulator: exit 0
+  04:55:40 closed my android simulator: exit 0
+
+# Android「斷網（refused）30 秒」單獨重跑五次，同一個 commit
+run 1 exit=0 MEASURE network_back_ms 642  load 76.73 108.84 85.39
+run 2 exit=0 MEASURE network_back_ms 620  load 26.46 86.86 78.93
+run 3 exit=0 MEASURE network_back_ms 617  load 9.52 69.18 72.87
+run 4 exit=0 MEASURE network_back_ms 761  load 97.47 77.58 75.41
+run 5 exit=1   等不到：接著播；現在 SliceState(loading, #0 BV1ab411c7a1, 0:00:21.6740

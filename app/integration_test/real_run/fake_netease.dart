@@ -4,7 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 /// 實跑用的假網易雲，和假 B 站同一個伺服器（`fake_bilibili.dart`，`--fake`）：
-/// 搜尋（45 首、三頁）、熱歌榜、曲目詳情、播放網址與音訊。
+/// 搜尋（45 首、三頁）、熱歌榜、推薦歌單、讀歌單、曲目詳情、播放網址與音訊。
 ///
 /// 前 [resolvable] 首有播放網址的回應，其中 [membersOnly]、[trialOnly]、[loginOnly]
 /// 照 2026-12-30 實測的形狀拿不到整首。音訊是無聲的 WAV，網址是 `http`，簽名在
@@ -29,6 +29,50 @@ class FakeNetease {
 
   final _audio = _silentWav(_length);
 
+  /// 推薦的第幾張有幾首；其餘是 98 首。每 100 首有一首下架（[_gone]）。
+  static const _playlistLengths = {0: 305, 2: 0, 3: 2000, 4: 40, 7: 59};
+  static const _firstPlaylist = 7000;
+
+  /// 推薦與讀歌單連不上。
+  static bool playlistsDown = false;
+
+  /// 讀歌單時每一頁多等這麼久，看得到載入中的樣子。
+  static Duration playlistDelay = Duration.zero;
+
+  static String playlistTitle(int i) => switch (i) {
+    0 => '下班回家路上聽的歌，名字故意取得很長，用來看三行放不放得下',
+    1 => '短的',
+    2 => '空的歌單',
+    3 => '兩千首的大歌單',
+    4 => '整張都要會員的歌單',
+    7 => '現在每一首都聽不到的歌單',
+    _ => '假的推薦歌單 $i｜用來看排版',
+  };
+
+  static Map<String, Object?> _playlist(int i) => {
+    'id': _firstPlaylist + i,
+    'name': playlistTitle(i),
+    'picUrl': 'http://p1.music.126.net/cover==/list$i.jpg',
+    'coverImgUrl': 'http://p1.music.126.net/cover==/list$i.jpg',
+    'creator': {'nickname': '假的人 $i'},
+    'trackCount': _playlistLengths[i] ?? 98,
+    'playCount': 1.2345e7,
+  };
+
+  /// 歌單第 [at] 首是哪一首；前五首播得了。
+  static int _inPlaylist(int list, int at) => switch (list) {
+    4 => 1004 + at * 10,
+    7 => at % 3 == 2 ? 1027 + at * 50 : 1004 + at * 10,
+    _ when at < 5 => const [0, 1, 2, 6, 7][at],
+    _ => 1000 + at,
+  };
+
+  /// 曲目詳情裡現在播得了的位元率：要付錢的，和每五十首一首沒說原因的，是 0。
+  static int _playable(int song) =>
+      _song(song)['fee'] != 8 || song % 50 == 27 && song > 1000 ? 0 : 320000;
+
+  static bool _gone(int song) => song > 1000 && song % 100 == 50;
+
   static bool handles(String host) =>
       host.endsWith('music.163.com') || host.endsWith('music.126.net');
 
@@ -42,7 +86,12 @@ class FakeNetease {
     ],
     'al': {'name': '專輯 $i', 'picUrl': 'http://p1.music.126.net/cover==/$i.jpg'},
     'dt': _length.inMilliseconds,
-    'fee': i == membersOnly || i == trialOnly ? 1 : 8,
+    // 推薦歌單裡每十首有一首要會員、每五十首有一首要買；第五張整張都要會員。
+    'fee': i == membersOnly || i == trialOnly || i % 10 == 4 && i > 1000
+        ? 1
+        : i % 50 == 7 && i > 1000
+        ? 4
+        : 8,
     // 中午（UTC）：截圖上的日期在哪個時區看都一樣。
     'publishTime': 1126094400000,
   };
@@ -57,6 +106,14 @@ class FakeNetease {
     }
     if (path.endsWith('.wav')) return _media(request);
     final form = Uri.splitQueryString(await utf8.decodeStream(request));
+    final reading = path == '/api/v6/playlist/detail' && form['n'] == '0';
+    final batch = path == '/api/v3/song/detail' && form['c']!.contains(',');
+    if (playlistsDown &&
+        (reading || batch || path == '/api/personalized/playlist')) {
+      return (await response.detachSocket(writeHeaders: false)).destroy();
+    }
+    if (batch) await Future<void>.delayed(playlistDelay);
+    final list = reading ? int.parse(form['id']!) - _firstPlaylist : 0;
     final body = switch (path) {
       '/api/cloudsearch/pc' => {
         'result': {
@@ -71,6 +128,18 @@ class FakeNetease {
           ],
         },
       },
+      '/api/personalized/playlist' => {
+        'result': [for (var i = 0; i < 12; i++) _playlist(i)],
+      },
+      '/api/v6/playlist/detail' when reading => {
+        'playlist': {
+          ..._playlist(list),
+          'trackIds': [
+            for (var at = 0; at < (_playlistLengths[list] ?? 98); at++)
+              {'id': _firstId + _inPlaylist(list, at)},
+          ],
+        },
+      },
       '/api/v6/playlist/detail' => {
         'playlist': {
           'tracks': [
@@ -81,10 +150,16 @@ class FakeNetease {
       '/api/v3/song/detail' => {
         'songs': [
           for (final song in jsonDecode(form['c']!) as List)
-            _song(((song as Map)['id'] as int) - _firstId),
+            if (!_gone(((song as Map)['id'] as int) - _firstId))
+              _song((song['id'] as int) - _firstId),
         ],
         'privileges': [
-          {'toast': false},
+          for (final song in jsonDecode(form['c']!) as List)
+            {
+              'id': (song as Map)['id'],
+              'pl': _playable((song['id'] as int) - _firstId),
+              'toast': false,
+            },
         ],
       },
       '/eapi/song/enhance/player/url/v1' => {

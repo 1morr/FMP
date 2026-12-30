@@ -1,0 +1,23 @@
+Load before: 2.03
+Load after: 2.97
+Window 800×600 @1.0x, 480 Hz
+ok   home, playing: CPU: 10.4% (9.7–10.7, n=5), limit 12%
+ok   home, playing: frames per second: 14.0 (13.3–14.0, n=5), limit 30
+ok   player page, playing: CPU: 9.2% (9.0–10.1, n=5), limit 18%
+ok   player page, paused: CPU: 8.7% (8.4–8.9, n=5), limit 12%
+ok   home, paused: CPU: 0.1% (0.0–0.2, n=5), limit 12%
+ok   another app in front: frames per second: 0 (0–0, n=1), limit 0
+ok   3-hour track: frames per second: 1.0 (1.0–1.0, n=1), under 2
+ok   scrolling a queue of 1,200: frames over 16.7 ms: 0 (0–0, n=1), limit 0
+ok   300 songs in a row: memory growth: 2.2 MB (Dart 1.0, malloc 1.1, graphics 0), limit 30 MB; physical memory -3.1 MB, limit 55 MB
+
+# 合併前再量一次：3b5f230f，2026-12-31 04:56
+ok   home, playing: CPU: 9.4% (9.0–10.3, n=5), limit 12%
+ok   home, playing: frames per second: 14.0 (13.3–14.0, n=5), limit 30
+ok   player page, playing: CPU: 10.0% (8.9–11.4, n=5), limit 18%
+ok   player page, paused: CPU: 10.3% (9.6–10.5, n=5), limit 12%
+ok   home, paused: CPU: 0.0% (0.0–0.3, n=5), limit 12%
+ok   another app in front: frames per second: 0 (0–0, n=1), limit 0
+ok   3-hour track: frames per second: 1.0 (1.0–1.0, n=1), under 2
+ok   scrolling a queue of 1,200: frames over 16.7 ms: 0 (0–0, n=1), limit 0
+ok   300 songs in a row: memory growth: 1.4 MB (Dart 0.5, malloc 0.8, graphics 0), limit 30 MB; physical memory -6.5 MB, limit 55 MB

@@ -8,6 +8,7 @@ import 'package:fmp/core/log/log.dart';
 import 'package:fmp/core/redaction/redact.dart';
 import 'package:fmp/core/redaction/redaction_rules.dart';
 import 'package:fmp/domain/audio_stream.dart';
+import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/plugins/plugins.dart';
 
@@ -244,6 +245,21 @@ Future<List<String>> checkContract(
       'urls',
       'partCounts',
     },
+    PluginCapability.recommendedPlaylists => const {
+      'covers',
+      'largeCovers',
+      'playCounts',
+      'trackCounts',
+      'urls',
+    },
+    PluginCapability.readPlaylist => const {
+      'covers',
+      'largeCovers',
+      'urls',
+      'pages',
+      'unavailable',
+      'access',
+    },
   };
   final unknown = [
     for (final key in expect.keys)
@@ -362,7 +378,84 @@ Future<List<String>> checkContract(
         ),
         ...trackExpectationViolations(tracks, expect),
       ];
+    case PluginCapability.recommendedPlaylists:
+      final limit = input['limit'];
+      if (limit is! int || limit < 1) {
+        throw const FormatException(
+          'recommendedPlaylists input needs a positive integer "limit"',
+        );
+      }
+      final playlists = await plugin.recommendedPlaylists(limit: limit);
+      List<String> every(String key, bool Function(RemotePlaylist) has) => [
+        if (expect.containsKey(key))
+          for (final (i, p) in playlists.indexed)
+            if (!has(p))
+              'expected $key on every playlist, playlist $i has none',
+      ];
+      return [
+        if (playlists.isEmpty) 'recommendedPlaylists returned no playlists',
+        ...every('covers', (p) => p.coverUrl != null),
+        ...every('largeCovers', (p) => p.coverLargeUrl != null),
+        ...every('playCounts', (p) => p.playCount != null),
+        ...every('trackCounts', (p) => p.trackCount != null),
+        ...every('urls', (p) => p.url != null),
+      ];
+    case PluginCapability.readPlaylist:
+      final playlistId = input['playlistId'];
+      if (playlistId is! String) {
+        throw const FormatException(
+          'readPlaylist input needs a "playlistId" string',
+        );
+      }
+      return _readPlaylistViolations(
+        plugin,
+        RemotePlaylistRef(pluginId: plugin.manifest.id, playlistId: playlistId),
+        expect,
+      );
   }
+}
+
+/// 插件能力 readPlaylist 的契約：照權杖讀到最後一頁，讀到的加上聽不到的要等於
+/// 標示的首數，少給不能不說。
+Future<List<String>> _readPlaylistViolations(
+  Plugin plugin,
+  RemotePlaylistRef ref,
+  Map<String, Object?> expect,
+) async {
+  final tracks = <Track>[];
+  var unavailable = 0;
+  var pages = 0;
+  int? stated;
+  String? token;
+  do {
+    final page = await plugin.readPlaylist(ref, pageToken: token);
+    if (pages++ == 0) stated = page.playlist!.trackCount;
+    tracks.addAll(page.tracks);
+    unavailable += page.unavailableCount;
+    if (page.nextPageToken != null && page.nextPageToken == token) {
+      return ['page $pages gives its own token again'];
+    }
+    token = page.nextPageToken;
+  } while (token != null);
+  return [
+    ...searchContractViolations(
+      plugin.manifest.id,
+      tracks,
+      capability: 'readPlaylist',
+    ),
+    ...trackExpectationViolations(tracks, expect),
+    if (stated == null)
+      'the playlist does not state its track count'
+    else if (tracks.length + unavailable != stated)
+      'the playlist states $stated tracks, but gave ${tracks.length} and '
+          '$unavailable unavailable',
+    if (expect.containsKey('pages') && pages < 2)
+      'expected more than one page, got $pages',
+    if (expect.containsKey('access') && tracks.every((t) => t.access == null))
+      'expected a track that cannot be heard now, got none',
+    if (expect.containsKey('unavailable') && unavailable == 0)
+      'expected unavailable tracks, got none',
+  ];
 }
 
 /// search 與 charts 共用的曲目期望：每首都有封面、大封面、播放數、網址、分 P 數。
