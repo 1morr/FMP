@@ -1,6 +1,7 @@
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'fakes.dart';
 import 'operations.dart';
 import 'scenario.dart';
 import 'stages.dart';
@@ -40,4 +41,22 @@ void main() {
       w.close();
     });
   });
+
+  // 沒有網路時後端也算「開始播了」，其實還沒出聲。
+  for (final (name, between) in [
+    ('it was dragged to', const <(String, Duration)>[]),
+    ('it was dragged to while it was loading', [('拖到前面', second * 4)]),
+  ]) {
+    test('a parked song that has not sounded yet starts where $name when it is '
+        'played again (ISSUES 70)', () {
+      final found = scenario('暫停', [
+        ('移除目前那首', second),
+        ('拖到後面', second),
+        ('繼續', const Duration(milliseconds: 1500)),
+        ...between,
+        ('點同一首', second * 4),
+      ], offline: true).run();
+      expect(found, isEmpty);
+    });
+  }
 }

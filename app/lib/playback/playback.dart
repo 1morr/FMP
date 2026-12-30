@@ -250,7 +250,7 @@ class Playback extends Notifier<PlaybackState?> {
   bool _pausedBySystem = false;
 
   /// 重啟後還原的那首要從哪裡開始。播它（播放鈕、Toast 的重試、佇列接回
-  /// 它）都從這裡開始，直到真的開始播了（任何一首）才丟掉：第一次播失敗時
+  /// 它）都從這裡開始，直到真的出聲了（任何一首）才丟掉：第一次播失敗、沒有網路時
   /// 再按播放仍從這裡開始。
   ({Object? item, Duration position})? _resumeFrom;
 
@@ -421,7 +421,7 @@ class Playback extends Notifier<PlaybackState?> {
 
   /// 從頭播 [track]：換了要播的那一個（換臨時播放、回到佇列），就算是同一首
   /// 曲目，重啟後還原的位置也不是它的。
-  Future<void> playFromStart(Track track, {Object? item}) {
+  Future<void> playFromStart(Track track, {required Object? item}) {
     _resumeFrom = null;
     return play(track, item: item);
   }
@@ -533,7 +533,6 @@ class Playback extends Notifier<PlaybackState?> {
       if (_wantsToPlay) {
         await _backend.play();
         if (!_isCurrent(generation)) return;
-        _resumeFrom = null;
       } else {
         // 換到預載的那條時播放器會照舊在播。
         _silence();
@@ -773,13 +772,13 @@ class Playback extends Notifier<PlaybackState?> {
     final current = state;
     if (current == null || current.status == PlaybackStatus.failed) return;
     if (position.isNegative) position = Duration.zero;
+    if (_resumeFrom case (:final item, position: _) when item == _item) {
+      _resumeFrom = (item: item, position: position);
+    }
     if (_phase != _Phase.loaded) {
       // 播完之後播放器壞了：和沒壞時一樣，拖回去就接著播。
       if (_finished) return _play(current.track, from: position);
       _startFrom = position;
-      if (_resumeFrom case (:final item, position: _) when item == _item) {
-        _resumeFrom = (item: _item, position: position);
-      }
       return _publish(position: position);
     }
     final generation = _generation;
@@ -867,7 +866,6 @@ class Playback extends Notifier<PlaybackState?> {
       return _onBroken(generation, error, stackTrace, 'Resuming failed');
     }
     if (!_isCurrent(generation)) return;
-    _resumeFrom = null;
     _onBackendState(_backend.state);
   }
 
@@ -1019,6 +1017,7 @@ class Playback extends Notifier<PlaybackState?> {
       duration: backend.duration,
     );
     if (_sounding && !wasSounding) {
+      _resumeFrom = null;
       _stopWaiting();
       _syncPreload();
       if (!_recorded) {
