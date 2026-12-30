@@ -113,14 +113,13 @@ void _remove(World w, String name, int index) {
 }
 
 void _playAt(World w, String name, int index) {
-  // 停著還沒載入的那首，點它從停著的位置開始，看到在哪就算哪。
+  // 停著還沒載入的那首，點它從停著的位置接續；其他的從頭。
   final same = index == w.queue.currentIndex && w.temporary == null;
   w.press(
     name,
     () => w.controller.playAt(index),
     wants: true,
-    place: Duration.zero,
-    anyPlace: same && w.isParked,
+    place: same ? w.parkedAt ?? Duration.zero : Duration.zero,
   );
 }
 
@@ -168,11 +167,7 @@ final presses = [
   Operation('提示上的重試', (w) {
     final failed = w.failure?.state;
     if (failed == null || w.status != PlaybackStatus.failed) return;
-    w.press(
-      '重試',
-      () => w.playback.play(failed.track, from: failed.position),
-      wants: true,
-    );
+    w.press('重試', () => w.playback.retry(failed), wants: true);
   }),
   Operation('拖到後面', (w) => _seek(w, const Duration(minutes: 5)), second: true),
   Operation('拖到前面', (w) => _seek(w, const Duration(minutes: 1)), second: true),

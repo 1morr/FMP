@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""把票 074、075 打回的錯逐個放回 app/lib、跑測試、還原，輸出寫進 put-back.txt。
+"""把票 074、075 打回的錯，與票 084 審查時漏抓的，逐個放回 app/lib、跑測試、還原，輸出寫進 put-back.txt。
 
 在 app/ 裡跑：python3 ../docs/evidence/084/put_back.py [名字…]
 """
@@ -14,12 +14,17 @@ RESOLVER = 'lib/playback/stream_resolver.dart'
 SAVER = 'lib/playback/queue_saver.dart'
 STORE = 'lib/data/queue_store.dart'
 QUEUE = 'lib/domain/queue.dart'
+QUEUE_CONTROLLER = 'lib/playback/queue_controller.dart'
 EXIT = 'lib/app/audio_backend_lifecycle.dart'
 COMBINATIONS = [
     f'test/playback/combinations/{name}_test.dart'
     for name in ['one_step', 'two_steps_0', 'two_steps_1', 'two_steps_2', 'two_steps_3', 'random']
 ]
 PERSISTENCE = ['test/playback/queue_persistence_test.dart']
+EXISTING = [
+    f'test/playback/{name}_test.dart'
+    for name in ['waiting', 'playback', 'queue_controller', 'after_the_end']
+]
 EXIT_TEST = ['test/app/audio_backend_exit_test.dart']
 
 # 名字: (說明, 測試, [(檔, 現在的, 放回去的)])
@@ -62,6 +67,15 @@ BUGS = {
         (SAVER, '(_writing ?? _stored)?.position', '_stored?.position')]),
     '074-7': ('存檔失敗的同時暫停，那次的進度不補存', COMBINATIONS, [
         (SAVER, 'if (!identical(_wanted, next)) _schedule();', '')]),
+    'review-1': ('進入等網路時沒停掉前一首的聲音', COMBINATIONS, [
+        (PLAYBACK, '    _nextHanded = false;\n    _silence();\n    state = PlaybackState(',
+         '    _nextHanded = false;\n    state = PlaybackState(')]),
+    'review-2': ('換歌途中的暫停沒傳到播放器', COMBINATIONS, [
+        (PLAYBACK, '        // 換到預載的那條時播放器會照舊在播。\n        _silence();\n', ''),
+        (PLAYBACK, '      _publish();\n    }\n    await _backendOrNull?.pause();',
+         '      _publish();\n    }\n    _silence();')]),
+    'review-3': ('重開後點同一首從頭播，沒有接續', COMBINATIONS, [
+        (QUEUE_CONTROLLER, '    return interrupted\n', '    return interrupted || true\n')]),
     'other-1': ('清讀不懂的試聽資料失敗，整個佇列被清空', PERSISTENCE, [
         (STORE, '      temporary = null;\n      stale = true;',
          '      temporary = null;\n      stale = true;\n      await _clearTemporary();')]),
@@ -75,6 +89,22 @@ BUGS = {
         (EXIT, '      ?ref.read(queueSaverProvider)?.idle,\n', '')]),
     'other-5': ('釋放播放器丟錯就直接結束，不等存檔', EXIT_TEST, [
         (EXIT, '    } catch (error) {\n', '    } catch (error) {\n      return AppExitResponse.exit;\n')]),
+    # 組合測試沒有守的，證明由既有的測試守著。
+    'guard-1': ('等網路滿 10 分鐘不停', EXISTING, [
+        (PLAYBACK, 'now().difference(_waitingSince!).abs() >= wait.giveUpAfter;', 'false;')]),
+    'guard-2': ('背景時間用完不停', EXISTING, [
+        (PLAYBACK, 'if (_waitingSince == null || !_wantsToPlay) return;', 'if (true) return;')]),
+    'guard-3': ('播好 30 秒之後再壞，不再重開', EXISTING, [
+        (PLAYBACK, 'backend.position - _startFrom >= _healthyAfter', 'false')]),
+    'guard-4': ('斷網時問不到下一首，回來後不再準備', EXISTING, [
+        (PLAYBACK, 'error is! NetworkError || await _networkUp(track)', 'true')]),
+    'guard-5': ('下一首多跳一首', EXISTING, [
+        (QUEUE, 'if (index < entries.length - 1) return jumpTo(index + 1);',
+         'if (index < entries.length - 1) {\n'
+         '      return jumpTo(index + 2 < entries.length ? index + 2 : index + 1);\n'
+         '    }')]),
+    'guard-6': ('播完停著時照樣排下一首', EXISTING, [
+        (PLAYBACK, 'if (!_sounded || _finished || _phase', 'if (!_sounded || _phase')]),
 }
 
 
@@ -98,7 +128,7 @@ def run(name):
     noise = re.compile(r'loading|^ *package:|WARNING \(drift\)|^Try to follow|^Here is the stack|^#\d|^<asynchronous|^This warning|^Failing tests|^  <repo>|scenario\.dart \d|^\d\d:\d\d \+\d+( -\d+)?: (?!.*\[E\])')
     kept = [line for line in lines if line and not noise.search(line)]
     verdict = {0: '沒有變紅', 1: '變紅'}.get(done.returncode, f'退出碼 {done.returncode}')
-    if any('Failed to load' in line or 'Error:' in line and '.dart:' in line for line in lines):
+    if any('Failed to load' in line or 'Compilation failed' in line for line in lines):
         verdict = '編譯不過，不算'
     return f'=== {name} {why}：{verdict}\n' + '\n'.join(kept[:60]) + '\n'
 

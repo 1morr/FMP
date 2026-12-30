@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/core/redaction/redaction_rules.dart';
+import 'package:fmp/data/play_history_store.dart';
 import 'package:fmp/data/queue_store.dart';
 import 'package:fmp/domain/audio_stream.dart';
 import 'package:fmp/domain/queue.dart';
@@ -207,9 +208,8 @@ class _Item {
 }
 
 /// 照 [AudioBackend] 的約定、會跟著假時鐘往前播的播放器。和 `RelayedBackend`
-/// 一樣：斷網後手上的先播完才報沒有網路；被取代的載入直接回來；播完仍算在播，
-/// 這時再排一首會自己接著出聲（mpv 與 AVQueuePlayer，ISSUES 25）；準備好的下一首
-/// 自己接上，先報播完。
+/// 一樣：斷網後手上的先播完才報沒有網路；被取代的載入直接回來；播完就不收
+/// 下一首；準備好的下一首自己接上，先報播完。
 class FakePlayer implements AudioBackend {
   FakePlayer(
     this.outside, {
@@ -495,13 +495,12 @@ class FakePlayer implements AudioBackend {
     final onTopOf = _item;
     if (stream == null || onTopOf == null) return;
     if (state.status == AudioBackendStatus.loading ||
-        state.status == AudioBackendStatus.failed) {
+        state.status == AudioBackendStatus.failed ||
+        // 播完就不收：收了會自己接著播（ISSUES 25）。
+        state.status == AudioBackendStatus.completed) {
       return;
     }
     _next = _Item(stream, renew);
-    if (state.status == AudioBackendStatus.completed && state.playing) {
-      _moveOn();
-    }
   }
 
   @override
@@ -662,6 +661,21 @@ class FakeStore implements QueueStore {
             ),
     );
   }
+
+  @override
+  Future<void> clear() async {}
+}
+
+class FakeHistoryStore implements PlayHistoryStore {
+  @override
+  int get keep => 10000;
+
+  @override
+  Future<List<Track>> recent(int limit) async => const [];
+
+  @override
+  Future<void> record(Track track, DateTime at) =>
+      Future.delayed(const Duration(milliseconds: 20));
 
   @override
   Future<void> clear() async {}

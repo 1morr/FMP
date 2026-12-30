@@ -5,6 +5,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
+import 'package:fmp/data/play_history_store.dart';
 import 'package:fmp/data/queue_store.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/temporary_play.dart';
@@ -88,8 +89,8 @@ class World {
   /// 想出聲：使用者最後按的是播放，之後也沒有正當理由停下。
   bool wants = false;
 
-  /// 該在的位置；null 是剛做的操作從哪裡開始都對，看到了再記。
-  Duration? _place = Duration.zero;
+  /// 該在的位置。
+  Duration _place = Duration.zero;
 
   Playing? _playing;
 
@@ -114,9 +115,19 @@ class World {
   TrackRef? _stoppedByBlock;
   final _running = <String>[];
 
-  /// 還沒跳完的拖動，與裡面有沒有「拖走又拖回同一個位置」。
+  /// 還沒跳完的拖動。載入途中拖的馬上就回來，其實要等載入完才跳，另外記。
   final _seeking = <Duration>[];
-  bool _draggedBack = false;
+  final _seekingAfterLoad = <Duration>[];
+
+  /// 還沒跳完時拖走又拖回同一個位置：畫面會閃到這些位置（[draggedBack]）。
+  final _draggedBack = <Duration>{};
+
+  bool _flashesTo(Duration position) => _draggedBack.any(
+    (to) => (to - position).abs() < const Duration(milliseconds: 1500),
+  );
+
+  static bool _loads(PlaybackStatus? status) =>
+      status == PlaybackStatus.resolving || status == PlaybackStatus.loading;
 
   /// 存檔看得到的播放狀態變過幾次，與開始寫最近一筆時的樣子。
   int _changes = 0;
@@ -161,6 +172,7 @@ class World {
         playbackClockProvider.overrideWithValue(_now),
         savedQueueProvider.overrideWithValue(saved),
         queueStoreProvider.overrideWithValue(store),
+        playHistoryStoreProvider.overrideWithValue(FakeHistoryStore()),
         queueRandomProvider.overrideWithValue(Random(7)),
       ],
       retry: (_, _) => null,
@@ -173,13 +185,21 @@ class World {
   }
 
   void violate(Rule rule, String expected, String actual, {int? issue}) {
-    issue ??= _pressedWhileSwitching
+    issue ??= _soundLeftBehind
         ? leftWhileSwitching
         : _brokeAfterEnd
         ? endedThenBroke
         : null;
     violations.add(Violation(rule, expected, actual, issue: issue));
   }
+
+  /// 換歌途中又換走，前一次播的還在響（[leftWhileSwitching]）：出聲的不是畫面上的
+  /// 那條串流（同一首歌再播一次也是另一條），而且還沒進入「等網路」。進了還響，或
+  /// 響的就是畫面那條，是別的錯。
+  bool get _soundLeftBehind =>
+      _pressedWhileSwitching &&
+      !identical(player.state.stream, state?.stream) &&
+      status != PlaybackStatus.waitingForNetwork;
 
   Playing? _current() {
     if (temporary case final t?) {
@@ -211,6 +231,7 @@ class World {
     _mayMoveOn = 0;
     _mayStartOver = false;
     _place = Duration.zero;
+    if (before?.group != null) _parked = null;
     // 試聽完回到播過的那首時停著（決定 0151）。
     if (_stopEntry != null && now?.group == null && now?.at == _stopEntry) {
       wants = false;
@@ -259,31 +280,29 @@ class World {
     final playing = _playing;
     if (playing == null || s.track != playing.track) return;
     final place = _place;
-    if (place != null) {
-      final off = s.position - place;
-      if (off.abs() > const Duration(milliseconds: 1500)) {
-        if (_mayStartOver && s.position < second * 2) {
-          _mayStartOver = false;
-        } else if (_parked case (playing: final parked, :final position)
-            when _same(parked, playing) && s.position == position) {
-          // 還沒播過就接回停著的那首。
-        } else {
-          violate(
-            Rule.samePosition,
-            '${s.track.title} 在 ${_time(place)}',
-            '變成 ${_time(s.position)}（${s.status.name}）',
-            issue: switch (_parked) {
-              (playing: final parked, :final position)
-                  when parked.track == playing.track &&
-                      // 試聽的和佇列的是同一首時分得清（票 074 修過），不算這一條。
-                      playing.group == null &&
-                      !_leftTemporary &&
-                      position == s.position =>
-                placeOfAnotherEntry,
-              _ => _draggedBack ? draggedBack : null,
-            },
-          );
-        }
+    final off = s.position - place;
+    if (off.abs() > const Duration(milliseconds: 1500)) {
+      if (_mayStartOver && s.position < second * 2) {
+        _mayStartOver = false;
+      } else if (_parked case (playing: final parked, :final position)
+          when _same(parked, playing) && s.position == position) {
+        // 還沒播過就接回停著的那首。
+      } else {
+        violate(
+          Rule.samePosition,
+          '${s.track.title} 在 ${_time(place)}',
+          '變成 ${_time(s.position)}（${s.status.name}）',
+          issue: switch (_parked) {
+            (playing: final parked, :final position)
+                when parked.track == playing.track &&
+                    // 試聽的和佇列的是同一首時分得清（票 074 修過），不算這一條。
+                    playing.group == null &&
+                    !_leftTemporary &&
+                    position == s.position =>
+              placeOfAnotherEntry,
+            _ => _flashesTo(s.position) ? draggedBack : null,
+          },
+        );
       }
     }
     _place = s.position;
@@ -356,7 +375,6 @@ class World {
     Future<void>? Function() press, {
     bool? wants,
     Duration? place,
-    bool anyPlace = false,
     Duration? seekTo,
   }) {
     _pressedWhileSwitching |= player.switching;
@@ -368,10 +386,10 @@ class World {
       _outOfBackgroundTime = false;
     }
     if (place != null) _place = place;
-    if (anyPlace) _place = null;
     // 按播放才再試；別的操作沒有讓它再播，就照舊不能問。
     if (wants ?? false) _stoppedByBlock = null;
     final before = _playing;
+    final loading = _loads(status);
     _pressing = true;
     final done = press();
     _pressing = false;
@@ -380,6 +398,12 @@ class World {
       _mayStartOver = false;
     }
     _stopEntry = temporary?.stopEntryId;
+    // 開始試聽、從試聽回來都是從頭播，停著的位置作廢。
+    if (wants == true &&
+        place == Duration.zero &&
+        (before?.group != null || _playing?.group != null)) {
+      _parked = null;
+    }
     if (wants == false && place != null) {
       _parked = switch (_playing) {
         final playing? => (playing: playing, position: place),
@@ -389,9 +413,16 @@ class World {
     if (done == null) return;
     if (seekTo != null) {
       // 還沒跳完的裡面已經有同一個位置，中間又拖過別處。
-      _draggedBack |= _seeking.contains(seekTo) && _seeking.last != seekTo;
-      _seeking.add(seekTo);
-      unawaited(done.whenComplete(() => _seeking.remove(seekTo)));
+      final pending = [..._seekingAfterLoad, ..._seeking];
+      if (pending.contains(seekTo) && pending.last != seekTo) {
+        _draggedBack.addAll(pending.skip(pending.indexOf(seekTo)));
+      }
+      if (loading) {
+        _seekingAfterLoad.add(seekTo);
+      } else {
+        _seeking.add(seekTo);
+        unawaited(done.whenComplete(() => _seeking.remove(seekTo)));
+      }
     }
     final running = '$name（第 ${elapsed.inMilliseconds} 毫秒）';
     _running.add(running);
@@ -469,7 +500,10 @@ class World {
   }
 
   void _audit() {
-    if (_seeking.isEmpty) _draggedBack = false;
+    if (_seeking.isEmpty && !_loads(status)) {
+      _seekingAfterLoad.clear();
+      _draggedBack.clear();
+    }
     final s = state;
     if (s == null) return;
     if (wants && s.status == PlaybackStatus.completed) wants = false;
@@ -499,6 +533,14 @@ class World {
         '是 ${player.playingRef?.trackId}',
       );
     });
+    final waiting = s.status == PlaybackStatus.waitingForNetwork;
+    _lasting('waiting', waiting && player.audible, () {
+      violate(
+        Rule.quiet,
+        '在等網路，沒有聲音',
+        '${player.playingRef?.trackId} 還在出聲（畫面：${s.track.title}）',
+      );
+    });
     final says = s.status == PlaybackStatus.playing;
     _lasting('honest', says != player.audible, () {
       violate(
@@ -509,8 +551,11 @@ class World {
     });
   }
 
-  /// 目前這首停著、還沒載入。
-  bool get isParked => _parked != null;
+  /// 目前這首停著、還沒載入時，停在哪裡；不是就是 null。
+  Duration? get parkedAt => switch (_parked) {
+    (:final playing, :final position) when _same(playing, _playing) => position,
+    _ => null,
+  };
 
   /// 停著的那首還沒播就拖了：之後接回它就從拖到的地方。
   void parkedMovesTo(Duration position) {
@@ -700,7 +745,8 @@ class World {
     // 關掉時做到一半的不用做完。
     _running.clear();
     _seeking.clear();
-    _draggedBack = false;
+    _seekingAfterLoad.clear();
+    _draggedBack.clear();
     _odd.clear();
     _brokeAfterEnd = _pressedWhileSwitching = false;
     _leftTemporary = _leftSameSong = false;
@@ -713,7 +759,7 @@ class World {
     _mayMoveOn = 0;
     _mayStartOver = false;
     _place = saved?.position ?? Duration.zero;
-    _known = _place!;
+    _known = _place;
     _open(saved);
     _parked = switch (_playing) {
       final playing? => (playing: playing, position: saved!.position),
