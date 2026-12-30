@@ -81,15 +81,18 @@ class OldBranchLock {
     final handle = _handle;
     if (handle == null) return;
     _handle = null;
-    // 別的新程式可能在這之後寫過，只刪自己的。
-    if (_lock.readHolder()?.pid == pid) {
-      try {
-        _lock.holderFile.deleteSync();
-      } on FileSystemException {
-        // 讀完之後別人改寫又刪掉了。
+    try {
+      // 別的新程式可能在這之後寫過，只刪自己的；讀完之後也可能被別人改寫又刪掉。
+      if (_lock.readHolder()?.pid == pid) {
+        try {
+          _lock.holderFile.deleteSync();
+        } on PathNotFoundException {
+          // 已經不在了。
+        }
       }
+      await handle.unlock();
+    } finally {
+      await handle.close();
     }
-    await handle.unlock();
-    await handle.close();
   }
 }

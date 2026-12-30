@@ -109,36 +109,40 @@ class DeviceLock {
     }
   }
 
-  /// 取得鎖；別人持有時先在 [out] 印出持有者，再等到它放掉。
+  /// 取得鎖；別人持有時先在 [out] 印出持有者，再等到它放掉。失敗時丟例外，鎖
+  /// 已經放掉。
   Future<void> acquire(StringSink out) async {
     if (_handle != null) return;
     final handle = await file.open(mode: FileMode.append);
-    final bool free;
     try {
-      free = await tryLock(handle);
+      if (!await tryLock(handle)) {
+        out.writeln(
+          'Waiting for the shared-device lock ${file.path}, '
+          'held by ${describeHolder()}',
+        );
+        await handle.lock(FileLock.blockingExclusive);
+      }
+      writeHolder();
+      out.writeln('Holding the shared-device lock ${file.path}');
     } on Object {
+      // 關掉就放鎖（fcntl）。沒寫完的 `.holder` 留著無妨：鎖沒人占就不算持有。
       await handle.close();
       rethrow;
     }
-    if (!free) {
-      out.writeln(
-        'Waiting for the shared-device lock ${file.path}, '
-        'held by ${describeHolder()}',
-      );
-      await handle.lock(FileLock.blockingExclusive);
-    }
     _handle = handle;
-    writeHolder();
-    out.writeln('Holding the shared-device lock ${file.path}');
   }
 
+  /// 放鎖。刪不掉 `.holder` 時照樣放，再把錯誤丟出來。
   Future<void> release() async {
     final handle = _handle;
     if (handle == null) return;
     _handle = null;
-    if (holderFile.existsSync()) holderFile.deleteSync();
-    await handle.unlock();
-    await handle.close();
+    try {
+      if (holderFile.existsSync()) holderFile.deleteSync();
+      await handle.unlock();
+    } finally {
+      await handle.close();
+    }
   }
 
   /// 不等待地上鎖：拿到回 true，別人持有回 false，其他錯誤照常拋出。

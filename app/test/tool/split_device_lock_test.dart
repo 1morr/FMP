@@ -205,6 +205,23 @@ void main() {
         expect(child.output, isNot(contains('ran\n')));
       }
     }, timeout: limit);
+
+    test('winpc comes last: holding it and asking for a Mac device is refused '
+        'too', () async {
+      await hold(a, ['--winpc']);
+      final child = await echo(a, ['--macos']);
+      expect(
+        await child.exitCode.timeout(const Duration(seconds: 15)),
+        isNot(0),
+      );
+      expect(child.output, contains('--macos --winpc'));
+      expect(child.output, isNot(contains('ran\n')));
+    }, timeout: limit);
+
+    test('a Mac device held, winpc is added to it', () async {
+      await hold(a, ['--macos']);
+      await runsAtOnce(await echo(a, ['--winpc']));
+    }, timeout: limit);
   });
 
   group('a branch from before the split', () {

@@ -35,9 +35,6 @@ class SharedDevices {
   final Map<SharedDevice, DeviceLock> _locks;
   final OldBranchLock _oldBranch;
 
-  /// 這個行程拿到、還沒放的，照拿的順序。
-  final _taken = <DeviceLock>[];
-
   /// 這個行程正持有 [device]。
   bool holds(SharedDevice device) => _locks[device]!.isHeld;
 
@@ -46,14 +43,15 @@ class SharedDevices {
   /// [devices] 每一台都已在這個 worktree 手上。
   Future<bool> heldByThisWorktree() async => (await _missing()).missing.isEmpty;
 
-  /// [devices] 裡這個 worktree 還沒拿的，和它已經拿著的 Mac 裝置。
+  /// [devices] 裡這個 worktree 還沒拿的，和它已經拿著的全部（只要 `winpc` 時不看
+  /// 別台：它排最後，不會有順序問題）。
   ///
-  /// 舊分支占著時一台都不算拿著：這個 worktree 的另一個行程拿了裝置鎖，卻還在等
+  /// 舊分支占著時 Mac 的一台都不算拿著：這個 worktree 的另一個行程拿了裝置鎖，卻還在等
   /// 舊分支，裝置還不能用。
   Future<({Set<SharedDevice> missing, Set<SharedDevice> held})>
   _missing() async {
     final held = <SharedDevice>{
-      for (final device in {...devices, if (_wantsMac) ...SharedDevice.mac})
+      for (final device in _wantsMac ? SharedDevice.values : devices)
         if (await _locks[device]!.heldByThisWorktree()) device,
     };
     if (held.any(SharedDevice.mac.contains) && await _oldBranch.blocked) {
@@ -65,17 +63,16 @@ class SharedDevices {
   /// 拿 [devices] 裡這個 worktree 還沒拿的；都有了就什麼都不做。別的 worktree
   /// 持有時在 [out] 印出持有者並等待。
   ///
-  /// 這個 worktree 已拿著後面的、還缺前面的 Mac 裝置時丟 [StateError]：等下去
-  /// 可能和另一個 worktree 互等。
+  /// 這個 worktree 已拿著後面的（含 `winpc`）、還缺前面的時丟 [StateError]：等
+  /// 下去可能和另一個 worktree 互等。
   Future<void> acquireMissing(StringSink out) async {
     final (:missing, :held) = await _missing();
-    final heldMac = held.intersection(SharedDevice.mac);
-    for (final device in missing.intersection(SharedDevice.mac)) {
-      if (heldMac.any((h) => h.index > device.index)) {
+    for (final device in missing) {
+      if (held.any((h) => h.index > device.index)) {
         throw StateError(
-          'This worktree already holds ${_names(heldMac)} and now asks for '
+          'This worktree already holds ${_names(held)} and now asks for '
           '${device.name}, which has to be taken first. Take them together in '
-          'the outer command: ${_names({...heldMac, ...devices})}.',
+          'the outer command: ${_names({...held, ...devices})}.',
         );
       }
     }
@@ -92,25 +89,38 @@ class SharedDevices {
         if (device == SharedDevice.winpc && mac.isNotEmpty) {
           await _oldBranch.acquire(out);
         }
-        if (!wanted.contains(device)) continue;
-        final lock = _locks[device]!;
-        await lock.acquire(out);
-        _taken.add(lock);
+        if (wanted.contains(device)) await _locks[device]!.acquire(out);
       }
     } on Object {
-      await release();
+      try {
+        await release();
+      } on Object {
+        // 鎖都放了；丟出去的是拿不到的原因。
+      }
       rethrow;
     }
   }
 
+  /// 放掉這個行程拿著的每一把。某一把出錯時其他的照樣放，最後丟第一個錯誤。
   Future<void> release() async {
-    await _locks[SharedDevice.winpc]!.release();
-    // 先放共享鎖，等著的舊分支才輪得到，不會被下一個要同一台裝置的搶先。
-    await _oldBranch.release();
-    for (final lock in _taken.reversed) {
-      await lock.release();
+    (Object, StackTrace)? failure;
+    for (final release in [
+      _locks[SharedDevice.winpc]!.release,
+      // 先放共享鎖，等著的舊分支才輪得到，不會被下一個要同一台裝置的搶先。
+      _oldBranch.release,
+      _locks[SharedDevice.android]!.release,
+      _locks[SharedDevice.ios]!.release,
+      _locks[SharedDevice.macos]!.release,
+    ]) {
+      try {
+        await release();
+      } on Object catch (error, stack) {
+        failure ??= (error, stack);
+      }
     }
-    _taken.clear();
+    if (failure case (final error, final stack)?) {
+      Error.throwWithStackTrace(error, stack);
+    }
   }
 
   static String _names(Set<SharedDevice> devices) => [
