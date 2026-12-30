@@ -34,11 +34,9 @@ void main() {
   // 紅了要重跑，把 seed 的範圍改成那一個。
   test('twelve random operations, with whole lists being read', () {
     const runs = 1500;
-    final (:count, hits: _) = runAll(
-      [for (var seed = 0; seed < runs; seed++) randomly(seed)],
-      owns: (shortest) =>
-          shortest.steps.any((s) => listOperations.contains(s.operation)),
-    );
+    final (:count, hits: _) = runAll([
+      for (var seed = 0; seed < runs; seed++) randomly(seed),
+    ]);
     // ignore: avoid_print
     print('隨機，含整份播：$count 條');
   }, timeout: const Timeout(Duration(minutes: 5)));

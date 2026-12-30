@@ -54,13 +54,6 @@ class Violation {
       '  實際：$actual';
 }
 
-/// 這張票找到、編號是 docs/ISSUES.md 的。
-const endedThenBroke = 59;
-const leftWhileSwitching = 60;
-const placeOfAnotherEntry = 61;
-const draggedBack = 62;
-const placeOfSameSong = 63;
-
 /// 正在播的是哪一個：試聽的那組與第幾個，否則佇列的那一格。同一首歌排兩次算
 /// 兩個。
 typedef Playing = ({List<Track>? group, int? at, Track track});
@@ -115,30 +108,10 @@ class World {
   TrackRef? _stoppedByBlock;
   final _running = <String>[];
 
-  /// 還沒跳完的拖動。載入途中拖的馬上就回來，其實要等載入完才跳，另外記。
-  final _seeking = <Duration>[];
-  final _seekingAfterLoad = <Duration>[];
-
-  /// 還沒跳完時拖走又拖回同一個位置：畫面會閃到這些位置（[draggedBack]）。
-  final _draggedBack = <Duration>{};
-
-  bool _flashesTo(Duration position) => _draggedBack.any(
-    (to) => (to - position).abs() < const Duration(milliseconds: 1500),
-  );
-
-  static bool _loads(PlaybackStatus? status) =>
-      status == PlaybackStatus.resolving || status == PlaybackStatus.loading;
-
   /// 存檔看得到的播放狀態變過幾次，與開始寫最近一筆時的樣子。
   int _changes = 0;
   int? _changesAtWrite;
   String? _liveAtWrite;
-
-  /// 播完之後播放器才出錯。
-  bool _brokeAfterEnd = false;
-
-  /// 換到準備好的那首、還沒換完時，又按了別的。
-  bool _pressedWhileSwitching = false;
 
   Duration get elapsed => async.elapsed;
   DateTime _now() => DateTime.utc(2027, 1, 15, 8).add(async.elapsed);
@@ -186,21 +159,8 @@ class World {
   }
 
   void violate(Rule rule, String expected, String actual, {int? issue}) {
-    issue ??= _soundLeftBehind
-        ? leftWhileSwitching
-        : _brokeAfterEnd
-        ? endedThenBroke
-        : null;
     violations.add(Violation(rule, expected, actual, issue: issue));
   }
-
-  /// 換歌途中又換走，前一次播的還在響（[leftWhileSwitching]）：出聲的不是畫面上的
-  /// 那條串流（同一首歌再播一次也是另一條），而且還沒進入「等網路」。進了還響，或
-  /// 響的就是畫面那條，是別的錯。
-  bool get _soundLeftBehind =>
-      _pressedWhileSwitching &&
-      !identical(player.state.stream, state?.stream) &&
-      status != PlaybackStatus.waitingForNetwork;
 
   Playing? _current() {
     if (temporary case final t?) {
@@ -223,8 +183,6 @@ class World {
     if (_same(before, now)) return;
     _playing = now;
     _known = Duration.zero;
-    _leftTemporary = before?.group != null && now != null && now.group == null;
-    _leftSameSong = _leftTemporary && before!.track == now!.track;
     if (_pressing) return;
     if (_mayMoveOn == 0) {
       violate(Rule.sameTrack, '還是 ${_name(before)}', '自己換到 ${_name(now)}');
@@ -242,10 +200,6 @@ class World {
   }
 
   int? _stopEntry;
-
-  /// 目前這首是試聽完回來的；與試聽的就是同一首。
-  bool _leftTemporary = false;
-  bool _leftSameSong = false;
 
   static String _name(Playing? p) => p == null ? '沒有歌' : p.track.title;
 
@@ -274,10 +228,7 @@ class World {
     if (s.status == PlaybackStatus.waitingForNetwork) {
       _waitingSince ??= elapsed;
     }
-    if (s.status == PlaybackStatus.playing) {
-      _parked = null;
-      _pressedWhileSwitching = player.switching;
-    }
+    if (s.status == PlaybackStatus.playing) _parked = null;
     final playing = _playing;
     if (playing == null || s.track != playing.track) return;
     final place = _place;
@@ -293,16 +244,6 @@ class World {
           Rule.samePosition,
           '${s.track.title} 在 ${_time(place)}',
           '變成 ${_time(s.position)}（${s.status.name}）',
-          issue: switch (_parked) {
-            (playing: final parked, :final position)
-                when parked.track == playing.track &&
-                    // 試聽的和佇列的是同一首時分得清（票 074 修過），不算這一條。
-                    playing.group == null &&
-                    !_leftTemporary &&
-                    position == s.position =>
-              placeOfAnotherEntry,
-            _ => _flashesTo(s.position) ? draggedBack : null,
-          },
         );
       }
     }
@@ -376,11 +317,8 @@ class World {
     Future<void>? Function() press, {
     bool? wants,
     Duration? place,
-    Duration? seekTo,
   }) {
-    _pressedWhileSwitching |= player.switching;
     if (wants != null) {
-      _brokeAfterEnd = false;
       this.wants = wants;
       _systemPaused = false;
       _waitingSince = null;
@@ -390,7 +328,6 @@ class World {
     // 按播放才再試；別的操作沒有讓它再播，就照舊不能問。
     if (wants ?? false) _stoppedByBlock = null;
     final before = _playing;
-    final loading = _loads(status);
     _pressing = true;
     final done = press();
     _pressing = false;
@@ -408,23 +345,10 @@ class World {
     if (wants == false && place != null) {
       _parked = switch (_playing) {
         final playing? => (playing: playing, position: place),
-        null => _parked, // 清空了：之後再加回同一首，看得出是不是接到它。
+        null => null,
       };
     }
     if (done == null) return;
-    if (seekTo != null) {
-      // 還沒跳完的裡面已經有同一個位置，中間又拖過別處。
-      final pending = [..._seekingAfterLoad, ..._seeking];
-      if (pending.contains(seekTo) && pending.last != seekTo) {
-        _draggedBack.addAll(pending.skip(pending.indexOf(seekTo)));
-      }
-      if (loading) {
-        _seekingAfterLoad.add(seekTo);
-      } else {
-        _seeking.add(seekTo);
-        unawaited(done.whenComplete(() => _seeking.remove(seekTo)));
-      }
-    }
     final running = '$name（第 ${elapsed.inMilliseconds} 毫秒）';
     _running.add(running);
     unawaited(done.whenComplete(() => _running.remove(running)));
@@ -466,7 +390,6 @@ class World {
   void playerBreaks() {
     final ref = player.playingRef;
     if (ref == null || player.state.status == AudioBackendStatus.failed) return;
-    _brokeAfterEnd |= status == PlaybackStatus.completed;
     _playerErrors.update(ref, (n) => n + 1, ifAbsent: () => 1);
     player.fail(const AudioBackendError(ParseFailure(), 'the player broke'));
   }
@@ -501,10 +424,6 @@ class World {
   }
 
   void _audit() {
-    if (_seeking.isEmpty && !_loads(status)) {
-      _seekingAfterLoad.clear();
-      _draggedBack.clear();
-    }
     final s = state;
     if (s == null) return;
     if (wants && s.status == PlaybackStatus.completed) wants = false;
@@ -560,10 +479,10 @@ class World {
 
   /// 停著的那首還沒播就拖了：之後接回它就從拖到的地方。
   void parkedMovesTo(Duration position) {
-    final parked = _parked;
-    // App 只看是不是同一首歌（[placeOfAnotherEntry]），這裡跟著它才認得出來。
-    if (parked == null || parked.playing.track != _playing?.track) return;
-    _parked = (playing: parked.playing, position: position);
+    if (_parked case (:final playing, position: _)
+        when _same(playing, _playing)) {
+      _parked = (playing: playing, position: position);
+    }
   }
 
   /// 試聽打斷的那一格（[QueueEntry.id]）；在試聽裡又換一首時還是原本那格。
@@ -731,9 +650,6 @@ class World {
             Rule.saved,
             '存下 ${_name(_playing)} 的 ${_time(at)}（${s.status.name}）',
             '存的是 ${_time(saved.position)}',
-            issue: _leftSameSong && !_positionKnown(s.status)
-                ? placeOfSameSong
-                : null,
           );
         }
       }
@@ -745,12 +661,7 @@ class World {
     async.flushMicrotasks();
     // 關掉時做到一半的不用做完。
     _running.clear();
-    _seeking.clear();
-    _seekingAfterLoad.clear();
-    _draggedBack.clear();
     _odd.clear();
-    _brokeAfterEnd = _pressedWhileSwitching = false;
-    _leftTemporary = _leftSameSong = false;
     wants = false;
     _systemPaused = false;
     _waitingSince = null;

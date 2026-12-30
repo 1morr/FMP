@@ -15,11 +15,6 @@ const knownIssues = {
   48: {Rule.prepared},
   49: {Rule.finishes},
   56: {Rule.prepared},
-  endedThenBroke: {Rule.quiet},
-  leftWhileSwitching: {Rule.quiet, Rule.honest},
-  placeOfAnotherEntry: {Rule.samePosition},
-  draggedBack: {Rule.samePosition},
-  placeOfSameSong: {Rule.saved},
 };
 
 /// 做一步，再等 `wait`。
@@ -106,13 +101,11 @@ const waits = [
   Duration(seconds: 4),
 ];
 
-/// 跑 [scenarios]，紅的時候每條規則只印最短的一種，另外說有幾種。[owns] 給了時，
-/// 縮到最短之後它說不是的只印出來、不算紅：不含那些操作就會發生的錯，由別批負責。
+/// 跑 [scenarios]，紅的時候每條規則只印最短的一種，另外說有幾種。
 ({int count, Set<int> hits}) runAll(
   Iterable<Scenario> scenarios, {
   bool supersededLoadsHang = false,
   String Function(Scenario)? replay,
-  bool Function(Scenario shortest)? owns,
 }) {
   final hits = <int>{};
   final red = <Rule, List<(Scenario, Violation)>>{};
@@ -124,16 +117,6 @@ const waits = [
       hits: hits,
     );
     if (found.isEmpty) continue;
-    if (owns != null) {
-      final shortest = scenario.shrink(
-        supersededLoadsHang: supersededLoadsHang,
-      );
-      if (!owns(shortest)) {
-        // ignore: avoid_print -- 別的操作自己就會紅的，留下重現。
-        print('不是這一批的錯：$shortest\n${found.first}');
-        continue;
-      }
-    }
     red.putIfAbsent(found.first.rule, () => []).add((scenario, found.first));
   }
   if (red.isNotEmpty) {
