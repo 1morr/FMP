@@ -1,0 +1,30 @@
+# macOS，假音源
+[charts] bilibili/music: 100 songs, 100 playable, 0 without a cover
+[charts] netease/hot: 100 songs, 87 playable, 0 without a cover
+[charts] youtube/videos: 20 songs, 20 playable, 0 without a cover
+[charts] bilibili/weekly-hot: 20 songs, 20 playable, 0 without a cover
+[charts] netease/rising: 100 songs, 87 playable, 0 without a cover
+[charts] netease/new: 100 songs, 87 playable, 0 without a cover
+[charts] today: 100 queued from 3 sources
+00:41 +1: All tests passed!
+# macOS，重開 App
+[charts] 6 saved charts, (100, 100, 20, 20, 100, 100) songs, fetched 28s ago
+00:06 +1: All tests passed!
+# iPhone 模擬器，假音源
+[charts] bilibili/music: 100 songs, 100 playable, 0 without a cover
+[charts] netease/hot: 100 songs, 87 playable, 0 without a cover
+[charts] youtube/videos: 20 songs, 20 playable, 0 without a cover
+[charts] bilibili/weekly-hot: 20 songs, 20 playable, 0 without a cover
+[charts] netease/rising: 100 songs, 87 playable, 0 without a cover
+[charts] netease/new: 100 songs, 87 playable, 0 without a cover
+[charts] today: 100 queued from 3 sources
+00:46 +1: All tests passed!
+# macOS，真的音源，匿名，2026-12-31
+[charts] bilibili/music: 100 songs, 100 playable, 0 without a cover
+[charts] netease/hot: 100 songs, 19 playable, 0 without a cover
+[charts] youtube/videos: 100 songs, 100 playable, 0 without a cover
+[charts] bilibili/weekly-hot: 20 songs, 20 playable, 0 without a cover
+[charts] netease/rising: 100 songs, 10 playable, 0 without a cover
+[charts] netease/new: 100 songs, 20 playable, 0 without a cover
+[charts] today: 100 queued from 3 sources
+00:45 +1: All tests passed!

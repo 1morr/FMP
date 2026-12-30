@@ -1,0 +1,49 @@
+# 票 086 的證據
+
+程式碼驗在 `b0a16808`；之後併進 main 的 087，`app/` 沒有再變。合併時要改的文件在 [merge-notes.md](merge-notes.md)。
+
+`app-*.jpg`、`phone.jpg` 是真的 App（假音源，封面是色塊）；其他的圖由 `home_shots.dart` 畫出來，不開 App，字型與玻璃不是真的，只看版面。改之前的首頁是 [080 的 fake-home](../080/fake-home-1280x800.jpg) 那幾張。真的音源的截圖有真封面，不放。
+
+| 驗收例子 | 怎麼驗 | 結果 |
+| --- | --- | --- |
+| 由上到下是六格捷徑、推薦歌單、排行榜、最近播放；沒有內容的不出現 | `app-home.jpg`、`phone.jpg`、`wide.jpg`、`narrow.jpg`、`small-window.jpg` | 過。「隨心聽」的位置沒有留空 |
+| 今日熱門：各音源混成一份，整份播 | `runs.txt`：三個音源、100 首進佇列、第一首出聲；`chart_page_test` | 過，真的音源也是 |
+| 切到 YouTube 只剩它的，重開還記得 | `app-states.jpg`；`charts_restart_run` | 過 |
+| 榜卡一排，箭頭、拖動，露出下一張；滑鼠移上去才有多久前與播放鈕 | `home_page_test`、`chart_page_test` | 過（滑鼠的部分只有自動測試） |
+| 封面從卡片移到標頭；100 首、換榜、播放全部、重新整理；返回停在原位 | `app-chart.jpg`（途中那一格）、`charts_run`、`chart_page_test` | 過 |
+| 滑鼠停在重新整理鈕上看得到多久前 | `chart_page_test` | 過 |
+| 沒有網路：榜留著、一行「沒有網路」和「重試」，恢復後自己消失 | `app-states.jpg`、`charts_run`；切回 App 的在 `charts_upkeep_test` | 過 |
+| 常播的榜排進捷徑，重開還在 | `charts_run` 直接記三次再重開；按播放會記一次在 `chart_page_test` | 過 |
+| 只用鍵盤由上到下 | `chart_page_test` 最後一條 | 過 |
+| 現在聽不到的歌：榜的播放全部與今日熱門都跳過 | `chart_page_test`、`netease_plugin_test` | 過。真的網易雲三張榜各 100 首，播得了的是 19、10、20 首 |
+| 舊資料升得上來（schema 8 升 9） | `upgrade_rehearse.dart`，輸出在 [upgrade.txt](upgrade.txt) | 每一欄相同，舊的榜變成那個音源的第一張；升到一半失敗時什麼都沒變 |
+| 性能 | [perf.txt](perf.txt) | 九項都 ok |
+
+故意改壞六處（播放全部不跳過、今日熱門不跳過、捷徑看著時換位置、榜存錯張、升級對錯榜、次數多算），對應的測試都紅。
+
+## 自己決定的
+
+- 今日熱門每個音源先用第一張榜，用完才接它的其他榜；聽不到的不放。榜裡沒有名次的概念，列前面的數字只是順序（照樣稿）。
+- 播今日熱門不記次數：它本來就固定在第一格。隨機播放算一次；暫停、繼續不算。
+- 捷徑的順序在打開首頁時定下來，看著首頁播一張時不會換位置。
+- 不夠六格時，榜和推薦歌單輪流補。
+- 在整張榜上換榜不疊新的一頁，返回直接回首頁。
+- 一排卡片一個 Tab 停點，推薦歌單那一排（087）也一起變了。
+
+## 要知道的
+
+- schema 9 的舊榜只有 20 首，升級後最多一小時、下次重抓時才變 100 首。
+- 被限流的音源，每次打開首頁仍會再要一次榜；087 的「停 30 分鐘」只管歌單，榜沒有接。
+- 推薦歌單剛好放得下一排時，右邊不再留下一張的位置。
+
+## 沒驗的
+
+- Android、Windows：完整閘門由協調者排。
+- 登入後網易雲的 `pl` 會不會變。
+
+## 重跑
+
+在 `app/`：
+
+- `OUT=<暫存目錄> flutter test ../docs/evidence/086/home_shots.dart`（`upgrade_rehearse.dart` 同樣跑法，目錄要先建好）
+- `dart run tool/real_run.dart -d macos --fake integration_test/real_run/charts_run.dart`，接著同樣參數跑 `charts_restart_run.dart`。`-d ios` 會挑第一台開著的模擬器，別的項目開著時會互相蓋掉。

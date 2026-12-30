@@ -1,0 +1,12 @@
+Load before: 28.36
+Load after: 8.43
+Window 800×600 @2.0x, 160 Hz
+ok   home, playing: CPU: 9.6% (9.0–11.0, n=5), limit 12%
+ok   home, playing: frames per second: 14.0 (13.3–14.6, n=5), limit 30
+ok   player page, playing: CPU: 10.6% (9.8–11.7, n=5), limit 18%
+ok   player page, paused: CPU: 10.8% (10.3–11.1, n=5), limit 12%
+ok   home, paused: CPU: 0.0% (0.0–0.2, n=5), limit 12%
+ok   another app in front: frames per second: 0 (0–0, n=1), limit 0
+ok   3-hour track: frames per second: 1.0 (1.0–1.0, n=1), under 2
+ok   scrolling a queue of 1,200: frames over 16.7 ms: 0 (0–0, n=1), limit 0
+ok   300 songs in a row: memory growth: 1.5 MB (Dart 0.5, malloc 0.9, graphics 0), limit 30 MB; physical memory -3.7 MB, limit 55 MB
