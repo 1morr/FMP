@@ -235,6 +235,8 @@
     "language": "Language",
     "languageSystem": "System",
     "languageSystemWith": "System ($language)",
+    "interfaceSize": "Interface size",
+    "interfaceSizeAuto": "Automatic",
     "glass": "Glass effect",
     "glassFull": "Full",
     "glassFullHint": "Refraction, blur and highlights",

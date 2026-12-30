@@ -86,7 +86,7 @@ class WindowControls extends Notifier<WindowState> {
 
   /// 告訴原生端最大化鈕在哪：量的是離視窗右上角的距離（[right] 是鈕的右緣
   /// 離視窗右緣多遠、[top] 是上緣離頂端多遠，[size] 是鈕的大小），單位是
-  /// 邏輯像素，視窗改變大小時不用重報。
+  /// 沒放大的邏輯像素（`InterfaceScale`），視窗改變大小時不用重報。
   void reportMaximizeButton({
     required double right,
     required double top,

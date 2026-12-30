@@ -29,6 +29,7 @@ import 'package:fmp/platform/audio_backend.dart';
 import 'package:fmp/platform/audio_session.dart';
 import 'package:fmp/platform/cover_image.dart';
 import 'package:fmp/platform/database_file.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/platform/log_directory.dart';
 import 'package:fmp/platform/media_controls.dart';
 import 'package:fmp/playback/media_controls.dart';
@@ -157,7 +158,7 @@ Future<void> main() async {
 }
 
 class _Run {
-  final _binding = WidgetsFlutterBinding.ensureInitialized();
+  final _binding = FmpBinding.ensureInitialized();
   final _frames = <ui.FrameTiming>[];
   late final _window = MacWindow.main();
   late final ProviderContainer _container;

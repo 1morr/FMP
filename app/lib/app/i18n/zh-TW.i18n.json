@@ -235,6 +235,8 @@
     "language": "語言",
     "languageSystem": "跟隨系統",
     "languageSystemWith": "跟隨系統（$language）",
+    "interfaceSize": "介面大小",
+    "interfaceSizeAuto": "自動",
     "glass": "玻璃效果",
     "glassFull": "完整",
     "glassFullHint": "折射、模糊與高光",

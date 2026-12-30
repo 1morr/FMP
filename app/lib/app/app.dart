@@ -8,6 +8,7 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/theme/appearance.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/platform/form_factor.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/platform/phone_sized_window.dart';
 import 'package:fmp/platform/traffic_lights.dart';
 import 'package:fmp/playback/media_controls.dart';
@@ -28,7 +29,13 @@ Widget buildRoot({List<Override> overrides = const []}) {
     retry: noRetry,
     overrides: overrides,
     child: ExitGuard(
-      child: TrafficLights(child: TranslationProvider(child: const FmpApp())),
+      child: Consumer(
+        builder: (context, ref, child) => InterfaceScale(
+          fixed: ref.watch(interfaceSizeProvider).fixed,
+          child: child!,
+        ),
+        child: TrafficLights(child: TranslationProvider(child: const FmpApp())),
+      ),
     ),
   );
 }
