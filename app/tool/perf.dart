@@ -22,8 +22,9 @@ import 'src/perf.dart';
 ///
 /// - `--no-build`：用上次建好的。`--app <FMP Dev.app>`：量別處留著的一份，比改前
 ///   改後用。
-/// - `--only away,home,player,paused,long,scroll,home_scroll,memory`：只量這幾項
-///   （`home_scroll` 只在全螢幕有門檻，平常不量）。
+/// - `--only away,home,player,paused,long,scroll,home_scroll,window_resize,memory`：
+///   只量這幾項（`home_scroll` 只在全螢幕有門檻，平常不量；`window_resize` 是連續拖動
+///   視窗大小，只列數字、不判，平常也不量）。
 /// - `--fullscreen`：把視窗開到 2560×1440 @2x，只判 GPU；螢幕不夠大就說不算。首頁
 ///   捲動量三次取中位數，有一次不算就整項不算。
 /// - `--theme light`：淺色主題；預設深色。
@@ -290,7 +291,8 @@ Future<void> _closeApp(int pid) async {
 String _line(PerfSample s) {
   String n(String key) => (s[key] as num?)?.toStringAsFixed(1) ?? '?';
   return '  ${'${s['name']}'.padRight(15)} cpu ${n('cpu')}%  gpu ${n('gpu')}%  '
-      '${n('fps')} fps  slow ${s['slow']}  worst ${n('worst')} ms  '
+      '${n('fps')} fps  slow ${s['slow']}  over 8 ms ${s['over8']} of '
+      '${s['frames']}  worst ${n('worst')} ms  '
       'load ${s['load']}${s['drawn'] == true ? '' : '  (not drawn)'}'
       '${sampleProblem(s) == null ? '' : '  (${sampleProblem(s)})'}';
 }

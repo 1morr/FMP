@@ -1,4 +1,5 @@
-// macOS 上量自己這個行程、安排自己的視窗。只給 `tool/perf/main.dart`：不進產品，
+// macOS 上量自己這個行程、安排自己的視窗。只給 `tool/perf/main.dart` 與
+// `integration_test/real_run/scale_app.dart`：不進產品，
 // 所以直接用 FFI 叫系統與 Objective-C runtime，不加原生程式碼。
 import 'dart:ffi';
 
@@ -124,6 +125,20 @@ final _Id _metal = _process.lookupFunction<_Id Function(), _Id Function()>(
 /// 這個行程的圖與畫布在 Metal 那邊還佔著的，MB。
 double graphicsMegabytes() => _integer(_metal, 'currentAllocatedSize') / 1e6;
 
+/// `NSEventType` 裡用到的幾種。
+enum MacMouse {
+  leftDown(1),
+  leftUp(2),
+  rightDown(3),
+  rightUp(4),
+  moved(5),
+  leftDragged(6);
+
+  const MacMouse(this.code);
+
+  final int code;
+}
+
 /// App 的視窗。UI 執行緒就是主執行緒（Flutter 3.47 的 macOS），所以能直接叫 AppKit。
 class MacWindow {
   MacWindow.main()
@@ -187,6 +202,76 @@ class MacWindow {
         );
     if (!has) throw StateError('the engine has no $name any more');
     return _object(target, name);
+  }
+
+  /// 直接送一個滑鼠事件給視窗，走原生端完整的路；系統的游標不動。[x]、[y] 從視窗
+  /// 左上量，[height] 是視窗的高。
+  void mouse(
+    MacMouse type,
+    double x,
+    double y, {
+    required double height,
+    int clicks = 1,
+  }) {
+    final event =
+        _msgSend
+            .cast<
+              NativeFunction<
+                _Id Function(
+                  _Id,
+                  _Id,
+                  Uint64,
+                  Double,
+                  Double,
+                  Uint64,
+                  Double,
+                  Int64, //
+                  _Id,
+                  Int64,
+                  Int64,
+                  Float,
+                )
+              >
+            >()
+            .asFunction<
+              _Id Function(
+                _Id,
+                _Id,
+                int,
+                double,
+                double,
+                int,
+                double,
+                int, //
+                _Id,
+                int,
+                int,
+                double,
+              )
+            >()(
+          _getClass(_cString('NSEvent')),
+          _sel(
+            'mouseEventWithType:location:modifierFlags:timestamp:windowNumber:'
+            'context:eventNumber:clickCount:pressure:',
+          ),
+          type.code,
+          x,
+          height - y,
+          0,
+          _clock(8) / 1e9, // CLOCK_UPTIME_RAW：NSEvent 的時間從開機起算
+          _integer(_window, 'windowNumber'),
+          nullptr,
+          0,
+          clicks,
+          type == MacMouse.leftDown || type == MacMouse.leftDragged ? 1 : 0,
+        );
+    _msgSend
+        .cast<NativeFunction<Void Function(_Id, _Id, _Id)>>()
+        .asFunction<void Function(_Id, _Id, _Id)>()(
+      _window,
+      _sel('sendEvent:'),
+      event,
+    );
   }
 
   /// 系統認為這個視窗看得到（沒有整個被蓋住）。

@@ -253,6 +253,7 @@ class _Run {
         await _measure('home_scroll', () => _scroll(4000, home));
       }
     }
+    if (_wants('window_resize')) await _windowResize();
     if (_wants('scroll')) await _queueScroll();
     if (_wants('memory')) await _changeSongs();
   }
@@ -429,6 +430,7 @@ class _Run {
         'frames': own.length,
         'fps': own.length * 1e6 / (to - from),
         'slow': own.where((micros) => micros > 16700).length,
+        'over8': own.where((micros) => micros > 8000).length,
         'worst': own.fold(0, math.max) / 1000,
       });
     }
@@ -488,6 +490,34 @@ class _Run {
     }
     position.removeListener(track);
     _scrolled = (wheel, moved);
+  }
+
+  /// 像拖視窗的角那樣，1440×810 與 2560×1400 之間來回一趟，每 8 毫秒換一次大小。首頁與
+  /// 播放頁各量三次。
+  Future<void> _windowResize() async {
+    Future<void> drag() async {
+      const ms = 3000;
+      final watch = Stopwatch()..start();
+      while (watch.elapsedMilliseconds < ms) {
+        final t = 1 - (watch.elapsedMilliseconds / ms * 2 - 1).abs();
+        _resize(
+          (1440 + 1120 * t).roundToDouble(),
+          (810 + 590 * t).roundToDouble(),
+        );
+        await _wait(8);
+      }
+    }
+
+    _resize(1440, 810);
+    await _wait(1500);
+    await drag();
+    await _measure('home_resize', drag, times: 3);
+    unawaited(_router.push(playerPath));
+    await _wait(1200);
+    await _measure('player_resize', drag, times: 3);
+    _router.pop();
+    _resize(_size.$1, _size.$2);
+    await _wait(1000);
   }
 
   /// 佇列面板要 1200 寬才常駐；量完換回原來的大小。
