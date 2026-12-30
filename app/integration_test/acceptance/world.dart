@@ -43,8 +43,17 @@ class Song {
   double _tokens = 0;
   int _filledAt = -1000000;
 
-  Future<void> take(int bytes, int Function() ms) async {
+  /// 網路回來後一次給得出這麼多，夠播放器開檔再跳到中間。
+  static const _onceBack = 90000;
+
+  /// 等到給得出 [bytes] 就扣掉；等的時候對方走了（[gone]）回傳 false、不扣。
+  Future<bool> take(
+    int bytes,
+    int Function() ms, {
+    required bool Function() gone,
+  }) async {
     while (true) {
+      if (gone()) return false;
       if (_tokens < burst!) {
         _tokens = min(
           burst!.toDouble(),
@@ -56,7 +65,13 @@ class Song {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
     _tokens -= bytes;
+    return true;
   }
+
+  /// 對方丟掉一條給過 [bytes] 的連線：還回去。真的網路不會因為播放器放棄了一條，就
+  /// 讓下一條變慢；留著的連線照樣受限，播放器手上不會因此多出來。
+  void giveBack(int bytes) =>
+      _tokens = min(_onceBack.toDouble(), _tokens + bytes);
 
   Duration apiDelay = Duration.zero;
   SliceTrack get track => SliceTrack(
@@ -96,7 +111,7 @@ class World implements NetworkCheck {
   final HttpServer _server;
   late final Map<String, Song> songs;
   late final Slice slice;
-  late final StreamSubscription<SliceState> _sub;
+  StreamSubscription<SliceState>? _sub;
   Duration api = Duration.zero;
   Duration skew = Duration.zero;
   final watch = Stopwatch()..start();
@@ -253,6 +268,10 @@ class World implements NetworkCheck {
     var stuck = false;
     final s = await r.response.detachSocket();
     _open.add(s);
+    var gone = false;
+    void leave([Object? _]) => gone = true;
+    s.listen((_) {}, onDone: leave, onError: leave);
+    final sinceBack = _backs;
     var left = end - start + 1, at = start, sent = 0;
     final chunk = song.burst != null
         ? 1024
@@ -273,7 +292,10 @@ class World implements NetworkCheck {
         final cut = song.cutAfter;
         if (cut != null && sent >= cut) break;
         final n = left < chunk ? left : chunk;
-        if (song.burst != null) await song.take(n, () => ms);
+        if (song.burst != null &&
+            !await song.take(n, () => ms, gone: () => gone)) {
+          break;
+        }
         s.add(Uint8List.sublistView(body, at, at + n));
         await s.flush();
         at += n;
@@ -283,7 +305,12 @@ class World implements NetworkCheck {
           await Future<void>.delayed(const Duration(milliseconds: 50));
       }
     } catch (_) {
+      gone = true;
     } finally {
+      // 只還網路回來之後才開的：斷網前要照原本的額度，手上的才播得完。
+      if (gone && left > 0 && sinceBack > 0 && sinceBack == _backs) {
+        song.giveBack(sent);
+      }
       if (!stuck) {
         _open.remove(s);
         s.destroy();
@@ -309,11 +336,16 @@ class World implements NetworkCheck {
     if (api) apiOutage = how;
   }
 
-  /// 網路回來；[Song.burst] 的那首先給得出這麼多，夠播放器從開頭開檔再跳到中間。
+  /// 網路回來過幾次。
+  int _backs = 0;
+
+  /// 網路回來；[Song.burst] 的那首先給得出 [Song._onceBack]，播放器丟掉的連線不算
+  /// （[Song.giveBack]）：ExoPlayer 從開頭開檔，跳到中間時常常另開一條。
   void reconnect() {
+    _backs++;
     cdnOutage = apiOutage = null;
     for (final song in songs.values) {
-      song._tokens = 90000;
+      song._tokens = Song._onceBack.toDouble();
     }
   }
 
@@ -371,7 +403,7 @@ class World implements NetworkCheck {
     try {
       await slice.dispose().timeout(const Duration(seconds: 5));
     } catch (_) {}
-    await _sub.cancel();
+    await _sub?.cancel();
     for (final s in _open.toList()) {
       s.destroy();
     }
