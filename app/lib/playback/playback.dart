@@ -253,7 +253,8 @@ class Playback extends Notifier<PlaybackState?> {
   /// 再按播放仍從這裡開始。
   ({Object? item, Duration position})? _resumeFrom;
 
-  /// 正在播的是哪一個（[playingItem]），[play] 時給的。
+  /// 正在播的是哪一個（[playingItem]），[play] 時給的；和狀態一起換。
+  Object? get item => _item;
   Object? _item;
 
   /// 這一首已經重開過；再壞就是失敗。順利播了 [_healthyAfter] 就還回來：

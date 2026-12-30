@@ -16,7 +16,6 @@ const knownIssues = {
   49: {Rule.finishes},
   56: {Rule.prepared},
   draggedBack: {Rule.samePosition},
-  placeOfSameSong: {Rule.saved},
 };
 
 /// 做一步，再等 `wait`。

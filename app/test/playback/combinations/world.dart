@@ -56,7 +56,6 @@ class Violation {
 
 /// 這張票找到、編號是 docs/ISSUES.md 的。
 const draggedBack = 62;
-const placeOfSameSong = 63;
 
 /// 正在播的是哪一個：試聽的那組與第幾個，否則佇列的那一格。同一首歌排兩次算
 /// 兩個。
@@ -200,8 +199,6 @@ class World {
     if (_same(before, now)) return;
     _playing = now;
     _known = Duration.zero;
-    _leftTemporary = before?.group != null && now != null && now.group == null;
-    _leftSameSong = _leftTemporary && before!.track == now!.track;
     if (_pressing) return;
     if (_mayMoveOn == 0) {
       violate(Rule.sameTrack, '還是 ${_name(before)}', '自己換到 ${_name(now)}');
@@ -219,10 +216,6 @@ class World {
   }
 
   int? _stopEntry;
-
-  /// 目前這首是試聽完回來的；與試聽的就是同一首。
-  bool _leftTemporary = false;
-  bool _leftSameSong = false;
 
   static String _name(Playing? p) => p == null ? '沒有歌' : p.track.title;
 
@@ -693,9 +686,6 @@ class World {
             Rule.saved,
             '存下 ${_name(_playing)} 的 ${_time(at)}（${s.status.name}）',
             '存的是 ${_time(saved.position)}',
-            issue: _leftSameSong && !_positionKnown(s.status)
-                ? placeOfSameSong
-                : null,
           );
         }
       }
@@ -711,7 +701,6 @@ class World {
     _seekingAfterLoad.clear();
     _draggedBack.clear();
     _odd.clear();
-    _leftTemporary = _leftSameSong = false;
     wants = false;
     _systemPaused = false;
     _waitingSince = null;

@@ -12,10 +12,6 @@ void main() {
     48: scenario('播放中、下一首還沒準備好', [('音源有一次連不上', later)]),
     49: scenario('出錯後正在看有沒有網路', [('點同一首', later), ('下一首', later)]),
     56: scenario('播放中、下一首還沒準備好', [('斷網', later)]),
-    placeOfSameSong: scenario('試聽佇列目前那首時重開', [
-      ('點同一首', const Duration(milliseconds: 250)),
-      ('關掉再開', later),
-    ]),
     draggedBack: scenario('拖動還沒跳完', [('拖出去馬上拖回來', later)]),
   };
 

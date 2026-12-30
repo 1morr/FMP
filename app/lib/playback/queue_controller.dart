@@ -163,14 +163,14 @@ class QueueController extends Notifier<Queue> {
 
   /// 重啟後要回到的位置（決定 0154）：正在播的那首（臨時播放的，否則佇列的
   /// 目前那首）正在播、暫停或還原時的位置；播完、停止時從頭。還不知道時是
-  /// null，沿用上次存的：解析、載入中、失敗，以及播放還停在別首（剛結束臨時
+  /// null，沿用上次存的：解析、載入中、失敗，以及播放還停在別的（剛結束臨時
   /// 播放、剛換曲還沒開始播）時；換曲時從頭由 [QueueSaver.changed] 處理。
   Duration? _positionToSave() {
-    final track = _temporary?.track ?? state.current?.track;
-    if (track == null) return Duration.zero;
+    final item = _item;
+    if (item == null) return Duration.zero;
     final playback = ref.read(playbackProvider);
     if (playback == null) return Duration.zero;
-    if (playback.track != track) return null;
+    if (_playback.item != item) return null;
     return switch (playback.status) {
       PlaybackStatus.resolving ||
       PlaybackStatus.loading ||

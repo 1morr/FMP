@@ -485,6 +485,22 @@ void main() {
     });
   }
 
+  test('the song played temporarily, then played from the queue but closed '
+      'before it sounds, comes back at its start (ISSUES 63)', () async {
+    await queue().add([track('a')]);
+    await queue().playTemporarily(track('a'));
+    await settle();
+    playedTo(const Duration(seconds: 42));
+    await restart();
+    expect(playback()?.position, const Duration(seconds: 42));
+
+    backend.holdLoad = Completer(); // 一直沒出聲。
+    unawaited(queue().playAt(0));
+    await restart();
+    expect(container.read(temporaryPlayProvider), isNull);
+    expect(playback()?.position, Duration.zero);
+  });
+
   for (final (name, press) in [
     (
       'added again after clearing the queue',
