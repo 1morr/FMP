@@ -10,6 +10,27 @@
 [extend]
 useDefault = true
 
+# 這台電腦的使用者名稱那一條不在這裡：`scripts/gitleaks_config.sh` 在執行時加上。
+#
+# 家目錄路徑：帶使用者名稱的 macOS、Linux、Windows 路徑。改成代稱（`<repo>`、
+# `<資料目錄>`）。`/Users/<name>`、`$USER`、`%USERNAME%`、`...` 這種示範寫法的名稱
+# 不是字母或數字開頭，不會命中。只把名稱那一段當 secret：預設設定的全域排除會放行
+# 整段是 `/Users/a/b` 的值。
+[[rules]]
+id = "local-home-path"
+description = "macOS or Linux home directory path with a user name"
+regex = '''(?:^|[^A-Za-z0-9_.~-])/(?:Users|home)/([\p{L}\p{N}_][\p{L}\p{N}_.-]*)'''
+secretGroup = 1
+keywords = ["/users/", "/home/"]
+
+# 反斜線（含跳脫後的兩個、四個）、正斜線，與 Git Bash、WSL 的 `/c/Users`。
+[[rules]]
+id = "local-home-path-windows"
+description = "Windows home directory path with a user name"
+regex = '''(?:(?:^|[^A-Za-z0-9_])[A-Za-z]:|(?:^|[^A-Za-z0-9_.~-])/(?:mnt/)?[a-z])(?:\\{1,4}|/)(?i:users)(?:\\{1,4}|/)([\p{L}\p{N}_][\p{L}\p{N}_.-]*)'''
+secretGroup = 1
+keywords = ["users"]
+
 # 三個音源的登入憑證：預設規則抓不到。三種寫法（Cookie 標頭、JSON、程式裡的
 # 常數）都是「名稱、分隔、值」：名稱可以帶後綴（sessdataCookie、csrf_token），
 # 分隔是 `=`、`:`（含 TypeScript 的型別註記）、Tab（cookies.txt、DevTools 表格）
@@ -84,3 +105,11 @@ targetRules = ["generic-api-key"]
 condition = "AND"
 paths = ['''^test/core/logger/redaction_test\.dart$''']
 regexes = ['''^sk-live-[a-z0-9]{5}f123$''']
+
+# 舊版啟動失敗畫面的測試：假的 log 路徑（名稱就是 someone），舊版凍結不改內容。
+[[allowlists]]
+description = "placeholder Windows path in a legacy widget test"
+targetRules = ["local-home-path-windows"]
+condition = "AND"
+paths = ['''^test/ui/startup_failure_app_test\.dart$''']
+regexes = ['''^someone$''']

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_credentials.dart';
+import 'support/fake_local.dart';
 
 /// `.githooks/pre-commit`：每次 commit 先用 gitleaks 掃 staged 的改動（真的
 /// gitleaks 加真的 `.gitleaks.toml`）；接著 staged 檔案含 `app/` 時跑
@@ -36,13 +37,23 @@ void main() {
 
   File marker() => File('${repo.path}/check-ran');
 
+  late Directory fakeBin;
+  final realPath = env['PATH']!;
+
   setUp(() {
     repo = Directory.systemTemp.createTempSync('fmp_hook_');
+    final (bin, path) = fakeIdPath(realPath);
+    fakeBin = bin;
+    env['PATH'] = path;
     git(['init', '-q']);
     write('.githooks/pre-commit', hook.readAsStringSync());
     Process.runSync('chmod', ['+x', '${repo.path}/.githooks/pre-commit']);
     git(['config', 'core.hooksPath', '.githooks']);
-    for (final config in ['.gitleaks.toml', '.gitleaks-report.tmpl']) {
+    for (final config in [
+      '.gitleaks.toml',
+      '.gitleaks-report.tmpl',
+      'scripts/gitleaks_config.sh',
+    ]) {
       write(config, File('../$config').readAsStringSync());
     }
     write('app/tool/check.dart', '''
@@ -59,7 +70,10 @@ void main(List<String> args) {
     git(['commit', '-q', '--no-verify', '-m', 'init']);
   });
 
-  tearDown(() => repo.deleteSync(recursive: true));
+  tearDown(() {
+    repo.deleteSync(recursive: true);
+    fakeBin.deleteSync(recursive: true);
+  });
 
   test('a commit touching app/ runs the quick gate', () {
     write('app/lib/main.dart', 'void main() {}\n');
@@ -247,6 +261,40 @@ sys.exit(1 if os.path.exists("DOCS_FAIL") else 0)
     );
     git(['add', '-A']);
     final result = git(['commit', '-q', '-m', 'fixture']);
+    expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+  });
+
+  // 只改 docs/ 或 scripts/ 的 commit 也要擋：掃描排在分流之前。
+  for (final file in ['docs/evidence/note.md', 'scripts/x.sh', 'lib/a.dart']) {
+    test('a home path or user name added to $file blocks the commit with file '
+        'and line only', () {
+      for (final MapEntry(key: name, value: line) in localLines.entries) {
+        write(file, 'first\n$line\n');
+        git(['add', '-A']);
+        final result = git(['commit', '-q', '-m', 'leak']);
+        final output = '${result.stdout}${result.stderr}';
+        expect(result.exitCode, isNot(0), reason: name);
+        expect(output, contains('$file:2'), reason: name);
+        expect(output, isNot(contains(line)), reason: name);
+      }
+      expect(commits(), 1);
+    });
+  }
+
+  test('placeholders and words that only contain the name pass', () {
+    write('lib/a.md', '${placeholderLines.join('\n')}\n');
+    git(['add', '-A']);
+    final result = git(['commit', '-q', '-m', 'placeholders']);
+    expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+  });
+
+  test('an old line with a path does not block an unrelated change', () {
+    write('lib/a.md', '${localLines['a macOS path']}\n');
+    git(['add', '-A']);
+    git(['commit', '-q', '--no-verify', '-m', 'old']);
+    write('lib/a.md', '${localLines['a macOS path']}\nnew line\n');
+    git(['add', '-A']);
+    final result = git(['commit', '-q', '-m', 'new']);
     expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
   });
 
