@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
+import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/remote_playlists/remote_playlists.dart';
@@ -86,15 +87,19 @@ void main() {
       await run.wait(const Duration(seconds: 1));
       final read = state.read();
       final queued = container.read(queueProvider).entries.length;
+      int needs(TrackAccess access) =>
+          read.tracks.where((t) => t.access == access).length;
       // ignore: avoid_print -- 讀到幾首留在實跑的輸出裡。
       print(
         '[playlist] $id: stated ${read.playlist?.trackCount}, '
         'read ${read.tracks.length}, unavailable ${read.unavailableCount}, '
+        'membership ${needs(TrackAccess.membership)}, '
+        'purchase ${needs(TrackAccess.purchase)}, '
         'queued $queued',
       );
       expect(read.atEnd, isTrue);
       expect(read.isIncomplete, isFalse);
-      expect(queued, read.tracks.length);
+      expect(queued, read.tracks.where((t) => t.access == null).length);
       await run.step('$id-playing');
       await container.read(playbackProvider.notifier).pause();
       state.close();

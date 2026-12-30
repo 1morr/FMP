@@ -9,6 +9,7 @@ import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/library/playlist_sort.dart';
 import 'package:fmp/platform/form_factor.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/ui/common/cover_shelf.dart' show sideSeeThroughProvider;
 import 'package:fmp/ui/common/empty_state.dart';
 import 'package:fmp/ui/common/fmp_button.dart';
@@ -52,6 +53,7 @@ class PlaylistView extends ConsumerStatefulWidget {
     this.count,
     this.loading = false,
     this.complete = true,
+    this.playable = true,
     this.problem,
     this.note,
     this.onNeedMore,
@@ -87,6 +89,9 @@ class PlaylistView extends ConsumerStatefulWidget {
 
   /// [tracks] 已經是全部。
   final bool complete;
+
+  /// 有歌能播；false 時兩顆播放鈕停用，原因寫在 [count]。
+  final bool playable;
 
   /// 讀不到的原因；有歌時寫在清單上面或後面，沒有歌時佔整個清單的位置。
   final PlaylistProblem? problem;
@@ -215,7 +220,8 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
   }
 
   static bool _split(BuildContext context) =>
-      MediaQuery.sizeOf(context).width >= PlaylistView.splitFrom &&
+      MediaQuery.sizeOf(context).width - InterfaceScale.slackOf(context) >=
+          PlaylistView.splitFrom &&
       FormFactor.of(context).widthClass == WidthClass.wide;
 
   /// 畫面上由上到下是歌單的第幾首：先篩出找的，再照排序。
@@ -417,7 +423,9 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
     PlaylistSort sort,
   ) => LayoutBuilder(
     builder: (context, box) {
-      final small = box.maxWidth - insets.horizontal <= 720;
+      final small =
+          box.maxWidth - insets.horizontal - InterfaceScale.slackOf(context) <=
+          720;
       return Padding(
         padding: EdgeInsets.fromLTRB(
           insets.left,
@@ -626,12 +634,12 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
             ? t.nowPlaying.pause
             : t.playlist.playAll,
         icon: now == NowState.playing ? FmpIcons.pause : FmpIcons.play,
-        onTap: widget.onPlay,
+        onTap: widget.playable ? widget.onPlay : null,
       ),
       PlaylistButton(
         label: t.playlist.shuffle,
         icon: FmpIcons.shuffle,
-        onTap: widget.onShuffle,
+        onTap: widget.playable ? widget.onShuffle : null,
       ),
     ];
   }
@@ -786,7 +794,8 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
     builder: (context, state) => TrackRow(
       track: widget.tracks[at],
       height: extent,
-      authorColumnFrom: 900,
+      authorColumnFrom: 900 + InterfaceScale.slackOf(context),
+      showAccess: true,
       selected: state.selected,
       focused: state.focused,
       focusInset: true,
@@ -866,7 +875,7 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
                 ),
               ),
             ),
-            if (widget.tracks.isNotEmpty)
+            if (widget.tracks.isNotEmpty && widget.playable)
               _WhenScrolled(
                 scrolled: _scrolled,
                 child: ShellTopBarArea(

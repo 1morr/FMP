@@ -32,6 +32,7 @@ import 'package:fmp/platform/audio_backend.dart';
 import 'package:fmp/platform/cover_image.dart';
 import 'package:fmp/platform/database_file.dart';
 import 'package:fmp/platform/form_factor.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/platform/log_directory.dart';
 import 'package:fmp/platform/traffic_lights.dart';
 import 'package:fmp/playback/play_history.dart';
@@ -59,7 +60,7 @@ import '../076/menu_lab.dart' as lab;
 const _port = 47994;
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  FmpBinding.ensureInitialized();
   final env = Platform.environment;
   FakeNetease.playlistsDown = env['DOWN'] == '1';
   HttpOverrides.global = await FakeBilibili.start();
@@ -133,6 +134,7 @@ Future<Object> _command(Uri uri, ProviderContainer c) async {
         'page': lab.all((e) => e.widget is PlaylistView).isNotEmpty,
         'scroll': _scrolls().lastOrNull?.pixels,
         'glassSide': c.read(sideSeeThroughProvider),
+        'scale': InterfaceScale.of(lab.all((e) => e.widget is AppShell).first),
       });
     case '/pause':
       await c.read(playbackProvider.notifier).playPause();
@@ -161,6 +163,11 @@ Future<Object> _command(Uri uri, ProviderContainer c) async {
       await c
           .read(themeModeProvider.notifier)
           .set(ThemeMode.values.byName(q['m']!));
+      await lab.wait(500);
+    case '/interface':
+      await c
+          .read(interfaceSizeProvider.notifier)
+          .set(InterfaceSize.values.byName(q['size']!));
       await lab.wait(500);
     case '/slow':
       timeDilation = double.parse(q['v']!);

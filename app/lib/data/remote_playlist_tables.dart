@@ -63,6 +63,9 @@ class CachedPlaylists extends Table with RemotePlaylistColumns {
 class CachedPlaylistTracks extends Table with TrackColumns {
   TextColumn get playlistId => text()();
 
+  /// 要會員或要買才聽得到（`TrackAccess` 的名稱）；聽得到或不知道是 null。
+  TextColumn get access => text().nullable()();
+
   /// 在歌單裡的位置，從 0 起。
   IntColumn get position => integer()();
 

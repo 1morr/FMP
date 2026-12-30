@@ -150,6 +150,7 @@ class World {
   TemporaryPlay? get temporary => _container.read(temporaryPlayProvider);
   Playback get playback => _container.read(playbackProvider.notifier);
   QueueController get controller => _container.read(queueProvider.notifier);
+  Object? get startingSource => _container.read(startingSourceProvider);
   PlaybackFailure? get failure => _container.read(playbackFailureProvider);
   PlaybackStatus? get status => state?.status;
 

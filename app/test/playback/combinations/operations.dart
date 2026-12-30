@@ -321,7 +321,16 @@ final savingFails = Operation('存檔失敗一次', (w) => w.store.failNext = tr
 final listOperations = [
   Operation('播放全部', (w) => _playList(w, '播放全部'), second: true),
   Operation('隨機播放整張', (w) => _playList(w, '隨機播放整張', shuffle: true)),
+  Operation('播放全部，第一頁都要會員', (w) {
+    _fills[w] = w.controller.playSource('members first');
+  }, second: true),
+  Operation('整份播的下一頁也都要會員', (w) => _fills[w]?.add(const [])),
   Operation('整份播的下一頁讀到了', (w) {
+    final fill = _fills[w];
+    if (fill != null && fill.live && w.startingSource != null) {
+      // 前面幾頁沒有能放的，找到了才真的開始。
+      return _go(w, '找到能播的', () async => fill.start(listedLater));
+    }
     _goesOnAfterEnd(w, more: true);
     _fills[w]?.add(listedLater);
   }, second: true),

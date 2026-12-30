@@ -8,3 +8,8 @@
   log 是 unavailable_membership_required（13 次）與 unavailable（2 次）。
 YouTube：[playlist] youtube: stopped on unplayable songs 0 times
 YouTube：[playlist] youtube: stated 61, read 54, unavailable 7, queued 54
+
+2026-12-31，跳過要會員與要買的歌之後，網易雲再開一張（59 首），播放全部按一次：
+  不再去問要會員的歌（log 沒有 membership_required），但第一首還是沒出聲。
+  接著的三首：兩首是 fee 0、flag 256（沒有播放權），一首是 fee 8（要登入），連續 3 首就停了。
+  這兩種從歌單給的 fee 看不出來，要問過播放網址才知道（事實 F16）。

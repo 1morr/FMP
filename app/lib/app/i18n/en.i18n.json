@@ -259,7 +259,6 @@
       "one": "$n song",
       "other": "$n songs"
     },
-    "countMissing": "$total songs, $missing unavailable",
     "playAll": "Play all",
     "shuffle": "Shuffle",
     "find": "Find in playlist",
@@ -279,6 +278,18 @@
     "moreFailed": "Can't load the rest",
     "capped": "This playlist is too long. Only the first $count songs are listed.",
     "notPlayed": "Can't play \"$title\". $reason",
-    "partlyQueued": "Only the first $count songs were added. $reason"
+    "partlyQueued": "Only the first $count songs were added. $reason",
+    "countJoin": ", ",
+    "membership": "$n need membership",
+    "purchase": "$n must be bought",
+    "missing": "$n unavailable",
+    "allLocked": "all need membership or purchase",
+    "nothingPlayable": "Every song in this playlist needs membership or purchase.",
+    "access": {
+      "membership": "Members",
+      "purchase": "Paid",
+      "membershipLabel": "Needs membership",
+      "purchaseLabel": "Needs purchase"
+    }
   }
 }

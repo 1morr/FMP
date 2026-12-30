@@ -96,6 +96,12 @@ interface PluginTrack {
    * 「在瀏覽器開啟」。給了不合格的值，整次搜尋算解析失敗。
    */
   url?: string;
+  /**
+   * 存取等級（GLOSSARY.md）：現在的身分要先成為會員（membership）或買下（purchase）
+   * 才聽得到整首。聽得到、或不知道，就不給：宿主照常問 resolveStream。給了的，整份播
+   * 歌單時不放進佇列。目前只有 readPlaylist 的看。
+   */
+  access?: 'membership' | 'purchase';
 }
 
 /**

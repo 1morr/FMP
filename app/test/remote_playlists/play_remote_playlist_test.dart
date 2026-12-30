@@ -34,7 +34,14 @@ void main() {
       FakeResponse.json({
         if (first) 'playlist': {'id': 'p', 'title': 'P', 'trackCount': 6},
         'tracks': [
-          for (final id in ids.split('')) {'id': id, 'title': id, 'author': ''},
+          // 大寫的要會員。
+          for (final id in ids.split(''))
+            {
+              'id': id,
+              'title': id,
+              'author': '',
+              if (id != id.toLowerCase()) 'access': 'membership',
+            },
         ],
         'nextPageToken': ?next,
       });
@@ -209,6 +216,51 @@ void main() {
       'abcdef',
     );
   });
+
+  test(
+    'songs that need membership stay out of the queue, on every page',
+    () async {
+      respond = {
+        '1': () => page('Ab', first: true, next: '2'),
+        '2': () => page('CD', next: '3'),
+        '3': () => page('eF'),
+      };
+      expect(await play(), isNull);
+      expect(inQueue(), 'be');
+      expect(container.read(playbackProvider)!.track.title, 'b');
+      expect(await play(shuffle: true), isNull);
+      expect(inQueue().split('').toSet(), {'b', 'e'});
+    },
+  );
+
+  test(
+    'when the first page is all for members it starts from the next',
+    () async {
+      respond['1'] = () => page('AB', first: true, next: '2');
+      expect(await play(), isNull);
+      expect(inQueue(), 'cdef');
+      expect(container.read(playbackProvider)!.track.title, 'c');
+    },
+  );
+
+  test(
+    'all for members: nothing plays, nothing changes, and it says why',
+    () async {
+      respond = {'1': () => page('AB', first: true)};
+      final failure = await play();
+      expect(
+        failure!.error,
+        isA<Unavailable>().having(
+          (e) => e.reason,
+          'reason',
+          UnavailableReason.membershipRequired,
+        ),
+      );
+      expect(failure.queued, 0);
+      expect(inQueue(), '');
+      expect(container.read(startingSourceProvider), isNull);
+    },
+  );
 
   test('closing the app half way does nothing more', () async {
     final second = Completer<FakeResponse>();

@@ -258,6 +258,7 @@ Future<List<String>> checkContract(
       'urls',
       'pages',
       'unavailable',
+      'access',
     },
   };
   final unknown = [
@@ -450,6 +451,8 @@ Future<List<String>> _readPlaylistViolations(
           '$unavailable unavailable',
     if (expect.containsKey('pages') && pages < 2)
       'expected more than one page, got $pages',
+    if (expect.containsKey('access') && tracks.every((t) => t.access == null))
+      'expected a track that needs membership or purchase, got none',
     if (expect.containsKey('unavailable') && unavailable == 0)
       'expected unavailable tracks, got none',
   ];

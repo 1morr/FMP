@@ -259,7 +259,6 @@
       "one": "$n 首",
       "other": "$n 首"
     },
-    "countMissing": "$total 首，$missing 首听不到",
     "playAll": "播放全部",
     "shuffle": "随机播放",
     "find": "在歌单里找",
@@ -279,6 +278,18 @@
     "moreFailed": "后面的歌读不到",
     "capped": "这张歌单太长，只列出前面的 $count 首",
     "notPlayed": "播不了“$title”。$reason",
-    "partlyQueued": "只加入了前 $count 首。$reason"
+    "partlyQueued": "只加入了前 $count 首。$reason",
+    "countJoin": "，",
+    "membership": "$n 首要会员",
+    "purchase": "$n 首要购买",
+    "missing": "$n 首听不到",
+    "allLocked": "全部要会员或购买才听得到",
+    "nothingPlayable": "这张歌单的歌都要会员或购买才听得到。",
+    "access": {
+      "membership": "会员",
+      "purchase": "付费",
+      "membershipLabel": "要会员才听得到",
+      "purchaseLabel": "要购买才听得到"
+    }
   }
 }

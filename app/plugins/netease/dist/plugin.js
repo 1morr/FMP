@@ -256,7 +256,7 @@ async function songsById(ids) {
   const byId = /* @__PURE__ */ new Map();
   for (const song of songs) {
     try {
-      byId.set(record(song).id, toTrack(song));
+      byId.set(record(song).id, { ...toTrack(song), access: accessOf(record(song).fee) });
     } catch {
     }
   }
@@ -316,6 +316,10 @@ async function resolveStream({
 }
 var FEE_MEMBERSHIP = 1;
 var FEE_ALBUM = 4;
+function accessOf(fee) {
+  if (fee === FEE_MEMBERSHIP) return "membership";
+  return fee === FEE_ALBUM ? "purchase" : void 0;
+}
 var FLAG_NO_RIGHTS = 256;
 var NEEDS_LOGIN = /* @__PURE__ */ new Set([301, 403, 404]);
 async function whyUnplayable(id, stream) {

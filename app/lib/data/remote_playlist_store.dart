@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/data/database.dart';
 import 'package:fmp/data/track_columns.dart';
 import 'package:fmp/domain/remote_playlist.dart';
+import 'package:fmp/domain/track.dart';
 
 /// 遠端歌單的快取；沒有資料庫時是 null，不保存。
 final remotePlaylistStoreProvider = Provider<RemotePlaylistStore?>(
@@ -103,7 +104,14 @@ class RemotePlaylistStore {
         );
     return RemotePlaylistContents(
       playlist: _playlist(row),
-      tracks: [for (final track in tracks) trackFromColumns(track)],
+      tracks: [
+        for (final track in tracks)
+          trackFromColumns(
+            track,
+            // 舊的快取沒有這一欄，當成不知道。
+            access: TrackAccess.named(optionalText(track.data['access'])),
+          ),
+      ],
       unavailableCount: row.read<int>('unavailable_count'),
       stoppedEarly: row.read<bool>('stopped_early'),
       fetchedAt: _time(row, 'fetched_at'),
@@ -139,6 +147,7 @@ class RemotePlaylistStore {
                   in contents.tracks.skip(from).take(chunk).indexed)
                 RawValuesInsertable<CachedPlaylistTrackRow>({
                   ...trackColumnValues(track),
+                  'access': Variable(track.access?.name),
                   'playlist_id': Variable(playlistId),
                   'position': Variable(from + i),
                 }),

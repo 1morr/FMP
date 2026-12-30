@@ -30,7 +30,7 @@ class FakeNetease {
   final _audio = _silentWav(_length);
 
   /// 推薦的第幾張有幾首；其餘是 98 首。每 100 首有一首下架（[_gone]）。
-  static const _playlistLengths = {0: 305, 2: 0, 3: 2000};
+  static const _playlistLengths = {0: 305, 2: 0, 3: 2000, 4: 40};
   static const _firstPlaylist = 7000;
 
   /// 推薦與讀歌單連不上。
@@ -44,6 +44,7 @@ class FakeNetease {
     1 => '短的',
     2 => '空的歌單',
     3 => '兩千首的大歌單',
+    4 => '整張都要會員的歌單',
     _ => '假的推薦歌單 $i｜用來看排版',
   };
 
@@ -58,8 +59,11 @@ class FakeNetease {
   };
 
   /// 歌單第 [at] 首是哪一首；前五首播得了。
-  static int _inPlaylist(int at) =>
-      at < 5 ? const [0, 1, 2, 6, 7][at] : 1000 + at;
+  static int _inPlaylist(int list, int at) => list == 4
+      ? 1004 + at * 10
+      : at < 5
+      ? const [0, 1, 2, 6, 7][at]
+      : 1000 + at;
   static bool _gone(int song) => song > 1000 && song % 100 == 50;
 
   static bool handles(String host) =>
@@ -75,7 +79,12 @@ class FakeNetease {
     ],
     'al': {'name': '專輯 $i', 'picUrl': 'http://p1.music.126.net/cover==/$i.jpg'},
     'dt': _length.inMilliseconds,
-    'fee': i == membersOnly || i == trialOnly ? 1 : 8,
+    // 推薦歌單裡每十首有一首要會員、每五十首有一首要買；第五張整張都要會員。
+    'fee': i == membersOnly || i == trialOnly || i % 10 == 4 && i > 1000
+        ? 1
+        : i % 50 == 7 && i > 1000
+        ? 4
+        : 8,
     // 中午（UTC）：截圖上的日期在哪個時區看都一樣。
     'publishTime': 1126094400000,
   };
@@ -120,7 +129,7 @@ class FakeNetease {
           ..._playlist(list),
           'trackIds': [
             for (var at = 0; at < (_playlistLengths[list] ?? 98); at++)
-              {'id': _firstId + _inPlaylist(at)},
+              {'id': _firstId + _inPlaylist(list, at)},
           ],
         },
       },

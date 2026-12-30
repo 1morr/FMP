@@ -499,6 +499,31 @@ void main() {
     });
 
     test(
+      'songs that need membership or purchase say so, others say nothing',
+      () async {
+        playlistOf(4);
+        const fees = {1: 8, 2: 1, 3: 4, 4: 0};
+        final answer = respond;
+        respond = (request) => request.uri.path == '/api/v3/song/detail'
+            ? FakeResponse.json({
+                'code': 200,
+                'songs': [
+                  for (final MapEntry(:key, :value) in fees.entries)
+                    song(key, fee: value),
+                ],
+              })
+            : answer(request);
+        final page = await netease().readPlaylist(playlist);
+        expect(page.tracks.map((t) => t.access), [
+          null,
+          TrackAccess.membership,
+          TrackAccess.purchase,
+          null,
+        ]);
+      },
+    );
+
+    test(
       'a page of songs that are all gone is not a missing playlist',
       () async {
         playlistOf(2, gone: {1, 2});

@@ -1409,6 +1409,20 @@ void main() {
       expect(logged, isNot(contains('SECRET')));
     });
 
+    test('an access level this host does not know counts as unknown', () async {
+      final page = await reading(
+        "{ playlist: { id: 'p', title: 'P' }, tracks: ["
+        "{ id: 'a', title: 'a', author: '', access: 'membership' },"
+        "{ id: 'b', title: 'b', author: '', access: 'ticket' },"
+        "{ id: 'c', title: 'c', author: '' }] }",
+      ).readPlaylist(ref);
+      expect(page.tracks.map((t) => t.access), [
+        TrackAccess.membership,
+        null,
+        null,
+      ]);
+    });
+
     test('recommended playlists drop repeats and stop at the limit', () async {
       final playlists = await reading(
         "{ playlists: ['a', 'a', 'b', 'c'].map((id) => ({ id, title: id })) }",

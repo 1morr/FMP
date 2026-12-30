@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/platform/form_factor.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/remote_playlists/remote_playlists.dart';
 import 'package:fmp/ui/common/cover_shelf.dart';
 import 'package:fmp/ui/common/empty_state.dart';
@@ -50,7 +51,12 @@ class RecommendedPage extends ConsumerWidget {
                 child: LayoutBuilder(
                   builder: (context, box) {
                     final width = box.maxWidth - insets.horizontal;
-                    final count = phone ? 2 : coverGrid(width).count;
+                    final count = phone
+                        ? 2
+                        : coverGrid(
+                            width,
+                            slack: InterfaceScale.slackOf(context),
+                          ).count;
                     const gap = CoverShelf.gap;
                     final size = (width - gap * (count - 1)) / count;
                     return CustomScrollView(

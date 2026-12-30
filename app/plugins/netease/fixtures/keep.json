@@ -59,6 +59,7 @@
     "songs.name",
     "songs.ar.name",
     "songs.al.picUrl",
-    "songs.dt"
+    "songs.dt",
+    "songs.fee"
   ]
 }

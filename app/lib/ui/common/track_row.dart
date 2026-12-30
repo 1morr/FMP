@@ -49,6 +49,7 @@ class TrackRow extends ConsumerStatefulWidget {
     this.titleLines = 2,
     this.inset = FmpSpace.s2,
     this.authorColumnFrom = wideFrom,
+    this.showAccess = false,
   });
 
   /// 桌面的列高：一般、排行榜；手機的列高。
@@ -105,6 +106,9 @@ class TrackRow extends ConsumerStatefulWidget {
 
   /// 列寬到多少作者才自己一欄。
   final double authorColumnFrom;
+
+  /// 要會員或要買的（[Track.access]）字變淡，時長旁寫出來。
+  final bool showAccess;
 
   @override
   ConsumerState<TrackRow> createState() => _TrackRowState();
@@ -248,6 +252,9 @@ class _TrackRowState extends ConsumerState<TrackRow> {
         ],
       ],
     );
+    final locked = widget.showAccess && now == null ? track.access : null;
+    Widget faded(Widget child) =>
+        locked == null ? child : Opacity(opacity: .38, child: child);
     return Row(
       children: [
         if (widget.rank case final rank?)
@@ -259,25 +266,36 @@ class _TrackRowState extends ConsumerState<TrackRow> {
               style: small.copyWith(fontSize: 13, color: colors.label3),
             ),
           ),
-        _cover(context, now, touch: touch),
+        faded(_cover(context, now, touch: touch)),
         const SizedBox(width: FmpSpace.s3),
         if (wide) ...[
-          Expanded(flex: 5, child: title),
+          Expanded(flex: 5, child: faded(title)),
           const SizedBox(width: FmpSpace.s6),
-          Expanded(flex: 3, child: author),
+          Expanded(flex: 3, child: faded(author)),
         ] else
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                title,
+                faded(title),
                 const SizedBox(height: FmpSpace.half),
-                author,
+                faded(author),
               ],
             ),
           ),
         const SizedBox(width: FmpSpace.s3),
+        if (wide && widget.showAccess) ...[
+          // 每一列都留這一格，作者那一欄才對得齊。
+          SizedBox(
+            width: MediaQuery.textScalerOf(context).scale(_AccessLabel.width),
+            child: locked == null ? null : _AccessLabel(locked),
+          ),
+          const SizedBox(width: FmpSpace.s2),
+        ] else if (locked != null) ...[
+          _AccessLabel(locked),
+          const SizedBox(width: FmpSpace.s2),
+        ],
         _trailing(context, small, wide: wide, touch: touch),
       ],
     );
@@ -379,6 +397,37 @@ class _TrackRowState extends ConsumerState<TrackRow> {
           if (swap)
             Row(mainAxisSize: MainAxisSize.min, children: widget.actions),
         ],
+      ),
+    );
+  }
+}
+
+/// 時長旁的「會員」「付費」；不跟著變淡。
+class _AccessLabel extends StatelessWidget {
+  const _AccessLabel(this.access);
+
+  /// 寬版留給它的寬，放得下最長的英文「Members」。
+  static const width = 52.0;
+
+  final TrackAccess access;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t.playlist.access;
+    final (text, label) = switch (access) {
+      TrackAccess.membership => (t.membership, t.membershipLabel),
+      TrackAccess.purchase => (t.purchase, t.purchaseLabel),
+    };
+    return Text(
+      text,
+      semanticsLabel: label,
+      maxLines: 1,
+      textAlign: TextAlign.end,
+      style: TextStyle(
+        fontSize: 12,
+        height: 16 / 12,
+        letterSpacing: 0,
+        color: context.fmpColors.label2,
       ),
     );
   }

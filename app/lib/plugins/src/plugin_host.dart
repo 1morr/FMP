@@ -403,6 +403,7 @@ class Plugin {
           playCount: t.playCount,
           partCount: t.partCount,
           url: t.url,
+          access: t.access,
         );
 
   RemotePlaylist _playlist(Map<dynamic, dynamic> json) {
@@ -507,6 +508,7 @@ class Plugin {
         _ => throw const FormatException('partCount is not a positive integer'),
       },
       url: _webUrl(json['url'], 'url'),
+      access: TrackAccess.named(json['access'] as String?),
     );
   }
 

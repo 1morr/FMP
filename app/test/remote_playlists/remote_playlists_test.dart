@@ -10,6 +10,7 @@ import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/database.dart';
 import 'package:fmp/domain/remote_playlist.dart';
+import 'package:fmp/domain/track.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/remote_playlists/remote_playlists.dart';
 
@@ -546,6 +547,39 @@ void main() {
       openPlaylist(c);
       expect((await settled(c)).tracks, hasLength(2));
       expect(asked, ['/one/read/p']);
+    });
+
+    test('what needs membership is saved; a cache from before that is read '
+        'as unknown', () async {
+      respond['/one/read/p'] = () => FakeResponse.json({
+        'playlist': {'id': 'p', 'title': 'P', 'trackCount': 2},
+        'tracks': [
+          {'id': 'a', 'title': 'a', 'author': '', 'access': 'membership'},
+          {'id': 'b', 'title': 'b', 'author': ''},
+        ],
+      });
+      final first = open(['one']);
+      openPlaylist(first);
+      await settled(first);
+      final again = open(['one']);
+      openPlaylist(again);
+      expect((await settled(again)).tracks.map((t) => t.access), [
+        TrackAccess.membership,
+        null,
+      ]);
+
+      await database.customStatement(
+        'ALTER TABLE cached_playlist_tracks DROP COLUMN access',
+      );
+      asked.clear();
+      final old = open(['one']);
+      openPlaylist(old);
+      final state = await settled(old);
+      expect(state.tracks.map((t) => (t.title, t.access)), [
+        ('a', null),
+        ('b', null),
+      ]);
+      expect(asked, isEmpty);
     });
 
     test('keeps the twenty opened last', () async {

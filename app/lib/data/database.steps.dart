@@ -1137,6 +1137,7 @@ final class Schema8 extends i0.VersionedSchema {
         _column_22,
         _column_27,
         _column_35,
+        _column_36,
       ],
       attachedDatabase: database,
     ),
@@ -1298,11 +1299,21 @@ class Shape11 extends i0.VersionedTable {
       columnsByName['url']! as i1.GeneratedColumn<String>;
   i1.GeneratedColumn<String> get playlistId =>
       columnsByName['playlist_id']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get access =>
+      columnsByName['access']! as i1.GeneratedColumn<String>;
   i1.GeneratedColumn<int> get position =>
       columnsByName['position']! as i1.GeneratedColumn<int>;
 }
 
-i1.GeneratedColumn<int> _column_35(String aliasedName) =>
+i1.GeneratedColumn<String> _column_35(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'access',
+      aliasedName,
+      true,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NULL',
+    );
+i1.GeneratedColumn<int> _column_36(String aliasedName) =>
     i1.GeneratedColumn<int>(
       'position',
       aliasedName,

@@ -366,6 +366,84 @@ void main() {
       expect(find.text('95 首'), findsOneWidget);
     });
 
+    testMac('songs that need membership are marked, counted apart, and can '
+        'still be pressed', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await start(
+        tester,
+        desktop,
+        state: RemotePlaylistState(
+          playlist: playlist(0, count: 53),
+          tracks: [
+            for (final (i, track) in songs(50).indexed)
+              Track(
+                ref: track.ref,
+                title: track.title,
+                author: track.author,
+                duration: track.duration,
+                access: switch (i) {
+                  1 => TrackAccess.purchase,
+                  < 4 => TrackAccess.membership,
+                  _ => null,
+                },
+              ),
+          ],
+          unavailableCount: 3,
+          atEnd: true,
+        ),
+      );
+      await open(tester);
+      expect(find.text('53 首，3 首要會員，1 首要購買，3 首聽不到'), findsOneWidget);
+      final row = find.widgetWithText(TrackRow, 'Song 000');
+      expect(
+        find.descendant(of: row, matching: find.text('會員')),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel(RegExp('要會員才聽得到')), findsWidgets);
+      double opacity(String title) => tester
+          .widgetList<Opacity>(
+            find.ancestor(of: find.text(title), matching: find.byType(Opacity)),
+          )
+          .fold(1, (all, o) => all * o.opacity);
+      expect(opacity('Song 000'), closeTo(.38, .001));
+      // 寫了「會員」的列，作者和別列在同一條線上。
+      expect(
+        tester.getTopLeft(find.text('Artist 9').first).dx,
+        tester.getTopLeft(find.text('Artist 5').first).dx,
+      );
+      expect(opacity('Song 004'), 1);
+      await tester.tap(find.text('Song 000'));
+      await _settle(tester);
+      expect(temporary, ['0']);
+      semantics.dispose();
+    });
+
+    testMac('when every song needs membership both play buttons are off and '
+        'the header says why', (tester) async {
+      await start(
+        tester,
+        desktop,
+        state: RemotePlaylistState(
+          playlist: playlist(0, count: 5),
+          tracks: [
+            for (final track in songs(5))
+              Track(
+                ref: track.ref,
+                title: track.title,
+                author: track.author,
+                access: TrackAccess.membership,
+              ),
+          ],
+          atEnd: true,
+        ),
+      );
+      await open(tester);
+      expect(find.text('5 首，全部要會員或購買才聽得到'), findsOneWidget);
+      await tester.tap(find.text('播放全部'));
+      await tester.tap(find.text('隨機播放'));
+      expect(played, isEmpty);
+    });
+
     testMac('one that is too long says so at the end', (tester) async {
       await start(
         tester,

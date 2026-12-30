@@ -1074,6 +1074,16 @@
             "dsl_features": []
           },
           {
+            "name": "access",
+            "getter_name": "access",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
             "name": "position",
             "getter_name": "position",
             "moor_type": "int",
@@ -1214,7 +1224,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"cached_playlist_tracks\" (\"plugin_id\" TEXT NOT NULL, \"track_id\" TEXT NOT NULL, \"title\" TEXT NOT NULL, \"author\" TEXT NOT NULL, \"duration_ms\" INTEGER NULL, \"cover_url\" TEXT NULL, \"cover_large_url\" TEXT NULL, \"play_count\" INTEGER NULL, \"part_count\" INTEGER NULL, \"url\" TEXT NULL, \"playlist_id\" TEXT NOT NULL, \"position\" INTEGER NOT NULL, PRIMARY KEY (\"plugin_id\", \"playlist_id\", \"position\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"cached_playlist_tracks\" (\"plugin_id\" TEXT NOT NULL, \"track_id\" TEXT NOT NULL, \"title\" TEXT NOT NULL, \"author\" TEXT NOT NULL, \"duration_ms\" INTEGER NULL, \"cover_url\" TEXT NULL, \"cover_large_url\" TEXT NULL, \"play_count\" INTEGER NULL, \"part_count\" INTEGER NULL, \"url\" TEXT NULL, \"playlist_id\" TEXT NOT NULL, \"access\" TEXT NULL, \"position\" INTEGER NOT NULL, PRIMARY KEY (\"plugin_id\", \"playlist_id\", \"position\"));"
         }
       ]
     },

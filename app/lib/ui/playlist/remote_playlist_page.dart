@@ -75,6 +75,7 @@ class _RemotePlaylistDetailPageState
       tracks: state.tracks,
       loading: state.loading,
       complete: state.atEnd,
+      playable: !nothingPlayable(state),
       problem: error == null
           ? null
           : (text: _problem(t, state, error, source), onRetry: _retry),

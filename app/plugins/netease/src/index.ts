@@ -145,7 +145,7 @@ async function songsById(ids: unknown[]): Promise<PluginTrack[]> {
   const byId = new Map<unknown, PluginTrack>();
   for (const song of songs) {
     try {
-      byId.set(record(song).id, toTrack(song));
+      byId.set(record(song).id, { ...toTrack(song), access: accessOf(record(song).fee) });
     } catch {
       // 一首壞的不拖累整頁，算在 unavailableCount。
     }
@@ -214,6 +214,12 @@ export async function resolveStream({
 /** 曲目詳情的 `fee`：要付什麼錢才能聽。其他值（0、8）不用付錢。 */
 const FEE_MEMBERSHIP = 1;
 const FEE_ALBUM = 4;
+
+/** 匿名時要付錢才聽得到的（事實 F15）；`fee` 是別的值時不給，照常去問。 */
+function accessOf(fee: unknown): PluginTrack['access'] {
+  if (fee === FEE_MEMBERSHIP) return 'membership';
+  return fee === FEE_ALBUM ? 'purchase' : undefined;
+}
 
 /** 串流回應的 `flag` 有這個位元：沒有播放權，沒說是版權還是地區。 */
 const FLAG_NO_RIGHTS = 256;

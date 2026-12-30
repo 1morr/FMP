@@ -25,6 +25,16 @@ class TrackRef {
   String toString() => logId;
 }
 
+/// 存取等級（`GLOSSARY.md`）裡聽不到整首的兩種：現在的身分要先成為會員，或買下。
+enum TrackAccess {
+  membership,
+  purchase;
+
+  /// [name] 對到的；認不得的（較新的插件）是 null，當成不知道。
+  static TrackAccess? named(String? name) =>
+      values.where((a) => a.name == name).firstOrNull;
+}
+
 /// 曲目（`GLOSSARY.md`）：音源上的一首可播放音訊，由 [ref] 確定。
 class Track {
   const Track({
@@ -37,6 +47,7 @@ class Track {
     this.playCount,
     this.partCount,
     this.url,
+    this.access,
   });
 
   final TrackRef ref;
@@ -67,6 +78,9 @@ class Track {
   /// 曲目在音源網站上的頁面（http(s) 絕對網址）；插件沒給時是 null。
   final String? url;
 
+  /// 要會員或要買才聽得到；聽得到或不知道是 null。
+  final TrackAccess? access;
+
   @override
   bool operator ==(Object other) =>
       other is Track &&
@@ -78,7 +92,8 @@ class Track {
       other.coverLargeUrl == coverLargeUrl &&
       other.playCount == playCount &&
       other.partCount == partCount &&
-      other.url == url;
+      other.url == url &&
+      other.access == access;
 
   @override
   int get hashCode => Object.hash(
@@ -91,6 +106,7 @@ class Track {
     playCount,
     partCount,
     url,
+    access,
   );
 
   @override

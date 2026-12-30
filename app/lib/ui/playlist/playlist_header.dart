@@ -106,7 +106,9 @@ class PlaylistButton extends StatelessWidget {
 
   final String label;
   final FmpIcons icon;
-  final VoidCallback onTap;
+
+  /// null 是停用（38% 透明、點不了）。
+  final VoidCallback? onTap;
   final bool primary;
   final bool loading;
 
@@ -119,38 +121,41 @@ class PlaylistButton extends StatelessWidget {
       onTap: onTap,
       focusRadius: 999,
       pressScale: FmpMotion.pressScale,
-      builder: (context, hovered) => AnimatedContainer(
-        duration: FmpMotion.fast,
-        height: PlaylistRoundButton.sizeOf(touch: touch),
-        padding: const EdgeInsets.symmetric(horizontal: FmpSpace.s4),
-        decoration: BoxDecoration(
-          color: primary
-              ? colors.accentFill
-              : _onField(context, hovered: hovered),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: FmpSpace.s2,
-          children: [
-            if (loading)
-              LoadingRing(size: 16, color: ink)
-            else
-              FmpIcon(icon, size: 16, color: ink),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: touch ? 15.5 : 13,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0,
-                  color: ink,
+      builder: (context, hovered) => Opacity(
+        opacity: onTap == null ? .38 : 1,
+        child: AnimatedContainer(
+          duration: FmpMotion.fast,
+          height: PlaylistRoundButton.sizeOf(touch: touch),
+          padding: const EdgeInsets.symmetric(horizontal: FmpSpace.s4),
+          decoration: BoxDecoration(
+            color: primary
+                ? colors.accentFill
+                : _onField(context, hovered: hovered),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: FmpSpace.s2,
+            children: [
+              if (loading)
+                LoadingRing(size: 16, color: ink)
+              else
+                FmpIcon(icon, size: 16, color: ink),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: touch ? 15.5 : 13,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0,
+                    color: ink,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -5,6 +5,7 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/domain/remote_playlist.dart';
+import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
@@ -53,18 +54,38 @@ String playlistErrorReason(Translations t, AppError error, String source) =>
     switch (error) {
       NetworkError() => t.search.error.network,
       RateLimited() => t.search.error.rateLimited(source: source),
+      Unavailable() => t.playlist.nothingPlayable,
       _ => '',
     };
 
-/// 歌單有幾首：讀完了才知道幾首聽不到；數不出少了哪些時只寫讀到幾首。還不知道是
-/// null。
+/// 歌單有幾首，要會員、要買、聽不到的各幾首；讀完了才知道後面這些。數不出少了哪些時
+/// 只寫讀到幾首。還不知道是 null。
 String? playlistCountText(Translations t, RemotePlaylistState state) {
+  final p = t.playlist;
   final stated = state.playlist?.trackCount;
-  if (!state.atEnd) return stated == null ? null : t.playlist.count(n: stated);
-  if (state.isIncomplete) return t.playlist.count(n: state.tracks.length);
-  final missing = state.unavailableCount;
-  final total = stated ?? state.tracks.length + missing;
-  return missing == 0
-      ? t.playlist.count(n: total)
-      : t.playlist.countMissing(total: total, missing: missing);
+  if (!state.atEnd) return stated == null ? null : p.count(n: stated);
+  final missing = state.isIncomplete ? 0 : state.unavailableCount;
+  final total = state.isIncomplete
+      ? state.tracks.length
+      : stated ?? state.tracks.length + missing;
+  int locked(TrackAccess access) =>
+      state.tracks.where((t) => t.access == access).length;
+  final membership = locked(TrackAccess.membership);
+  final purchase = locked(TrackAccess.purchase);
+  return [
+    p.count(n: total),
+    if (nothingPlayable(state))
+      p.allLocked
+    else ...[
+      if (membership > 0) p.membership(n: membership),
+      if (purchase > 0) p.purchase(n: purchase),
+    ],
+    if (missing > 0) p.missing(n: missing),
+  ].join(p.countJoin);
 }
+
+/// 整張讀完了，每一首都要會員或要買。
+bool nothingPlayable(RemotePlaylistState state) =>
+    state.atEnd &&
+    state.tracks.isNotEmpty &&
+    state.tracks.every((t) => t.access != null);

@@ -4288,6 +4288,14 @@ class CachedPlaylistTracks extends Table
     requiredDuringInsert: true,
     $customConstraints: 'NOT NULL',
   );
+  late final GeneratedColumn<String> access = GeneratedColumn<String>(
+    'access',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints: 'NULL',
+  );
   late final GeneratedColumn<int> position = GeneratedColumn<int>(
     'position',
     aliasedName,
@@ -4309,6 +4317,7 @@ class CachedPlaylistTracks extends Table
     partCount,
     url,
     playlistId,
+    access,
     position,
   ];
   @override
@@ -4369,6 +4378,10 @@ class CachedPlaylistTracks extends Table
         DriftSqlType.string,
         data['${effectivePrefix}playlist_id'],
       )!,
+      access: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}access'],
+      ),
       position: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}position'],
@@ -4402,6 +4415,7 @@ class CachedPlaylistTracksData extends DataClass
   final int? partCount;
   final String? url;
   final String playlistId;
+  final String? access;
   final int position;
   const CachedPlaylistTracksData({
     required this.pluginId,
@@ -4415,6 +4429,7 @@ class CachedPlaylistTracksData extends DataClass
     this.partCount,
     this.url,
     required this.playlistId,
+    this.access,
     required this.position,
   });
   @override
@@ -4443,6 +4458,9 @@ class CachedPlaylistTracksData extends DataClass
       map['url'] = Variable<String>(url);
     }
     map['playlist_id'] = Variable<String>(playlistId);
+    if (!nullToAbsent || access != null) {
+      map['access'] = Variable<String>(access);
+    }
     map['position'] = Variable<int>(position);
     return map;
   }
@@ -4470,6 +4488,9 @@ class CachedPlaylistTracksData extends DataClass
           : Value(partCount),
       url: url == null && nullToAbsent ? const Value.absent() : Value(url),
       playlistId: Value(playlistId),
+      access: access == null && nullToAbsent
+          ? const Value.absent()
+          : Value(access),
       position: Value(position),
     );
   }
@@ -4491,6 +4512,7 @@ class CachedPlaylistTracksData extends DataClass
       partCount: serializer.fromJson<int?>(json['partCount']),
       url: serializer.fromJson<String?>(json['url']),
       playlistId: serializer.fromJson<String>(json['playlistId']),
+      access: serializer.fromJson<String?>(json['access']),
       position: serializer.fromJson<int>(json['position']),
     );
   }
@@ -4509,6 +4531,7 @@ class CachedPlaylistTracksData extends DataClass
       'partCount': serializer.toJson<int?>(partCount),
       'url': serializer.toJson<String?>(url),
       'playlistId': serializer.toJson<String>(playlistId),
+      'access': serializer.toJson<String?>(access),
       'position': serializer.toJson<int>(position),
     };
   }
@@ -4525,6 +4548,7 @@ class CachedPlaylistTracksData extends DataClass
     Value<int?> partCount = const Value.absent(),
     Value<String?> url = const Value.absent(),
     String? playlistId,
+    Value<String?> access = const Value.absent(),
     int? position,
   }) => CachedPlaylistTracksData(
     pluginId: pluginId ?? this.pluginId,
@@ -4540,6 +4564,7 @@ class CachedPlaylistTracksData extends DataClass
     partCount: partCount.present ? partCount.value : this.partCount,
     url: url.present ? url.value : this.url,
     playlistId: playlistId ?? this.playlistId,
+    access: access.present ? access.value : this.access,
     position: position ?? this.position,
   );
   CachedPlaylistTracksData copyWithCompanion(
@@ -4563,6 +4588,7 @@ class CachedPlaylistTracksData extends DataClass
       playlistId: data.playlistId.present
           ? data.playlistId.value
           : this.playlistId,
+      access: data.access.present ? data.access.value : this.access,
       position: data.position.present ? data.position.value : this.position,
     );
   }
@@ -4581,6 +4607,7 @@ class CachedPlaylistTracksData extends DataClass
           ..write('partCount: $partCount, ')
           ..write('url: $url, ')
           ..write('playlistId: $playlistId, ')
+          ..write('access: $access, ')
           ..write('position: $position')
           ..write(')'))
         .toString();
@@ -4599,6 +4626,7 @@ class CachedPlaylistTracksData extends DataClass
     partCount,
     url,
     playlistId,
+    access,
     position,
   );
   @override
@@ -4616,6 +4644,7 @@ class CachedPlaylistTracksData extends DataClass
           other.partCount == this.partCount &&
           other.url == this.url &&
           other.playlistId == this.playlistId &&
+          other.access == this.access &&
           other.position == this.position);
 }
 
@@ -4632,6 +4661,7 @@ class CachedPlaylistTracksCompanion
   final Value<int?> partCount;
   final Value<String?> url;
   final Value<String> playlistId;
+  final Value<String?> access;
   final Value<int> position;
   final Value<int> rowid;
   const CachedPlaylistTracksCompanion({
@@ -4646,6 +4676,7 @@ class CachedPlaylistTracksCompanion
     this.partCount = const Value.absent(),
     this.url = const Value.absent(),
     this.playlistId = const Value.absent(),
+    this.access = const Value.absent(),
     this.position = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -4661,6 +4692,7 @@ class CachedPlaylistTracksCompanion
     this.partCount = const Value.absent(),
     this.url = const Value.absent(),
     required String playlistId,
+    this.access = const Value.absent(),
     required int position,
     this.rowid = const Value.absent(),
   }) : pluginId = Value(pluginId),
@@ -4681,6 +4713,7 @@ class CachedPlaylistTracksCompanion
     Expression<int>? partCount,
     Expression<String>? url,
     Expression<String>? playlistId,
+    Expression<String>? access,
     Expression<int>? position,
     Expression<int>? rowid,
   }) {
@@ -4696,6 +4729,7 @@ class CachedPlaylistTracksCompanion
       if (partCount != null) 'part_count': partCount,
       if (url != null) 'url': url,
       if (playlistId != null) 'playlist_id': playlistId,
+      if (access != null) 'access': access,
       if (position != null) 'position': position,
       if (rowid != null) 'rowid': rowid,
     });
@@ -4713,6 +4747,7 @@ class CachedPlaylistTracksCompanion
     Value<int?>? partCount,
     Value<String?>? url,
     Value<String>? playlistId,
+    Value<String?>? access,
     Value<int>? position,
     Value<int>? rowid,
   }) {
@@ -4728,6 +4763,7 @@ class CachedPlaylistTracksCompanion
       partCount: partCount ?? this.partCount,
       url: url ?? this.url,
       playlistId: playlistId ?? this.playlistId,
+      access: access ?? this.access,
       position: position ?? this.position,
       rowid: rowid ?? this.rowid,
     );
@@ -4769,6 +4805,9 @@ class CachedPlaylistTracksCompanion
     if (playlistId.present) {
       map['playlist_id'] = Variable<String>(playlistId.value);
     }
+    if (access.present) {
+      map['access'] = Variable<String>(access.value);
+    }
     if (position.present) {
       map['position'] = Variable<int>(position.value);
     }
@@ -4792,6 +4831,7 @@ class CachedPlaylistTracksCompanion
           ..write('partCount: $partCount, ')
           ..write('url: $url, ')
           ..write('playlistId: $playlistId, ')
+          ..write('access: $access, ')
           ..write('position: $position, ')
           ..write('rowid: $rowid')
           ..write(')'))
