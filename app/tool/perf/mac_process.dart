@@ -1,6 +1,6 @@
 // macOS 上量自己這個行程、安排自己的視窗。只給 `tool/perf/main.dart` 與
-// `integration_test/real_run/scale_app.dart`：不進產品，
-// 所以直接用 FFI 叫系統與 Objective-C runtime，不加原生程式碼。
+// `integration_test/real_run/` 的 `scale_*_app.dart`、`interface_size_app.dart`：不進
+// 產品，所以直接用 FFI 叫系統與 Objective-C runtime，不加原生程式碼。
 import 'dart:ffi';
 
 final _process = DynamicLibrary.process();
