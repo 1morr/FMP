@@ -60,3 +60,10 @@ local-home-path docs/evidence/082/probe.md:1
 
 FAIL secret scan (gitleaks)
 ```
+
+## 審查打回後的修正
+
+名稱與路徑前面緊貼著字面跳脫字元、終端機控制碼、編譯器參數時漏掉；設定寫壞時 pre-commit 印出整份設定。
+
+- `flutter test test/tool/pre_commit_hook_test.dart test/tool/secret_scan_gate_test.dart`：新增的測試改之前紅，改之後全過。「被中斷時刪暫存檔」那條另外拿掉 hook 的 `trap` 確認會紅。
+- 用新規則掃整個工作樹（追蹤中加沒被忽略的檔，同完整閘門）：`no leaks found`。

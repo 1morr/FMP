@@ -7,6 +7,8 @@ user=$(id -un) && [ -n "$user" ] || {
   exit 1
 }
 escaped=$(printf '%s' "$user" | sed 's/[][\.*^$+?(){}|]/\\&/g')
+# 寫成字面的跳脫字元（JSON log 的 `\n`）與終端機色碼（含清行、移游標的控制碼），結尾是英數字，但後面是新的字。
+boundary='\\[ntrfvb]|(?:\x1b|\\(?:e|033|x1b|u001b))\[[0-9;]*[A-Za-z]'
 # 前後不是英數字才算：`proxy` 這種剛好含有名稱的字不擋，`-名稱-`、`_名稱` 要擋。
 # 接在 .gitleaks.toml 後面，不用 `[extend] path`：那樣原本指定 `targetRules` 的
 # 排除不再生效。
@@ -16,6 +18,6 @@ cat <<CONFIG
 [[rules]]
 id = "local-user-name"
 description = "user name of this computer"
-regex = '''(?i)(?:^|[^a-z0-9])($escaped)(?:[^a-z0-9]|\$)'''
+regex = '''(?i)(?:^|[^a-z0-9]|$boundary)($escaped)(?:[^a-z0-9]|\$)'''
 secretGroup = 1
 CONFIG

@@ -149,7 +149,7 @@ log：`ssh winpc 'Get-Content "$env:APPDATA\com.personal.fmp\FMP Dev\logs\fmp.lo
 - `dart run tool/check.dart --skip-windows`：完整版，但不碰 `winpc`：Windows 的同步、建置與 `integration_test` 不跑，結果列成 `SKIP <步驟> (<原因>)`、不算失敗，其他步驟都綠就退出碼 0。2026-11-18 起 `winpc` 常藍屏（決定 0091），擁有者說它恢復前，每張票合併前都用這個旗標跑完整版；沒跑的 Windows 實跑在票的 Comments 記一行 `Windows 跳過：…`，等恢復後由 M1 驗收票一次補。
 - `dart run tool/perf.dart`（在 `app/` 裡跑，macOS）：性能檢查，什麼時候要跑與門檻在 `docs/WORKFLOW.md`〈機器擋什麼〉。自己建置 profile 版、拿共用裝置鎖，開著別的 FMP Dev 時不量；退出碼 0 全過、1 有一項不過、2 這次不算。`--only home,player` 只量一部分，其他選項在腳本開頭。
 - **密鑰掃描**（gitleaks，預設規則加 `.gitleaks.toml`）：
-  - 每次 commit（含只改舊版的）：`.githooks/pre-commit` 跑 `gitleaks git --pre-commit --staged --redact --no-banner --log-level=warn --report-format=template --report-template=.gitleaks-report.tmpl --report-path=- .`，只看 staged 的改動。
+  - 每次 commit（含只改舊版的）：`.githooks/pre-commit` 把設定（`.gitleaks.toml` 加使用者名稱，`scripts/gitleaks_config.sh`）寫到 repo 外的暫存檔（結束時刪掉），跑 `gitleaks git --config=<暫存檔> --pre-commit --staged --redact --no-banner --log-level=warn --report-format=template --report-template=.gitleaks-report.tmpl --report-path=- .`，只看 staged 的改動。
   - 完整閘門：把追蹤中加上沒被忽略的檔照原路徑複製到暫存目錄，在那裡跑 `gitleaks dir`（同樣的輸出參數；`app/tool/src/secret_scan_gate.dart`）。建置產物與被忽略的本機檔不掃。
   - 找不到 gitleaks 時兩邊都失敗並印安裝指令（`brew install gitleaks`）。
   - 命中時只印規則、檔案、行號（樣板 `.gitleaks-report.tmpl`）。不要加 `--verbose`：它印的前後文只遮當筆命中的值，同一行的其他憑證會露出片段。真的密鑰就拿掉；誤報在 `.gitleaks.toml` 加一條「指定規則、路徑、值的樣式三者都符合」的排除，寫一句理由。

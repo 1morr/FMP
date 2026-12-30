@@ -298,6 +298,55 @@ sys.exit(1 if os.path.exists("DOCS_FAIL") else 0)
     expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
   });
 
+  group('the temporary config holding the user name', () {
+    late Directory temp;
+
+    setUp(() {
+      temp = Directory.systemTemp.createTempSync('fmp_hook_tmp_');
+      env['TMPDIR'] = temp.path;
+      write('lib/main.dart', 'void main() {}\n');
+      git(['add', '-A']);
+    });
+    tearDown(() {
+      env.remove('TMPDIR');
+      temp.deleteSync(recursive: true);
+    });
+
+    test('a broken config blocks the commit without printing the name', () {
+      final config = File('${repo.path}/.gitleaks.toml');
+      config.writeAsStringSync('[[rules\n', mode: FileMode.append);
+
+      final result = git(['commit', '-q', '-m', 'broken config']);
+      final output = '${result.stdout}${result.stderr}';
+      expect(result.exitCode, isNot(0), reason: output);
+      expect(output, contains('toml'));
+      expect(output, isNot(contains('($fakeUser)')));
+      expect(output, isNot(contains('local-user-name')));
+      expect(temp.listSync(), isEmpty);
+    });
+
+    test('is removed after a commit', () {
+      final result = git(['commit', '-q', '-m', 'clean']);
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(temp.listSync(), isEmpty);
+    });
+
+    test('is removed when the hook is interrupted', () {
+      // 假的 gitleaks 對 hook 送 TERM，再裝作掃過了。
+      File('${fakeBin.path}/gitleaks').writeAsStringSync(
+        '#!/bin/sh\necho ran > "\$TMPDIR.ran"\nkill -TERM \$PPID\n',
+      );
+      Process.runSync('chmod', ['+x', '${fakeBin.path}/gitleaks']);
+      final ran = File('${temp.path}.ran');
+      addTearDown(() => ran.existsSync() ? ran.deleteSync() : null);
+
+      expect(git(['commit', '-q', '-m', 'interrupted']).exitCode, isNot(0));
+      expect(ran.existsSync(), isTrue);
+      expect(commits(), 1);
+      expect(temp.listSync(), isEmpty);
+    });
+  });
+
   test('without gitleaks the commit fails and says how to install it', () {
     final path = env['PATH']!;
     env['PATH'] = '/usr/bin:/bin';
