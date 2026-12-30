@@ -402,6 +402,34 @@ void main() {
     expect(asked, [(true, false)]);
   });
 
+  for (final (name, replacement, status, blocked) in [
+    ('the last chance denied too', true, 403, true),
+    ('the last chance failing otherwise', true, 404, false),
+    ('any other replacement denied too', false, 403, false),
+  ]) {
+    test('$name is ${blocked ? 'a blocked source' : 'about this track'}, and '
+        'nobody is asked again', () async {
+      cdn.behave = (r) =>
+          CdnReply(status: r.uri.query == 'main' ? 403 : status);
+      final relayed = await relay.open(
+        stream('main'),
+        renew: ({bool refused = false, bool denied = false}) async {
+          renewals++;
+          return AudioStream(
+            url: cdn.url('next'),
+            blockedIfRefused: replacement,
+          );
+        },
+      );
+      get(relayed.url).ignore();
+      expect(
+        (await relayed.broken).category,
+        blocked ? isA<SourceBlocked>() : isA<NetworkError>(),
+      );
+      expect(renewals, 1);
+    });
+  }
+
   test('denied is about the last URL that was tried: a backup that is another '
       'kind of unusable is not denied', () async {
     final asked = <(bool, bool)>[];

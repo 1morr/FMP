@@ -210,6 +210,37 @@ void main() {
       expect(sent(2)['continuation'], 'after one');
     });
 
+    test('a broken row is left out, the others stay', () async {
+      respond = (_, _) => FakeResponse.json(
+        first([
+          video('song0000001'),
+          null,
+          video('song0000002', {'title': null}),
+          video('short'),
+          {
+            'videoRenderer': {'title': runs('no id')},
+          },
+          {'videoRenderer': null},
+          {'videoRenderer': 'text'},
+          video('song0000003'),
+        ]),
+      );
+      expect(
+        [for (final t in (await youtube().search('q')).tracks) t.ref.trackId],
+        ['song0000001', 'song0000003'],
+      );
+    });
+
+    test('rows of which none can be read are a parse failure', () async {
+      respond = (_, _) => FakeResponse.json(
+        first([
+          video('song0000001', {'title': null}),
+          video('song0000002', {'title': null}),
+        ]),
+      );
+      await expectLater(youtube().search('q'), throwsA(isA<ParseFailure>()));
+    });
+
     test('nothing found is an empty last page', () async {
       respond = (_, _) => FakeResponse.json(
         first([
@@ -342,13 +373,30 @@ void main() {
         isA<SourceBlocked>(),
       ),
       (
-        'a session told to come back later',
+        'unusual traffic',
         {
           'status': 'UNPLAYABLE',
-          'reason': 'This content isn’t available, try again later.',
+          'reason':
+              'We have seen unusual traffic from your network. '
+              'Try again later.',
         },
         null,
         isA<SourceBlocked>(),
+      ),
+      (
+        'an error that only says to try again later',
+        {
+          'status': 'ERROR',
+          'reason': 'An error occurred. Please try again later.',
+        },
+        null,
+        unavailable(UnavailableReason.other),
+      ),
+      (
+        'a stream that just ended and has no audio yet',
+        {'status': 'OK'},
+        {'isLiveContent': true},
+        unavailable(UnavailableReason.live),
       ),
       (
         'a private video, though it also asks to sign in',
@@ -485,47 +533,83 @@ void main() {
     }
 
     group('a URL the CDN refused', () {
-      Future<AudioStream> again(String first, String second) async {
-        final urls = [first, second];
-        respond = (_, _) => playable([aac(urls.removeAt(0))]);
-        await youtube().resolveStream(song);
-        try {
-          return await youtube().resolveStream(song, refused: true);
-        } finally {
-          expect(http.requests, hasLength(2), reason: 'asks at most once more');
+      /// 先給一條，之後每一條都是上一條被拒絕才要的。
+      Future<AudioStream> refusedEach(List<String> urls) async {
+        final left = [...urls];
+        respond = (_, _) => playable([aac(left.removeAt(0))]);
+        var stream = await youtube().resolveStream(song);
+        expect(stream.blockedIfRefused, isFalse);
+        while (left.isNotEmpty) {
+          stream = await youtube().resolveStream(song, refused: true);
         }
+        return stream;
       }
 
-      test('is a block when nothing changed', () async {
+      const moved = '2001%3Adb8%3A%3A1';
+
+      test('is replaced once, and the new one is the last chance', () async {
+        final stream = await refusedEach([mediaUrl('a'), mediaUrl('b')]);
+        expect(stream.url.queryParameters['name'], 'b');
+        expect(stream.blockedIfRefused, isTrue);
+        expect(http.requests, hasLength(2));
+      });
+
+      test('twice from the same address is a block', () async {
         await expectLater(
-          again(mediaUrl('a'), mediaUrl('b')),
+          refusedEach([mediaUrl('a'), mediaUrl('b'), mediaUrl('c')]),
+          throwsA(isA<SourceBlocked>()),
+        );
+        expect(http.requests, hasLength(3));
+      });
+
+      test('twice without an address to compare is a block', () async {
+        await expectLater(
+          refusedEach([
+            for (final name in ['a', 'b', 'c']) mediaUrl(name, ip: null),
+          ]),
           throwsA(isA<SourceBlocked>()),
         );
       });
 
-      test('is replaced when this device moved to another network', () async {
-        final stream = await again(
-          mediaUrl('a'),
-          mediaUrl('b', ip: '2001%3Adb8%3A%3A1'),
-        );
-        expect(stream.url.queryParameters['name'], 'b');
-      });
+      test(
+        'is replaced whenever this device moved to another network',
+        () async {
+          final stream = await refusedEach([
+            mediaUrl('a'),
+            mediaUrl('b'),
+            mediaUrl('c', ip: moved),
+          ]);
+          expect(stream.url.queryParameters['name'], 'c');
+          expect(stream.blockedIfRefused, isFalse);
+        },
+      );
 
       test('is replaced when it had expired', () async {
-        final stream = await again(mediaUrl('a', expires: 1), mediaUrl('b'));
+        final stream = await refusedEach([
+          mediaUrl('a', expires: 1),
+          mediaUrl('b'),
+        ]);
         expect(stream.url.queryParameters['name'], 'b');
+        expect(stream.blockedIfRefused, isFalse);
       });
 
-      test('is a block when the URL names no address', () async {
+      test('after a block, playing it again starts over', () async {
+        final names = ['a', 'b', 'c', 'd', 'e'];
+        respond = (_, _) => playable([aac(mediaUrl(names.removeAt(0)))]);
+        await youtube().resolveStream(song);
+        await youtube().resolveStream(song, refused: true);
         await expectLater(
-          again(mediaUrl('a', ip: null), mediaUrl('b', ip: null)),
+          youtube().resolveStream(song, refused: true),
           throwsA(isA<SourceBlocked>()),
         );
+        expect((await youtube().resolveStream(song)).blockedIfRefused, isFalse);
+        final again = await youtube().resolveStream(song, refused: true);
+        expect(again.url.queryParameters['name'], 'e');
       });
 
       test('never puts an address in the log', () async {
         await expectLater(
-          again(mediaUrl('a'), mediaUrl('b')),
+          refusedEach([mediaUrl('a'), mediaUrl('b'), mediaUrl('c')]),
           throwsA(isA<SourceBlocked>()),
         );
         await log.close(); // 寫完再讀。
@@ -589,6 +673,82 @@ void main() {
     test('a page without the video is unavailable', () async {
       respond = (_, _) => FakeResponse.json({'contents': <String, Object?>{}});
       await expectLater(youtube().trackInfo(song), throwsA(isA<Unavailable>()));
+    });
+  });
+
+  group('charts', () {
+    Map<String, Object?> row(String id, {String? title = 'Song'}) => {
+      'lockupViewModel': {
+        'contentId': id,
+        'contentType': 'LOCKUP_CONTENT_TYPE_VIDEO',
+        'metadata': {
+          'lockupMetadataViewModel': {
+            'title': {'content': title},
+          },
+        },
+      },
+    };
+    void chart(List<Object?> rows) {
+      Map<String, Object?> page(String kind, List<Object?> sections) => {
+        'contents': {
+          kind: {
+            'tabs': [
+              {
+                'tabRenderer': {
+                  'content': {
+                    'sectionListRenderer': {'contents': sections},
+                  },
+                },
+              },
+            ],
+          },
+        },
+      };
+      respond = (_, body) => FakeResponse.json(
+        body['browseId'] == 'FEmusic_charts'
+            ? page('singleColumnBrowseResultsRenderer', [
+                {
+                  'musicCarouselShelfRenderer': {
+                    'contents': [
+                      null,
+                      {
+                        'musicTwoRowItemRenderer': {
+                          'navigationEndpoint': {
+                            'browseEndpoint': {'browseId': 'VLPLfake'},
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+              ])
+            : page('twoColumnBrowseResultsRenderer', [
+                {
+                  'itemSectionRenderer': {'contents': rows},
+                },
+              ]),
+      );
+    }
+
+    test('a broken row is left out and the next one moves up', () async {
+      chart([
+        row('song0000001'),
+        null,
+        row('song0000002', title: null),
+        row('short'),
+        {'lockupViewModel': null},
+        row('song0000003'),
+        row('song0000004'),
+      ]);
+      expect(
+        [for (final t in await youtube().charts(limit: 2)) t.ref.trackId],
+        ['song0000001', 'song0000003'],
+      );
+    });
+
+    test('rows of which none can be read are a parse failure', () async {
+      chart([row('song0000001', title: null)]);
+      await expectLater(youtube().charts(), throwsA(isA<ParseFailure>()));
     });
   });
 

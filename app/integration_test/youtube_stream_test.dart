@@ -21,9 +21,9 @@ import '../test/support/fragmented_mp4.dart';
 import '../test/support/local_audio_server.dart';
 import '../test/support/no_network.dart';
 
-/// 一小時的 YouTube 影片在這個平台真的音訊後端上：網址過期了換一條、從同一個
-/// 位置接著播；播到一半被 CDN 擋掉時停在那首並說明，按下一首播得了別的音源
-/// （決定 0160）。
+/// 三小時的 YouTube 影片在這個平台真的音訊後端上：網址過期了換一條、從同一個
+/// 位置接著播；播到一半一條網址被 CDN 拒絕也是，換來的又被拒絕就停在那首並說明，
+/// 再按播放可以重試，按下一首播得了別的音源（決定 0160）。
 ///
 /// 零聯網：插件的請求重播假的回應，串流指向本機的 [LocalAudioServer]。
 void main() {
@@ -31,25 +31,25 @@ void main() {
   installNoNetworkGuard(allowLoopback: true);
 
   const video = Track(
-    ref: TrackRef(pluginId: 'youtube', trackId: 'hour0000001'),
-    title: '一小時的影片',
+    ref: TrackRef(pluginId: 'youtube', trackId: 'long0000001'),
+    title: '三小時的影片',
     author: '頻道',
-    duration: Duration(hours: 1),
+    duration: Duration(hours: 3),
   );
   const other = Track(
     ref: TrackRef(pluginId: 'bilibili', trackId: 'BV1it411c7mD'),
     title: '別的音源的歌',
     author: '作者',
-    duration: Duration(hours: 1),
+    duration: Duration(hours: 3),
   );
 
   testWidgets('an expired URL is replaced where it was; a blocked one stops '
       'there, and the next source still plays', (tester) async {
     final logDir = Directory.systemTemp.createTempSync('fmp_it_youtube_');
     final log = await Log.open(logDir, minimumLevel: LogLevel.debug);
-    final file = FragmentedMp4(fragments: 720);
-    // 過期的網址與擋掉以後的 YouTube 網址都回 403。
-    var blocked = false;
+    final file = FragmentedMp4(fragments: 3 * 720);
+    // 過期的網址與 [refused] 裡的第幾條 YouTube 網址都回 403。
+    final refused = <String>{};
     int seconds(DateTime time) => time.millisecondsSinceEpoch ~/ 1000;
     final cdn = (await tester.runAsync(
       () => LocalAudioServer.start(
@@ -59,7 +59,8 @@ void main() {
         refuse: (url) => switch (url.queryParameters['expire']) {
           null => false,
           final expire =>
-            blocked || int.parse(expire) <= seconds(DateTime.now()),
+            refused.contains(url.queryParameters['n']) ||
+                int.parse(expire) <= seconds(DateTime.now()),
         },
       ),
     ))!;
@@ -171,7 +172,8 @@ void main() {
     expect(asked, 1);
 
     // 第一條已經快過期：跳到還沒抓過的地方，換一條接著播。
-    const middle = Duration(minutes: 30);
+    // 每次都跳得夠遠：本機的 CDN 很快，播放器會先抓好後面幾十分鐘。
+    const middle = Duration(hours: 1);
     await container.read(playbackProvider.notifier).seek(middle);
     await until(
       'goes on after the URL expired',
@@ -181,11 +183,24 @@ void main() {
     expect(cdn.requests.where((r) => r.query.startsWith('n=2')), isNotEmpty);
     expect(container.read(playbackFailureProvider), isNull);
 
-    // YouTube 擋掉了：再問一次還是同一種網址，就停在這首。
-    blocked = true;
-    const later = Duration(minutes: 50);
+    // 這一條被拒絕：換一條接著播，看不出來。
+    final player = container.read(playbackProvider.notifier);
+    refused.add('2');
+    const later = Duration(hours: 2);
+    await player.seek(later);
+    await until(
+      'goes on after one URL was refused',
+      () => soundsAfter(video, later + const Duration(seconds: 1)),
+    );
+    expect(asked, 3);
+    expect(cdn.requests.where((r) => r.query.startsWith('n=3')), isNotEmpty);
+    expect(container.read(playbackFailureProvider), isNull);
+
+    // 換來的又被拒絕：YouTube 擋掉了，停在這首，不再問。
+    refused.add('3');
+    const last = Duration(hours: 2, minutes: 50);
     // 不等它：串流壞在跳轉的途中，播放器不會回報跳完了。
-    unawaited(container.read(playbackProvider.notifier).seek(later));
+    unawaited(player.seek(last));
     await until('stops', () => playing()?.status == PlaybackStatus.failed);
     await until(
       'says so',
@@ -194,7 +209,7 @@ void main() {
           .evaluate()
           .isNotEmpty,
     );
-    expect(asked, 3, reason: 'asks once more, never again');
+    expect(asked, 3, reason: 'one more URL was enough to know');
     expect(playing()!.track, video);
     expect(container.read(queueProvider).current?.track, video);
     expect(
@@ -202,15 +217,23 @@ void main() {
       FailureOutcome.stayed,
     );
 
+    // 使用者再按播放就重新問一次，從停下的地方接著播。
+    await player.resume();
+    await until(
+      'plays again when asked to',
+      () => soundsAfter(video, last + const Duration(seconds: 1)),
+    );
+    expect(asked, 4);
+
     await container.read(queueProvider.notifier).next();
     await until(
       'the other source plays',
       () => soundsAfter(other, const Duration(seconds: 1)),
     );
-    expect(asked, 3);
+    expect(asked, 4);
 
     final text = File('${logDir.path}/${Log.fileName}').readAsStringSync();
-    expect(text, contains('failed with source_blocked'));
+    expect(text, contains('Playback failed: SourceBlocked'));
     expect(text, isNot(contains('192.0.2.1')));
   });
 }

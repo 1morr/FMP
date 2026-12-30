@@ -77,13 +77,16 @@ function searchPage(json: unknown): { tracks: PluginTrack[]; next?: string } {
     throw new PluginError('parse_failure', 'search without sections');
   }
   const token = sections
-    .map((s) => s.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token)
+    .map((s) => s?.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token)
     .find((t) => typeof t === 'string');
   return {
     // 結果之間夾著廣告與推薦的區塊，只要影片。
-    tracks: sections
-      .flatMap((s) => s.itemSectionRenderer?.contents ?? [])
-      .flatMap((item) => (item.videoRenderer ? [videoTrack(item.videoRenderer)] : [])),
+    tracks: tracksOf(
+      sections
+        .flatMap((s) => s?.itemSectionRenderer?.contents ?? [])
+        .flatMap((item) => (item?.videoRenderer ? [item.videoRenderer] : [])),
+      videoTrack,
+    ),
     next: token as string | undefined,
   };
 }
@@ -106,6 +109,24 @@ function videoTrack(video: VideoRenderer): PluginTrack {
     duration: textOf(video.lengthText),
     views: textOf(video.viewCountText),
   });
+}
+
+/**
+ * 逐筆讀，讀不懂的略過，一筆壞的不拖累其他的。有影片卻一筆都讀不懂，是 YouTube
+ * 改了格式。
+ */
+function tracksOf<T>(videos: T[], read: (video: T) => PluginTrack): PluginTrack[] {
+  const tracks = videos.flatMap((video) => {
+    try {
+      return [read(video)];
+    } catch {
+      return [];
+    }
+  });
+  if (videos.length > 0 && tracks.length === 0) {
+    throw new PluginError('parse_failure', `none of ${videos.length} videos can be read`);
+  }
+  return tracks;
 }
 
 /** 搜尋與排行榜共用：兩邊的格式不同，內容一樣是這幾段文字。 */
@@ -134,8 +155,16 @@ function track(video: {
   };
 }
 
-/** 給過的網址綁在哪個 IP、什麼時候過期；只留在記憶體，不寫 log。 */
-const given = new Map<string, { ip?: string; expiresAtMs?: number }>();
+/** 給過的網址；只留在記憶體，IP 不寫 log。 */
+interface Given {
+  /** 網址綁在哪個 IP。 */
+  ip?: string;
+  expiresAtMs?: number;
+  /** 上一條被拒絕才換來的，IP 沒變。 */
+  lastChance: boolean;
+}
+
+const given = new Map<string, Given>();
 const KEPT_GIVEN = 64;
 
 export async function resolveStream({
@@ -150,30 +179,38 @@ export async function resolveStream({
   })) as PlayerResponse;
   checkPlayable(player);
   const audio = bestAac(player.streamingData?.adaptiveFormats);
+  if (audio === undefined) {
+    // 剛播完、還在轉檔的直播。
+    if (player.videoDetails?.isLiveContent === true) {
+      throw new PluginError('unavailable_live', 'a live stream without audio yet');
+    }
+    // 說可以播卻不給網址：YouTube 不讓這個 client 直接抓了（事實 F8 的 SABR）。
+    throw new PluginError('source_blocked', 'playable, but no AAC with a URL');
+  }
   const expire = Number(queryParam(audio.url, 'expire'));
   const expiresAtMs = expire > 0 ? expire * 1000 : undefined;
   const ip = queryParam(audio.url, 'ip');
-  if (refused && !changedSince(last, ip)) {
+  // 第一次被拒絕可能只是那一條壞了，換一條；同一個 IP 又被拒絕才是被擋。
+  const lastChance = refused && !changedSince(last, ip);
+  if (lastChance && last?.lastChance === true) {
     throw new PluginError('source_blocked', 'the media host refuses its own URL');
   }
-  remember(given, trackId, { ip, expiresAtMs }, KEPT_GIVEN);
+  remember(given, trackId, { ip, expiresAtMs, lastChance }, KEPT_GIVEN);
   return {
     url: audio.url,
     expiresAtMs,
     codec: /codecs="([^"]+)"/.exec(audio.mimeType)?.[1],
     bitrate: audio.bitrate,
     segmentBase: audio.segmentBase,
+    blockedIfRefused: lastChance,
   };
 }
 
 /**
- * 上次的網址被拒絕，換一條有沒有用：它過期了，或這台機器換了網路（網址綁著要它
- * 的 IP）才有用。看不出 IP 時當成被擋。
+ * 上次的網址被拒絕有別的解釋：它過期了，或這台機器換了網路（網址綁著要它的
+ * IP）。看不出 IP 時當成沒換。
  */
-function changedSince(
-  last: { ip?: string; expiresAtMs?: number } | undefined,
-  ip: string | undefined,
-): boolean {
+function changedSince(last: Given | undefined, ip: string | undefined): boolean {
   if (last?.expiresAtMs !== undefined && last.expiresAtMs <= Date.now()) return true;
   return last?.ip !== undefined && ip !== undefined && last.ip !== ip;
 }
@@ -189,7 +226,7 @@ interface AacFormat {
  * 位元率最高的 AAC：四個平台都播得了（事實 M5）。長片另有一條壓縮過音量的
  * （`isDrc`）、多語言的影片有配音，都跳過。
  */
-function bestAac(formats: unknown): AacFormat {
+function bestAac(formats: unknown): AacFormat | undefined {
   const found: AacFormat[] = [];
   for (const format of Array.isArray(formats) ? formats : []) {
     const { url, mimeType, bitrate, isDrc, audioTrack, initRange, indexRange } =
@@ -221,11 +258,7 @@ function bestAac(formats: unknown): AacFormat {
       });
     }
   }
-  if (found.length === 0) {
-    // 說可以播卻不給網址：YouTube 不讓這個 client 直接抓了（事實 F8 的 SABR）。
-    throw new PluginError('source_blocked', 'playable, but no AAC with a URL');
-  }
-  return found.reduce((best, f) => (f.bitrate > best.bitrate ? f : best));
+  return found.sort((a, b) => b.bitrate - a.bitrate)[0];
 }
 
 function byteRange(range: unknown): string | undefined {
@@ -298,18 +331,18 @@ export async function charts({ limit }: ChartsRequest): Promise<ChartsResponse> 
     browseId: 'FEmusic_charts',
   })) as ChartsPage;
   const browseId = (sectionsOf(page.contents?.singleColumnBrowseResultsRenderer) ?? [])
-    .flatMap((s) => s.musicCarouselShelfRenderer?.contents ?? [])
-    .map((c) => c.musicTwoRowItemRenderer?.navigationEndpoint?.browseEndpoint?.browseId)
+    .flatMap((s) => s?.musicCarouselShelfRenderer?.contents ?? [])
+    .map((c) => c?.musicTwoRowItemRenderer?.navigationEndpoint?.browseEndpoint?.browseId)
     .find((id) => typeof id === 'string' && id.startsWith('VLPL'));
   if (browseId === undefined) {
     throw new PluginError('parse_failure', 'the charts page links to no playlist');
   }
   const list = (await innerTube(WEB, 'browse', { browseId })) as ChartsPage;
   const videos = (sectionsOf(list.contents?.twoColumnBrowseResultsRenderer) ?? [])
-    .flatMap((s) => s.itemSectionRenderer?.contents ?? [])
-    .flatMap((c) => (c.lockupViewModel ? [c.lockupViewModel] : []))
+    .flatMap((s) => s?.itemSectionRenderer?.contents ?? [])
+    .flatMap((c) => (c?.lockupViewModel ? [c.lockupViewModel] : []))
     .filter((v) => v.contentType === 'LOCKUP_CONTENT_TYPE_VIDEO');
-  return { tracks: videos.slice(0, limit).map(lockupTrack) };
+  return { tracks: tracksOf(videos, lockupTrack).slice(0, limit) };
 }
 
 interface ChartsPage {

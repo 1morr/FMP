@@ -455,7 +455,7 @@ class Upstream {
       if (!_mayRenew) {
         _die(
           AudioBackendError(
-            category,
+            _denied && used.blockedIfRefused ? const SourceBlocked() : category,
             reason,
             worthReopening: false,
             refused: _refused,

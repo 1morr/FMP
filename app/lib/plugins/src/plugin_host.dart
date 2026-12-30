@@ -207,6 +207,11 @@ class Plugin {
             : DateTime.fromMillisecondsSinceEpoch(expiresAtMs, isUtc: true),
         codec: json['codec'] as String?,
         bitrate: _whole(json['bitrate'], 'bitrate'),
+        blockedIfRefused: switch (json['blockedIfRefused']) {
+          null => false,
+          final bool last => last,
+          _ => throw const FormatException('blockedIfRefused is not a boolean'),
+        },
         segmentBase: switch (json['segmentBase']) {
           null => null,
           final Map base => SegmentBase(

@@ -32,7 +32,7 @@ function textOf(text) {
   return text.runs.map((r) => typeof r?.text === "string" ? r.text : "").join("");
 }
 var REASONS = [
-  [/\bbot\b|captcha|unusual traffic|try again later/, "source_blocked"],
+  [/\bbot\b|captcha|unusual traffic/, "source_blocked"],
   [/\bprivate\b/, "unavailable_private"],
   [/\bcopyright\b/, "unavailable_copyright"],
   [/\b(country|countries|region|location)\b/, "unavailable_region"],
@@ -104,10 +104,13 @@ function searchPage(json) {
   if (!Array.isArray(sections)) {
     throw new PluginError("parse_failure", "search without sections");
   }
-  const token = sections.map((s) => s.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token).find((t) => typeof t === "string");
+  const token = sections.map((s) => s?.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token).find((t) => typeof t === "string");
   return {
     // 結果之間夾著廣告與推薦的區塊，只要影片。
-    tracks: sections.flatMap((s) => s.itemSectionRenderer?.contents ?? []).flatMap((item) => item.videoRenderer ? [videoTrack(item.videoRenderer)] : []),
+    tracks: tracksOf(
+      sections.flatMap((s) => s?.itemSectionRenderer?.contents ?? []).flatMap((item) => item?.videoRenderer ? [item.videoRenderer] : []),
+      videoTrack
+    ),
     next: token
   };
 }
@@ -119,6 +122,19 @@ function videoTrack(video) {
     duration: textOf(video.lengthText),
     views: textOf(video.viewCountText)
   });
+}
+function tracksOf(videos, read) {
+  const tracks = videos.flatMap((video) => {
+    try {
+      return [read(video)];
+    } catch {
+      return [];
+    }
+  });
+  if (videos.length > 0 && tracks.length === 0) {
+    throw new PluginError("parse_failure", `none of ${videos.length} videos can be read`);
+  }
+  return tracks;
 }
 function track(video) {
   const { id, title } = video;
@@ -152,19 +168,27 @@ async function resolveStream({
   });
   checkPlayable(player);
   const audio = bestAac(player.streamingData?.adaptiveFormats);
+  if (audio === void 0) {
+    if (player.videoDetails?.isLiveContent === true) {
+      throw new PluginError("unavailable_live", "a live stream without audio yet");
+    }
+    throw new PluginError("source_blocked", "playable, but no AAC with a URL");
+  }
   const expire = Number(queryParam(audio.url, "expire"));
   const expiresAtMs = expire > 0 ? expire * 1e3 : void 0;
   const ip = queryParam(audio.url, "ip");
-  if (refused && !changedSince(last, ip)) {
+  const lastChance = refused && !changedSince(last, ip);
+  if (lastChance && last?.lastChance === true) {
     throw new PluginError("source_blocked", "the media host refuses its own URL");
   }
-  remember(given, trackId, { ip, expiresAtMs }, KEPT_GIVEN);
+  remember(given, trackId, { ip, expiresAtMs, lastChance }, KEPT_GIVEN);
   return {
     url: audio.url,
     expiresAtMs,
     codec: /codecs="([^"]+)"/.exec(audio.mimeType)?.[1],
     bitrate: audio.bitrate,
-    segmentBase: audio.segmentBase
+    segmentBase: audio.segmentBase,
+    blockedIfRefused: lastChance
   };
 }
 function changedSince(last, ip) {
@@ -186,10 +210,7 @@ function bestAac(formats) {
       });
     }
   }
-  if (found.length === 0) {
-    throw new PluginError("source_blocked", "playable, but no AAC with a URL");
-  }
-  return found.reduce((best, f) => f.bitrate > best.bitrate ? f : best);
+  return found.sort((a, b) => b.bitrate - a.bitrate)[0];
 }
 function byteRange(range) {
   const { start, end } = range ?? {};
@@ -228,13 +249,13 @@ async function charts({ limit }) {
   const page = await innerTube(WEB_REMIX, "browse", {
     browseId: "FEmusic_charts"
   });
-  const browseId = (sectionsOf(page.contents?.singleColumnBrowseResultsRenderer) ?? []).flatMap((s) => s.musicCarouselShelfRenderer?.contents ?? []).map((c) => c.musicTwoRowItemRenderer?.navigationEndpoint?.browseEndpoint?.browseId).find((id) => typeof id === "string" && id.startsWith("VLPL"));
+  const browseId = (sectionsOf(page.contents?.singleColumnBrowseResultsRenderer) ?? []).flatMap((s) => s?.musicCarouselShelfRenderer?.contents ?? []).map((c) => c?.musicTwoRowItemRenderer?.navigationEndpoint?.browseEndpoint?.browseId).find((id) => typeof id === "string" && id.startsWith("VLPL"));
   if (browseId === void 0) {
     throw new PluginError("parse_failure", "the charts page links to no playlist");
   }
   const list = await innerTube(WEB, "browse", { browseId });
-  const videos = (sectionsOf(list.contents?.twoColumnBrowseResultsRenderer) ?? []).flatMap((s) => s.itemSectionRenderer?.contents ?? []).flatMap((c) => c.lockupViewModel ? [c.lockupViewModel] : []).filter((v) => v.contentType === "LOCKUP_CONTENT_TYPE_VIDEO");
-  return { tracks: videos.slice(0, limit).map(lockupTrack) };
+  const videos = (sectionsOf(list.contents?.twoColumnBrowseResultsRenderer) ?? []).flatMap((s) => s?.itemSectionRenderer?.contents ?? []).flatMap((c) => c?.lockupViewModel ? [c.lockupViewModel] : []).filter((v) => v.contentType === "LOCKUP_CONTENT_TYPE_VIDEO");
+  return { tracks: tracksOf(videos, lockupTrack).slice(0, limit) };
 }
 function sectionsOf(tabs) {
   return tabs?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents;

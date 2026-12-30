@@ -70,7 +70,8 @@ class StreamResolver {
     return asking = () async {
       try {
         final stream = await _ask(track, refused: refused);
-        if (stream.expiresAt != null) {
+        // 被拒絕後換來的不留：它再被拒絕時，之後重播要從頭問起。
+        if (stream.expiresAt != null && !stream.blockedIfRefused) {
           _known[id] = stream;
           if (_known.length > kept) _known.remove(_known.keys.first);
         }

@@ -30,7 +30,7 @@ export function textOf(text: Text | undefined): string | undefined {
  * 用英文（`hl: 'en'`）。擋掉與要求驗證的排最前面：那不是這首歌的問題。
  */
 const REASONS: [RegExp, PluginErrorCode][] = [
-  [/\bbot\b|captcha|unusual traffic|try again later/, 'source_blocked'],
+  [/\bbot\b|captcha|unusual traffic/, 'source_blocked'],
   [/\bprivate\b/, 'unavailable_private'],
   [/\bcopyright\b/, 'unavailable_copyright'],
   [/\b(country|countries|region|location)\b/, 'unavailable_region'],
