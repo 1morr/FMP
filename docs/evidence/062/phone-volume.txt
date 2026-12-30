@@ -1,0 +1,8 @@
+== android
+[volume] playing: no speaker button, gains [1.0]
+[volume] player page: no speaker button, gains [1.0]
+[volume] next track: no speaker button, gains [1.0]
+== ios
+[volume] playing: no speaker button, gains [1.0]
+[volume] player page: no speaker button, gains [1.0]
+[volume] next track: no speaker button, gains [1.0]

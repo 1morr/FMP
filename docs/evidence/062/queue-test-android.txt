@@ -1,0 +1,22 @@
+# Android queue_test 失敗那一分鐘的模擬器記錄（b9c82985，行程 13867），只留 App 啟動、播放器與畫面卡住的幾行
+12-30 12:39:24.074 I/ActivityManager(  596): Start proc 13867:com.personal.fmp.dev/u0a236 for next-top-activity {com.personal.fmp.dev/com.personal.fmp.dev.MainActivity}
+12-30 12:39:25.760 I/Choreographer(  848): Skipped 60 frames!  The application may be doing too much work on its main thread.
+12-30 12:39:25.910 I/HWUI    (  848): Davey! duration=1474ms; Flags=1, FrameTimelineVsyncId=654920, IntendedVsync=7944800662162, Vsync=7945150662127, InputEventId=0, Hand
+12-30 12:39:36.331 I/Choreographer(13867): Skipped 120 frames!  The application may be doing too much work on its main thread.
+12-30 12:39:36.506 I/ActivityTaskManager(  596): Displayed com.personal.fmp.dev/.MainActivity for user 0: +14s286ms
+12-30 12:39:46.999 I/ExoPlayerImpl(13867): Init 32f154f [AndroidXMedia3/1.4.1] [emu64a, sdk_gphone64_arm64, Google, 37]
+12-30 12:39:47.498 W/AudioFlinger(  439): createTrack_l(): mismatch between requested flags (00000008) and output flags (00000002)
+12-30 12:39:47.665 W/AudioFlinger(  439): createTrack_l(): mismatch between requested flags (00000008) and output flags (00000002)
+12-30 12:39:50.865 D/AudioTrack(13867): stop(207): called with 21040 frames delivered
+12-30 12:39:57.322 W/AudioFlinger(  439): createTrack_l(): mismatch between requested flags (00000008) and output flags (00000002)
+12-30 12:40:02.545 I/Choreographer(  848): Skipped 85 frames!  The application may be doing too much work on its main thread.
+12-30 12:40:02.915 D/AudioTrack(13867): stop(208): called with 24000 frames delivered
+12-30 12:40:04.003 I/HWUI    (  848): Davey! duration=2237ms; Flags=0, FrameTimelineVsyncId=659322, IntendedVsync=7980800660724, Vsync=7980800660724, InputEventId=0, Hand
+12-30 12:40:38.699 I/ExoPlayerImpl(13867): Release 32f154f [AndroidXMedia3/1.4.1] [emu64a, sdk_gphone64_arm64, Google, 37] [media3.common, media3.exoplayer, media3.decode
+
+# gate.log 的失敗
+Expected: at least one matching candidate
+  Actual: _DescendantWidgetFinder:<Found 0 widgets with widget matching predicate descending from
+widgets with widget matching predicate: []>
+   Which: means none were found but some were expected
+01:02 +0 -1: two tracks added to the queue play one after the other on this platform's audio backend [E]
