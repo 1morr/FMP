@@ -1,0 +1,26 @@
+{
+  "input": {
+    "chartId": "hot",
+    "limit": 5
+  },
+  "expect": {
+    "covers": true,
+    "urls": true,
+    "access": true
+  },
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://music.163.com/api/v6/playlist/detail"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": "{\"code\":200,\"playlist\":{\"tracks\":[{\"id\":1,\"name\":\"Made-up Song A\",\"ar\":[{\"name\":\"Example Artist\"}],\"al\":{\"picUrl\":\"http://p1.music.126.net/***/2.jpg\"},\"dt\":200000,\"fee\":8},{\"id\":2,\"name\":\"Made-up Song B\",\"ar\":[{\"name\":\"Example Artist\"}],\"al\":{\"picUrl\":\"http://p1.music.126.net/***/2.jpg\"},\"dt\":200000,\"fee\":1},{\"id\":3,\"name\":\"Made-up Song C\",\"ar\":[{\"name\":\"Example Artist\"}],\"al\":{\"picUrl\":\"http://p1.music.126.net/***/2.jpg\"},\"dt\":200000,\"fee\":4},{\"id\":4,\"name\":\"Made-up Song D\",\"ar\":[{\"name\":\"Example Artist\"}],\"al\":{\"picUrl\":\"http://p1.music.126.net/***/2.jpg\"},\"dt\":200000,\"fee\":0},{\"id\":5,\"name\":\"Made-up Song E\",\"ar\":[{\"name\":\"Example Artist\"}],\"al\":{\"picUrl\":\"http://p1.music.126.net/***/2.jpg\"},\"dt\":200000,\"fee\":8}]},\"privileges\":[{\"id\":1,\"pl\":320000},{\"id\":2,\"pl\":0},{\"id\":3,\"pl\":0},{\"id\":4,\"pl\":0},{\"id\":5,\"pl\":0}]}"
+      }
+    }
+  ]
+}

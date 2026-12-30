@@ -10,13 +10,17 @@ import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/ui/common/cover_shelf.dart';
+import 'package:fmp/ui/common/equalizer.dart';
 import 'package:fmp/ui/common/fmp_button.dart';
+import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/motion.dart';
+import 'package:fmp/ui/common/now_state.dart';
 import 'package:fmp/ui/common/source_mark.dart';
 import 'package:fmp/ui/common/track_list.dart';
 import 'package:fmp/ui/common/track_row.dart';
+import 'package:fmp/ui/home/chart_play.dart';
 import 'package:fmp/ui/home/home_list.dart';
-import 'package:fmp/ui/search/search_parts.dart' show searchErrorReason;
+import 'package:fmp/ui/playlist/playlist_routes.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,10 +31,6 @@ String chartAgeText(Translations t, Duration age) => switch (age) {
   < const Duration(days: 1) => t.home.age.hours(n: age.inHours),
   _ => t.home.age.days(n: age.inDays),
 };
-
-/// 榜名，照 App 的語言（ADR 0039）。
-String chartTitleOf(BuildContext context, SourceChart chart) =>
-    chart.declaration.title(context.t.$meta.locale.languageTag);
 
 /// 首頁的排行榜（決定 0170）：一張榜一張卡，列前 [ChartCard.shown] 首，往右一直加，
 /// 右邊露出下一張的一小截。沒有網路只在標題右邊說一次，附「重試」；因為沒有網路而
@@ -87,6 +87,7 @@ class ChartShelf extends StatelessWidget {
       gap: touch ? _touchGap : _gap,
       touchSize: _touchCard,
       grid: (width, slack) => _grid(width, slack, count),
+      onTitle: cards.isEmpty ? null : () => openChart(context, cards.first.ref),
       note: _OfflineNote(offline: charts.offline, onRetry: () => onRetry(null)),
       itemBuilder: (context, i, size) => ChartCard(
         key: ValueKey(charts.starting ? i : cards[i].ref),
@@ -132,8 +133,9 @@ class _OfflineNote extends StatelessWidget {
   );
 }
 
-/// 一張榜的卡片：音源符號與榜名、前三首。多久前更新的平常不寫，滑鼠移上去才出現；
-/// 更新失敗時一直寫著（沒有網路除外，那已經在標題旁邊說了）。
+/// 一張榜的卡片：音源符號與榜名、前三首。點榜名那一列打開整張榜。多久前更新的與播放
+/// 鈕平常沒有，滑鼠移上去或鍵盤停在上面才出現；更新失敗時一直寫著多久前（沒有網路
+/// 除外，那已經在標題旁邊說了）。正在播這張榜時右上角是等化器。
 class ChartCard extends ConsumerStatefulWidget {
   const ChartCard({
     super.key,
@@ -154,6 +156,7 @@ class ChartCard extends ConsumerStatefulWidget {
 
   static const _radius = 14.0;
   static const _header = 32.0;
+  static const _playSize = 32.0;
 
   static double _rowHeight({required bool touch}) => touch ? 64 : 56;
 
@@ -163,6 +166,15 @@ class ChartCard extends ConsumerStatefulWidget {
 
 class _ChartCardState extends ConsumerState<ChartCard> {
   bool _hovered = false;
+  bool _focused = false;
+
+  /// 滑鼠在卡上，或鍵盤停在卡上；觸控沒有。
+  bool get _aimed =>
+      FormFactor.of(context).density == Density.pointer &&
+      (_hovered ||
+          _focused &&
+              FocusManager.instance.highlightMode ==
+                  FocusHighlightMode.traditional);
 
   @override
   Widget build(BuildContext context) {
@@ -205,7 +217,7 @@ class _ChartCardState extends ConsumerState<ChartCard> {
           duration: FmpMotion.fast,
           padding: const EdgeInsets.fromLTRB(
             FmpSpace.s2,
-            FmpSpace.s4,
+            0,
             FmpSpace.s2,
             FmpSpace.s2,
           ),
@@ -217,7 +229,7 @@ class _ChartCardState extends ConsumerState<ChartCard> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                height: ChartCard._header,
+                height: FmpSpace.s4 + ChartCard._header,
                 child: source == null ? null : _title(source),
               ),
               const SizedBox(height: FmpSpace.s1),
@@ -241,46 +253,80 @@ class _ChartCardState extends ConsumerState<ChartCard> {
   Widget _title(SourceChart source) {
     final colors = context.fmpColors;
     final chart = source.chart;
-    final touch = FormFactor.of(context).density == Density.touch;
     final failed = source.error != null && source.error is! NetworkError;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: FmpSpace.s2),
-      child: Row(
-        spacing: FmpSpace.s2,
+    final now = ref.watch(sourceStateProvider(source.ref));
+    final title = Row(
+      spacing: FmpSpace.s2,
+      children: [
+        SourceMarkIcon(pluginId: source.manifest.id, size: 18),
+        Flexible(
+          child: Semantics(
+            header: true,
+            child: Text(
+              chartTitleOf(context, source),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15,
+                height: 20 / 15,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0,
+                color: colors.label,
+              ),
+            ),
+          ),
+        ),
+        if (chart != null)
+          PreservedFade(
+            opacity: failed || _aimed ? 1 : 0,
+            duration: FmpMotion.fast,
+            child: Text(
+              chartAgeText(
+                context.t,
+                ref.watch(chartsClockProvider)().difference(chart.fetchedAt),
+              ),
+              maxLines: 1,
+              style: context.fmpText.sub.copyWith(
+                fontSize: 12,
+                letterSpacing: 0,
+                color: colors.label2,
+              ),
+            ),
+          ),
+      ],
+    );
+    // 焦點在榜名或播放鈕上。
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      includeSemantics: false,
+      onFocusChange: (focused) => setState(() => _focused = focused),
+      child: Stack(
         children: [
-          SourceMarkIcon(pluginId: source.manifest.id, size: 18),
-          Flexible(
-            child: Semantics(
-              header: true,
-              child: Text(
-                chartTitleOf(context, source),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 15,
-                  height: 20 / 15,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0,
-                  color: colors.label,
+          Positioned.fill(
+            child: ShellButton(
+              onTap: () => openChart(context, source.ref),
+              focusRadius: ChartCard._radius,
+              focusInset: true,
+              builder: (_, _) => Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  FmpSpace.s2,
+                  FmpSpace.s4,
+                  ChartCard._playSize + FmpSpace.s2,
+                  0,
                 ),
+                child: title,
               ),
             ),
           ),
           if (chart != null)
-            PreservedFade(
-              opacity: failed || _hovered && !touch ? 1 : 0,
-              duration: FmpMotion.fast,
-              child: Text(
-                chartAgeText(
-                  context.t,
-                  ref.watch(chartsClockProvider)().difference(chart.fetchedAt),
-                ),
-                maxLines: 1,
-                style: context.fmpText.sub.copyWith(
-                  fontSize: 12,
-                  letterSpacing: 0,
-                  color: colors.label2,
-                ),
+            Positioned(
+              top: FmpSpace.s4,
+              right: 0,
+              child: _CardPlay(
+                now: now,
+                aimed: _aimed,
+                onTap: () => playOrPauseChart(context, ref, source),
               ),
             ),
         ],
@@ -306,6 +352,9 @@ class _ChartCardState extends ConsumerState<ChartCard> {
         rank: i + 1,
         height: height,
         showDuration: false,
+        coverTag: track == chartCoverOf(source)
+            ? PlaylistCoverTag(source.ref)
+            : null,
         hoverColor: context.fmpColors.fill,
         focusInset: true,
         selected: state.selected,
@@ -335,6 +384,58 @@ class _ChartCardState extends ConsumerState<ChartCard> {
   }
 }
 
+/// 榜卡右上角：移上去是播放或暫停，平常只有正在播時的等化器；沒有底色。
+class _CardPlay extends StatelessWidget {
+  const _CardPlay({
+    required this.now,
+    required this.aimed,
+    required this.onTap,
+  });
+
+  final NowState? now;
+  final bool aimed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = context.fmpColors.label;
+    final t = context.t;
+    final playing = now == NowState.playing;
+    final label = playing ? t.nowPlaying.pause : t.nowPlaying.play;
+    final Widget glyph = switch (now) {
+      NowState.loading => LoadingRing(size: 18, color: ink),
+      NowState.playing || NowState.paused when !aimed => Equalizer(
+        playing: playing,
+        label: t.queue.nowPlaying,
+      ),
+      NowState.playing => FmpIcon(FmpIcons.pause, size: 18, color: ink),
+      _ => FmpIcon(FmpIcons.play, size: 18, color: ink),
+    };
+    return PreservedFade(
+      opacity: aimed || now != null ? 1 : 0,
+      duration: FmpMotion.fast,
+      child: IgnorePointer(
+        ignoring: !aimed,
+        // 平常看不到；鍵盤停在這張卡上才出現，再按一次 Tab 到它。
+        child: ExcludeFocus(
+          excluding: !aimed,
+          child: ShellButton(
+            onTap: onTap,
+            tooltip: label,
+            label: label,
+            focusRadius: 999,
+            pressScale: FmpMotion.iconPressScale,
+            builder: (_, _) => SizedBox.square(
+              dimension: ChartCard._playSize,
+              child: Center(child: glyph),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 從沒抓到過、這次也抓不到：原因與「重試」（只重抓這張）。
 class _Failed extends StatelessWidget {
   const _Failed({
@@ -356,9 +457,7 @@ class _Failed extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
-            error is RateLimited
-                ? searchErrorReason(t, error, source.manifest.name)
-                : t.home.error.failed,
+            chartErrorReason(t, error, source.manifest.name),
             textAlign: TextAlign.center,
             maxLines: 3,
             overflow: TextOverflow.ellipsis,

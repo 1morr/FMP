@@ -198,6 +198,10 @@ void main() {
     matching: find.byWidgetPredicate((w) => w is TrackRow),
   );
 
+  /// 榜卡上的字；捷徑上也有同一張榜的名稱。
+  Finder onCard(String text) =>
+      find.descendant(of: find.byType(ChartCard), matching: find.text(text));
+
   /// 骨架的一列。
   Finder skeleton(int rank) => find.byKey(ValueKey(('chart skeleton', rank)));
 
@@ -207,7 +211,7 @@ void main() {
     ) async {
       await start(tester, phone);
       expect(find.text('排行榜'), findsOneWidget);
-      expect(find.text('Demo 排行榜'), findsOneWidget);
+      expect(onCard('Demo 排行榜'), findsOneWidget);
       expect(find.text('Song demo3'), findsOneWidget);
       expect(find.text('Song demo4'), findsNothing);
       expect(tester.getSize(find.byType(ChartCard)), const Size(306, 252));
@@ -249,7 +253,7 @@ void main() {
       tester,
     ) async {
       await start(tester, phone, sources: [missing('demo')]);
-      expect(find.text('Demo 排行榜'), findsOneWidget);
+      expect(onCard('Demo 排行榜'), findsOneWidget);
       expect(skeleton(3), findsOneWidget);
       expect(skeleton(4), findsNothing);
     });
@@ -452,7 +456,7 @@ void main() {
       await mouse.addPointer(location: Offset.zero);
       final age = find.text('5 分鐘前更新');
       expect(opacityAbove(tester, age), 0);
-      await mouse.moveTo(tester.getCenter(find.text('Demo 排行榜')));
+      await mouse.moveTo(tester.getCenter(onCard('Demo 排行榜')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
       expect(opacityAbove(tester, age), inExclusiveRange(0, 1));
@@ -470,7 +474,7 @@ void main() {
       final turned = left();
       expect(turned, lessThan(before));
       await tester.drag(
-        find.text('Demo four'),
+        onCard('Demo four'),
         const Offset(200, 0),
         kind: PointerDeviceKind.mouse,
       );
@@ -497,13 +501,10 @@ void main() {
       await tester.tap(chip('Other'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(
-        opacityAbove(tester, find.text('Demo 排行榜')),
-        inExclusiveRange(0, 1),
-      );
+      expect(opacityAbove(tester, onCard('Demo 排行榜')), inExclusiveRange(0, 1));
       await _settle(tester);
-      expect(find.text('Demo 排行榜'), findsNothing);
-      expect(find.text('Other 排行榜'), findsOneWidget);
+      expect(onCard('Demo 排行榜'), findsNothing);
+      expect(onCard('Other 排行榜'), findsOneWidget);
       expect(recent('r1'), findsNothing);
       expect(recent('r2'), findsOneWidget);
       final container = ProviderScope.containerOf(

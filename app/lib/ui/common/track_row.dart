@@ -9,6 +9,7 @@ import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/platform/window_chrome.dart';
 import 'package:fmp/ui/common/cover.dart';
+import 'package:fmp/ui/common/cover_hero.dart';
 import 'package:fmp/ui/common/equalizer.dart';
 import 'package:fmp/ui/common/format.dart';
 import 'package:fmp/ui/common/loading_ring.dart';
@@ -49,6 +50,7 @@ class TrackRow extends ConsumerStatefulWidget {
     this.titleLines = 2,
     this.inset = FmpSpace.s2,
     this.showDuration = true,
+    this.coverTag,
     this.hoverColor,
     this.authorColumnFrom = wideFrom,
     this.showAccess = false,
@@ -108,6 +110,9 @@ class TrackRow extends ConsumerStatefulWidget {
 
   /// 首頁的榜卡窄，不寫時長。
   final bool showDuration;
+
+  /// 打開這一列所在的榜時，封面移到那一頁（[CoverHero]）。
+  final Object? coverTag;
 
   /// 滑鼠移上去的底色；在卡片上的列用半透明的，沒給是頁面上的那一種。
   final Color? hoverColor;
@@ -326,10 +331,14 @@ class _TrackRowState extends ConsumerState<TrackRow> {
       NowState.playing => const FmpIcon(FmpIcons.pause, size: 18, color: white),
       _ => const FmpIcon(FmpIcons.play, size: 18, color: white),
     };
+    final cover = Cover(url: widget.track.coverUrl, size: size, radius: radius);
     return Stack(
       alignment: Alignment.center,
       children: [
-        Cover(url: widget.track.coverUrl, size: size, radius: radius),
+        if (widget.coverTag case final tag?)
+          CoverHero(tag: tag, child: cover)
+        else
+          cover,
         PreservedFade(
           opacity: hovered || now != null ? 1 : 0,
           duration: FmpMotion.fast,

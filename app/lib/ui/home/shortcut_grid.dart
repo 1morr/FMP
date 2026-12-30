@@ -72,7 +72,7 @@ class ShortcutTile extends StatefulWidget {
 
   static double heightOf({required bool phone}) => phone ? 60 : 76;
 
-  static const _radius = 12.0;
+  static const radius = 12.0;
 
   @override
   State<ShortcutTile> createState() => _ShortcutTileState();
@@ -97,7 +97,7 @@ class _ShortcutTileState extends State<ShortcutTile> {
       onFocusChange: (focused) => setState(() => _focused = focused),
       child: ShellButton(
         onTap: widget.onOpen,
-        focusRadius: ShortcutTile._radius,
+        focusRadius: ShortcutTile.radius,
         builder: (context, hovered) {
           final aimed =
               !touch &&
@@ -111,7 +111,7 @@ class _ShortcutTileState extends State<ShortcutTile> {
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: hovered && !touch ? colors.fill2 : colors.fill,
-              borderRadius: BorderRadius.circular(ShortcutTile._radius),
+              borderRadius: BorderRadius.circular(ShortcutTile.radius),
             ),
             child: Row(
               children: [
@@ -131,7 +131,7 @@ class _ShortcutTileState extends State<ShortcutTile> {
                     children: [
                       Text(
                         widget.title,
-                        maxLines: widget.newCount > 0 && phone ? 1 : 2,
+                        maxLines: _twoLinesFit(context, height) ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: phone ? 13.5 : 13,
@@ -164,6 +164,13 @@ class _ShortcutTileState extends State<ShortcutTile> {
         },
       ),
     );
+  }
+
+  /// 高度固定，還要寫新歌，或系統的字放得很大時，名稱退成一行。
+  bool _twoLinesFit(BuildContext context, double height) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final more = widget.newCount > 0 ? FmpSpace.half + scaler.scale(16) : 0;
+    return scaler.scale(2 * 18) + more <= height;
   }
 
   /// 封面上的一層：移上去是播放或暫停，正在播是蓋滿封面的等化器。

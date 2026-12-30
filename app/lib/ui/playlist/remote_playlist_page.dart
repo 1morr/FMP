@@ -14,9 +14,14 @@ import 'package:fmp/ui/playlist/playlist_view.dart';
 /// 音源上的一張公開歌單。打開只讀第一頁，快捲到底再讀；找歌與排序才一路讀完。
 /// 從推薦歌單點進來時，名稱與封面先用推薦給的，封面之後也不換（決定 0172）。
 class RemotePlaylistDetailPage extends ConsumerStatefulWidget {
-  const RemotePlaylistDetailPage({super.key, required this.playlist});
+  const RemotePlaylistDetailPage({
+    super.key,
+    required this.playlist,
+    this.from,
+  });
 
   final RemotePlaylistRef playlist;
+  final OpenedFrom? from;
 
   @override
   ConsumerState<RemotePlaylistDetailPage> createState() =>
@@ -25,10 +30,10 @@ class RemotePlaylistDetailPage extends ConsumerStatefulWidget {
 
 class _RemotePlaylistDetailPageState
     extends ConsumerState<RemotePlaylistDetailPage> {
-  /// 推薦裡的那一張；打開之後推薦換了一批也不變。
-  late final RemotePlaylist? _recommended = ref
-      .read(recommendationsProvider)
-      .find(widget.playlist);
+  /// 推薦裡的那一張，或首頁捷徑記著的；打開之後推薦換了一批也不變。
+  late final RemotePlaylist? _recommended =
+      ref.read(recommendationsProvider).find(widget.playlist) ??
+      widget.from?.playlist;
   bool _readingAll = false;
 
   RemotePlaylistReader get _reader =>
@@ -61,7 +66,7 @@ class _RemotePlaylistDetailPageState
     return PlaylistView(
       id: widget.playlist,
       sortKey: widget.playlist.logId,
-      heroTag: PlaylistCoverTag(widget.playlist),
+      heroTag: widget.from?.coverTag ?? PlaylistCoverTag(widget.playlist),
       title: playlist.title,
       coverUrl: cover?.coverLargeUrl ?? cover?.coverUrl,
       coverPreviewUrl: cover?.coverUrl,

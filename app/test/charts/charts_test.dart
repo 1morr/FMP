@@ -297,6 +297,21 @@ void main() {
     expect(fetches, {'one': 1, 'busy': 2});
   });
 
+  test('every chart of a source is saved, and none is mixed up', () async {
+    const charts = {
+      'two': ['top', 'new'],
+    };
+    await show(open(['one', 'two'], charts: charts));
+    now = now.add(const Duration(minutes: 5));
+    final state = await show(open(['one', 'two'], charts: charts));
+
+    expect(fetches['two-new'], 1);
+    expect(
+      [for (var i = 0; i < 3; i++) titles(state, i)!.first],
+      ['one #1 (fetch 1)', 'two #1 (fetch 1)', 'two-new #1 (fetch 1)'],
+    );
+  });
+
   test('retrying a source without a chart clears its failure while it '
       'fetches', () async {
     respond['one'] = () => const FakeResponse(429);

@@ -78,9 +78,15 @@ class FakeBilibili extends HttpOverrides {
     'pic': '//i0.hdslb.com/bfs/archive/$i.jpg',
   };
 
+  /// 所有音源的 API 都連不上；已經載過的封面不受影響。
+  static bool offline = false;
+
   Future<void> _handle(HttpRequest request) async {
     final url = request.uri;
     final response = request.response;
+    if (offline) {
+      return (await response.detachSocket(writeHeaders: false)).destroy();
+    }
     if (FakeNetease.handles(request.headers.host ?? '')) {
       return _netease.handle(request);
     }
@@ -114,9 +120,29 @@ class FakeBilibili extends HttpOverrides {
       '/x/v3/fav/resource/infos' => [
         for (var i = 0; i < 20; i++) {'bvid': _bvid(i), 'page': _parts[i] ?? 1},
       ],
+      '/x/copyright-music-publicity/toplist/all_period' => {
+        'list': {
+          '2026': [
+            {'ID': 1, 'priod': 1},
+          ],
+        },
+      },
+      '/x/copyright-music-publicity/toplist/music_list' => {
+        'list': [
+          for (var i = 120; i < 140; i++)
+            {
+              'creation_bvid': _bvid(i),
+              'creation_title': '每週熱榜的假歌 $i',
+              'creation_nickname': '作者 $i',
+              'creation_duration': length.inSeconds,
+              'creation_cover': 'https://i0.hdslb.com/bfs/archive/$i.jpg',
+              'creation_play': 4321 * i,
+            },
+        ],
+      },
       '/x/web-interface/ranking/v2' => {
         'list': [
-          for (var i = 20; i < 40; i++)
+          for (var i = 20; i < 120; i++)
             {
               ..._video(i),
               'owner': {'name': '作者 $i'},

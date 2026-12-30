@@ -6,6 +6,7 @@ import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/chart_store.dart';
 import 'package:fmp/domain/chart.dart';
+import 'package:fmp/domain/track.dart';
 import 'package:fmp/plugins/plugins.dart';
 
 /// 現在幾點；排行榜多舊、該不該重抓看它。測試換成假的時鐘。
@@ -75,6 +76,18 @@ class ChartsState {
   SourceChart? find(ChartRef ref) =>
       charts.where((c) => c.ref == ref).firstOrNull;
 
+  /// 「今日熱門」（決定 0170）：每個音源的榜接成一份（第一張在前），再輪流各取一首。
+  /// 現在聽不到的不放。
+  List<Track> get todayHot {
+    final bySource = <String, List<Track>>{};
+    for (final SourceChart(:manifest, :chart) in charts) {
+      (bySource[manifest.id] ??= []).addAll(
+        chart?.tracks.where((t) => t.access == null) ?? const [],
+      );
+    }
+    return mixedChart(bySource.values);
+  }
+
   /// 只留 [pluginId] 這個音源的；null 是全部。
   ChartsState only(String? pluginId) => pluginId == null
       ? this
@@ -130,16 +143,12 @@ class Charts extends Notifier<ChartsState> {
     );
   }
 
-  /// 資料庫現在一個音源只存得下一張：先存第一張，其他的重開 App 會重抓。
-  static bool _isSaved(SourceChart s) =>
-      s.declaration.id == s.manifest.charts.first.id;
-
   /// 讀回存著的榜；讀不了只寫 log，當成沒有快取。
   Future<void> _restore(int generation) async {
     // 先讓 build 回傳：沒有資料庫時下面不會等任何東西，就會在 build 裡讀 state。
     await Future<void>.value();
     final store = ref.read(chartStoreProvider);
-    var saved = const <String, Chart>{};
+    var saved = const <ChartRef, Chart>{};
     if (store != null) {
       try {
         saved = await store.load();
@@ -160,7 +169,7 @@ class Charts extends Notifier<ChartsState> {
           SourceChart(
             manifest: s.manifest,
             declaration: s.declaration,
-            chart: _isSaved(s) ? saved[s.manifest.id] : null,
+            chart: saved[s.ref],
             error: s.error,
           ),
       ],
@@ -256,18 +265,18 @@ class Charts extends Notifier<ChartsState> {
       asked.ref,
       (s) => s._copyWith(chart: chart, loading: false, error: () => null),
     );
-    if (_isSaved(asked)) await _save(pluginId, chart);
+    await _save(asked.ref, chart);
   }
 
   /// 存榜；失敗只寫 log，畫面照常顯示這次抓到的。
-  Future<void> _save(String pluginId, Chart chart) async {
+  Future<void> _save(ChartRef which, Chart chart) async {
     try {
-      await ref.read(chartStoreProvider)?.save(pluginId, chart);
+      await ref.read(chartStoreProvider)?.save(which, chart);
     } on Object catch (error, stackTrace) {
       ref
           .read(logProvider)
           .error(
-            'Saving the $pluginId chart failed',
+            'Saving the chart ${which.pluginId}/${which.chartId} failed',
             error: error,
             stackTrace: stackTrace,
           );

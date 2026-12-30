@@ -61,6 +61,9 @@ class PlaylistView extends ConsumerStatefulWidget {
     this.onRename,
     this.actions = const [],
     this.rowActions,
+    this.filters = const [],
+    this.ranked = false,
+    this.listTools = true,
   });
 
   static const splitFrom = 2100.0;
@@ -115,6 +118,15 @@ class PlaylistView extends ConsumerStatefulWidget {
   /// 滑鼠移上去時列右邊的按鈕，給它是第幾首（歌單的順序）。
   final List<Widget> Function(int index)? rowActions;
 
+  /// 標頭下面的一排 chip，放不下時橫著捲；整張榜用它換榜。
+  final List<Widget> filters;
+
+  /// 每一列前面寫名次。
+  final bool ranked;
+
+  /// 有沒有找歌與排序。
+  final bool listTools;
+
   @override
   ConsumerState<PlaylistView> createState() => _PlaylistViewState();
 }
@@ -167,7 +179,12 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
   @override
   void didUpdateWidget(PlaylistView old) {
     super.didUpdateWidget(old);
-    if (old.tracks.isEmpty && widget.tracks.isNotEmpty) {
+    if (old.id != widget.id) {
+      // 換成另一份：選取不帶過去，歌重新淡入。
+      _list.clear();
+      _arrival.value = 0;
+      if (widget.tracks.isNotEmpty) unawaited(_arrival.forward());
+    } else if (old.tracks.isEmpty && widget.tracks.isNotEmpty) {
       unawaited(_arrival.forward());
     }
     // 新的一頁回來之後可能還填不滿畫面。
@@ -341,6 +358,8 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
     );
     final slivers = [
       if (!split) SliverToBoxAdapter(child: header),
+      if (widget.filters.isNotEmpty)
+        SliverToBoxAdapter(child: _filters(insets, split: split)),
       SliverToBoxAdapter(child: _tools(context, phone: phone)),
       ..._songs(context, visible, touch: touch),
     ];
@@ -509,11 +528,12 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
             children: [
               ..._playButtons(context).map((b) => Flexible(child: b)),
               ...widget.actions,
-              PlaylistRoundButton(
-                icon: FmpIcons.more,
-                tooltip: context.t.playlist.more,
-                onTap: (button) => unawaited(_more(button, sort)),
-              ),
+              if (widget.listTools)
+                PlaylistRoundButton(
+                  icon: FmpIcons.more,
+                  tooltip: context.t.playlist.more,
+                  onTap: (button) => unawaited(_more(button, sort)),
+                ),
             ],
           ),
       ],
@@ -567,17 +587,21 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
     final title = Tooltip(
       message: widget.title,
       waitDuration: const Duration(seconds: 1),
-      child: Text(
-        widget.title,
-        maxLines: 3,
-        overflow: TextOverflow.ellipsis,
-        textAlign: centered ? TextAlign.center : null,
-        style: TextStyle(
-          fontSize: centered ? 22 : 29,
-          height: centered ? 27 / 22 : 35 / 29,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0,
-          color: context.fmpColors.label,
+      child: PreservedSwitcher(
+        alignment: centered ? Alignment.topCenter : Alignment.topLeft,
+        child: Text(
+          widget.title,
+          key: ValueKey(widget.title),
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          textAlign: centered ? TextAlign.center : null,
+          style: TextStyle(
+            fontSize: centered ? 22 : 29,
+            height: centered ? 27 / 22 : 35 / 29,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0,
+            color: context.fmpColors.label,
+          ),
         ),
       ),
     );
@@ -650,6 +674,7 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
   }
 
   List<Widget> _listTools(BuildContext context, PlaylistSort sort) {
+    if (!widget.listTools) return const [];
     final t = context.t.playlist;
     return [
       PlaylistFindField(
@@ -668,6 +693,18 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
 
   // ───── 清單 ─────
 
+  Widget _filters(EdgeInsets insets, {required bool split}) => Padding(
+    padding: const EdgeInsets.only(top: FmpSpace.s4),
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      padding: split
+          ? EdgeInsets.zero
+          : EdgeInsets.only(left: insets.left, right: insets.right),
+      child: Row(spacing: FmpSpace.s2, children: widget.filters),
+    ),
+  );
+
   /// 標頭和清單之間：手機的找歌，與「沒有網路」。
   Widget _tools(BuildContext context, {required bool phone}) {
     final insets = ShellInsets.of(context);
@@ -682,7 +719,7 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: FmpSpace.s3),
+          SizedBox(height: widget.filters.isEmpty ? FmpSpace.s3 : FmpSpace.s2),
           if (problem != null)
             Padding(
               padding: const EdgeInsets.only(bottom: FmpSpace.s2),
@@ -797,11 +834,12 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
   }
 
   Widget _row(int at, double extent, {required bool touch}) => TrackListRow(
-    key: ValueKey(at),
+    key: ValueKey((widget.id, at)),
     controller: _list,
     id: at,
     builder: (context, state) => TrackRow(
       track: widget.tracks[at],
+      rank: widget.ranked ? at + 1 : null,
       height: extent,
       authorColumnFrom: 900 + InterfaceScale.slackOf(context),
       showAccess: true,

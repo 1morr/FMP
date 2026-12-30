@@ -4,7 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 /// 實跑用的假網易雲，和假 B 站同一個伺服器（`fake_bilibili.dart`，`--fake`）：
-/// 搜尋（45 首、三頁）、熱歌榜、推薦歌單、讀歌單、曲目詳情、播放網址與音訊。
+/// 搜尋（45 首、三頁）、三張榜、推薦歌單、讀歌單、曲目詳情、播放網址與音訊。
 ///
 /// 前 [resolvable] 首有播放網址的回應，其中 [membersOnly]、[trialOnly]、[loginOnly]
 /// 照 2026-12-30 實測的形狀拿不到整首。音訊是無聲的 WAV，網址是 `http`，簽名在
@@ -66,6 +66,9 @@ class FakeNetease {
     _ when at < 5 => const [0, 1, 2, 6, 7][at],
     _ => 1000 + at,
   };
+
+  static int _onChart(String id, int at) =>
+      at < 5 ? _inPlaylist(0, at) : 1000 + at + 200 * (int.parse(id) % 7);
 
   /// 曲目詳情裡現在播得了的位元率：要付錢的，和每五十首一首沒說原因的，是 0。
   static int _playable(int song) =>
@@ -141,11 +144,20 @@ class FakeNetease {
         },
       },
       '/api/v6/playlist/detail' => {
+        // 三張榜的歌錯開；前五首播得了，其餘有要會員、要買、聽不到的。
         'playlist': {
           'tracks': [
-            for (var i = 0; i < int.parse(form['n']!); i++) _song(100 + i),
+            for (var at = 0; at < int.parse(form['n']!); at++)
+              _song(_onChart(form['id']!, at)),
           ],
         },
+        'privileges': [
+          for (var at = 0; at < int.parse(form['n']!); at++)
+            {
+              'id': _firstId + _onChart(form['id']!, at),
+              'pl': _playable(_onChart(form['id']!, at)),
+            },
+        ],
       },
       '/api/v3/song/detail' => {
         'songs': [

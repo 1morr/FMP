@@ -1,0 +1,21 @@
+00:00 +0: loading <repo>/docs/evidence/086/upgrade_rehearse.dart
+00:00 +0: (setUpAll)
+00:00 +0: every old column is the same after the upgrade
+opened and upgraded in 141 ms
+chart_snapshots: 3 rows, every old column equal, chart_id filled in
+chart_entries: 60 rows, every old column equal, chart_id filled in
+queue_entries: 40 rows, every column equal
+queue_states: 1 rows, every column equal
+search_history_entries: 12 rows, every column equal
+setting_entries: 1 rows, every column equal
+play_history_entries: 10000 rows, every column equal
+recommendation_snapshots: 1 rows, every column equal
+recommendation_entries: 1 rows, every column equal
+cached_playlists: 1 rows, every column equal
+cached_playlist_tracks: 5000 rows, every column equal
+00:00 +1: failing part way changes nothing
+failed part way: nothing changed, the next try upgrades it
+00:00 +2: without the new tables the app still opens its data
+chart and count tables gone: the queue and history still open
+00:01 +3: (tearDownAll)
+00:01 +3: All tests passed!

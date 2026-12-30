@@ -8,6 +8,7 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/charts/charts.dart';
 import 'package:fmp/charts/charts_upkeep.dart';
+import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/playback/play_history.dart';
@@ -22,12 +23,13 @@ import 'package:fmp/ui/home/chart_shelf.dart';
 import 'package:fmp/ui/home/home_list.dart';
 import 'package:fmp/ui/home/home_source.dart';
 import 'package:fmp/ui/home/recent_section.dart';
+import 'package:fmp/ui/home/shortcuts.dart';
 import 'package:fmp/ui/playlist/recommended_section.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 首頁：App 打開在這裡（決定 0170）。由上到下是標題與切換音源、排行榜、最近播放；
-/// 沒有內容的整段不出現。
+/// 首頁：App 打開在這裡（決定 0170）。由上到下是標題與切換音源、捷徑、推薦歌單、
+/// 排行榜、最近播放；沒有內容的整段不出現。
 ///
 /// 每次出現時沒有榜或榜超過 1 小時的在背景重抓（ARCHITECTURE〈快取〉），網路恢復與
 /// 切回 App 時也是；觸控下拉強制重抓。點一首就播（決定 0141）。
@@ -127,10 +129,6 @@ class _HomePageState extends ConsumerState<HomePage> {
     _recentList.clear();
   }
 
-  /// 選了哪個音源；它的插件不在了就是全部。
-  String? _sourceAmong(List<PluginManifest> sources, String? chosen) =>
-      sources.any((s) => s.id == chosen) ? chosen : null;
-
   /// 首頁有東西可看的音源，照榜的順序。
   static List<PluginManifest> _sourcesOf(ChartsState charts) =>
       {for (final c in charts.charts) c.manifest.id: c.manifest}.values
@@ -139,7 +137,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   /// 現在這個音源的榜與最近播放。
   ({ChartsState charts, List<Track> recent}) _shown() {
     final all = ref.read(chartsProvider);
-    final source = _sourceAmong(_sourcesOf(all), ref.read(homeSourceProvider));
+    final source = shownSourceOf(all, ref.read(homeSourceProvider));
     return (
       charts: all.only(source),
       recent: [
@@ -179,6 +177,14 @@ class _HomePageState extends ConsumerState<HomePage> {
     return {for (final track in chosen) track.ref: track}.values.toList();
   }
 
+  /// 重試一張榜；[only] 是 null 時全部重抓，推薦歌單也一起（決定 0170）。
+  void _retry(ChartRef? only) {
+    unawaited(ref.read(chartsProvider.notifier).refresh(only: only));
+    if (only == null) {
+      unawaited(ref.read(recommendationsProvider.notifier).refresh());
+    }
+  }
+
   void _onColumns(int columns) {
     if (columns == _columns) return;
     _columns = columns;
@@ -187,13 +193,21 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(chartsUpkeepProvider);
+    ref
+      ..watch(chartsUpkeepProvider)
+      // 網路回來了：推薦歌單也補抓。
+      ..listen(chartsProvider.select((s) => s.offline), (before, offline) {
+        if ((before ?? false) && !offline) {
+          unawaited(ref.read(recommendationsProvider.notifier).refreshStale());
+        }
+      });
     final form = FormFactor.of(context);
     final phone = form.widthClass == WidthClass.narrow;
     final touch = form.density == Density.touch;
     final insets = ShellInsets.of(context);
-    final sources = _sourcesOf(ref.watch(chartsProvider));
-    final source = _sourceAmong(sources, ref.watch(homeSourceProvider));
+    final all = ref.watch(chartsProvider);
+    final sources = _sourcesOf(all);
+    final source = shownSourceOf(all, ref.watch(homeSourceProvider));
     ref.watch(playHistoryProvider);
     final (:charts, :recent) = _shown();
     _updateOrder();
@@ -214,8 +228,14 @@ class _HomePageState extends ConsumerState<HomePage> {
       children: [
         _heading(sources, source, sides, phone: phone),
         const SizedBox(height: FmpSpace.s6),
+        ShortcutSection(
+          source: source,
+          charts: charts,
+          padding: sides + const EdgeInsets.only(bottom: FmpSpace.s8),
+        ),
         RecommendedSection(
           insets: insets,
+          source: source,
           padding: const EdgeInsets.only(bottom: FmpSpace.s8),
         ),
         if (charts.starting || charts.charts.isNotEmpty) ...[
@@ -228,9 +248,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                 charts: charts,
                 insets: insets,
                 list: _chartList,
-                onRetry: (only) => unawaited(
-                  ref.read(chartsProvider.notifier).refresh(only: only),
-                ),
+                onRetry: _retry,
               ),
             ),
           ),
@@ -291,13 +309,22 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
   }
 
-  /// 桌面的清單是一個 Tab 停點；裡面的按鈕自成一組，排在它後面。
+  /// 桌面的清單是一個 Tab 停點；裡面的標題、箭頭、卡片排在歌前面，照畫面由上到下。
   Widget _list(HomeList list, {required bool touch, required Widget child}) =>
       touch
       ? child
-      : TrackList(
-          controller: list,
-          child: FocusTraversalGroup(child: child),
+      : FocusTraversalGroup(
+          policy: OrderedTraversalPolicy(),
+          child: FocusTraversalOrder(
+            order: const NumericFocusOrder(2),
+            child: TrackList(
+              controller: list,
+              child: FocusTraversalOrder(
+                order: const NumericFocusOrder(1),
+                child: FocusTraversalGroup(child: child),
+              ),
+            ),
+          ),
         );
 
   /// 大標題與切換音源；手機的在標題下面一列，放不下時橫著捲。

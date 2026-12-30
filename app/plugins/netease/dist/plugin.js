@@ -185,7 +185,14 @@ async function charts({ chartId, limit }) {
   const id = CHARTS.get(chartId);
   if (id === void 0) throw new PluginError("not_found", `no such chart: ${chartId}`);
   const body = await post(API + PLAYLIST_PATH, form({ id, n: limit, s: 0 }));
-  return { tracks: list(record(body.playlist).tracks).slice(0, limit).map(toTrack) };
+  const playable = bitrates(body);
+  const songs = list(record(body.playlist).tracks).slice(0, limit);
+  return {
+    tracks: songs.map((song) => {
+      const { id: songId, fee } = record(song);
+      return { ...toTrack(song), access: accessOf(fee, playable.get(songId)) };
+    })
+  };
 }
 async function recommendedPlaylists({
   limit
@@ -260,9 +267,7 @@ async function songsById(ids) {
     throw e;
   }
   const songs = list(body.songs);
-  const playable = new Map(
-    list(body.privileges).map((item) => [record(item).id, count(record(item).pl)])
-  );
+  const playable = bitrates(body);
   const byId = /* @__PURE__ */ new Map();
   for (const song of songs) {
     try {
@@ -275,6 +280,11 @@ async function songsById(ids) {
     throw new PluginError("parse_failure", `none of ${songs.length} songs can be read`);
   }
   return ids.flatMap((id) => byId.get(id) ?? []);
+}
+function bitrates(body) {
+  return new Map(
+    list(body.privileges).map((item) => [record(item).id, count(record(item).pl)])
+  );
 }
 function toPlaylist(item, picture) {
   const id = count(item.id);

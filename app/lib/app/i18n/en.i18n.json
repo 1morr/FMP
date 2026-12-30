@@ -206,6 +206,7 @@
   "home": {
     "recent": "Recently played",
     "charts": "Charts",
+    "today": "Today's hits",
     "newSongs": "$n new",
     "allSources": "All sources",
     "sources": "Source",
@@ -225,9 +226,11 @@
         "other": "Updated $n days ago"
       }
     },
+    "refresh": "Refresh, $age",
     "error": {
       "title": "Couldn't load the $source chart",
-      "failed": "This source can't give its chart right now."
+      "failed": "This source can't give its chart right now.",
+      "nothingPlayable": "Nothing on this chart can be played right now."
     }
   },
   "settings": {

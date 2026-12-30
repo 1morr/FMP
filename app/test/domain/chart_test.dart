@@ -4,17 +4,14 @@ import 'package:fmp/domain/track.dart';
 
 /// 今日熱門（決定 0170）：各張榜輪流各取一首。
 void main() {
-  Chart chart(String names) => Chart(
-    fetchedAt: DateTime(2026),
-    tracks: [
-      for (final name in names.split(''))
-        Track(
-          ref: TrackRef(pluginId: 'p', trackId: name),
-          title: name,
-          author: '',
-        ),
-    ],
-  );
+  List<Track> chart(String names) => [
+    for (final name in names.split(''))
+      Track(
+        ref: TrackRef(pluginId: 'p', trackId: name),
+        title: name,
+        author: '',
+      ),
+  ];
   String mix(List<String> charts, {int limit = 100}) =>
       mixedChart(charts.map(chart), limit: limit).map((t) => t.title).join();
 

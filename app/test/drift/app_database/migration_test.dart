@@ -12,6 +12,7 @@ import 'generated/schema_v4.dart' as v4;
 import 'generated/schema_v6.dart' as v6;
 import 'generated/schema_v7.dart' as v7;
 import 'generated/schema_v8.dart' as v8;
+import 'generated/schema_v9.dart' as v9;
 
 /// 升級測試。改 schema 的流程照 architecture〈測試策略〉；`generated/` 是
 /// `dart run drift_dev make-migrations` 依 `drift_schemas/` 的快照產生的
@@ -220,6 +221,119 @@ void main() {
           );
           expect(await newDb.select(newDb.cachedPlaylists).get(), isEmpty);
           expect(await newDb.select(newDb.cachedPlaylistTracks).get(), isEmpty);
+        },
+      );
+    });
+
+    // v9 一個音源可以有好幾張榜：舊的榜變成那個音源的第一張，其他的照舊。
+    test('from 8 to 9', () async {
+      const charts = {
+        'bilibili': 'music',
+        'netease': 'hot',
+        'youtube': 'videos',
+        'other': '',
+      };
+      v8.ChartEntriesData entry(String plugin, int rank) => v8.ChartEntriesData(
+        pluginId: plugin,
+        rank: rank,
+        trackId: 't$rank',
+        title: 'Title $rank',
+        author: 'Author',
+        durationMs: 1000,
+        coverUrl: 'https://img.example.com/$rank.webp',
+        coverLargeUrl: 'https://img.example.com/$rank-large.webp',
+        playCount: 5,
+        partCount: 2,
+        url: 'https://example.com/$rank',
+      );
+      const queued = v8.QueueEntriesData(
+        entryId: 3,
+        playOrder: 0,
+        pluginId: 'songs',
+        trackId: 'a',
+        title: 'Title a',
+        author: 'Author a',
+      );
+      const played = v8.PlayHistoryEntriesData(
+        id: 1,
+        pluginId: 'songs',
+        trackId: 'a',
+        title: 'Title a',
+        author: 'Author a',
+        playedAt: 9,
+      );
+      const setting = v8.SettingEntriesData(key: 'k', value: 'v');
+      const cached = v8.CachedPlaylistTracksData(
+        pluginId: 'songs',
+        trackId: 'a',
+        title: 'Title a',
+        author: 'Author a',
+        playlistId: 'p',
+        access: 'membership',
+        position: 0,
+      );
+      await verifier.testWithDataIntegrity(
+        oldVersion: 8,
+        newVersion: 9,
+        createOld: v8.DatabaseAtV8.new,
+        createNew: v9.DatabaseAtV9.new,
+        openTestedDatabase: AppDatabase.new,
+        createItems: (batch, oldDb) {
+          for (final (i, plugin) in charts.keys.indexed) {
+            batch
+              ..insert(
+                oldDb.chartSnapshots,
+                v8.ChartSnapshotsData(pluginId: plugin, fetchedAt: i),
+              )
+              ..insert(oldDb.chartEntries, entry(plugin, 0))
+              ..insert(oldDb.chartEntries, entry(plugin, 1));
+          }
+          batch
+            ..insert(oldDb.queueEntries, queued)
+            ..insert(oldDb.playHistoryEntries, played)
+            ..insert(oldDb.settingEntries, setting)
+            ..insert(oldDb.cachedPlaylistTracks, cached);
+        },
+        validateItems: (newDb) async {
+          final snapshots = await newDb.select(newDb.chartSnapshots).get();
+          expect(
+            [for (final s in snapshots) s.toJson()],
+            unorderedEquals([
+              for (final (i, MapEntry(:key, :value)) in charts.entries.indexed)
+                {'pluginId': key, 'chartId': value, 'fetchedAt': i},
+            ]),
+          );
+          final entries = await newDb.select(newDb.chartEntries).get();
+          expect(
+            [for (final e in entries) e.toJson()],
+            unorderedEquals([
+              for (final MapEntry(:key, :value) in charts.entries)
+                for (final rank in [0, 1])
+                  {
+                    ...entry(key, rank).toJson(),
+                    'chartId': value,
+                    'access': null,
+                  },
+            ]),
+          );
+          expect(await newDb.select(newDb.listPlays).get(), isEmpty);
+          expect(
+            (await newDb.select(newDb.queueEntries).getSingle()).toJson(),
+            queued.toJson(),
+          );
+          expect(
+            (await newDb.select(newDb.playHistoryEntries).getSingle()).toJson(),
+            played.toJson(),
+          );
+          expect(
+            (await newDb.select(newDb.settingEntries).getSingle()).toJson(),
+            setting.toJson(),
+          );
+          expect(
+            (await newDb.select(newDb.cachedPlaylistTracks).getSingle())
+                .toJson(),
+            cached.toJson(),
+          );
         },
       );
     });

@@ -33,7 +33,10 @@
     "playlist.tracks.name",
     "playlist.tracks.ar.name",
     "playlist.tracks.al.picUrl",
-    "playlist.tracks.dt"
+    "playlist.tracks.dt",
+    "playlist.tracks.fee",
+    "privileges.id",
+    "privileges.pl"
   ],
   "recommendedPlaylists": [
     "code",

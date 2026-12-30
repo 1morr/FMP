@@ -3,12 +3,17 @@ import 'package:fmp/app/home_source.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
+import 'package:fmp/charts/charts.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/common/filter_chip_button.dart';
 import 'package:fmp/ui/common/glass_menu.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// 首頁現在看哪個音源：選過的那個（[homeSourceProvider]），它沒有榜了就是全部（null）。
+String? shownSourceOf(ChartsState charts, String? chosen) =>
+    charts.charts.any((c) => c.manifest.id == chosen) ? chosen : null;
 
 /// 切換音源：一排 chip；超過 [_most] 個音源，或滑鼠版面放不下時收成一顆，點開再選。
 /// 手機放不下時橫著捲。

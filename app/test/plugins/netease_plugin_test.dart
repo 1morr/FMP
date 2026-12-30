@@ -214,6 +214,37 @@ void main() {
       expect(http.bodies.single, 'id=3778678&n=10&s=0');
     });
 
+    test('says which songs cannot be played now, and why', () async {
+      respond = (_) => FakeResponse.json({
+        'code': 200,
+        'playlist': {
+          'tracks': [
+            song(1, fee: 8),
+            song(2, fee: 1),
+            song(3, fee: 4),
+            song(4, fee: 0),
+            song(5, fee: 8),
+          ],
+        },
+        'privileges': [
+          {'id': 5, 'pl': 0},
+          {'id': 1, 'pl': 320000},
+          for (final id in [2, 3, 4]) {'id': id, 'pl': 0},
+        ],
+      });
+      final tracks = await netease().charts('hot', limit: 100);
+      expect(
+        [for (final t in tracks) t.access],
+        [
+          null,
+          TrackAccess.membership,
+          TrackAccess.purchase,
+          TrackAccess.unavailable,
+          TrackAccess.unavailable,
+        ],
+      );
+    });
+
     test('every declared chart is its own playlist', () async {
       respond = (_) => FakeResponse.json({
         'code': 200,

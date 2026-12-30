@@ -15,10 +15,23 @@ class Chart {
   final DateTime fetchedAt;
 }
 
-/// 「今日熱門」（決定 0170）：[charts] 輪流各取一首，混成一份，最多 [limit] 首。
-/// 同一首只留第一次出現的，那張榜這一輪改取它的下一首。
-List<Track> mixedChart(Iterable<Chart> charts, {int limit = 100}) {
-  final left = [for (final chart in charts) chart.tracks.iterator];
+/// 「今日熱門」在佇列裡的身分；[source] 是首頁只看哪個音源，null 是全部。
+class TodayHot {
+  const TodayHot(this.source);
+
+  final String? source;
+
+  @override
+  bool operator ==(Object other) => other is TodayHot && other.source == source;
+
+  @override
+  int get hashCode => Object.hash(TodayHot, source);
+}
+
+/// 「今日熱門」（決定 0170）：[lists] 輪流各取一首，混成一份，最多 [limit] 首。
+/// 同一首只留第一次出現的，那一份這一輪改取它的下一首。
+List<Track> mixedChart(Iterable<Iterable<Track>> lists, {int limit = 100}) {
+  final left = [for (final tracks in lists) tracks.iterator];
   final mixed = <TrackRef, Track>{};
   while (left.isNotEmpty && mixed.length < limit) {
     left.removeWhere((tracks) {

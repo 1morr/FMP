@@ -6,22 +6,27 @@ import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/domain/track.dart';
+import 'package:fmp/library/list_plays.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/remote_playlists/remote_playlists.dart';
 import 'package:fmp/ui/toast/toast.dart';
 
-/// 播 [playlist] 整張；正在播的就是它時是暫停或繼續。讀不到或只讀到一部分時提示。
-void playOrPausePlaylist(WidgetRef ref, RemotePlaylist playlist) {
+/// 正在播的就是 [source] 這一份時暫停或繼續，不是就 [play]。
+void playOrPauseSource(WidgetRef ref, Object source, void Function() play) {
   // 還在讀第一頁時再按一次不重來。
-  if (ref.read(startingSourceProvider) == playlist.ref) return;
-  if (ref.read(playingSourceProvider) == playlist.ref) {
+  if (ref.read(startingSourceProvider) == source) return;
+  if (ref.read(playingSourceProvider) == source) {
     unawaited(ref.read(playbackProvider.notifier).playPause());
     return;
   }
-  playPlaylist(ref, playlist);
+  play();
 }
+
+/// 播 [playlist] 整張；正在播的就是它時是暫停或繼續。讀不到或只讀到一部分時提示。
+void playOrPausePlaylist(WidgetRef ref, RemotePlaylist playlist) =>
+    playOrPauseSource(ref, playlist.ref, () => playPlaylist(ref, playlist));
 
 void playPlaylist(
   WidgetRef ref,
@@ -31,10 +36,20 @@ void playPlaylist(
   // 畫面可能在讀的途中關掉，先拿好要用的東西。
   final play = ref.read(playRemotePlaylistProvider);
   final toasts = ref.read(toastProvider.notifier);
+  final plays = ref.read(listPlaysProvider.notifier);
   final source =
       ref.read(pluginManifestProvider(playlist.ref.pluginId))?.name ?? '';
   unawaited(
-    play(playlist.ref, shuffle: shuffle).then((failure) {
+    play(
+      playlist.ref,
+      shuffle: shuffle,
+      onStarted: () => plays.record(
+        playlist.ref,
+        title: playlist.title,
+        coverUrl: playlist.coverUrl,
+        coverLargeUrl: playlist.coverLargeUrl,
+      ),
+    ).then((failure) {
       if (failure == null) return;
       final reason = playlistErrorReason(t, failure.error, source);
       toasts.show(

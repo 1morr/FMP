@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
@@ -20,6 +22,7 @@ import 'package:fmp/ui/common/now_state.dart';
 import 'package:fmp/ui/common/source_mark.dart';
 import 'package:fmp/ui/common/track_actions.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
+import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 有封面正從側欄底下過：只有這時側欄才需要真的玻璃（決定 0144）。
@@ -57,7 +60,7 @@ class SideSeeThrough extends Notifier<bool> {
   return (count: count, size: (width - peek - gap * (count - 1)) / count);
 }
 
-/// 頁面上一段的標題，字級 17/22 Bold；[mark] 跟在字後面，[trailing] 靠右。
+/// 頁面上一段的標題，字級 17/22 Bold，手機 20/25；[mark] 跟在字後面，[trailing] 靠右。
 class SectionTitle extends StatelessWidget {
   const SectionTitle(
     this.text, {
@@ -103,6 +106,7 @@ class SectionTitle extends StatelessWidget {
   );
 
   Widget _title(BuildContext context) {
+    final phone = FormFactor.of(context).widthClass == WidthClass.narrow;
     final title = Semantics(
       header: true,
       child: Text(
@@ -110,8 +114,8 @@ class SectionTitle extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          fontSize: 17,
-          height: 22 / 17,
+          fontSize: phone ? 20 : 17,
+          height: phone ? 25 / 20 : 22 / 17,
           fontWeight: FontWeight.w700,
           letterSpacing: 0,
           color: context.fmpColors.label,
@@ -119,13 +123,14 @@ class SectionTitle extends StatelessWidget {
       ),
     );
     if (onTap == null) return title;
+    final line = MediaQuery.textScalerOf(context).scale(phone ? 25 : 22);
     return ShellButton(
       onTap: onTap,
       focusRadius: 6,
       // 觸控的點擊區補到 44。
       hitPadding: EdgeInsets.symmetric(
         vertical: FormFactor.of(context).density == Density.touch
-            ? FmpSpace.s2
+            ? math.max(0, (touchHeight - line) / 2)
             : 0,
       ),
       builder: (context, hovered) => Row(
@@ -189,6 +194,9 @@ class CoverShelf extends StatelessWidget {
 /// 橫的一排（封面、榜卡）。放不下時標題右邊有左右箭頭，一次翻一排，到底的那顆
 /// 變淡；也能直接拖、用觸控板橫掃。往左捲時內容從側欄底下過（[insets] 是內容離
 /// 頁面兩側多遠）。觸控沒有箭頭，靠右邊露出的一截看得出後面還有。
+///
+/// 鍵盤：一整排是一個 Tab 停點，← → 換一張，Home、End 到頭尾；再按 Tab 才到那一張
+/// 自己的按鈕。
 class Shelf extends ConsumerStatefulWidget {
   const Shelf({
     super.key,
@@ -235,6 +243,13 @@ class _ShelfState extends ConsumerState<Shelf> {
   final _scroll = ScrollController();
   late final SideSeeThrough _side;
 
+  /// 每一張一個，照順序；Tab 停在第 [_at] 張。
+  final _items = <FocusNode>[];
+  int _at = 0;
+  late final _oneStop = _OneStop(
+    () => _items.elementAtOrNull(math.max(0, math.min(_at, widget.count - 1))),
+  );
+
   /// 直向捲動的頁面；不在捲動區裡是 null。
   ScrollPosition? _page;
 
@@ -267,8 +282,56 @@ class _ShelfState extends ConsumerState<Shelf> {
     // 不能在卸載的途中改 provider。
     scheduleMicrotask(() => _side.mark(this, under: false));
     _scroll.dispose();
+    for (final item in _items) {
+      item.dispose();
+    }
     super.dispose();
   }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final keys = HardwareKeyboard.instance;
+    if (event is KeyUpEvent ||
+        keys.isShiftPressed ||
+        keys.isAltPressed ||
+        keys.isControlPressed ||
+        keys.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    final to = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowLeft => _at - 1,
+      LogicalKeyboardKey.arrowRight => _at + 1,
+      LogicalKeyboardKey.home => 0,
+      LogicalKeyboardKey.end => widget.count - 1,
+      _ => null,
+    };
+    if (to == null) return KeyEventResult.ignored;
+    if (to >= 0 && to < widget.count) {
+      _button(_items[to])?.requestFocus();
+      // 等焦點真的移過去，頁面才知道要捲到哪裡。
+      scheduleMicrotask(FocusMovedNotification.dispatchFromFocus);
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// [item] 裡最外面的那顆按鈕，也就是卡片自己。
+  static FocusNode? _button(FocusNode item) {
+    for (final child in item.children) {
+      final found = child.canRequestFocus ? child : _button(child);
+      if (found != null) return found;
+    }
+    return null;
+  }
+
+  Widget _item(int i, Widget child) => Focus(
+    focusNode: _items[i],
+    canRequestFocus: false,
+    skipTraversal: true,
+    includeSemantics: false,
+    onFocusChange: (focused) {
+      if (focused) _at = i;
+    },
+    child: child,
+  );
 
   void _sync() {
     if (!mounted || !_scroll.hasClients) return;
@@ -321,6 +384,9 @@ class _ShelfState extends ConsumerState<Shelf> {
 
   @override
   Widget build(BuildContext context) {
+    while (_items.length < widget.count) {
+      _items.add(FocusNode(debugLabel: 'shelf item ${_items.length}'));
+    }
     final insets = widget.insets;
     final mouse = FormFactor.of(context).density == Density.pointer;
     WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
@@ -386,13 +452,22 @@ class _ShelfState extends ConsumerState<Shelf> {
                       left: insets.left,
                       right: mouse ? 0 : insets.right,
                     ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: widget.gap,
-                      children: [
-                        for (var i = 0; i < widget.count; i++)
-                          widget.itemBuilder(context, i, size),
-                      ],
+                    child: Focus(
+                      canRequestFocus: false,
+                      skipTraversal: true,
+                      includeSemantics: false,
+                      onKeyEvent: _onKey,
+                      child: FocusTraversalGroup(
+                        policy: _oneStop,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: widget.gap,
+                          children: [
+                            for (var i = 0; i < widget.count; i++)
+                              _item(i, widget.itemBuilder(context, i, size)),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -401,6 +476,26 @@ class _ShelfState extends ConsumerState<Shelf> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Tab 只走 [current] 裡面的。不用 `ExcludeFocusTraversal`：它會把略過寫進卡片自己的
+/// `FocusNode`，之後輪到它也走不到。
+class _OneStop extends ReadingOrderTraversalPolicy {
+  _OneStop(this.current);
+
+  final FocusNode? Function() current;
+
+  @override
+  Iterable<FocusNode> sortDescendants(
+    Iterable<FocusNode> descendants,
+    FocusNode currentNode,
+  ) {
+    final item = current();
+    return super.sortDescendants(
+      descendants.where((node) => node.ancestors.contains(item)),
+      currentNode,
     );
   }
 }

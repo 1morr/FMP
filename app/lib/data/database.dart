@@ -6,6 +6,7 @@ import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/data/chart_tables.dart';
 import 'package:fmp/data/database.steps.dart';
+import 'package:fmp/data/list_play_tables.dart';
 import 'package:fmp/data/play_history_tables.dart';
 import 'package:fmp/data/queue_tables.dart';
 import 'package:fmp/data/remote_playlist_tables.dart';
@@ -52,6 +53,7 @@ String describeDatabaseError(Object error) {
     RecommendationEntries,
     CachedPlaylists,
     CachedPlaylistTracks,
+    ListPlays,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -66,7 +68,7 @@ class AppDatabase extends _$AppDatabase {
       customStatement('VACUUM INTO ?', [file.path]);
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -106,6 +108,30 @@ class AppDatabase extends _$AppDatabase {
       await m.createTable(schema.recommendationEntries);
       await m.createTable(schema.cachedPlaylists);
       await m.createTable(schema.cachedPlaylistTracks);
+    },
+    from8To9: (m, schema) async {
+      // 以前一個音源只有一張榜，都是現在的第一張。
+      const chartId = CustomExpression<String>(
+        "CASE plugin_id WHEN 'bilibili' THEN 'music' "
+        "WHEN 'netease' THEN 'hot' WHEN 'youtube' THEN 'videos' "
+        "ELSE '' END",
+      );
+      final snapshots = schema.chartSnapshots;
+      final entries = schema.chartEntries;
+      await m.alterTable(
+        TableMigration(
+          snapshots,
+          columnTransformer: {snapshots.chartId: chartId},
+        ),
+      );
+      await m.alterTable(
+        TableMigration(
+          entries,
+          columnTransformer: {entries.chartId: chartId},
+          newColumns: [entries.access],
+        ),
+      );
+      await m.createTable(schema.listPlays);
     },
   );
 

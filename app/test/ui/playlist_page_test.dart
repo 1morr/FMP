@@ -165,8 +165,16 @@ void main() {
   ProviderContainer containerOf(WidgetTester tester) =>
       ProviderScope.containerOf(tester.element(find.byType(FmpApp)));
 
-  final first = find.text('Playlist 0').first;
+  // 捷徑上也有同一張。
+  final first = find
+      .descendant(of: find.byType(CoverCard), matching: find.text('Playlist 0'))
+      .first;
   Future<void> open(WidgetTester tester) async {
+    // 字很大、視窗很矮時，那一排在畫面外。
+    if (first.hitTestable().evaluate().isEmpty) {
+      await Scrollable.ensureVisible(tester.element(first), alignment: .5);
+      await _settle(tester);
+    }
     await tester.tap(first);
     await _settle(tester);
     expect(find.byType(PlaylistView), findsOneWidget);
@@ -361,9 +369,7 @@ void main() {
         ),
       );
       final position = tester.state<ScrollableState>(list.first).position;
-      if (position.maxScrollExtent > 0) {
-        position.jumpTo(position.maxScrollExtent / 2);
-      }
+      position.jumpTo(80);
       await tester.pump();
       final before = position.pixels;
       await tester.tap(first, warnIfMissed: false);
@@ -954,6 +960,7 @@ class _FakePlay extends PlayRemotePlaylist {
   Future<PlaylistPlayFailure?> call(
     RemotePlaylistRef playlist, {
     bool shuffle = false,
+    void Function()? onStarted,
   }) async {
     played.add('${playlist.playlistId}${shuffle ? ' shuffled' : ''}');
     return failure;

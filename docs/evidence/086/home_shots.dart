@@ -12,12 +12,14 @@ import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/data/settings_store.dart';
 import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/queue.dart';
+import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
+import 'package:fmp/remote_playlists/remote_playlists.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 首頁畫成圖（票 086）：不開 App、不連線，封面與歌名都是假的。字型是 macOS 內建的，
@@ -72,7 +74,8 @@ void main() {
     'ネオンの海',
     '第一次錄音，請多指教！',
   ];
-  Track track(String plugin, int i) => Track(
+  Track track(String plugin, int i, {TrackAccess? access}) => Track(
+    access: access,
     ref: TrackRef(pluginId: plugin, trackId: 'x$i'),
     title: titles[i % titles.length],
     author: ['河堤貓', 'Mira Ochoa', '一個名字特別長的頻道官方帳號 Official'][i % 3],
@@ -88,6 +91,8 @@ void main() {
     String? source,
     AppError? error,
     bool loaded = true,
+    String? open,
+    Duration? midway,
   }) async {
     LocaleSettings.setLocaleSync(AppLocale.zhTw);
     tester.view
@@ -119,13 +124,43 @@ void main() {
                           : Chart(
                               tracks: [
                                 for (var n = 0; n < 100; n++)
-                                  track(m.id, n + 2 * k + i),
+                                  track(
+                                    m.id,
+                                    n + 2 * k + i,
+                                    access: m.id == 'netease' && n % 5 > 0
+                                        ? TrackAccess.values[n % 3]
+                                        : null,
+                                  ),
                               ],
                               fetchedAt: now.subtract(
                                 const Duration(minutes: 12),
                               ),
                             ),
                     ),
+            ]),
+          ),
+          recommendationsProvider.overrideWith(
+            () => _Recommended([
+              if (loaded)
+                for (final (k, m) in manifests.skip(1).indexed)
+                  SourceRecommendations(
+                    manifest: m,
+                    recommended: RecommendedPlaylists(
+                      fetchedAt: now,
+                      playlists: [
+                        for (var i = 0; i < 12; i++)
+                          RemotePlaylist(
+                            ref: RemotePlaylistRef(
+                              pluginId: m.id,
+                              playlistId: '$i',
+                            ),
+                            title: titles[(i + k) % titles.length],
+                            coverUrl: 'https://example.com/${(i + 3 * k) % 8}',
+                            trackCount: 40 + 7 * i,
+                          ),
+                      ],
+                    ),
+                  ),
             ]),
           ),
           for (final m in manifests)
@@ -159,6 +194,21 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 200));
     }
+    if (open != null) {
+      await tester.tap(find.text(open).first);
+      await tester.pump();
+      await tester.pump();
+      if (midway != null) {
+        await tester.pump(midway);
+      } else {
+        for (var i = 0; i < 6; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 30)),
+          );
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+      }
+    }
     final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
     await tester.runAsync(() async {
       final image = await layer.toImage(Offset.zero & size);
@@ -185,6 +235,44 @@ void main() {
     testWidgets('phone $theme', (tester) async {
       await shoot(tester, '390-$theme', const Size(390, 1500), dark: dark);
     }, variant: ios);
+  }
+  for (final (name, open) in [('chart', '熱歌榜'), ('today', '今日熱門')]) {
+    for (final size in const [
+      Size(2560, 1440),
+      Size(1440, 900),
+      Size(720, 900),
+    ]) {
+      testWidgets('$name ${size.width}', (tester) async {
+        await shoot(
+          tester,
+          '$name-${size.width.toInt()}',
+          size,
+          dark: size.width != 720,
+          open: open,
+        );
+      }, variant: mac);
+    }
+    testWidgets('$name phone', (tester) async {
+      await shoot(
+        tester,
+        '$name-390',
+        const Size(390, 844),
+        dark: true,
+        open: open,
+      );
+    }, variant: ios);
+  }
+  for (final ms in [80, 160, 260]) {
+    testWidgets('opening at $ms', (tester) async {
+      await shoot(
+        tester,
+        'open-$ms',
+        const Size(1280, 800),
+        dark: true,
+        open: '熱歌榜',
+        midway: Duration(milliseconds: ms),
+      );
+    }, variant: mac);
   }
   testWidgets('one source', (tester) async {
     await shoot(
@@ -243,6 +331,18 @@ class _Charts extends Charts {
 
   @override
   ChartsState build() => ChartsState(charts: _charts);
+
+  @override
+  Future<void> refreshStale() async {}
+}
+
+class _Recommended extends Recommendations {
+  _Recommended(this._sources);
+
+  final List<SourceRecommendations> _sources;
+
+  @override
+  RecommendationsState build() => RecommendationsState(sources: _sources);
 
   @override
   Future<void> refreshStale() async {}

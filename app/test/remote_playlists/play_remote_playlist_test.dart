@@ -130,6 +130,16 @@ void main() {
     expect(container.read(playingSourceProvider), p);
   });
 
+  test('says it started once, when the first songs are in the queue', () async {
+    final started = <String>[];
+    respond['1'] = () => page('AB', first: true, next: '2');
+    await container.read(playRemotePlaylistProvider)(
+      p,
+      onStarted: () => started.add(inQueue()),
+    );
+    expect(started, ['cd']);
+  });
+
   test('the page being open or closed makes no difference', () async {
     final second = Completer<FakeResponse>();
     respond['2'] = () => second.future;

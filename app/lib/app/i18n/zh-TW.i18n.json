@@ -206,6 +206,7 @@
   "home": {
     "recent": "最近播放",
     "charts": "排行榜",
+    "today": "今日熱門",
     "newSongs": "新 $n 首",
     "allSources": "全部音源",
     "sources": "音源",
@@ -225,9 +226,11 @@
         "other": "$n 天前更新"
       }
     },
+    "refresh": "重新整理，$age",
     "error": {
       "title": "$source 的榜載入不了",
-      "failed": "這個音源暫時給不了排行榜。"
+      "failed": "這個音源暫時給不了排行榜。",
+      "nothingPlayable": "這張榜現在沒有聽得到的歌。"
     }
   },
   "settings": {
