@@ -232,6 +232,9 @@ class Playback extends Notifier<PlaybackState?> {
 
   bool _finished = false;
 
+  /// 播完之後拖動了，後端還沒報離開播完：這時的播完是拖動之前的，不算。
+  bool _staleEnd = false;
+
   /// 後端照 [_wantsToPlay] 開始播了；之後它自己停下來是系統暫停的（來電、
   /// 拔耳機，事實 K30），之前只是還沒輪到。
   bool _backendStarted = false;
@@ -271,6 +274,10 @@ class Playback extends Notifier<PlaybackState?> {
 
   /// 正在解析的下一首。
   Track? _resolvingNext;
+
+  /// 解析過、現在不能播的下一首：不再為了預載去問，直到輪到它（[play] 照常
+  /// 問），或下一首換了。
+  Track? _cannotPreload;
 
   /// [_syncPreload] 已經排進 microtask。
   bool _preloadSyncScheduled = false;
@@ -363,6 +370,7 @@ class Playback extends Notifier<PlaybackState?> {
     }
     _reopened = false;
     _wantsToPlay = true;
+    if (track == _cannotPreload) _cannotPreload = null;
     AudioStream? preloaded;
     if (_next case final next? when next.track == track) {
       preloaded = next.stream;
@@ -398,6 +406,7 @@ class Playback extends Notifier<PlaybackState?> {
     _sounding = false;
     _sounded = false;
     _finished = false;
+    _staleEnd = false;
     _backendStarted = false;
     _pausedBySystem = false;
     _zeroDurationLogged = false;
@@ -517,7 +526,7 @@ class Playback extends Notifier<PlaybackState?> {
       }
       away = false;
       try {
-        return current = await _resolver.renew(track);
+        return current = await _resolver.renew(track, refused: refused);
       } on NetworkError {
         if (refused || await _networkUp(track)) rethrow;
         away = true;
@@ -636,11 +645,11 @@ class Playback extends Notifier<PlaybackState?> {
   }
 
   /// 用提供 [track] 的插件解析它的串流。
-  Future<AudioStream> _askPlugin(Track track) async {
+  Future<AudioStream> _askPlugin(Track track, {bool refused = false}) async {
     final host = await ref.read(pluginHostProvider.future);
     final plugin = host.pluginFor(track.ref);
     if (plugin == null) throw const Unsupported();
-    return plugin.resolveStream(track.ref);
+    return plugin.resolveStream(track.ref, refused: refused);
   }
 
   /// 佇列的下一首換成 [track]（null 是沒有下一首）。這一首出聲後才解析
@@ -649,6 +658,7 @@ class Playback extends Notifier<PlaybackState?> {
   void preloadNext(Track? track) {
     if (track == _wantedNext) return;
     _wantedNext = track;
+    _cannotPreload = null;
     if (_preloadSyncScheduled) return;
     _preloadSyncScheduled = true;
     scheduleMicrotask(() {
@@ -659,7 +669,9 @@ class Playback extends Notifier<PlaybackState?> {
 
   /// 這一首已經出聲時，讓後端排著的預載對上佇列的下一首。
   void _syncPreload() {
-    if (!_sounded || _phase != _Phase.loaded) return;
+    // 播完停著時不排：播完的播放器收到下一條會自己接著播（決定 0151：沒有人
+    // 按，就不自己出聲）。又出聲了再排。
+    if (!_sounded || _finished || _phase != _Phase.loaded) return;
     final wanted = _wantedNext;
     if (_next case final next? when next.track == wanted) {
       if (_nextHanded) return;
@@ -672,7 +684,11 @@ class Playback extends Notifier<PlaybackState?> {
     _next = null;
     if (_nextHanded) _handToBackend(null);
     _nextHanded = false;
-    if (wanted == null || _resolvingNext == wanted) return;
+    if (wanted == null ||
+        wanted == _resolvingNext ||
+        wanted == _cannotPreload) {
+      return;
+    }
     unawaited(_resolveNext(wanted));
   }
 
@@ -685,6 +701,9 @@ class Playback extends Notifier<PlaybackState?> {
       // 插件宿主已經記過它的錯誤；播到它時照常解析。
       if (!ref.mounted) return;
       _log.warning('Preloading the next track failed: ${track.ref.logId}');
+      // 只是沒有網路的不算，回來以後再試。
+      final broken = error is! NetworkError || await _networkUp(track);
+      if (broken && ref.mounted && _wantedNext == track) _cannotPreload = track;
     }
     if (!ref.mounted || _resolvingNext != track) return;
     _resolvingNext = null;
@@ -725,6 +744,7 @@ class Playback extends Notifier<PlaybackState?> {
     final generation = _generation;
     _seekingTo = position;
     _sounding = false;
+    _staleEnd |= _finished;
     _finished = false; // 播完的又要接著播。
     _publish(position: position);
     try {
@@ -922,6 +942,7 @@ class Playback extends Notifier<PlaybackState?> {
       _wantsToPlay = false;
       _pausedBySystem = true;
     }
+    if (backend.status != AudioBackendStatus.completed) _staleEnd = false;
     final wasSounding = _sounding;
     _sounding =
         _wantsToPlay &&
@@ -932,6 +953,7 @@ class Playback extends Notifier<PlaybackState?> {
     _finished =
         _wantsToPlay &&
         _seekingTo == null &&
+        !_staleEnd &&
         backend.status == AudioBackendStatus.completed;
     if (_sounding && backend.position - _startFrom >= _healthyAfter) {
       _reopened = false;

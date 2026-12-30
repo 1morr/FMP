@@ -1,6 +1,7 @@
 ---
 status: accepted
 decided-by: agent
+ratified: yes
 ticket: 063
 ---
 # 播放紀錄一次一列，佇列一起補上網址、播放數與分 P 數

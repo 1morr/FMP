@@ -52,6 +52,7 @@ void main() {
       'build windows',
       'native tests macos',
       for (final platform in ['macos', 'ios', 'android', 'windows']) ...[
+        'integration_test $platform: integration_test/after_the_end_test.dart',
         'integration_test $platform: integration_test/app_test.dart',
         'integration_test $platform: '
             'integration_test/network_loss_acceptance_test.dart',

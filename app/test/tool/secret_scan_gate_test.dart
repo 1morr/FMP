@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../tool/src/secret_scan_gate.dart';
 import '../../tool/src/steps.dart';
 import 'support/fake_credentials.dart';
+import 'support/fake_local.dart';
 
 /// 完整版閘門的密鑰掃描：掃工作樹裡會進 repo 的檔（追蹤中的，加沒被忽略的
 /// 新檔）。跑真的 git、gitleaks 與 `.gitleaks.toml`。
@@ -32,8 +33,14 @@ void main() {
     out: out,
   ).run();
 
+  late Directory fakeBin;
+  final realPath = env['PATH']!;
+
   setUp(() {
     out.clear();
+    final (bin, path) = fakeIdPath(realPath);
+    fakeBin = bin;
+    env['PATH'] = path;
     repo = Directory.systemTemp.createTempSync('fmp_secret_gate_');
     Process.runSync(
       'git',
@@ -42,13 +49,20 @@ void main() {
       environment: env,
       includeParentEnvironment: false,
     );
-    for (final config in ['.gitleaks.toml', '.gitleaks-report.tmpl']) {
+    for (final config in [
+      '.gitleaks.toml',
+      '.gitleaks-report.tmpl',
+      'scripts/gitleaks_config.sh',
+    ]) {
       write(config, File('../$config').readAsStringSync());
     }
     write('.gitignore', 'build/\n');
     write('lib/a b/設定.dart', 'void main() {}\n');
   });
-  tearDown(() => repo.deleteSync(recursive: true));
+  tearDown(() {
+    repo.deleteSync(recursive: true);
+    fakeBin.deleteSync(recursive: true);
+  });
 
   test('passes on a clean tree; ignored files are not scanned', () async {
     write('build/out.txt', "token = '$fakeToken'\n");
@@ -200,6 +214,23 @@ void main() {
     ]);
 
     expect(await runStep(), isFalse);
+  });
+
+  for (final MapEntry(key: name, value: line) in localLines.entries) {
+    test('$name is found, without printing the line', () async {
+      write('lib/leak.txt', 'first\n$line\n');
+
+      final shell = _CleanGitShell(env);
+      expect(await runStep(shell), isFalse);
+      expect(shell.printed, contains('lib/leak.txt:2'));
+      expect(shell.printed, isNot(contains(line)));
+    });
+  }
+
+  test('placeholders and words that only contain the name pass', () async {
+    write('lib/a.md', '${placeholderLines.join('\n')}\n');
+
+    expect(await runStep(), isTrue, reason: '$out');
   });
 
   test('without gitleaks it fails and says how to install it', () async {

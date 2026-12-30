@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/domain/audio_stream.dart';
+import 'package:fmp/playback/audio_backend.dart';
 import 'package:fmp/playback/backends/just_audio_backend.dart';
 // just_audio 帶進來的平台介面：只有測試用它換掉原生那一層，不另列依賴。
 // ignore: depend_on_referenced_packages
@@ -38,6 +39,37 @@ void main() {
     ]);
     expect(native.player.playlist, ['${b.url}']);
     expect(identical(backend.state.stream, b), isTrue);
+  });
+
+  test('the end of the last stream is not taken for the end of the next one '
+      '(ISSUES 26)', () async {
+    final native = _FakeNative();
+    JustAudioPlatform.instance = native;
+    final backend = JustAudioBackend();
+    addTearDown(backend.dispose);
+    final seen = <AudioBackendState>[];
+    final a = AudioStream(url: Uri.parse('http://127.0.0.1:1/a'));
+    final b = AudioStream(url: Uri.parse('http://127.0.0.1:1/b'));
+    await backend.load(a);
+    await backend.play();
+    native.player.emit(ProcessingStateMessage.completed);
+    await pumpEventQueue();
+    expect(backend.state.status, AudioBackendStatus.completed);
+
+    backend.states.listen(seen.add);
+    await backend.load(b);
+    await pumpEventQueue();
+    expect(
+      seen.where((s) => s.status == AudioBackendStatus.completed),
+      isEmpty,
+    );
+    expect(identical(backend.state.stream, b), isTrue);
+    expect(backend.state.status, AudioBackendStatus.ready);
+
+    // 真的播完的照樣報。
+    native.player.emit(ProcessingStateMessage.completed);
+    await pumpEventQueue();
+    expect(backend.state.status, AudioBackendStatus.completed);
   });
 }
 
@@ -76,6 +108,28 @@ class _FakePlayer extends AudioPlayerPlatform {
   @override
   Stream<PlaybackEventMessage> get playbackEventMessageStream => _events.stream;
 
+  void emit(
+    ProcessingStateMessage state, {
+    Duration? duration = const Duration(seconds: 6),
+  }) => _events.add(
+    PlaybackEventMessage(
+      processingState: state,
+      updateTime: DateTime.now(),
+      updatePosition: Duration.zero,
+      bufferedPosition: Duration.zero,
+      duration: duration,
+      icyMetadata: null,
+      currentIndex: 0,
+      androidAudioSessionId: null,
+    ),
+  );
+
+  @override
+  Future<PlayResponse> play(PlayRequest request) async => PlayResponse();
+
+  @override
+  Future<PauseResponse> pause(PauseRequest request) async => PauseResponse();
+
   @override
   Future<LoadResponse> load(LoadRequest request) async {
     final source =
@@ -85,19 +139,11 @@ class _FakePlayer extends AudioPlayerPlatform {
       ..addAll(source.children.map(_uri));
     loads.add([...playlist]);
     const duration = Duration(seconds: 6);
-    // just_audio 等到原生離開 loading 才算開好。
-    _events.add(
-      PlaybackEventMessage(
-        processingState: ProcessingStateMessage.ready,
-        updateTime: DateTime.now(),
-        updatePosition: Duration.zero,
-        bufferedPosition: Duration.zero,
-        duration: duration,
-        icyMetadata: null,
-        currentIndex: 0,
-        androidAudioSessionId: null,
-      ),
-    );
+    // 原生先報開始載入、還不知道長度（AudioPlayer.m 的 load）；just_audio 等到
+    // 它離開 loading 才算開好。
+    emit(ProcessingStateMessage.loading, duration: null);
+    await pumpEventQueue();
+    emit(ProcessingStateMessage.ready);
     return LoadResponse(duration: duration);
   }
 

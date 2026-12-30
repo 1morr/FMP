@@ -17,10 +17,7 @@ import 'package:just_audio/just_audio.dart' as ja;
 class JustAudioBackend implements AudioBackend {
   JustAudioBackend() {
     _subscriptions = [
-      _player.playerStateStream.listen((s) {
-        _playerState = s;
-        _states.update(_withPlayerState);
-      }),
+      _player.playerStateStream.listen((_) => _states.update(_withPlayerState)),
       _player.positionStream.listen((p) {
         // 載入中、跳到預載那項時報的可能還是上一條的位置。
         if (_pendingLoads == 0 && !_switching) _states.position(p);
@@ -58,8 +55,6 @@ class JustAudioBackend implements AudioBackend {
 
   /// 自己接到預載那項之後，移掉播過那項的修改；做完之前不 seek（[seek]）。
   Future<void> _droppingAfterAdvance = Future.value();
-
-  ja.PlayerState? _playerState;
 
   /// 目前這條是從預載換過來的。上一版文件記 AVPlayer 會把失敗的預載項目
   /// 換過去後報成 ready、長度 0（事實 I4 的【待重驗】那點，這次沒重現），
@@ -195,12 +190,17 @@ class JustAudioBackend implements AudioBackend {
   ja.AudioSource _source(AudioStream stream) =>
       ja.AudioSource.uri(stream.url, tag: stream);
 
-  /// 套上原生最近一次的播放狀態。從預載換過來的那條長度還不知道或是 0
+  /// 套上原生現在的播放狀態。直接問播放器：它的長度與狀態是分開通知的，同一個
+  /// 事件先到的那個配上記著的舊狀態，會把上一條的播完算給剛開始載入的這條。
+  /// 載入中、跳到預載那項時的播完也是上一條的。從預載換過來的那條長度還不知道或是 0
   /// 時，ready 算緩衝中（事實 I4）。
   AudioBackendState _withPlayerState(AudioBackendState state) {
-    final player = _playerState;
-    if (player == null) return state;
+    final player = _player.playerState;
     var status = _status(player.processingState);
+    if (status == AudioBackendStatus.completed &&
+        (_pendingLoads > 0 || _switching)) {
+      status = AudioBackendStatus.loading;
+    }
     if (_fromPreload &&
         status == AudioBackendStatus.ready &&
         (state.duration ?? Duration.zero) <= Duration.zero) {

@@ -47,8 +47,8 @@ enum FailureOutcome {
   /// 連續 [maxConsecutiveFailures] 首播不了，停在這首。
   stopped,
 
-  /// 停在這首：沒有下一首可跳，或音源要求驗證（brief〈錯誤、log 與診斷〉：
-  /// 跳下一首也會被要求驗證）。
+  /// 停在這首：沒有下一首可跳，或音源要求驗證、整個播不了（brief〈錯誤、log 與
+  /// 診斷〉：跳下一首也一樣）。
   stayed,
 }
 
@@ -108,8 +108,8 @@ final skipAvailableProvider = Provider<({bool previous, bool next})>((ref) {
 /// 沒有網路時在原地等（[PlaybackStatus.waitingForNetwork]）不是播不了，佇列不動。
 ///
 /// 一首播不了（[Playback] 已重新解析過一次）就跳下一首，臨時曲目回到佇列；
-/// 連續 [maxConsecutiveFailures] 首播不了、沒有下一首、或音源要求驗證時
-/// 停在那首。處理結果放 [playbackFailureProvider]。
+/// 連續 [maxConsecutiveFailures] 首播不了、沒有下一首、或音源要求驗證、
+/// 整個播不了時停在那首。處理結果放 [playbackFailureProvider]。
 ///
 /// 下一首會播哪首（[_upcoming]）一變就告訴 [Playback.preloadNext]，由它預載。
 class QueueController extends Notifier<Queue> {
@@ -316,11 +316,14 @@ class QueueController extends Notifier<Queue> {
   void moveToNext(int index) =>
       state = state.moveToNext(index, currentIsUpNext: _temporary != null);
 
-  /// 移除 [index] 那首。移除的是正在播的那首時接著播下一首；後面沒有歌時停在
+  /// 移除 [index] 那首。移除的是正在播的那首時接著播下一首；它停著（暫停、播完、
+  /// 播不了）時換到下一首的開頭、照舊停著（決定 0151）；後面沒有歌時停在
   /// 前一首的開頭（[Queue.stepsBackOnRemove]），整個空了就停止。臨時播放時不動
   /// 播放，回去的地方變成換上來的目前那首。
   Future<void> remove(int index) async {
     final wasCurrent = index == state.currentIndex;
+    // 等網路的也算想播。
+    final wantedToPlay = ref.read(playbackProvider)?.playing ?? false;
     final stepsBack = state.stepsBackOnRemove(index);
     final temporary = _temporary;
     if (temporary != null && stepsBack) {
@@ -330,7 +333,9 @@ class QueueController extends Notifier<Queue> {
     state = state.remove(index, _random);
     if (!wasCurrent || temporary != null) return;
     if (state.current case final entry?) {
-      await (stepsBack ? _playback.stopAt(entry.track) : _playCurrent());
+      await (stepsBack || !wantedToPlay
+          ? _playback.stopAt(entry.track)
+          : _playCurrent());
     } else {
       await _playback.stop();
     }
@@ -375,7 +380,7 @@ class QueueController extends Notifier<Queue> {
     final streak = ++_failures;
     final temporary = _temporary != null;
     final FailureOutcome outcome;
-    if (failed.error is VerificationRequired) {
+    if (failed.error is VerificationRequired || failed.error is SourceBlocked) {
       outcome = FailureOutcome.stayed;
     } else if (streak >= maxConsecutiveFailures) {
       outcome = FailureOutcome.stopped;

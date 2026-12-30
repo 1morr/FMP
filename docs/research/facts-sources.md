@@ -56,9 +56,11 @@
 
 ### 網易雲音樂
 
-- **F14** 播放串流走 eapi `/eapi/song/enhance/player/url/v1`，有效期看回應的 `expi`，實測約 1200 秒。出處：`legacy:lib/data/sources/netease_source.dart:40,69-70`。可信度：舊版程式碼。
-- **F15** VIP 看 `fee`（1 或 4）；`flag & 4` 不是 VIP 標記（歌曲 139774 是 `flag=6`，匿名就拿到 320 kbps）。`cloudsearch` 的 `privilege.fee` 對 VIP 歌可能回 0，以 `song.fee` 為準。出處：`legacy:lib/data/sources/netease_source.dart:697-698,849-940`。可信度：舊版程式碼。
-- **F16** 未登入時的失敗長相是 `code=404` 或 `301`、`fee=0`、`url=null`，要提示登入而不是引導付費（#87）。出處：`legacy:lib/data/sources/netease_source.dart:849-940`。可信度：舊版程式碼。
-- **F17** 試聽片段（`freeTrialInfo != null`）會被當成完整歌曲回傳；API 在什麼情況下回試聽網址還沒實測過。出處：`legacy:lib/data/sources/netease_source.dart:139-150`。可信度：舊版程式碼（觸發條件未驗）。
-- **F18** eapi 回的串流網址是 `http://`：Android 要 `usesCleartextTraffic`，Apple 要 `NSAllowsArbitraryLoadsForMedia`。出處：`legacy:android/app/src/main/AndroidManifest.xml:33-40`。可信度：舊版程式碼。
+- **F14** 播放串流走 eapi `POST https://interface3.music.163.com/eapi/song/enhance/player/url/v1`，有效期看回應的 `expi`，是 1200 秒。匿名時免費歌給 320 kbps 的 MP3。出處：[`docs/evidence/078/facts-draft.md`](../evidence/078/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
+- **F15** 要不要會員，看曲目詳情或搜尋結果的 `song.fee`：0 免費或沒有版權、1 會員、4 要買專輯（有會員也不行）、8 低音質免費。不能看串流回應或 `privilege` 的 `fee`，匿名時都是 0；`flag & 4` 也不是會員標記。`fee` 的意思照公開文件，4 沒有實測。出處：[`docs/evidence/078/facts-draft.md`](../evidence/078/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
+- **F16** 匿名拿不到網址時，會員歌、`fee=8`、`fee=0` 的歌長得一樣：`code=404`、`fee=0`、`url=null`，要再查一次曲目詳情才分得出；`flag` 有 256 的沒有說原因。`fee=8` 登入後能不能播沒有驗過，提示寫要登入是照舊版 #87。出處：[`docs/evidence/078/facts-draft.md`](../evidence/078/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
+- **F17** 試聽片段（`freeTrialInfo != null`）會被當成完整歌曲回傳。什麼情況下回試聽還沒遇過：2026-12-30 匿名查 5 首，不是給整首就是什麼都不給。出處：`legacy:lib/data/sources/netease_source.dart:139-150`；`docs/evidence/078/facts-draft.md`。可信度：形狀是舊版程式碼，條件未驗。
+- **F18** eapi 回的串流網址是 `http://`，同一個網址改成 `https://` 也收，沒有轉址；插件自己改。出處：[`docs/evidence/078/facts-draft.md`](../evidence/078/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
+- **F32** 網易雲播放網址的簽名在兩處：路徑（時間與雜湊）和參數 `vuutv`；另有參數 `cdntag`（平台與音質）。只遮路徑不夠。出處：[`docs/evidence/078/facts-draft.md`](../evidence/078/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
+- **F33** 網易雲匿名的其他端點：搜尋 `POST /api/cloudsearch/pc`，每首的 `privilege` 都是同一組值，不能判斷播不播得了；曲目詳情 `POST /api/v3/song/detail` 有專輯與 `publishTime`（不知道時是 0），沒有播放數、按讚數、簡介；熱歌榜是歌單 3778678，`POST /api/v6/playlist/detail` 帶 `n` 就有完整曲目，一次請求就夠。封面收 https，`?param=<邊長>y<邊長>` 給那個大小的 JPEG。歌曲頁用 `https://music.163.com/song?id=<id>`。出處：[`docs/evidence/078/facts-draft.md`](../evidence/078/facts-draft.md)。可信度：2026-12-30 匿名實測，一個網路位置。
 - **F19**【待重驗】QR 登入走 weapi（兩層 AES-128-CBC 加不帶 padding 的 RSA），帶固定的匿名 cookie 偽裝 Windows 客戶端；eapi、weapi 兩套加密並存；搜尋用明文 `/api/*`。出處：`docs/legacy/audit/accounts-network.md`。可信度：上一版文件。

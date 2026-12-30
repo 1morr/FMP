@@ -26,7 +26,7 @@ dart run tool/real_run.dart -d <macos|ios|android|windows> [--out <目錄>] [--f
 ```
 
 - 結果在 `<目錄>/<平台>/`（預設 `build/real_run/`）：每一步一張 `NN-<步驟>.png` 與讀回的 `NN-<步驟>.txt`，加上 `flutter test` 的輸出（Windows 是 `test-<檔名>.log` 與 `build.log`）；讀回的文字也印在輸出裡。退出碼是情境的結果；情境綠但有截圖幾乎同一色（不到 32 種顏色，或 99.5% 是同一色）或讀不懂時也算失敗，並列出是哪幾張（`tool/src/blank_screenshot.dart`，票 06b）。
-- `--fake`：App 的連線都轉到本機的假 B 站（`integration_test/real_run/fake_bilibili.dart`），不聯網、播的是無聲的檔，App、插件與播放器都是真的。要重複跑、或驗的不是音源時用它，不佔真的 B 站的請求額度。
+- `--fake`：App 的連線都轉到本機的假 B 站與假網易雲（`fake_netease.dart`；假 B 站在 `integration_test/real_run/fake_bilibili.dart`），不聯網、播的是無聲的檔，App、插件與播放器都是真的。要重複跑、或驗的不是音源時用它，不佔真的 B 站的請求額度。
 - 整段持有共用裝置鎖（`-d windows` 只拿 `winpc` 那把，其他只拿 Mac 那把）：這個 worktree 已持有時直接用，否則自己拿、跑完放。同一個 worktree 已持鎖時內層不拿 OS 鎖，持鎖的外層一結束鎖就沒人持有（票 08），所以別在背景持鎖（`device_lock.dart -- sleep … &`）時跑它：`sleep` 可能先到期。要在同一把鎖裡前後加別的步驟（例如讀游標），整串放進一個 `device_lock.dart -- bash -c '…; dart run tool/real_run.dart …; …'`，外層等裡面全部結束才放鎖。
 - 截圖用系統的工具，連系統畫的部分（紅綠燈、狀態列、Windows 視窗框）一起截，都不動游標：macOS `screencapture -l <視窗 id>`（視窗 id 由 App 的 pid 經 CoreGraphics 的視窗清單查，被蓋住也截得到）、iOS `xcrun simctl io <udid> screenshot`、Android `adb exec-out screencap -p`、Windows `shot.ps1 -AppPid`（`PrintWindow` 加 `PW_RENDERFULLCONTENT` 請視窗把自己畫出來，不拉前景，被蓋住也截得到；2026-11-17 實測 Flutter 的畫面完整、不是黑的）。
 - 驅動走到一步（`RealRun.step`）先讓畫面畫完，向宿主要截圖，等回覆才往下做，截到的就是這一步。macOS、iOS、Android 的宿主是 `tool/real_run.dart` 在 127.0.0.1 開的截圖服務（`tool/src/real_run_host.dart`；Android 經 `adb reverse` 連回 Mac）；Windows 的 App 本身就在 `winpc` 的桌面工作階段，驅動直接跑 `shot.ps1 -AppPid` 截自己的視窗，檔案存在 `C:\fmp-wt\real_run\`，跑完 scp 回來。Windows 那條是先同步、建置（同完整閘門），再以排程工作跑 `test.ps1 -RealRunDir`。
@@ -148,10 +148,11 @@ log：`ssh winpc 'Get-Content "$env:APPDATA\com.personal.fmp\FMP Dev\logs\fmp.lo
 - `dart run tool/check.dart`（完整版）：quick 之後先掃密鑰（`secret scan (gitleaks)`，下面那一條）與新版依賴漏洞（`dependency audit (osv-scanner)`，下面那一條），再依序做 macOS、iOS 模擬器、Android 模擬器、Windows（SSH 同步工作樹到 `winpc`、以排程工作執行，不靠 push）的建置，再跑 macOS 的原生測試（`native tests macos`）與四平台的 `integration_test`（指令見〈平台〉各平台的「閘門」），最後檢查插件打包產物是否最新（`plugin bundles (esbuild)`：在 `app/plugins/` 跑 `npm ci` 與 `npm run build -- --outdir <暫存目錄>`，含型別檢查，再和提交的各插件 `dist/` 逐位元組比對）。前面的步驟失敗也照跑完，最後列出每一步的結果；步驟名稱帶平台，失敗時印成 `FAIL build ios`、`FAIL integration_test windows: integration_test/<檔>`，退出碼非零。前置條件：在 Mac 上跑（iOS 建置要 Xcode），Android 模擬器先開好，`winpc` 的桌面有人登入；iOS 至少要有一台可用的 iPhone 模擬器，沒開著時閘門會開最近用過的那台（〈iOS 模擬器〉）。什麼時候要跑到哪些平台見 `docs/WORKFLOW.md`〈機器擋什麼〉。
 - `dart run tool/check.dart --skip-windows`：完整版，但不碰 `winpc`：Windows 的同步、建置與 `integration_test` 不跑，結果列成 `SKIP <步驟> (<原因>)`、不算失敗，其他步驟都綠就退出碼 0。2026-11-18 起 `winpc` 常藍屏（決定 0091），擁有者說它恢復前，每張票合併前都用這個旗標跑完整版；沒跑的 Windows 實跑在票的 Comments 記一行 `Windows 跳過：…`，等恢復後由 M1 驗收票一次補。
 - `dart run tool/perf.dart`（在 `app/` 裡跑，macOS）：性能檢查，什麼時候要跑與門檻在 `docs/WORKFLOW.md`〈機器擋什麼〉。自己建置 profile 版、拿共用裝置鎖，開著別的 FMP Dev 時不量；退出碼 0 全過、1 有一項不過、2 這次不算。`--only home,player` 只量一部分，其他選項在腳本開頭。
-- **密鑰掃描**（gitleaks，預設規則加 `.gitleaks.toml`）：
-  - 每次 commit（含只改舊版的）：`.githooks/pre-commit` 跑 `gitleaks git --pre-commit --staged --redact --no-banner --log-level=warn --report-format=template --report-template=.gitleaks-report.tmpl --report-path=- .`，只看 staged 的改動。
-  - 完整閘門：把追蹤中加上沒被忽略的檔照原路徑複製到暫存目錄，在那裡跑 `gitleaks dir`（同樣的輸出參數；`app/tool/src/secret_scan_gate.dart`）。建置產物與被忽略的本機檔不掃。
+- **密鑰、本機路徑與使用者名稱掃描**（gitleaks，預設規則加 `.gitleaks.toml`，再由 `scripts/gitleaks_config.sh` 在執行時接上這台電腦的使用者名稱）：
+  - 每次 commit（含只改舊版的）：`.githooks/pre-commit` 把設定（`.gitleaks.toml` 加使用者名稱，`scripts/gitleaks_config.sh`）寫到 repo 外的暫存檔（結束時刪掉），跑 `gitleaks git --config=<暫存檔> --pre-commit --staged --redact --no-banner --log-level=warn --report-format=template --report-template=.gitleaks-report.tmpl --report-path=- .`，只看 staged 的改動。
+  - 完整閘門：把追蹤中加上沒被忽略的檔照原路徑複製到暫存目錄，在那裡跑 `gitleaks dir`（同樣的設定與輸出參數；`app/tool/src/secret_scan_gate.dart`）。建置產物與被忽略的本機檔不掃。
   - 找不到 gitleaks 時兩邊都失敗並印安裝指令（`brew install gitleaks`）。
+  - 本機資訊：`local-home-path`、`local-home-path-windows` 認 macOS、Linux、Windows（含 Git Bash、WSL）的家目錄路徑，`local-user-name` 認單獨出現的使用者名稱。命中就改成代稱；`<name>`、`$USER`、`%USERNAME%`、`...` 這類示範寫法放行。`.svg`、圖片、`go.sum`、`package-lock.json` 不掃，截圖要人看。
   - 命中時只印規則、檔案、行號（樣板 `.gitleaks-report.tmpl`）。不要加 `--verbose`：它印的前後文只遮當筆命中的值，同一行的其他憑證會露出片段。真的密鑰就拿掉；誤報在 `.gitleaks.toml` 加一條「指定規則、路徑、值的樣式三者都符合」的排除，寫一句理由。
   - 預設規則抓不到三個音源的登入憑證，`.gitleaks.toml` 的自訂規則補上：`SESSDATA`、`bili_jct`、`MUSIC_U`、`__csrf`（`csrf`）、`upsig`、Google 的 `ya29.` token。認 Cookie 標頭、JSON、程式裡的常數（含 TypeScript 型別註記、帶後綴的名稱如 `csrfToken`、`csrf_token`、三引號）與 Tab 分隔的匯出；值要像真的（長度與字元樣式）才算，測試裡的短假值（`SESSDATA=token`）與 `***` 放行。
   - 已知抓不到：`name` 與 `value` 不相鄰或順序顛倒的 cookie 匯出、位置參數建構子（`Cookie('SESSDATA', …)`）、把值拆成兩段的字串。
@@ -186,7 +187,7 @@ log：`ssh winpc 'Get-Content "$env:APPDATA\com.personal.fmp\FMP Dev\logs\fmp.lo
 | 單元測試 | `flutter test`（`--quick`） | 行為退化 |
 | 端到端冒煙 | `integration_test/` 的每個 `*_test.dart`，四平台各跑一次（`dart run tool/check.dart` 完整版） | 各模組都過、接起來卻跑不動 |
 | 原生測試 | macOS 的 `macos/RunnerTests`（XCTest；`dart run tool/check.dart` 完整版的 `native tests macos`） | Dart 看不到的原生行為退化，例如紅綠燈跑回原位、快速縮放視窗閃退（事實 M17） |
-| 密鑰掃描 | `gitleaks`（`.gitleaks.toml`；每次 commit 由 `.githooks/pre-commit` 掃 staged，完整版的 `secret scan (gitleaks)` 掃工作樹） | token、密碼被 commit 進公開 repo |
+| 密鑰與本機路徑掃描 | `gitleaks`（`.gitleaks.toml`；每次 commit 由 `.githooks/pre-commit` 掃 staged，完整版的 `secret scan (gitleaks)` 掃工作樹） | token、密碼、本機路徑、使用者名稱被 commit 進公開 repo |
 | 依賴漏洞 | `osv-scanner`（`app/osv-scanner.toml`；完整版的 `dependency audit (osv-scanner)` 掃 `app/pubspec.lock` 與 `app/plugins/package-lock.json`） | 用到有已知漏洞的套件 |
 | 依賴更新 | `.github/dependabot.yml`（`/app` 的 `pub` 與 `/app/plugins` 的 `npm`，每週一次；0.x 直接依賴不併進 minor-and-patch，由 `app/test/tool/dependabot_config_test.dart` 守著） | 依賴長期沒更新 |
 

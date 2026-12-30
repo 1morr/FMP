@@ -404,6 +404,10 @@ void main() {
 
       queueTest('$name: ⋮ removes it and the next one plays', (tester) async {
         await start(tester, size: size);
+        playback.set(
+          PlaybackState(track: song(21), status: PlaybackStatus.playing),
+        );
+        await tester.pump();
         await openMenu(tester);
         await tester.tap(find.text('從佇列移除'));
         await tester.pumpAndSettle();
@@ -411,6 +415,25 @@ void main() {
         expect(current(), 'Song 22');
         expect(playback.played, [song(22)]);
       });
+
+      queueTest(
+        '$name: while paused, ⋮ removes it and the next one waits to be '
+        'played',
+        (tester) async {
+          await start(tester, size: size);
+          playback.set(
+            PlaybackState(track: song(21), status: PlaybackStatus.paused),
+          );
+          await tester.pump();
+          await openMenu(tester);
+          await tester.tap(find.text('從佇列移除'));
+          await tester.pumpAndSettle();
+          expect(order(), isNot(contains('Song 21')));
+          expect(current(), 'Song 22');
+          expect(playback.played, isEmpty);
+          expect(playback.parked, [song(22)]);
+        },
+      );
 
       queueTest('$name: a temporary track is not in the queue, so ⋮ cannot '
           'remove it', (tester) async {

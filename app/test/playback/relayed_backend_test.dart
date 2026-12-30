@@ -347,6 +347,26 @@ void main() {
     });
   });
 
+  test('a player that has finished is not given another stream: it would '
+      'start it by itself (ISSUES 25)', () async {
+    await backend.load(stream('a'));
+    await backend.play();
+    final opening = backend.preload(stream('b')); // 還在開的時候播完。
+    players[0]
+      ..emit(players[0].state.copyWith(position: const Duration(seconds: 30)))
+      ..emit(players[0].state.copyWith(status: AudioBackendStatus.completed));
+    await opening;
+    await backend.preload(stream('c'));
+    expect(players[0].preloads.whereType<AudioStream>(), isEmpty);
+
+    // 輪到它時照常開。
+    final d = stream('d');
+    await backend.load(d);
+    await backend.play();
+    expect(identical(backend.state.stream, d), isTrue);
+    expect(backend.state.status, AudioBackendStatus.ready);
+  });
+
   test('a player that says it finished far from the end has failed', () async {
     await backend.load(stream('a'));
     await backend.play();

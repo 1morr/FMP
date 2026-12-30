@@ -22,8 +22,8 @@ flowchart TB
   PLAY["playback 佇列、臨時播放、預載"]
   RELAY["本機轉送（dart:io HttpServer，續傳、換網址）"]
   HOST["plugins 插件宿主（fjs / QuickJS）"]
-  BILI["bilibili 插件（TypeScript）"]
-  YT["youtube、netease、lrclib 插件（規劃中）"]
+  BILI["bilibili、netease 插件（TypeScript）"]
+  YT["youtube、lrclib 插件（規劃中）"]
   DATA["data 資料庫（drift / SQLite）"]
   PLAT["platform 平台能力、系統媒體控制"]
   LIB["library 歌單、accounts 帳號、lyrics 歌詞（規劃中）"]
@@ -43,7 +43,7 @@ flowchart TB
 | 模組 | 管什麼 | 用什麼做 | 為什麼選它 |
 | --- | --- | --- | --- |
 | `app/lib/ui/` | 畫面與 view model | Flutter、material_ui、Riverpod；玻璃用 liquid_glass_easy | [material_ui](decisions/0071-use-material-ui.md)、[UI 重做中](decisions/0119-redo-ui-keep-core.md) |
-| `app/lib/playback/` | 佇列、隨機與循環、臨時播放、預載、失敗處理；使用者要不要聲音與載入到哪分開記 | 純 Dart 規則，後面接音訊後端 | [預載](decisions/0078-preload-next-track.md) |
+| `app/lib/playback/` | 佇列、隨機與循環、臨時播放、預載、失敗處理、音量（`volume.dart`；滑桿位置的三次方是波形的倍數，經 `AudioBackend.setVolume` 給後端，換新的播放器時先設好再載入）；使用者要不要聲音與載入到哪分開記 | 純 Dart 規則，後面接音訊後端 | [預載](decisions/0078-preload-next-track.md) |
 | `app/lib/playback/backends/relay/` | 把串流轉送給播放器：帶 header、斷線續傳、過期換網址；只連插件宣告的媒體網域，每次轉址都查，不把別人的播放清單交給播放器；Apple 平台另給自己產生的 HLS 清單 | dart:io 的 `HttpServer`，只聽 127.0.0.1、路徑帶隨機權杖 | [本機轉送](decisions/0145-local-relay-for-all-platforms.md) |
 | `app/lib/playback/backends/` | 真的出聲；播放器壞了換新的 | just_audio（Android、iOS、macOS）、media_kit（Windows） | [本機轉送](decisions/0145-local-relay-for-all-platforms.md) |
 | `app/lib/plugins/` | 載入插件、給宿主 API（GET 與 POST）、擋網域 | fjs（QuickJS-NG）、dio | [音源做成 JS 插件](decisions/0038-js-plugins-bundled-with-app.md)、[選 fjs](decisions/0055-fjs-as-js-engine.md) |
@@ -93,7 +93,8 @@ app/
 - 平台層以外也不得用 `defaultTargetPlatform`，也不得讀預設等於它的 `ThemeData.platform`（測試以寫法認：`Theme.of(context).platform`、以它初始化的變數或名稱含 theme 的變數再讀 `.platform`）：畫面要的平台差異由 `platform/` 提供（寬度分級與密度在 `platform/form_factor.dart`），主題的密度也從那裡拿。
 - `domain/` 是純 Dart，不得 import Flutter（`dart:ui` 與依賴 Flutter 的套件），經其他模組間接帶進來也不行：從 `domain/` 沿 `package:fmp/` 的 import 往下走，整條鏈上不得出現 Flutter；鏈上都是純 Dart 的檔（例如 `core/` 的錯誤分類）可以 import。哪裡都能用的套件在依賴規則測試裡分成純 Dart 與依賴 Flutter 兩類。
 - 不用 Flutter 內建的 `package:flutter/material.dart`、`cupertino.dart`，改用 `material_ui`（事實 T1）。
-- 鍵盤焦點的捲動只走一條路：外殼在使用者按 Tab 或方向鍵後發 `FocusMovedNotification`，頁面用 `revealInPage` 捲（`ui/shell/shell_page.dart`）；桌面表格用 `TableFocus` 與 `SelectedRow`（`ui/common/table_focus.dart`），不自己寫捲動與開選單。
+- 鍵盤焦點的捲動只走一條路：外殼在使用者按 Tab 或方向鍵後發 `FocusMovedNotification`，頁面用 `revealInPage` 捲（`ui/shell/shell_page.dart`）。清單的選取、焦點與按鍵用 `TrackListController` 加 `TrackList`、`TrackListRow`（`ui/common/track_list.dart`），頁面只給由上到下的順序、怎麼播、開什麼選單與多的按鍵；它不碰播放、佇列與 provider。列用 `TrackRow`，動作列用 `SelectionBarSlot`。搜尋頁還沒接控制器（票 065），仍直接用 `TableFocus`、`SelectedRow`。
+- 畫面的間距只用 `FmpSpace`，`test/architecture/spacing_guard_test.dart` 擋；還沒換的舊頁列在那裡，換一頁刪一行。
 - 會一直動的裝飾性動畫（等化器、播放頁背景、進度條）走共用的拍子 `SharedBeat`、`PacedClock`（`ui/common/paced_clock.dart`），不用 `Ticker` 或 `repeat()`：視窗裡有玻璃時，多畫一格就是整個視窗重新合成一次。`test/architecture/repeating_animation_guard_test.dart` 擋，例外只有載入中的圈。
 - 只有玻璃元件 `app/glass/` 能 import `liquid_glass_easy`，畫面一律用 `Glass`（brief §11）。
 - 音源專屬的邏輯只能在 `app/plugins/` 裡；Dart 端不得出現音源識別碼的字面值分支（ADR 0038）。
@@ -123,7 +124,7 @@ app/
 | log | logger 2.8.0 | `AdvancedFileOutput` 依大小輪替、限制保留份數；只在 `core/log/` 用（brief 事實 K12） |
 | App 目錄 | path_provider 2.1.6 | flutter.dev 官方；log 目錄與資料庫檔案由 `platform/` 經它取得（brief 事實 K13） |
 | JS 引擎 | fjs 3.3.2 | 四平台同一個 QuickJS-NG，能中斷、能設記憶體上限、支援 async（brief 事實 K11） |
-| 插件建置 | TypeScript 7.0.2、esbuild 0.28.2（`app/plugins/package.json`，需 Node） | ADR 0038；版本由 `package-lock.json` 鎖住，閘門以 `npm ci` 安裝後重建比對 |
+| 插件建置 | TypeScript 7.0.2、esbuild 0.28.2（`app/plugins/package.json`，需 Node） | ADR 0038；版本由 `package-lock.json` 鎖住，閘門以 `npm ci` 安裝後重建比對。netease 用的 MD5 與 AES-128-ECB 自己寫，沒有執行期的 npm 依賴 |
 | lint（dev） | flutter_lints 6.0.0 | `flutter create` 的預設；`app/analysis_options.yaml` 另開幾條 |
 | 依賴規則測試（dev） | analyzer 14.7.0 | 以 AST 判斷 import 與分支，不靠字串比對；只在測試裡用，不做 lint 套件（〈依賴規則〉） |
 | 主機上跑 fjs（dev） | flutter_rust_bridge 2.13.0 | fjs 釘死的版本；`test/support/fjs.dart` 用它的 `ExternalLibrary` 載入 macOS 動態庫（brief 事實 K19） |
@@ -153,7 +154,7 @@ app/
   - 聯網冒煙測試：`flutter test --run-skipped --tags live test/plugins/plugin_live_test.dart`（加 `--plain-name <id>` 只跑一個插件），每個插件的每個插件能力用第一個案例的 `input` 打一次真實音源，檢查同一套契約。
 - 插件宿主與插件的單元測試在 Mac 上跑真的 fjs 引擎（`loadFjsForTests()`，brief 事實 K19），網路換成 `test/support/fake_http.dart`。widget 測試裡會呼叫引擎的動作要在 `tester.runAsync` 裡發起，等結果時交替真實等待與 `pump`（事實 K19）。
 - 每個里程碑的主要流程有一條 `integration_test`，四個平台都跑。M0 的是 `integration_test/search_and_play_test.dart`（搜尋、點一首、播放、暫停、繼續），跑的是這個平台真的音訊後端。串流網址指向 `test/support/local_audio_server.dart`：只聽 127.0.0.1 的假 CDN，回產生出來的無聲 WAV、支援 Range，少了 Referer 或瀏覽器的 User-Agent 就回 403（brief 事實 F22），播得起來就證明 header 帶到了。
-- 原生程式碼裡 Dart 看不到的行為（例如 macOS 紅綠燈的位置）用該平台的原生測試，跑在 App 裡讀真的視窗：macOS 是 `app/macos/RunnerTests`（XCTest），完整閘門跑 `xcodebuild test`。
+- 原生程式碼裡 Dart 看不到的行為（例如 macOS 紅綠燈的位置、選單列的「佇列」不搶按鍵）用該平台的原生測試，跑在 App 裡讀真的視窗：macOS 是 `app/macos/RunnerTests`（XCTest），完整閘門跑 `xcodebuild test`。
 - drift 的 schema：每個版本的快照在 `app/drift_schemas/app_database/`，升級測試在 `app/test/drift/app_database/`。改 schema 時：改表、`schemaVersion` 加一、在 `app/` 跑 `dart run drift_dev make-migrations`（產生新快照、`generated/` 的各版本資料庫、`lib/data/database.steps.dart`），在 `AppDatabase.migration` 用 `stepByStep` 寫這一步；`migration_test.dart` 自動涵蓋每一對版本，改到既有欄位時照檔頭加資料完整性測試。閘門的 `schema snapshot (drift)` 比對目前的 schema 與最新快照，`migration_test.dart` 比對 `schemaVersion` 與最新快照的版本，忘了任一步都會紅。`*.g.dart` 不進 git，閘門的 `codegen (build_runner)` 先產生。
 - 聯網冒煙測試：每個音源每種插件能力最多一條，手動執行，不擋合併；用真實帳號時照 `AGENTS.md` 的最少操作規則。
 

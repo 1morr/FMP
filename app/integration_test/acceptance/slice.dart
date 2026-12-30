@@ -25,6 +25,9 @@ import 'slice_api.dart';
 Slice createSlice(SliceEnv env, {NetworkCheck? network}) =>
     _Baseline(env, network ?? FakeNetwork());
 
+/// [slice] 的 App 模組：驗收介面沒有的操作（加歌、循環）從這裡做。
+ProviderContainer containerOf(Slice slice) => (slice as _Baseline)._c;
+
 class _Baseline implements Slice {
   _Baseline(SliceEnv env, this._network) : _ready = Completer() {
     unawaited(_open(env));
@@ -44,7 +47,11 @@ class _Baseline implements Slice {
       Directory.systemTemp.createTempSync('slice_'),
       minimumLevel: LogLevel.debug,
     );
-    final bundles = await loadBundledPlugins(rootBundle);
+    // 驗收的假音源只有 B 站。
+    final bundles = [
+      for (final bundle in await loadBundledPlugins(rootBundle))
+        if (PluginManifest.parse(bundle.manifest).id == 'bilibili') bundle,
+    ];
     final backend = createAudioBackend(_log, now: env.now);
     _c = ProviderContainer(
       retry: (_, _) => null,
