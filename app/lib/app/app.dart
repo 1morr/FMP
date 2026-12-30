@@ -8,11 +8,13 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/theme/appearance.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/platform/form_factor.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/platform/phone_sized_window.dart';
 import 'package:fmp/platform/traffic_lights.dart';
 import 'package:fmp/playback/media_controls.dart';
 import 'package:fmp/app/router.dart';
 import 'package:fmp/ui/now_playing/playback_shortcuts.dart';
+import 'package:fmp/ui/queue/queue_menu_bar.dart';
 import 'package:go_router/go_router.dart';
 
 /// Riverpod 3 預設會自動重試失敗的 provider（10 次、約 38 秒），連
@@ -27,7 +29,13 @@ Widget buildRoot({List<Override> overrides = const []}) {
     retry: noRetry,
     overrides: overrides,
     child: ExitGuard(
-      child: TrafficLights(child: TranslationProvider(child: const FmpApp())),
+      child: Consumer(
+        builder: (context, ref, child) => InterfaceScale(
+          fixed: ref.watch(interfaceSizeProvider).fixed,
+          child: child!,
+        ),
+        child: TrafficLights(child: TranslationProvider(child: const FmpApp())),
+      ),
     ),
   );
 }
@@ -81,7 +89,7 @@ class _FmpAppState extends ConsumerState<FmpApp> with WidgetsBindingObserver {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       builder: (context, child) => PlaybackShortcuts(
         navigatorKey: _router.routerDelegate.navigatorKey,
-        child: PhoneSizedWindow(child: child!),
+        child: QueueMenuBar(child: PhoneSizedWindow(child: child!)),
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/domain/audio_stream.dart';
@@ -288,6 +289,9 @@ class MediaKitBackend implements AudioBackend {
   }
 
   @override
+  Future<void> setVolume(double gain) => _player.setVolume(mpvVolume(gain));
+
+  @override
   Future<void> dispose() async {
     _disposed = true;
     if (_loaded case final loaded? when !loaded.isCompleted) {
@@ -302,6 +306,9 @@ class MediaKitBackend implements AudioBackend {
     await _states.close();
   }
 }
+
+/// 波形的倍數換成 mpv 的 `volume`（0–100）：mpv 把它除以 100 再三次方才乘上去。
+double mpvVolume(double gain) => 100 * math.pow(gain, 1 / 3).toDouble();
 
 /// mpv 的一筆 log 是不是播放失敗，是的話轉成錯誤分類；不是就回 null。
 ///

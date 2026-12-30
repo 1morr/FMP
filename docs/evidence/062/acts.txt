@@ -1,0 +1,16 @@
+ok   800x600: the queue button floats the panel 
+ok   adding a song replaces the line ['b', 'c', 'd']
+ok   Esc closes it 
+ok   a click outside closes it 
+ok   Tab walks into the queue ['b', 'c', 'd']
+ok   alt+up moves c above b ['c', 'b', 'd']
+ok   Delete removes c, the next row is selected ['b', 'd']
+ok   Enter plays b b playing 1s Volume(0.6)
+ok   the title scrolls back to the start ['a', 'm131'] -> ['a', 'd']
+ok   selecting two shows the action bar 
+ok   the menu adds both 1205 示範歌曲 4,示範歌曲 7
+     bar at rest / held: 282.8 716.7 661.0x66.6
+     bar after release:  280.0 720.0 656.0x64.0
+ok   dragging the position over the speaker shows only the time 
+ok   no speaker button at phone width 
+13/13

@@ -1,3 +1,7 @@
+import 'package:fmp/app/glass/glass_flex.dart';
+import 'package:flutter/gestures.dart';
+
+import 'dart:math' as math;
 import 'dart:async';
 import 'dart:convert';
 
@@ -91,15 +95,6 @@ void main() {
         ),
       ),
       (
-        'glass icon button',
-        GlassIconButton(
-          icon: FmpIcons.more,
-          tooltip: 'more',
-          onTap: () {},
-          touch: true,
-        ),
-      ),
-      (
         'play button',
         const PlayPauseButton(playing: false, size: 44, iconSize: 22),
       ),
@@ -115,6 +110,87 @@ void main() {
         expect(scaleOf(tester, target), moreOrLessEquals(.92));
       });
     }
+
+    /// 畫面上看到的框：含變形。
+    Rect seen(WidgetTester tester, Finder target) {
+      final box = tester.renderObject<RenderBox>(target);
+      return MatrixUtils.transformRect(
+        box.getTransformTo(null),
+        Offset.zero & box.size,
+      );
+    }
+
+    for (final (name, size, height) in [
+      ('round button', const Size(44, 44), 49.0),
+      // 長條的高度只放大 4%，字才不會被拉高。
+      ('bar', const Size(600, 64), 66.56),
+    ]) {
+      testWidgets('glass $name: swells 5 while held, leans at most 9 toward '
+          'the finger, bounces back; hovering and wheels leave it alone', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          Center(
+            child: GlassFlex(
+              child: SizedBox.fromSize(
+                size: size,
+                child: const ColoredBox(
+                  key: Key('glass'),
+                  color: Color(0xFFFFFFFF),
+                ),
+              ),
+            ),
+          ),
+        );
+        final glass = find.byKey(const Key('glass'));
+        final rest = seen(tester, glass);
+        final pointer = TestPointer(1, PointerDeviceKind.mouse);
+        await tester.sendEventToBinding(pointer.hover(rest.center));
+        await tester.sendEventToBinding(pointer.scroll(const Offset(0, 50)));
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(seen(tester, glass), rest);
+
+        final gesture = await tester.startGesture(rest.center);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(seen(tester, glass).width, closeTo(size.width + 5, .01));
+        expect(seen(tester, glass).height, closeTo(height, .01));
+        expect(seen(tester, glass).center, rest.center);
+
+        await gesture.moveBy(const Offset(400, 0));
+        await tester.pump();
+        final lean = seen(tester, glass).center - rest.center;
+        expect(lean.dx, inInclusiveRange(8, 9));
+        expect(lean.dy, 0);
+
+        await gesture.up();
+        await tester.pump();
+        // 回彈途中會越過原本的大小一點點。
+        var smallest = double.infinity;
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          smallest = math.min(smallest, seen(tester, glass).width);
+        }
+        expect(smallest, lessThan(size.width));
+        expect(seen(tester, glass), rest);
+      });
+    }
+
+    testWidgets('glass stays still with reduced motion', (tester) async {
+      reduceMotion(tester);
+      final button = GlassIconButton(
+        icon: FmpIcons.more,
+        tooltip: 'more',
+        onTap: () {},
+        touch: true,
+      );
+      await pump(tester, button);
+      final glass = find.byType(Glass);
+      final rest = seen(tester, glass);
+      await pressHalfway(tester, glass);
+      expect(seen(tester, glass), rest);
+    });
 
     testWidgets('text button: shrinks to 0.96 while held', (tester) async {
       await pump(tester, FmpButton(label: 'OK', onTap: () {}));

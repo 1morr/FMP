@@ -83,7 +83,7 @@ abstract final class PerfLimits {
   /// 更新率走，60 Hz 時裝飾性動畫每格都重畫也可能壓在 12% 以下，格數看得出來。
   static const homeFps = 30.0;
 
-  /// 3 小時的長片一秒畫不到幾格。
+  /// 3 小時的長片一秒畫不到幾格。只剩進度條在動的畫面才算數，不然是 `VOID`。
   static const longTrackFps = 2.0;
   static const slowScrollFrames = 0;
 
@@ -242,6 +242,15 @@ PerfResult _judge(
       PerfVerdict.void_,
       'the window was not being drawn in $hidden of ${samples.length} '
       '(covered, or the display is off)',
+    );
+  }
+  // 量的是進度條：畫面上還有別的在動，多出來的格數不是它的。
+  final moving = {for (final s in samples) ...?(s['alsoMoving'] as List?)};
+  if (moving.isNotEmpty) {
+    return PerfResult(
+      title,
+      PerfVerdict.void_,
+      'something else was moving on the page: ${moving.join(', ')}',
     );
   }
   if (samples.any((s) => _unread(s, key))) {

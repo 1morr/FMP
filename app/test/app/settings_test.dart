@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -11,6 +12,7 @@ import 'package:fmp/app/theme/appearance.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/database.dart';
 import 'package:fmp/data/settings_store.dart';
+import 'package:fmp/playback/volume.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 
 /// 設定跨重啟保存：在一個 [ProviderContainer] 裡改設定，關掉它與資料庫，再用
@@ -63,6 +65,23 @@ void main() {
     expect(container.read(themeModeProvider), ThemeMode.system);
     expect(container.read(languageProvider), isNull);
     expect(container.read(glassEffectProvider), GlassTier.refract);
+  });
+
+  test('the volume and mute are kept across a restart', () async {
+    expect(container.read(volumeProvider), const Volume(1));
+    // 拖動：一直變，最後的那個才算。
+    final volume = container.read(volumeProvider.notifier);
+    // 第一次寫入會一直寫到最後的那個才完成。
+    final written = volume.setLevel(.99);
+    for (var i = 98; i >= 40; i--) {
+      unawaited(volume.setLevel(i / 100));
+    }
+    await written;
+    await restart();
+    expect(container.read(volumeProvider), const Volume(.4));
+    await container.read(volumeProvider.notifier).toggleMute();
+    await restart();
+    expect(container.read(volumeProvider), const Volume(.4, muted: true));
   });
 
   test('the theme is kept across a restart', () async {

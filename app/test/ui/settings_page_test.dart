@@ -513,7 +513,16 @@ void main() {
             reason: name,
           );
         }
-        expect(visits.keys, {'跟隨系統', '淺色', '深色', '語言', '完整', '輕量', '關閉'});
+        expect(visits.keys, {
+          '跟隨系統',
+          '淺色',
+          '深色',
+          '語言',
+          '介面大小',
+          '完整',
+          '輕量',
+          '關閉',
+        });
         expect(visits.values, everyElement(greaterThanOrEqualTo(2)));
       });
     }

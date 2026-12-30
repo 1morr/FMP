@@ -80,6 +80,12 @@ abstract class SavedSetting<T> extends Notifier<T> {
   Future<void> set(T value) async {
     if (value == state) return;
     state = value;
+    await save(value);
+  }
+
+  /// 把 [value] 寫進資料庫；寫不進去只記一筆 log。
+  @protected
+  Future<void> save(T value) async {
     final store = ref.read(settingsStoreProvider);
     if (store == null) return;
     try {

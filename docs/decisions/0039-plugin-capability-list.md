@@ -91,6 +91,12 @@ ADR 0038 定了音源用 JS 插件實作、介面依插件宣告的插件能力�
 
 回應多一個選填的 `segmentBase`：`{"initialization": "0-836", "indexRange": "837-9432"}`，兩個都是含頭尾的位元組範圍 `<first>-<last>`，命名照 MPEG-DASH 的 `SegmentBase`（`Initialization@range`、`@indexRange`）。串流是單檔 fragmented MP4、而且插件拿得到這兩個範圍時才給；bilibili 照 playurl 的 `SegmentBase`（或 `segment_base`）填，讀不到就不給。宿主收進 `AudioStream.segmentBase`；給了但格式不對，整次解析算解析失敗。Apple 平台的音訊後端用它把串流包成 HLS（ADR 0040），其他平台不看。契約測試的 resolveStream 案例可以加 `{"segmentBase": true}`，要求串流給這兩個範圍。（2026-11-18 擁有者同意 ADR 0040 時一併同意。）
 
+### `resolveStream` 的 `refused` 與 `blockedIfRefused`（票 080）
+
+- 請求的 `refused`：媒體伺服器用 401、403、410 拒絕了上次給的網址；其他換網址的時候不給。
+- 回應的 `blockedIfRefused`：這條再被拒絕，就算整個音源被擋。
+- 兩個都選填。沒標的插件照舊當成這一首播不了、跳下一首。YouTube 第一次被拒先換一條並標上，IP 沒變又被拒就丟 `source_blocked`。
+
 ### `search` 的排序、分頁與曲目欄位（M1 票 14）
 
 請求多兩個選填欄位，回應多一個，`PluginTrack` 多兩個：
@@ -115,6 +121,8 @@ type SearchSort = 'relevance' | 'viewCount' | 'date';
 - bilibili（事實 F26）：`relevance`、`viewCount`、`date` 對到 `order=totalrank`、`click`、`pubdate`，沒給用 `totalrank`，一律帶 `order`；`page` 照傳；`isEnd` 看回應的 `data.numPages`（頁碼大於等於它）或這頁沒有結果，讀不到 `numPages` 時當成最後一頁；`playCount` 取每筆的 `play`（有限的非負數字才給）；`url` 是 `https://www.bilibili.com/video/<bvid>`。
 - netease（事實 F33）：不宣告 `searchSorts`，沒有播放數；每頁 20 筆。（票 078）
 - 契約測試：search 案例的 `input` 可以加 `sort`（要是 manifest 宣告過的名字）與 `page`（正整數）；`expect` 可以加 `playCounts`、`urls`（每首都有）、`playCountsDescending`（播放數由大到小，驗最多播放的排序）、`more`（`isEnd` 要是 false）。宣告了 `searchSorts` 的插件，聯網冒煙測試多打一次非預設排序的案例。（2026-11-19 擁有者同意。）
+
+- youtube（票 080）：只有綜合排序與最多播放，YouTube 不再照日期排。
 
 ### `listParts` 與搜尋結果的分 P 數（M1 票 15）
 
@@ -157,6 +165,8 @@ interface TrackInfoResponse {
 - netease（事實 F33）：只有專輯與發佈時間。（票 078）
 - 契約測試：`trackInfo` 案例的 `input` 是 `{"trackId": "..."}`；形狀由宿主檢查，沒有期望時空的也合格。`expect` 可以加 `stats`（三個計數都有）、`published`、`description`。聯網冒煙測試照「每個插件能力用第一個案例」涵蓋。（2026-11-20 擁有者同意。）
 
+- youtube（票 080）：不給評論數，只拿得到約略值；發佈時間只有日期，取 UTC 中午。
+
 ### `charts`（M1 票 18）
 
 新插件能力 `charts`，manifest 多一個 `chartTitle`：
@@ -187,3 +197,5 @@ interface ChartsResponse { tracks: PluginTrack[] } // 依名次，第一個是�
 
 - `test/plugins/plugin_contract_test.dart`：manifest 宣告的每個插件能力都要有 fixture 與契約，`checkContract` 的 switch 在新增插件能力時編譯不過。
 - 依賴規則測試：Dart 端不得依音源識別碼分支，入口只看插件能力與資料。
+
+- youtube（票 080）：YouTube Music 依網路位置給的音樂影片榜，榜名是 `Music video chart`、音樂影片排行榜、音乐视频排行榜。

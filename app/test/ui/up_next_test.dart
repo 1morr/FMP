@@ -23,13 +23,18 @@ import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/track_row.dart';
 import 'package:fmp/ui/queue/now_block.dart';
+import 'package:fmp/ui/player/player_page.dart';
 import 'package:fmp/ui/queue/up_next.dart';
+import 'package:fmp/ui/shell/destination.dart';
 import 'package:fmp/ui/shell/queue_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/a11y.dart';
 import '../support/fake_audio_backend.dart';
 import '../support/motion.dart';
+import '../support/focus.dart';
+import '../support/reselect.dart';
+import '../support/shell.dart';
 
 /// 佇列（決定 0138、0139）：桌面在右側面板、手機在播放頁。接下來的歌、被打斷
 /// 的那首、移除、拖動、清空與鍵盤。佇列用真的 [QueueController]，播放換成
@@ -245,6 +250,32 @@ void main() {
       expect(shown(tester).first, 'Song 23');
     });
 
+    queueTest('a song added when nothing came next fades in where the line '
+        'was, without moving', (tester) async {
+      await start(tester, count: 3, current: 3);
+      final line = find.text('沒有接下來的歌');
+      final at = tester.getTopLeft(line);
+      await container.read(queueProvider.notifier).add([song(9)]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(tester.getTopLeft(line), at);
+      final top = tester.getTopLeft(rowOf('Song 9'));
+      await tester.pumpAndSettle();
+      expect(line, findsNothing);
+      expect(tester.getTopLeft(rowOf('Song 9')), top);
+      expect(top.dy, lessThanOrEqualTo(at.dy));
+    });
+
+    queueTest('the title scrolls back to the start', (tester) async {
+      await start(tester, count: 500, current: 100);
+      position(tester).jumpTo(9000);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('up-next-title')));
+      await tester.pumpAndSettle();
+      expect(position(tester).pixels, 0);
+      expect(shown(tester), contains('Song 101'));
+    });
+
     queueTest('says so when nothing comes next', (tester) async {
       await start(tester, current: 30);
       expect(find.text('沒有接下來的歌'), findsOneWidget);
@@ -373,6 +404,10 @@ void main() {
 
       queueTest('$name: ⋮ removes it and the next one plays', (tester) async {
         await start(tester, size: size);
+        playback.set(
+          PlaybackState(track: song(21), status: PlaybackStatus.playing),
+        );
+        await tester.pump();
         await openMenu(tester);
         await tester.tap(find.text('從佇列移除'));
         await tester.pumpAndSettle();
@@ -380,6 +415,25 @@ void main() {
         expect(current(), 'Song 22');
         expect(playback.played, [song(22)]);
       });
+
+      queueTest(
+        '$name: while paused, ⋮ removes it and the next one waits to be '
+        'played',
+        (tester) async {
+          await start(tester, size: size);
+          playback.set(
+            PlaybackState(track: song(21), status: PlaybackStatus.paused),
+          );
+          await tester.pump();
+          await openMenu(tester);
+          await tester.tap(find.text('從佇列移除'));
+          await tester.pumpAndSettle();
+          expect(order(), isNot(contains('Song 21')));
+          expect(current(), 'Song 22');
+          expect(playback.played, isEmpty);
+          expect(playback.parked, [song(22)]);
+        },
+      );
 
       queueTest('$name: a temporary track is not in the queue, so ⋮ cannot '
           'remove it', (tester) async {
@@ -882,6 +936,315 @@ void main() {
         expectRinged(tester, title);
         expect(built, lessThan(120));
       }
+    });
+
+    queueTest(
+      'the ring stays inside the list, the first and the last row too',
+      (tester) async {
+        await start(tester, count: 4, current: 2);
+        await tabToList(tester);
+        final ring = find.byWidgetPredicate((w) => w is FocusRing && w.visible);
+        final list = tester.getRect(find.byType(CustomScrollView).last);
+        for (var i = 0; i < 2; i++) {
+          final row = tester.getRect(ring);
+          // 畫在外面時會多出 4。
+          final out = tester.widget<FocusRing>(ring).inset ? 0.0 : 4.0;
+          final drawn = row.inflate(out);
+          expect(list.expandToInclude(drawn), list, reason: 'row ${i + 1}');
+          await press(tester, LogicalKeyboardKey.arrowDown);
+        }
+      },
+    );
+
+    queueTest('an arrow key redraws only the two rows it touches', (
+      tester,
+    ) async {
+      await start(tester, count: 1200, current: 600);
+      await tabToList(tester);
+      var built = 0;
+      debugOnRebuildDirtyWidget = (element, _) {
+        if (element.widget is TrackRow) built++;
+      };
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      debugOnRebuildDirtyWidget = null;
+      expectRinged(tester, 'Song 602');
+      expect(built, lessThanOrEqualTo(2));
+    });
+
+    queueTest('Delete again and again removes one after another, and the '
+        'last one falls back to the row above', (tester) async {
+      await start(tester, count: 6, current: 3);
+      await tabToList(tester);
+      for (final next in ['Song 5', 'Song 6', 'Song 2']) {
+        await press(tester, LogicalKeyboardKey.delete);
+        expectRinged(tester, next);
+      }
+    });
+
+    Future<void> pick(WidgetTester tester, String title) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.tap(rowOf(title));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+    }
+
+    /// 選取的底色與焦點外框都在 [title] 上，而且只有它。
+    void expectSelected(WidgetTester tester, String title) {
+      expectRinged(tester, title);
+      expect(
+        [
+          for (final row in tester.widgetList<TrackRow>(
+            inQueue(find.byType(TrackRow)),
+          ))
+            if (row.selected) row.track.title,
+        ],
+        [title],
+      );
+    }
+
+    queueTest('Delete keeps going after rows apart were removed together, '
+        'whichever was clicked first', (tester) async {
+      for (final picks in [
+        ['Song 5', 'Song 3'],
+        ['Song 3', 'Song 5'],
+      ]) {
+        await start(tester, count: 8, current: 1);
+        for (final title in picks) {
+          await pick(tester, title);
+        }
+        await press(tester, LogicalKeyboardKey.delete);
+        final next = picks.last == 'Song 3' ? 'Song 4' : 'Song 6';
+        expectSelected(tester, next);
+        await press(tester, LogicalKeyboardKey.delete);
+        expect(shown(tester), isNot(contains(next)));
+        // 刪到空。
+        for (var i = 0; i < 8; i++) {
+          await press(tester, LogicalKeyboardKey.delete);
+        }
+        expect(find.text('沒有接下來的歌'), findsOneWidget);
+        expect(inQueue(find.byType(TrackRow)), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    queueTest('the same song twice: only the picked places go', (tester) async {
+      await start(tester, songs: [1, 2, 3, 2, 4, 2], current: 1);
+      await tabToList(tester);
+      await press(tester, LogicalKeyboardKey.delete);
+      expect(shown(tester), ['Song 3', 'Song 2', 'Song 4', 'Song 2']);
+      expectSelected(tester, 'Song 3');
+    });
+
+    queueTest('interrupted by a temporary play, deleting also the waiting '
+        'track keeps one row selected; so does a song change', (tester) async {
+      await start(tester, count: 6, current: 2, detoured: true);
+      await pick(tester, 'Song 4');
+      await pick(tester, 'Song 2');
+      await press(tester, LogicalKeyboardKey.delete);
+      expectSelected(tester, 'Song 3');
+      await container.read(queueProvider.notifier).next();
+      await tester.pumpAndSettle();
+      expectSelected(tester, 'Song 5');
+      await press(tester, LogicalKeyboardKey.delete);
+      expect(shown(tester), isNot(contains('Song 5')));
+    });
+
+    queueTest('after removing several from the right-click menu the keyboard '
+        'goes on from the next row', (tester) async {
+      await start(tester, count: 8, current: 1);
+      await pick(tester, 'Song 5');
+      await pick(tester, 'Song 3');
+      await tester.tap(rowOf('Song 3'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('移除 2 首'));
+      await tester.pumpAndSettle();
+      await press(tester, LogicalKeyboardKey.delete);
+      expect(shown(tester), isNot(contains('Song 4')));
+      expectSelected(tester, 'Song 6');
+    });
+
+    for (final range in [false, true]) {
+      queueTest('however the focus comes back to the queue, '
+          '${range ? '⇧' : '⌘'} picks only what is clicked', (tester) async {
+        Future<void> cleared() async {
+          // 選了再點掉：焦點在清單，沒有選取。
+          await pick(tester, 'Song 4');
+          await pick(tester, 'Song 4');
+        }
+
+        Future<void> menu(Future<void> Function() close) async {
+          await tester.tap(rowOf('Song 3'), buttons: kSecondaryButton);
+          await tester.pumpAndSettle();
+          await close();
+          await tester.pumpAndSettle();
+        }
+
+        final ways = <WayBack>[
+          (name: 'unpicked again', go: cleared, left: {}, from: 'Song 4'),
+          (
+            name: 'a menu closed with Esc',
+            go: () => menu(() => press(tester, LogicalKeyboardKey.escape)),
+            left: {'Song 3'},
+            from: 'Song 3',
+          ),
+          (
+            name: 'a menu closed by a click outside',
+            go: () => menu(() => tester.tapAt(const Offset(400, 600))),
+            left: {'Song 3'},
+            from: 'Song 3',
+          ),
+          (
+            name: 'another page and back',
+            go: () async {
+              await cleared();
+              await openDestination(tester, Destination.library);
+              await tester.pumpAndSettle();
+              await openDestination(tester, Destination.home);
+            },
+            left: {},
+            from: 'Song 4',
+          ),
+          (
+            name: 'another app and back, after a key',
+            go: () async {
+              await cleared();
+              await press(tester, LogicalKeyboardKey.arrowRight);
+              await switchApps(tester);
+            },
+            left: {},
+            from: 'Song 4',
+          ),
+          for (final esc in [true, false])
+            (
+              name: 'the player closed with ${esc ? 'Esc' : 'its button'}',
+              go: () async {
+                await cleared();
+                await tester.tap(find.byKey(const Key('transport-open')));
+                await tester.pumpAndSettle();
+                esc
+                    ? await press(tester, LogicalKeyboardKey.escape)
+                    : await tester.tap(
+                        find.byKey(const Key('player-collapse')),
+                      );
+              },
+              left: {},
+              from: 'Song 4',
+            ),
+        ];
+        for (final way in ways) {
+          await start(tester, count: 8, current: 1);
+          await expectOnlyPicked(
+            tester,
+            way,
+            selected: () => {
+              for (final row in tester.widgetList<TrackRow>(
+                inQueue(find.byType(TrackRow)),
+              ))
+                if (row.selected) row.track.title,
+            },
+            row: rowOf,
+            pick: ('Song 5', 'Song 6'),
+            range: range,
+            order: [for (var i = 2; i <= 8; i++) 'Song $i'],
+          );
+          await tester.pumpWidget(const SizedBox());
+        }
+      });
+    }
+
+    queueTest('in the player page Tab and ⇧Tab into the queue pick a row '
+        'again after it was unpicked', (tester) async {
+      await start(tester, count: 8, current: 3);
+      await tester.tap(find.byKey(const Key('transport-open')));
+      await tester.pumpAndSettle();
+      final here = find.descendant(
+        of: find.byType(PlayerPage),
+        matching: find.byType(TrackRow),
+      );
+      List<String> selected() => [
+        for (final row in tester.widgetList<TrackRow>(here))
+          if (row.selected && row.focused) row.track.title,
+      ];
+      for (final shift in [false, true]) {
+        for (var i = 0; i < 40 && selected().isEmpty; i++) {
+          if (shift) {
+            await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+          }
+          await press(tester, LogicalKeyboardKey.tab);
+          if (shift) {
+            await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+          }
+        }
+        expect(selected(), ['Song 4']);
+        // 點掉選取，焦點還在清單上。
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        await tester.tap(
+          find.ancestor(of: find.text('Song 4').last, matching: here),
+        );
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+        await tester.pumpAndSettle();
+        expect(selected(), isEmpty);
+        await press(tester, LogicalKeyboardKey.tab);
+      }
+    });
+
+    queueTest('a right click on one of several selected rows removes them '
+        'all; on another row it selects only that one', (tester) async {
+      await start(tester, count: 8, current: 2);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.tap(rowOf('Song 5'));
+      await tester.tap(rowOf('Song 3'));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+      await tester.tap(rowOf('Song 5'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      expect(find.text('已選擇 2 首'), findsOneWidget);
+      await tester.tap(find.text('移除 2 首'));
+      await tester.pumpAndSettle();
+      expect(shown(tester), isNot(contains('Song 3')));
+      expect(shown(tester), isNot(contains('Song 5')));
+      expect(shown(tester), contains('Song 4'));
+
+      await tester.tap(rowOf('Song 6'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      expect(find.text('往上移一格'), findsOneWidget);
+      expect(find.text('⌥↑'), findsOneWidget);
+      await tester.tap(find.text('往上移一格'));
+      await tester.pumpAndSettle();
+      expect(
+        shown(tester).indexOf('Song 6'),
+        lessThan(shown(tester).indexOf('Song 4')),
+      );
+    });
+
+    queueTest('the Mac menu bar lists the keys, grey until a row is selected, '
+        'and runs what is picked', (tester) async {
+      const channel = MethodChannel('fmp/queue_menu');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var enabled = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        final items = (call.arguments as Map)['items'] as List;
+        enabled = [
+          for (final item in items.cast<Map<Object?, Object?>>())
+            if (item['enabled']! as bool) item['id']! as String,
+        ];
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await start(tester, count: 5, current: 2);
+      expect(enabled, isEmpty);
+      await tabToList(tester);
+      await tester.pumpAndSettle();
+      expect(enabled, ['play', 'moveDown', 'remove']);
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(const MethodCall('pick', 'remove')),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+      expect(shown(tester), isNot(contains('Song 3')));
+      expectRinged(tester, 'Song 4');
     });
 
     queueTest('the menu key opens the menu of the selected row', (

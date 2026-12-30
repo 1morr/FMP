@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/app.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
@@ -23,10 +24,13 @@ import '../test/support/shell.dart';
 /// 平台真的音訊後端上播完後自動接第二首，佇列頁讀回播放順序。
 ///
 /// 零聯網：插件的請求重播假的回應；兩首的串流都指向本機的
-/// [LocalAudioServer]，長度只有幾秒，等得到播完。
+/// [LocalAudioServer]。歌要夠長：機器很忙時，加第二首就花了十幾秒，3 秒的歌等到要看
+/// 播放鈕時兩首都播完了。接下一首前先跳到快結束的地方，不必等整首。
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   installNoNetworkGuard(allowLoopback: true);
+
+  const length = Duration(seconds: 30);
 
   Map<String, Object?> ok(Object? data) => {
     'code': 0,
@@ -40,7 +44,7 @@ void main() {
     final log = await Log.open(logDir, minimumLevel: LogLevel.debug);
     final cdn = (await tester.runAsync(
       () => LocalAudioServer.start(
-        length: const Duration(seconds: 3),
+        length: length,
         requiredHeaders: {'Referer': 'https://www.bilibili.com'},
         requireBrowserUserAgent: true,
       ),
@@ -157,7 +161,13 @@ void main() {
     // 正在播：外殼的控制上是暫停鈕。
     await waitFor(inControls(find.byTooltip('暫停')));
 
-    // 第一首（3 秒）播完，自動接第二首。
+    // 第一首播完，自動接第二首。
+    await tester.runAsync(
+      () =>
+          ProviderScope.containerOf(tester.element(controls.first))
+              .read(playbackProvider.notifier)
+              .seek(length - const Duration(seconds: 3)),
+    );
     await waitFor(inControls(find.text('第二首')), seconds: 45);
     await waitFor(inControls(find.byTooltip('暫停')));
 

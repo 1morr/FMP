@@ -35,7 +35,10 @@
     "previous": "上一首",
     "play": "播放",
     "pause": "暂停",
-    "loading": "加载中"
+    "loading": "加载中",
+    "volume": "音量",
+    "mute": "静音",
+    "unmute": "取消静音"
   },
   "toast": {
     "retry": "重试",
@@ -67,6 +70,7 @@
     "showQueue": "查看队列"
   },
   "queue": {
+    "menuBar": "队列",
     "more": "更多",
     "actions": {
       "playNext": "下一首播放",
@@ -79,6 +83,12 @@
     "dragHandle": "拖动调整顺序",
     "playFromHere": "从这首开始播放",
     "moveToNext": "移到下一首",
+    "moveUp": "上移一格",
+    "moveDown": "下移一格",
+    "removeCount(plural, param=count)": {
+      "one": "移除 $count 首",
+      "other": "移除 $count 首"
+    },
     "clearConfirm": {
       "title": "清空队列？",
       "message(plural, param=count)": {
@@ -194,6 +204,7 @@
     "openIn": "在 $source 打开"
   },
   "home": {
+    "recent": "最近播放",
     "showMore": "显示第 $from–$to 名",
     "showLess": "收起",
     "offline": "没有网络",
@@ -228,6 +239,8 @@
     "language": "语言",
     "languageSystem": "跟随系统",
     "languageSystemWith": "跟随系统（$language）",
+    "interfaceSize": "界面大小",
+    "interfaceSizeAuto": "自动",
     "glass": "玻璃效果",
     "glassFull": "完整",
     "glassFullHint": "折射、模糊与高光",

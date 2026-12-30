@@ -2,9 +2,10 @@ import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/domain/audio_stream.dart';
 
 /// 向音源再要一次同一首的串流：網址過期或壞掉時用。要不到時丟錯誤分類；整個
-/// 沒有網路時不問音源，丟 [NetworkAway]。[refused] 是伺服器有回應、明白拒絕（403）：
-/// 那就是有網路，直接問。
-typedef RenewStream = Future<AudioStream> Function({bool refused});
+/// 沒有網路時不問音源，丟 [NetworkAway]。[refused] 是伺服器有回應，但給的不能用
+/// （拒絕、不是同一個檔、轉去不能連的地方）：那就是有網路，直接問。[denied] 是其中
+/// 伺服器拒絕這個網址的（401、403、410），要告訴音源。
+typedef RenewStream = Future<AudioStream> Function({bool refused, bool denied});
 
 /// 整個沒有網路，不是這一首的網址壞了（決定 0155）：值得等，不算失敗。
 class NetworkAway implements Exception {
@@ -53,7 +54,7 @@ abstract interface class AudioBackend {
   /// 播放器自己決定什麼時候開始緩衝它。目前這條播完時接著播它：先為目前
   /// 這條報一次 [AudioBackendStatus.completed]，之後的 [state] 是它的
   /// （[AudioBackendState.stream]）。還沒有目前這條（沒載入、載入中、
-  /// 失敗）時什麼都不做。預載的串流開不了時這裡不報，換過去才報（事實 I4）。
+  /// 失敗），或目前這條已經播完時什麼都不做。預載的串流開不了時這裡不報，換過去才報（事實 I4）。
   Future<void> preload(AudioStream? stream, {RenewStream? renew});
 
   /// 開始或繼續播放。不等播完。
@@ -63,6 +64,11 @@ abstract interface class AudioBackend {
 
   /// 跳到 [position]，播放中就從那裡接著播。之後的 [state] 從那裡報位置。
   Future<void> seek(Duration position);
+
+  /// 這個 App 自己的音量，不動系統的：[gain] 是波形乘上的倍數（0 沒有聲音，
+  /// 1 照原樣），不是滑桿的位置。馬上生效，換歌、換到預載的那條、播放器壞掉
+  /// 換新的都留著；還沒載入過也能設，第一個聲音出來前就已經是它。沒設過是 1。
+  Future<void> setVolume(double gain);
 
   /// 停止並釋放原生播放器；之後不能再用。
   Future<void> dispose();

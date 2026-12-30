@@ -1,0 +1,16 @@
+00:00 +0: (setUpAll)
+00:00 +0: every old column is the same after the upgrade
+queue_entries: 40 rows, every old column equal
+queue_states: 1 rows, every old column equal
+search_history_entries: 12 rows, every old column equal
+setting_entries: 4 rows, every old column equal
+chart_snapshots: 1 rows, every old column equal
+chart_entries: 20 rows, every old column equal
+00:00 +1: failing part way leaves the file as it was, and it still opens in the old version
+failed part way: file unchanged, old version reads it, the next try upgrades it
+00:00 +2: 10,000 plays: how long a write and the read take
+write at 10,000 rows, 300 times: median 0.83 ms, p99 4.26 ms, max 19.11 ms
+read the latest 8, 100 times: median 0.75 ms, max 1.15 ms
+rows kept 10000, file 5.7 MB
+00:01 +3: (tearDownAll)
+00:01 +3: All tests passed!

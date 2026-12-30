@@ -131,6 +131,24 @@ void main() {
     expect(identical(backend.state.stream, b), isTrue);
   });
 
+  test('the volume reaches every player before it loads, also a new one that '
+      'takes over a broken one', () async {
+    await backend.setVolume(.2);
+    await backend.load(stream('a'));
+    expect(players[0].gainsAtLoad, [.2]);
+    await backend.setVolume(.1);
+    expect(players[0].gain, .1);
+    players[0].emit(
+      players[0].state.copyWith(
+        status: AudioBackendStatus.failed,
+        error: () => const AudioBackendError(Unsupported(), 'x'),
+      ),
+    );
+    await backend.load(stream('b'));
+    expect(players, hasLength(2));
+    expect(players[1].gainsAtLoad, [.1]);
+  });
+
   test('a player that failed is replaced by the next load', () async {
     await backend.load(stream('a'));
     players[0].emit(
@@ -207,7 +225,10 @@ void main() {
 
   group('without a network', () {
     var checks = 0;
-    Future<AudioStream> away({bool refused = false}) async {
+    Future<AudioStream> away({
+      bool refused = false,
+      bool denied = false,
+    }) async {
       checks++;
       throw const NetworkAway();
     }
@@ -327,6 +348,26 @@ void main() {
         ),
       );
     });
+  });
+
+  test('a player that has finished is not given another stream: it would '
+      'start it by itself (ISSUES 25)', () async {
+    await backend.load(stream('a'));
+    await backend.play();
+    final opening = backend.preload(stream('b')); // 還在開的時候播完。
+    players[0]
+      ..emit(players[0].state.copyWith(position: const Duration(seconds: 30)))
+      ..emit(players[0].state.copyWith(status: AudioBackendStatus.completed));
+    await opening;
+    await backend.preload(stream('c'));
+    expect(players[0].preloads.whereType<AudioStream>(), isEmpty);
+
+    // 輪到它時照常開。
+    final d = stream('d');
+    await backend.load(d);
+    await backend.play();
+    expect(identical(backend.state.stream, d), isTrue);
+    expect(backend.state.status, AudioBackendStatus.ready);
   });
 
   test('a player that says it finished far from the end has failed', () async {

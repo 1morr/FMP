@@ -172,6 +172,25 @@ void main() {
       expect(find.byKey(const Key('transport-seek-time')), findsNothing);
     });
 
+    transportTest('dragging across the buttons shows only the time, no '
+        'tooltip and no volume slider', (tester) async {
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      final from = onCapsule(tester, .25);
+      await mouse.addPointer(location: from);
+      addTearDown(mouse.removePointer);
+      await mouse.down(from);
+      for (final key in ['transport-seek', 'volume-button', 'queue-button']) {
+        await mouse.moveTo(tester.getCenter(find.byKey(Key(key))));
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byKey(const Key('volume-slider')), findsNothing);
+        expect(find.text(t.shell.panel.queue), findsNothing);
+        expect(find.byKey(const Key('transport-seek-time')), findsOneWidget);
+      }
+      await mouse.up();
+      await tester.pump(const Duration(seconds: 1));
+    });
+
     final hintLine = find.byWidgetPredicate(
       (w) =>
           w is CustomPaint &&

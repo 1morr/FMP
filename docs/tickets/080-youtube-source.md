@@ -1,5 +1,6 @@
 ---
-status: todo
+status: done
+reviewed: 09568172
 phase: 6
 feature: 音源
 needs: [077, 079]
@@ -52,3 +53,14 @@ needs: [077, 079]
 - 加新依賴先問大腦。
 
 ## Evidence
+
+- 每一條驗收、截圖與測試在 [`docs/evidence/080/`](../evidence/080/README.md)。真的 YouTube 在 macOS 匿名搜一次、翻一頁、從頭連續播過 70 秒並接下一首，沒有被要求驗證。
+- 完整檢查（`e9b83739`，沒有 Windows）：macOS 與 iOS 全過；Android 紅 3 條、單元測試紅 3 條。`youtube_stream_test` 與 `queue_test` 改好測試後過；斷網測試時過時不過（`docs/ISSUES.md` 第 45 條），其中一條只紅過一次、原因沒抓到；單元測試的時限太短（第 57 條）。併入票 062 之後只補跑紅的，沒有再跑一次整個檢查。
+- iOS、Android 模擬器用假音源各播過 YouTube 的歌。
+- 沒驗的：Windows；手機上真的 YouTube；真的被 YouTube 擋掉、真的私人或地區限制的影片；連續播很多首。
+
+## Review
+
+- 第一輪打回：播放網址被拒一次就算整個 YouTube 被擋；搜尋結果有一筆壞掉整頁失敗。
+- 第二輪核准 `ca4f65cd`，附兩個不擋合併的；其中 YouTube 限流的那句合併前補上，另一個記在 `docs/ISSUES.md` 第 50 條。
+- 第三輪核准 `09568172`：只看補上的那一條與併進來的播放層。之後只動測試與證據。

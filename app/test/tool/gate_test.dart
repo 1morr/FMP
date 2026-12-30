@@ -59,6 +59,7 @@ void main() {
         'lock $lock',
         ?before,
         for (final test in [
+          'after_the_end',
           'app',
           'network_loss_acceptance',
           'parts',
@@ -68,6 +69,7 @@ void main() {
           'search_and_play',
           'stream_duration',
           'stream_refresh',
+          'youtube_stream',
         ])
           if (platform != 'android' ||
               (test == 'playback_acceptance') == (lock == 'android alone'))

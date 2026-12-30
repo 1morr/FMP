@@ -16,17 +16,22 @@ import 'package:fmp/platform/audio_session.dart';
 import 'package:fmp/platform/background_time.dart';
 import 'package:fmp/platform/cover_image.dart';
 import 'package:fmp/platform/database_file.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/platform/media_controls.dart';
 import 'package:fmp/platform/log_directory.dart';
 import 'package:fmp/platform/orientation.dart';
 import 'package:fmp/playback/audio_backend.dart';
 import 'package:fmp/playback/media_controls.dart';
+import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_saver.dart';
 
-Future<void> main() => runFmp();
+Future<void> main() {
+  FmpBinding.ensureInitialized();
+  return runFmp();
+}
 
-/// 開 App。[wrapAudioBackend] 只給實跑驅動（`integration_test/real_run/`）：
+/// 開 App；binding 由呼叫的人先建（[main] 用 [FmpBinding]，測試用自己的）。[wrapAudioBackend] 只給實跑驅動（`integration_test/real_run/`）：
 /// 包住這個平台的音訊後端，例如讓一次載入拿到壞掉的網址。
 Future<void> runFmp({
   AudioBackend Function(AudioBackend backend)? wrapAudioBackend,
@@ -61,6 +66,7 @@ Future<void> runFmp({
         appDatabaseProvider.overrideWithValue(storage.database),
         savedQueueProvider.overrideWithValue(storage.saved),
         savedSettingsProvider.overrideWithValue(storage.settings),
+        savedPlayHistoryProvider.overrideWithValue(storage.recent),
         storageNoticeProvider.overrideWithValue(storage.notice),
         backgroundTimeProvider.overrideWithValue(createBackgroundTime()),
         mediaControlsProvider.overrideWithValue(mediaControls),

@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/playback/audio_backend.dart';
+import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_saver.dart';
+import 'package:fmp/playback/volume.dart';
 
 /// 結束前最多等存檔這麼久。
 const exitSaveLimit = Duration(seconds: 2);
@@ -32,7 +34,7 @@ Override audioBackendOverride(AudioBackend Function() create) =>
     });
 
 /// 包在 App 的根：App 要結束時（例如 Windows 關視窗）先釋放音訊後端，再等
-/// 排著的存檔寫完（最多 [exitSaveLimit]，寫不進去也照樣結束），然後結束。
+/// 排著的存檔（佇列、進度與音量）寫完（最多 [exitSaveLimit]，寫不進去也照樣結束），然後結束。
 ///
 /// 不先釋放的話，media_kit 的 libmpv 執行緒在 Dart VM 關掉後還呼叫 FFI
 /// callback，整個行程崩潰（brief 事實 W11）。
@@ -63,15 +65,18 @@ class _ExitGuardState extends ConsumerState<ExitGuard> {
           .read(logProvider)
           .warning('Releasing the audio backend failed (${error.runtimeType})');
     }
-    await ref
-        .read(queueSaverProvider)
-        ?.idle
-        .timeout(
-          exitSaveLimit,
-          onTimeout: () => ref
-              .read(logProvider)
-              .warning('Quitting before the queue was saved'),
-        );
+    // 佇列、音量與播放紀錄一起等，共用同一個上限。
+    await Future.wait([
+      ?ref.read(queueSaverProvider)?.idle,
+      ref.read(volumeProvider.notifier).idle,
+      ref.read(playHistoryProvider.notifier).idle,
+    ]).timeout(
+      exitSaveLimit,
+      onTimeout: () {
+        ref.read(logProvider).warning('Quitting before everything was saved');
+        return const [];
+      },
+    );
     return AppExitResponse.exit;
   }
 

@@ -14,6 +14,7 @@ class AudioStream {
     this.bitrate,
     this.segmentBase,
     this.mediaHosts,
+    this.blockedIfRefused = false,
   });
 
   /// 簽名過的網址：顯示與寫 log 前要經過遮蔽函式。
@@ -43,6 +44,10 @@ class AudioStream {
   /// 本身，不跟轉址。
   final MediaHosts? mediaHosts;
 
+  /// 上一條網址剛被媒體伺服器拒絕，這條是換來的：再被拒絕，就是整個音源被擋，不是
+  /// 這一首的問題。
+  final bool blockedIfRefused;
+
   /// 可以連 [target] 嗎：第一次連線與每一次轉址都要問。
   bool allows(Uri target) =>
       mediaHosts?.allows(target) ??
@@ -66,6 +71,7 @@ class AudioStream {
     bitrate: bitrate,
     segmentBase: segmentBase,
     mediaHosts: mediaHosts,
+    blockedIfRefused: blockedIfRefused,
   );
 
   @override
@@ -78,7 +84,8 @@ class AudioStream {
       other.codec == codec &&
       other.bitrate == bitrate &&
       other.segmentBase == segmentBase &&
-      other.mediaHosts == mediaHosts;
+      other.mediaHosts == mediaHosts &&
+      other.blockedIfRefused == blockedIfRefused;
 
   static bool _sameUrls(List<Uri> a, List<Uri> b) =>
       a.length == b.length && a.indexed.every((e) => b[e.$1] == e.$2);
@@ -96,6 +103,7 @@ class AudioStream {
     bitrate,
     segmentBase,
     mediaHosts,
+    blockedIfRefused,
   );
 
   /// 不印網址與 header：網址是簽名過的，這裡不知道呼叫端會不會先遮。

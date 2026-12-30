@@ -1,5 +1,6 @@
 ---
-status: todo
+status: done
+reviewed: 83a88077
 phase: 5
 feature: 佇列
 needs: [061, 075]
@@ -50,8 +51,9 @@ needs: [061, 075]
 
 ## Approach
 1. 佇列的鍵盤操作沿用首頁那一套焦點做法。
-2. 音量：後端介面多一個設定音量的方法，滑桿的樣子先截圖給擁有者看。
+2. 音量：後端介面多一個設定音量的方法，滑桿位置取三次方當波形的倍數，拉到一半聽起來才像一半；滑桿是橫的，浮在播放列上方（決定 0162）。
 3. 快捷鍵說明列進右鍵選單與 macOS 的選單列。
+4. 首頁與佇列的選取、焦點、按鍵收成一份共用的清單元件；搜尋頁留給票 065。
 
 ## References
 - [`DESIGN.md`](../../DESIGN.md) 第 0、2–6、8–10 節。
@@ -73,3 +75,12 @@ needs: [061, 075]
 - 音量（[決定 0149](../decisions/0149-desktop-volume.md)）：後端介面要多一個設定音量的方法，新建播放器時先設好再出聲。滑桿的樣子先截圖給擁有者看，定了由大腦寫進 `DESIGN.md`。
 
 ## Evidence
+
+- 產品程式在 `83a88077` 上審過，之後只多了併進來的 main。每一條驗收的證據在 [`docs/evidence/062/README.md`](../evidence/062/README.md)，截圖在同一個目錄。
+- 完整閘門（不含 Windows）在 `b9c82985` 上只有 Android 的 `queue_test` 紅：測試的歌只有 3 秒、機器太慢，在 iPhone 模擬器故意拖慢重現過。`6e91c3bb` 改好後在 Android 單獨跑過一次，整個閘門沒有再跑。
+- 性能九項過；深淺色各錄 20 秒，沒有明暗跳動；iPhone 與 Android 模擬器沒有喇叭鈕，音量都是 100%。
+- 沒驗的：Windows 上真的音量（擁有者 2026-12-30 同意合併後補驗，`docs/evidence/windows-to-check.md`）；真的滾輪與觸控板的方向。
+
+## Review
+
+- 審了三輪，核准 `83a88077`；各輪的問題與修法在 [`docs/evidence/062/report.md`](../evidence/062/report.md)。不擋合併的記在 `docs/ISSUES.md` 第 36、37、40 條。

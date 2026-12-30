@@ -1,5 +1,6 @@
 ---
-status: todo
+status: done
+reviewed: 24e30d8e
 phase: 5
 feature: 首頁
 needs: [062, 072]
@@ -50,4 +51,10 @@ risk: 改了已經存下的資料庫的形狀，退回程式碼時舊版打不�
 - 播放紀錄只存在本機；log 不印曲名。
 - 改 schema 要多一個檢查者專看這一塊（`docs/WORKFLOW.md`〈誰檢查、看多深〉）。
 
+## Review
+- 核准 `aa0a5860`（程式與資料庫升級各一個檢查者）；併入 062 時手動解的三處另外審，核准 `24e30d8e`。
+
 ## Evidence
+- 驗收逐條與截圖：[`docs/evidence/063/README.md`](../evidence/063/README.md)，產品程式在 `a34ffa90`。資料庫升級演練：`upgrade.txt`。
+- 完整閘門：macOS、iOS 全過；Android 11 個檔只有 `network_loss_acceptance` 一條時過時不過，是測試的假伺服器（`docs/ISSUES.md` 第 45 條），數字在 `gate.txt`。
+- 性能：九項在 `7c9f35b1` 過；併入 062、078、080 後還沒有重量，和票 073 一起量。Windows 沒跑。

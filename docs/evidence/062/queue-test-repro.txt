@@ -1,0 +1,13 @@
+# iPhone 18 Pro 模擬器，2026-12-30。加完第二首之後多等 20 秒，模仿那台慢的 Android；before 是 b9c82985 的測試。
+=== 3 s tracks (before), 20 s extra after the second track is added
+@@controls 1, pause 0, play 1, second 1
+Expected: at least one matching candidate
+  Actual: _DescendantWidgetFinder:<Found 0 widgets with widget matching predicate descending from
+widgets with widget matching predicate: []>
+00:58 +0 -1: Some tests failed.
+=== 30 s tracks (after), 20 s extra after the second track is added
+@@controls 1, pause 1, play 0, second 0
+00:34 +1: All tests passed!
+=== 30 s tracks (after), 0 s extra after the second track is added
+@@controls 1, pause 1, play 0, second 0
+00:10 +1: All tests passed!

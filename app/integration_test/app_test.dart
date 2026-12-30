@@ -36,7 +36,8 @@ void main() {
           '--dart-define=FMP_SCRATCH_DATA=fmp-integration-test so it does not '
           "write the dev app's data (docs/development.md〈平台〉).",
     );
-    await app.main();
+    // 不叫 `main`：它先建 App 自己的 binding，測試的已經在了。
+    await app.runFmp();
     await tester.pumpAndSettle();
 
     // App 打開在外殼的首頁（票 05）。

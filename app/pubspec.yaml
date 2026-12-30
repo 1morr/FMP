@@ -37,6 +37,8 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   analyzer: ^14.7.0
   drift_dev: ^2.35.3
+  # 播放的組合測試用的假時鐘；版本由 flutter_test 決定。
+  fake_async: ^1.3.3
   build_runner: ^2.17.1
   path_provider_platform_interface: ^2.1.3
   plugin_platform_interface: ^2.1.8
@@ -50,5 +52,7 @@ flutter:
   assets:
     - plugins/bilibili/manifest.json
     - plugins/bilibili/dist/plugin.js
+    - plugins/youtube/manifest.json
+    - plugins/youtube/dist/plugin.js
     - plugins/netease/manifest.json
     - plugins/netease/dist/plugin.js

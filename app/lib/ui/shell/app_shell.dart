@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/router.dart';
 import 'package:fmp/app/theme/appearance.dart';
@@ -33,9 +34,6 @@ const double _transportInset = 120;
 
 /// 提示和它下面的迷你播放器或播放膠囊之間的距離。
 const double _toastGap = 12;
-
-/// 播放膠囊最寬多少；更寬的視窗裡置中（決定 0143）。
-const double _transportMaxWidth = 1080;
 
 /// App 的外殼（`docs/design/DESIGN.md`〈外殼〉）：導覽浮在 [child]（目前路由的頁面）
 /// 上面，依寬度分級換版面：窄是底部 dock，中是左側玻璃細欄，寬是左側玻璃
@@ -282,10 +280,16 @@ class _AppShellState extends ConsumerState<AppShell>
 
   /// 內容區。[dragStrip] 是頂端拖動視窗的區域高；那裡只有頁面頂列的控制項
   /// 收得到點擊（[ShellTopStripGate]）。
-  Widget _content(EdgeInsets padding, ShellTopBar topBar, {double? dragStrip}) {
+  Widget _content(
+    EdgeInsets padding,
+    ShellTopBar topBar, {
+    double? dragStrip,
+    EdgeInsets? transport,
+  }) {
     final content = ShellInsets(
       padding: padding,
       topBar: topBar,
+      transport: transport,
       child: widget.child,
     );
     if (dragStrip == null || !WindowChrome.drawsTitleBar) return content;
@@ -399,7 +403,7 @@ class _AppShellState extends ConsumerState<AppShell>
         alignment: Alignment.bottomCenter,
         heightFactor: 1,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: _transportMaxWidth),
+          constraints: const BoxConstraints(maxWidth: TransportBar.maxWidth),
           child: _Transport(
             touch: touch,
             queueShown: queueShown,
@@ -483,6 +487,12 @@ class _AppShellState extends ConsumerState<AppShell>
               right: _topBarInset,
             ),
             dragStrip: top0 + 58,
+            transport: EdgeInsets.fromLTRB(
+              under + 24,
+              0,
+              24,
+              touch ? bottom : 16,
+            ),
           ),
         ),
         child: Stack(
@@ -555,8 +565,12 @@ class _AppShellState extends ConsumerState<AppShell>
   /// 拖完：記住放開時實際的寬度，不是滑鼠拉到的地方。
   void _keepDraggedWidth() {
     if (_draggedWidth == null) return;
-    _keepWidth(_panelWidth(MediaQuery.sizeOf(context).width, _draggedWidth));
+    _keepWidth(_panelWidth(_steadyWidth(context), _draggedWidth));
   }
+
+  /// 視窗的寬，不算分級放大多出來的（`InterfaceScale.slackOf`）。
+  static double _steadyWidth(BuildContext context) =>
+      MediaQuery.sizeOf(context).width - InterfaceScale.slackOf(context);
 
   static double _panelWidth(double window, double? chosen) =>
       QueuePanel.widthIn(window, side: SideBar.width + 8, chosen: chosen);
@@ -580,7 +594,7 @@ class _AppShellState extends ConsumerState<AppShell>
     final top0 = touch ? media.viewPadding.top : 0.0;
     final open = _panelVisible;
     final panelWidth = _panelWidth(
-      media.size.width,
+      _steadyWidth(context),
       _draggedWidth ?? ref.watch(queuePanelWidthProvider),
     );
     final transportBottom = touch
@@ -608,6 +622,7 @@ class _AppShellState extends ConsumerState<AppShell>
               right: _panelLerp(t, _topBarInset, 16, opened: open),
             ),
             dragStrip: top0 + 58,
+            transport: EdgeInsets.fromLTRB(under + 24, 0, 24, transportBottom),
           ),
         ),
         child: Stack(

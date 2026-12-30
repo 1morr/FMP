@@ -16,6 +16,7 @@ import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
+import 'package:fmp/ui/common/smooth_progress.dart';
 import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/ui/now_playing/mini_player.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
@@ -127,6 +128,8 @@ void main() {
         overrides: [
           pluginHostProvider.overrideWith((_) => host),
           playbackProvider.overrideWith(() => playback),
+          // 進度停在測試給的位置：用真的碼錶時，機器一忙就往前走了。
+          progressStopwatchProvider.overrideWithValue(_StoppedClock.new),
           queueProvider.overrideWith(() => queue),
           temporaryPlayProvider.overrideWith(() => _FixedTemporary(temporary)),
         ],
@@ -275,10 +278,10 @@ void main() {
       final semantics = tester.ensureSemantics();
       await startShell(tester, desktop, platform: TargetPlatform.macOS);
 
-      final visited = await tabThrough(tester, 14);
+      final visited = await tabThrough(tester, 16);
       for (final label in [
         '隨機', '上一首', '播放', '下一首', '循環', //
-        '佇列', '首頁', '音樂庫', '設定', '更多',
+        '靜音', '佇列', '首頁', '音樂庫', '設定', '接下來', '更多',
       ]) {
         expect(visited, contains(label));
       }
@@ -993,7 +996,7 @@ void main() {
         expect(find.text('連不上「晴天」的音源，無法播放。'), findsOneWidget);
         await tester.tap(find.text('重試'));
         await tester.pumpAndSettle();
-        expect(playback.played, [track]);
+        expect(playback.retried, [track]);
         expect(find.text('重試'), findsNothing);
       });
     }
@@ -1081,6 +1084,7 @@ class _FakePlayback extends Playback {
   final PlaybackState? _initial;
   int playPauses = 0;
   final played = <Track>[];
+  final retried = <Track>[];
   final seeks = <Duration>[];
 
   @override
@@ -1097,6 +1101,9 @@ class _FakePlayback extends Playback {
   @override
   Future<void> play(Track track, {Duration from = Duration.zero}) async =>
       played.add(track);
+
+  @override
+  Future<void> retry(PlaybackState failed) async => retried.add(failed.track);
 }
 
 /// 佇列由測試給定；記下按了上一首、下一首。
@@ -1131,4 +1138,10 @@ Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 20; i++) {
     await tester.pump(const Duration(milliseconds: 50));
   }
+}
+
+/// 開了也不走的碼錶。
+class _StoppedClock extends Stopwatch {
+  @override
+  void start() {}
 }

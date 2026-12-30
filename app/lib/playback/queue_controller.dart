@@ -316,11 +316,14 @@ class QueueController extends Notifier<Queue> {
   void moveToNext(int index) =>
       state = state.moveToNext(index, currentIsUpNext: _temporary != null);
 
-  /// 移除 [index] 那首。移除的是正在播的那首時接著播下一首；後面沒有歌時停在
+  /// 移除 [index] 那首。移除的是正在播的那首時接著播下一首；它停著（暫停、播完、
+  /// 播不了）時換到下一首的開頭、照舊停著（決定 0151）；後面沒有歌時停在
   /// 前一首的開頭（[Queue.stepsBackOnRemove]），整個空了就停止。臨時播放時不動
   /// 播放，回去的地方變成換上來的目前那首。
   Future<void> remove(int index) async {
     final wasCurrent = index == state.currentIndex;
+    // 等網路的也算想播。
+    final wantedToPlay = ref.read(playbackProvider)?.playing ?? false;
     final stepsBack = state.stepsBackOnRemove(index);
     final temporary = _temporary;
     if (temporary != null && stepsBack) {
@@ -330,7 +333,9 @@ class QueueController extends Notifier<Queue> {
     state = state.remove(index, _random);
     if (!wasCurrent || temporary != null) return;
     if (state.current case final entry?) {
-      await (stepsBack ? _playback.stopAt(entry.track) : _playCurrent());
+      await (stepsBack || !wantedToPlay
+          ? _playback.stopAt(entry.track)
+          : _playCurrent());
     } else {
       await _playback.stop();
     }

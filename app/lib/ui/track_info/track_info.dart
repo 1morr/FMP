@@ -12,6 +12,7 @@ import 'package:fmp/ui/common/format.dart';
 import 'package:fmp/ui/common/source_mark.dart';
 import 'package:fmp/ui/common/track_actions.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
+import 'package:fmp/ui/common/hairline.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:fmp/ui/common/motion.dart';
 
@@ -395,10 +396,9 @@ class TrackInfoDetails extends ConsumerWidget {
         ),
         for (final (i, row) in rows.indexed) ...[
           if (i > 0)
-            Container(
-              height: .5,
-              margin: const EdgeInsets.only(left: 4),
-              color: colors.glassInk.withValues(alpha: .12),
+            Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Hairline(color: colors.glassInk.withValues(alpha: .12)),
             ),
           row,
         ],

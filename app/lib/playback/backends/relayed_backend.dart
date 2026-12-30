@@ -36,6 +36,9 @@ class RelayedBackend implements AudioBackend {
   AudioBackendState _state = const AudioBackendState();
 
   AudioBackend? _player;
+
+  /// 換新的播放器時要接著用的音量。
+  double _gain = 1;
   StreamSubscription<AudioBackendState>? _subscription;
 
   /// [_player] 報過錯，或還有沒開完的檔。
@@ -157,7 +160,7 @@ class RelayedBackend implements AudioBackend {
     final hadNext = _next != null;
     _dropNext();
     final player = _player;
-    if (onTopOf == null || player == null) return;
+    if (onTopOf == null || player == null || _ended) return;
     final turn = _preloads;
     // 先撤掉舊的：要新的這段時間目前這條播完，也不會接到它。
     if (hadNext) await player.preload(null);
@@ -169,7 +172,8 @@ class RelayedBackend implements AudioBackend {
       // 預載壞了不報（介面的約定）；輪到它時重開，那時才報。
       return;
     }
-    if (turn != _preloads || !identical(onTopOf, _current)) {
+    // 開的這段時間播完了也不給：它會自己接著播。
+    if (turn != _preloads || !identical(onTopOf, _current) || _ended) {
       return relayed.release();
     }
     final item = _next = _Item(stream, relayed);
@@ -184,6 +188,8 @@ class RelayedBackend implements AudioBackend {
     await player.preload(item.local);
     item.accepted = true;
   }
+
+  bool get _ended => _state.status == AudioBackendStatus.completed;
 
   void _dropNext() {
     ++_preloads;
@@ -203,7 +209,8 @@ class RelayedBackend implements AudioBackend {
           .timeout(const Duration(seconds: 10))
           .catchError((Object _) {});
     }
-    final player = _player = createPlayer();
+    // 播放器照呼叫的順序做事：排在載入前面，出聲時已經是這個音量。
+    final player = _player = createPlayer()..setVolume(_gain).ignore();
     _subscription = player.states.listen(_onPlayerState);
     return player;
   }
@@ -370,6 +377,12 @@ class RelayedBackend implements AudioBackend {
       if (position > last && last > Duration.zero) position = last;
     }
     await _player?.seek(position);
+  }
+
+  @override
+  Future<void> setVolume(double gain) async {
+    _gain = gain;
+    await _player?.setVolume(gain);
   }
 
   @override

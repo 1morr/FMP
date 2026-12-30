@@ -1,8 +1,12 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/app.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
+import 'package:fmp/domain/track.dart';
+import 'package:fmp/playback/play_history.dart';
+import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/ui/library/library_page.dart';
 import 'package:fmp/ui/shell/destination.dart';
 import 'package:material_ui/material_ui.dart';
@@ -65,4 +69,46 @@ void main() {
       }
     });
   }
+
+  testWidgets('with three songs heard the stack is their covers, the latest in '
+      'front; it fades over from the grey cards', (tester) async {
+    Track track(String id) => Track(
+      ref: TrackRef(pluginId: 'p', trackId: id),
+      title: id,
+      author: 'A',
+    );
+    await tester.pumpWidget(
+      buildRoot(
+        overrides: [
+          savedPlayHistoryProvider.overrideWithValue([track('b'), track('c')]),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await openDestination(tester, Destination.library);
+    final covers = find.descendant(
+      of: find.byType(LibraryPage),
+      matching: find.byType(Cover),
+    );
+    expect(covers, findsNothing);
+    final before = tester.getRect(find.byKey(const Key('empty-library-front')));
+
+    ProviderScope.containerOf(tester.element(find.byType(LibraryPage)))
+        .read(playHistoryProvider.notifier)
+        .record(track('a'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 140));
+    final fade = tester.widget<FadeTransition>(
+      find
+          .ancestor(of: covers.first, matching: find.byType(FadeTransition))
+          .first,
+    );
+    expect(fade.opacity.value, inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    expect(covers, findsNWidgets(3));
+    expect(
+      tester.getRect(find.byKey(const Key('empty-library-front'))),
+      before,
+    );
+  });
 }

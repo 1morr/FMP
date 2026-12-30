@@ -1,0 +1,90 @@
+# 完整閘門，e9b83739，2026-12-30
+CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 dart run tool/check.dart --skip-windows
+73 分鐘；開始時磁碟 24.8 GB，最低 12.1 GB。Windows 的步驟都跳過。
+
+ok   i18n (slang)
+ok   codegen (build_runner)
+ok   format
+ok   analyze
+FAIL test
+ok   schema snapshot (drift)
+ok   doc gate
+ok   doc gate tests
+ok   secret scan (gitleaks)
+ok   dependency audit (osv-scanner)
+ok   build macos
+ok   build macos native tests
+ok   build ios
+ok   build android
+ok   lock shared devices
+ok   native tests macos
+ok   integration_test macos: integration_test/after_the_end_test.dart
+ok   integration_test macos: integration_test/app_test.dart
+ok   integration_test macos: integration_test/network_loss_acceptance_test.dart
+ok   integration_test macos: integration_test/parts_test.dart
+ok   integration_test macos: integration_test/playback_acceptance_test.dart
+ok   integration_test macos: integration_test/preload_test.dart
+ok   integration_test macos: integration_test/queue_test.dart
+ok   integration_test macos: integration_test/search_and_play_test.dart
+ok   integration_test macos: integration_test/stream_duration_test.dart
+ok   integration_test macos: integration_test/stream_refresh_test.dart
+ok   integration_test macos: integration_test/youtube_stream_test.dart
+ok   integration_test ios: integration_test/after_the_end_test.dart
+ok   integration_test ios: integration_test/app_test.dart
+ok   integration_test ios: integration_test/network_loss_acceptance_test.dart
+ok   integration_test ios: integration_test/parts_test.dart
+ok   integration_test ios: integration_test/playback_acceptance_test.dart
+ok   integration_test ios: integration_test/preload_test.dart
+ok   integration_test ios: integration_test/queue_test.dart
+ok   integration_test ios: integration_test/search_and_play_test.dart
+ok   integration_test ios: integration_test/stream_duration_test.dart
+ok   integration_test ios: integration_test/stream_refresh_test.dart
+ok   integration_test ios: integration_test/youtube_stream_test.dart
+ok   integration_test android: integration_test/after_the_end_test.dart
+ok   integration_test android: integration_test/app_test.dart
+FAIL integration_test android: integration_test/network_loss_acceptance_test.dart
+ok   integration_test android: integration_test/parts_test.dart
+ok   integration_test android: integration_test/playback_acceptance_test.dart
+ok   integration_test android: integration_test/preload_test.dart
+FAIL integration_test android: integration_test/queue_test.dart
+ok   integration_test android: integration_test/search_and_play_test.dart
+ok   integration_test android: integration_test/stream_duration_test.dart
+ok   integration_test android: integration_test/stream_refresh_test.dart
+FAIL integration_test android: integration_test/youtube_stream_test.dart
+ok   unlock shared devices
+ok   plugin bundles (esbuild)
+
+# 紅的補跑
+## Android，26c36447 加上還沒提交的假 CDN 修正（b0b7d62b）
+youtube_stream_test 過，59 秒
+queue_test 過，78 秒
+network_loss_acceptance_test：10 過 1 紅，「斷網時這首播完：預載的下一首有多少播多少，再停在那裡等」
+
+恢復後假 CDN 收到的請求（毫秒、位元組範圍、當時的快速額度）：
+  60746 reconnect
+  62200 open 0-409983 tokens 90000
+  62295 open 69334-409983 tokens 107
+  5 秒內沒有接上
+其他案例只開一條，例如：
+  52187 reconnect
+  52706 open 0-409983 tokens 90000
+  network_back_ms 571
+
+「斷網（refused）30 秒」在閘門紅過；之後單獨 4 次與整檔 1 次都過（0.57 到 0.74 秒接上），當時的負載 39 到 146。
+
+## b0b7d62b
+youtube_stream_test macOS 36 秒、iOS 72 秒，過
+stream_refresh_test macOS 59 秒，過
+youtube_look_run iOS 83 秒，過；播放位置有前進
+youtube_look_run macOS：第一次紅，App 剛開時系統的 System Events 找不到它的行程，視窗大小改不了；補跑一次過
+
+# youtube_stream_test 改寫前後，macOS
+舊寫法，假 CDN 每個請求慢 25 毫秒：2 次紅 2 次（asked 應該是 1，得到 2）
+新寫法，同樣慢 25 毫秒：5 次過 5 次
+新寫法，正常：5 次過 5 次
+
+# 單元測試紅的 3 條：把停頓放大就做得出同樣的紅
+the ranges of one read share a connection：CDN 第一次慢 250 毫秒（時限 200）→ 4 個請求、換了連線
+without a network the source is asked once：等音源的時限改成 1 毫秒（原本 100）→ 問了 0 次
+is tried again when only the network was missing：斷網時問的那次在網路回來後才失敗 → 等不到預載
+單獨跑這兩個檔 5 次都過（負載 7 到 73）。

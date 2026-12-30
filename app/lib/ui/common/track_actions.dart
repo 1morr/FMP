@@ -45,7 +45,8 @@ List<TrackAction> trackActionsFor(Track track) => [
   if (track.url != null) ...[TrackAction.copyLink, TrackAction.openInBrowser],
 ];
 
-/// 打開 [track] 的「更多」，選了就做：手機（窄、觸控）從底部升起 sheet，
+/// 打開 [tracks] 的「更多」，選了就做；多首時（照畫面由上到下）標頭寫選了幾首，只有
+/// 佇列的兩個動作，沒有歌時什麼都不做。手機（窄、觸控）從底部升起 sheet，
 /// 平板是從按鈕長出的選單，桌面是右鍵選單（設計稿〈待確認〉20、31）。[at]
 /// 是選單的錨點（全域座標）。多 P 影片的摘要寫明動作套用到全部分 P。
 /// [actions] 換掉預設的那幾項（[trackActionsFor]），例如播放頁不放佇列的
@@ -53,16 +54,31 @@ List<TrackAction> trackActionsFor(Track track) => [
 Future<void> showTrackActions(
   BuildContext context,
   WidgetRef ref,
-  Track track, {
+  List<Track> tracks, {
   required Offset at,
   List<TrackAction>? actions,
   int? queueEntryId,
 }) async {
+  if (tracks.isEmpty) return;
   final form = FormFactor.of(context);
   final phone =
       form.widthClass == WidthClass.narrow && form.density == Density.touch;
   // 選單開著時畫面可能換掉（例如新的搜尋），先拿好要用的東西。
   final run = trackActionRunner(context, ref, queueEntryId: queueEntryId);
+  if (tracks.length > 1) {
+    final chosen = await showGlassMenu<TrackAction>(
+      context: context,
+      at: at,
+      header: SelectionSummary(count: tracks.length),
+      entries: _menuEntries(context, const [
+        TrackAction.playNext,
+        TrackAction.addToQueue,
+      ], form.density == Density.pointer),
+    );
+    if (chosen != null) await run(chosen, tracks);
+    return;
+  }
+  final track = tracks.single;
   actions ??= trackActionsFor(track);
   final note =
       hasParts(track, ref.read(pluginManifestProvider(track.ref.pluginId)))
@@ -115,7 +131,7 @@ Future<void> showCurrentTrackMenu(
   return showTrackActions(
     button,
     ref,
-    track,
+    [track],
     at: box.localToGlobal(box.size.bottomRight(Offset.zero)),
     actions: [
       TrackAction.trackInfo,
@@ -365,6 +381,27 @@ class TrackSummary extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// 多選時選單的標頭：選了幾首。
+class SelectionSummary extends StatelessWidget {
+  const SelectionSummary({super.key, required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    context.t.search.selection.selected(count: count),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(
+      fontSize: 14,
+      height: 18 / 14,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0,
+      color: context.fmpColors.glassInk,
+    ),
+  );
 }
 
 /// 手機的曲目 sheet（`FMP.trackSheet`，`.sheet.lg.tsheet`）：浮動的厚玻璃，

@@ -10,6 +10,7 @@ import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/audio_backend.dart';
 import 'package:fmp/playback/network_check.dart';
+import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/playback/queue_saver.dart';
@@ -75,6 +76,9 @@ void main() {
     retry: (_, _) => null,
   );
 
+  /// 依序記進播放紀錄的曲目 id。
+  late List<String> recorded;
+
   setUpAll(loadFjsForTests);
   setUp(() async {
     logDir = Directory.systemTemp.createTempSync('fmp_waiting_');
@@ -121,6 +125,11 @@ void main() {
     background = _FakeBackgroundTime();
     now = DateTime.utc(2027, 1, 15, 8);
     container = create();
+    recorded = [];
+    container.listen(
+      playHistoryProvider,
+      (_, next) => recorded.add(next.first.ref.trackId),
+    );
   });
   tearDown(() async {
     container.dispose();
@@ -194,10 +203,10 @@ void main() {
     await runDry();
     final asked = asks;
     network.asked.clear();
-    await settle();
+    // 等到檢查過好幾次，不看過了多久：機器忙的時候同樣的時間檢查得少。
+    await _until(() => network.asked.length > 3);
 
     expect(asks, asked);
-    expect(network.asked.length, greaterThan(3));
     expect(network.asked.toSet(), {'api.example.com'});
     reconnect();
     await _until(playing);
@@ -501,6 +510,58 @@ void main() {
     });
   });
 
+  group('a next track that cannot be preloaded (ISSUES 39)', () {
+    /// a 在播，b 預載失敗；之後每次暫停再播、拖動後，b 被問了幾次。
+    Future<int> asksForNext({required bool networkStays}) async {
+      await queue().add([a]);
+      await _until(playing);
+      final before = asks;
+      sourceUp = false;
+      network.up = networkStays;
+      await queue().add([b]);
+      await _until(() => asks > before);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      for (var i = 0; i < 3; i++) {
+        await playback().pause();
+        await playback().resume();
+        await playback().seek(Duration(seconds: 10 + i));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      return asks - before;
+    }
+
+    test('is asked for once, however often the current one is paused or '
+        'dragged; its turn asks again', () async {
+      expect(await asksForNext(networkStays: true), 1);
+      sourceUp = true;
+      await queue().next();
+      await _until(playing);
+      expect(current()!.track, b);
+    });
+
+    test(
+      'is asked for again when another track became next in between',
+      () async {
+        await asksForNext(networkStays: true);
+        final before = asks;
+        sourceUp = true;
+        await queue().playNext([c]);
+        await _until(() => backend.preloaded != null);
+        await queue().remove(1);
+        await _until(() => asks == before + 2);
+        await _until(() => backend.preloaded?.url.pathSegments.last == 'b.m4a');
+      },
+    );
+
+    test('is tried again when only the network was missing', () async {
+      expect(await asksForNext(networkStays: false), greaterThan(1));
+      reconnect();
+      await playback().pause();
+      await playback().resume();
+      await _until(() => backend.preloaded != null);
+    });
+  });
+
   test('a source that stays unreachable with a network is asked twice, then '
       'skipped', () async {
     sourceUp = false;
@@ -766,6 +827,34 @@ void main() {
     reconnect();
     await settle();
     expect(current()!.status, PlaybackStatus.paused);
+  });
+
+  test('a track that waits for the network counts as heard only once it '
+      'sounds, and going on after a break is the same play', () async {
+    disconnect();
+    unawaited(queue().playTemporarily(a));
+    await _until(waiting);
+    await settle();
+    expect(recorded, isEmpty);
+
+    reconnect();
+    await _until(playing);
+    expect(recorded, ['a']);
+
+    disconnect();
+    backend.emit(
+      backend.state.copyWith(
+        status: AudioBackendStatus.failed,
+        playing: false,
+        error: () => const AudioBackendError.networkAway(),
+      ),
+    );
+    await _until(waiting);
+    await playback().pause();
+    reconnect();
+    await playback().resume();
+    await _until(playing);
+    expect(recorded, ['a']);
   });
 }
 

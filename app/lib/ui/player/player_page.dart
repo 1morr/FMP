@@ -24,6 +24,7 @@ import 'package:fmp/ui/player/player_transition.dart';
 import 'package:fmp/ui/shell/caption_buttons.dart';
 import 'package:fmp/ui/shell/destination.dart';
 import 'package:fmp/ui/queue/now_block.dart';
+import 'package:fmp/ui/now_playing/volume_button.dart';
 import 'package:fmp/ui/queue/up_next.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:fmp/ui/toast/toast_layer.dart';
@@ -69,8 +70,7 @@ class PlayerQueueRequest extends Notifier<bool> {
 /// （頂列右端可關）。Esc、左上的收起或系統返回回原頁；手機也能往下拉收起。沒有
 /// 目前曲目時（佇列清空）自己收起。
 ///
-/// 還沒有的功能不出現入口：歌詞、加入歌單、存取等級與音質、桌面的音量（還沒有
-/// 音量控制）。
+/// 還沒有的功能不出現入口：歌詞、加入歌單、存取等級與音質。
 class PlayerPage extends ConsumerStatefulWidget {
   const PlayerPage({super.key});
 
@@ -553,7 +553,22 @@ class _NowColumn extends StatelessWidget {
                 gap(14) - SignatureCapsule.touchOverhangOf(density),
               ),
             ),
-            inset(SignatureCapsule(density: density)),
+            inset(
+              VolumeEdge(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: SignatureCapsule(density: density),
+                      ),
+                    ),
+                    // 手機與平板用機身的按鍵（決定 0149）。
+                    if (!touch) const VolumeButton(),
+                  ],
+                ),
+              ),
+            ),
             SizedBox(height: touch ? 4 : gap(11)),
             inset(PlayerProgress(density: density)),
             SizedBox(height: gap(10)),

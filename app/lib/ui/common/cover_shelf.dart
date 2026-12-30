@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
@@ -37,10 +39,14 @@ class SideSeeThrough extends Notifier<bool> {
 
 /// 一排放得下幾張封面、每張多大（根目錄 `DESIGN.md` 第 11 節）：整張整張放，
 /// 右邊不切掉半張。
-({int count, double size}) coverGrid(double width) {
-  final base = width >= 1400 ? 184 : 144;
+///
+/// [slack] 是 [width] 裡因為分級放大多出來的（`InterfaceScale.slackOf`），不拿來決定
+/// 放幾張。
+({int count, double size}) coverGrid(double width, {double slack = 0}) {
+  final steady = width - slack;
+  final base = steady >= 1400 ? 184 : 144;
   const gap = CoverShelf.gap;
-  final count = ((width + gap) / (base + gap)).floor().clamp(2, 12);
+  final count = ((steady + gap) / (base + gap)).floor().clamp(2, 12);
   return (count: count, size: (width - gap * (count - 1)) / count);
 }
 
@@ -59,28 +65,33 @@ class SectionTitle extends StatelessWidget {
     height: height,
     child: Row(
       children: [
-        Flexible(
-          child: Semantics(
-            header: true,
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 17,
-                height: 22 / 17,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0,
-                color: context.fmpColors.label,
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 17,
+                      height: 22 / 17,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0,
+                      color: context.fmpColors.label,
+                    ),
+                  ),
+                ),
               ),
-            ),
+              if (mark case final mark?) ...[
+                const SizedBox(width: FmpSpace.s2),
+                mark,
+              ],
+            ],
           ),
         ),
-        if (mark case final mark?) ...[
-          const SizedBox(width: FmpSpace.s2),
-          mark,
-        ],
-        const Spacer(),
         ?trailing,
       ],
     ),
@@ -120,6 +131,12 @@ class _CoverShelfState extends ConsumerState<CoverShelf> {
   final _scroll = ScrollController();
   late final SideSeeThrough _side;
 
+  /// 直向捲動的頁面；不在捲動區裡是 null。
+  ScrollPosition? _page;
+
+  /// 有封面在側欄底下：往左捲過，而且這一排還在畫面上（決定 0157）。
+  bool _under = false;
+
   /// 往前、往後還有沒有。
   bool _back = false;
   bool _forward = false;
@@ -132,7 +149,17 @@ class _CoverShelfState extends ConsumerState<CoverShelf> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final page = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
+    if (page == _page) return;
+    _page?.removeListener(_syncUnder);
+    _page = page?..addListener(_syncUnder);
+  }
+
+  @override
   void dispose() {
+    _page?.removeListener(_syncUnder);
     // 不能在卸載的途中改 provider。
     scheduleMicrotask(() => _side.mark(this, under: false));
     _scroll.dispose();
@@ -144,12 +171,32 @@ class _CoverShelfState extends ConsumerState<CoverShelf> {
     final position = _scroll.position;
     final back = position.pixels > 1;
     final forward = position.pixels < position.maxScrollExtent - 1;
-    if (back == _back && forward == _forward) return;
-    if (back != _back) _side.mark(this, under: back);
-    setState(() {
-      _back = back;
-      _forward = forward;
-    });
+    if (back != _back || forward != _forward) {
+      setState(() {
+        _back = back;
+        _forward = forward;
+      });
+    }
+    _syncUnder();
+  }
+
+  void _syncUnder() {
+    if (!mounted) return;
+    final under = _back && _onPage();
+    if (under == _under) return;
+    _under = under;
+    _side.mark(this, under: under);
+  }
+
+  /// 這一排有沒有還在頁面的可見範圍裡。
+  bool _onPage() {
+    final page = _page;
+    final shelf = context.findRenderObject();
+    final viewport = RenderAbstractViewport.maybeOf(shelf);
+    if (page == null || shelf is! RenderBox || viewport == null) return true;
+    final top = viewport.getOffsetToReveal(shelf, 0).offset;
+    return top + shelf.size.height > page.pixels &&
+        top < page.pixels + page.viewportDimension;
   }
 
   void _turn(double by) {
@@ -175,7 +222,10 @@ class _CoverShelfState extends ConsumerState<CoverShelf> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
     return LayoutBuilder(
       builder: (context, box) {
-        final grid = coverGrid(box.maxWidth - insets.horizontal);
+        final grid = coverGrid(
+          box.maxWidth - insets.horizontal,
+          slack: InterfaceScale.slackOf(context),
+        );
         final size = mouse ? grid.size : CoverShelf._touchCover;
         final page = grid.count * (size + CoverShelf.gap);
         final t = context.t.shelf;
@@ -315,7 +365,9 @@ class CoverCard extends ConsumerWidget {
       onSecondaryTapUp: track == null
           ? null
           : (details) => unawaited(
-              showTrackActions(context, ref, track, at: details.globalPosition),
+              showTrackActions(context, ref, [
+                track,
+              ], at: details.globalPosition),
             ),
       child: ShellButton(
         onTap: track == null

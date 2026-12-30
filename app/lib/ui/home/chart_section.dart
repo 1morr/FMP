@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
@@ -15,8 +16,9 @@ import 'package:fmp/ui/common/fmp_button.dart';
 import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/source_error_card.dart';
 import 'package:fmp/ui/common/source_mark.dart';
-import 'package:fmp/ui/common/table_focus.dart';
+import 'package:fmp/ui/common/track_list.dart';
 import 'package:fmp/ui/common/track_row.dart';
+import 'package:fmp/ui/home/home_list.dart';
 import 'package:fmp/ui/search/search_parts.dart' show searchErrorReason;
 import 'package:material_ui/material_ui.dart';
 
@@ -40,13 +42,6 @@ String chartErrorReason(Translations t, AppError error, String source) =>
 String chartTitleOf(BuildContext context, PluginManifest manifest) =>
     manifest.chartTitle(context.t.$meta.locale.languageTag) ?? manifest.name;
 
-/// 榜上一列現在的選取狀態。
-typedef ChartRowState = ({
-  bool selected,
-  bool focused,
-  SelectedRow? selectedRow,
-});
-
 /// 首頁上一個音源的排行榜（根目錄 `DESIGN.md` 第 11 節）：標題是榜名加音源符號，
 /// 底下分欄，每欄 [rowsPerColumn] 首、先直後橫，欄寬至少 [_columnMin]、最多三欄，
 /// 內容寬 [_fourFrom] 以上四欄。只有一欄時先列一欄，其他的就地展開。
@@ -61,13 +56,7 @@ class ChartSection extends ConsumerWidget {
     required VoidCallback this.onExpand,
     required VoidCallback this.onRetry,
     required ValueChanged<int> this.onColumns,
-    required ChartRowState Function(Track track) this.rowState,
-    required void Function(
-      Track track, {
-      required bool toggle,
-      required bool range,
-    })
-    this.onSelect,
+    required HomeList this.list,
   });
 
   /// 插件還在載入，還不知道有哪些音源：只有骨架。
@@ -77,8 +66,7 @@ class ChartSection extends ConsumerWidget {
       onExpand = null,
       onRetry = null,
       onColumns = null,
-      rowState = null,
-      onSelect = null;
+      list = null;
 
   static const rowsPerColumn = 5;
   static const _columnMin = 320.0;
@@ -95,9 +83,7 @@ class ChartSection extends ConsumerWidget {
 
   /// 排版時告訴外面分成幾欄。
   final ValueChanged<int>? onColumns;
-  final ChartRowState Function(Track track)? rowState;
-  final void Function(Track track, {required bool toggle, required bool range})?
-  onSelect;
+  final HomeList? list;
 
   static int columnsIn(double width) =>
       width >= _fourFrom ? 4 : (width / _columnMin).floor().clamp(1, 3);
@@ -119,7 +105,7 @@ class ChartSection extends ConsumerWidget {
       body = _Failed(source: source!, error: error, onRetry: onRetry!);
     } else {
       body = _rows(
-        (columns) => _split(columns, [
+        (columns) => split(columns, rowsPerColumn, [
           for (var i = 0; i < columns * rowsPerColumn; i++)
             _SkeletonRow(
               key: ValueKey(('chart skeleton', i + 1)),
@@ -163,20 +149,21 @@ class ChartSection extends ConsumerWidget {
 
   Widget _rows(Widget Function(int columns) builder) => LayoutBuilder(
     builder: (context, box) {
-      final columns = columnsIn(box.maxWidth);
+      final columns = columnsIn(box.maxWidth - InterfaceScale.slackOf(context));
       onColumns?.call(columns);
       return builder(columns);
     },
   );
 
-  static Widget _split(int columns, List<Widget> rows) => Row(
+  /// [rows] 分成 [columns] 欄，每欄 [perColumn] 列，先直後橫。
+  static Widget split(int columns, int perColumn, List<Widget> rows) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: FmpSpace.s4,
     children: [
       for (var c = 0; c < columns; c++)
         Expanded(
           child: Column(
-            children: rows.skip(c * rowsPerColumn).take(rowsPerColumn).toList(),
+            children: rows.skip(c * perColumn).take(perColumn).toList(),
           ),
         ),
     ],
@@ -190,23 +177,30 @@ class ChartSection extends ConsumerWidget {
   ) {
     Widget row(int i) {
       final track = tracks[i];
-      final (:selected, :focused, :selectedRow) = rowState!(track);
-      return TrackRow(
+      final HomeRow id = (chart: source!.manifest.id, track: track.ref);
+      return TrackListRow(
         key: ValueKey(('chart', i, track.ref)),
-        track: track,
-        rank: i + 1,
-        height: touch ? TrackRow.touchHeight : TrackRow.chartHeight,
-        inset: rowInset,
-        selected: selected,
-        focused: focused,
-        selectedRow: selectedRow,
-        onSelect: ({required toggle, required range}) =>
-            onSelect!(track, toggle: toggle, range: range),
+        controller: list!,
+        id: id,
+        builder: (context, state) => TrackRow(
+          track: track,
+          rank: i + 1,
+          height: touch ? TrackRow.touchHeight : TrackRow.chartHeight,
+          inset: rowInset,
+          selected: state.selected,
+          focused: state.focused,
+          selectedRow: state.selectedRow,
+          onMenu: touch ? null : (at) => list!.openMenu(id, at),
+          onSelect: ({required toggle, required range}) =>
+              list!.click(id, toggle: toggle, range: range),
+        ),
       );
     }
 
     final shown = math.min(tracks.length, columns * rowsPerColumn);
-    final first = _split(columns, [for (var i = 0; i < shown; i++) row(i)]);
+    final first = split(columns, rowsPerColumn, [
+      for (var i = 0; i < shown; i++) row(i),
+    ]);
     if (columns > 1 || tracks.length <= shown) return first;
     final t = context.t.home;
     return Column(

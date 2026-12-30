@@ -49,6 +49,7 @@ class MainFlutterWindow: NSWindow {
     }
 
     self.channel = channel
+    queueMenu = QueueMenu(messenger: flutterViewController.engine.binaryMessenger)
     self.delegate = self
     observeFrame()
 
@@ -62,6 +63,7 @@ class MainFlutterWindow: NSWindow {
   }
 
   private var channel: FlutterMethodChannel?
+  private(set) var queueMenu: QueueMenu?
 
   // MARK: - 頂端的點擊
 
@@ -129,6 +131,32 @@ class MainFlutterWindow: NSWindow {
       .map { $0.convert($0.bounds, to: nil) }
     guard let first = lights.first else { return nil }
     return lights.reduce(first) { $0.union($1) }.insetBy(dx: -4, dy: -4)
+  }
+
+  // MARK: - 用動畫改大小
+
+  /// 還在走的動畫有幾個；最後一個走完才算到了。
+  private var resizeAnimations = 0
+
+  /// 視窗要自己走到多大：Dart 的介面大小直接用目的地的那一級，不跟著動畫一級一級變
+  /// （`lib/platform/interface_scale.dart`）。
+  private func willAnimate(to size: NSSize) {
+    resizeAnimations += 1
+    channel?.invokeMethod(
+      "resizingTo", arguments: ["width": Double(size.width), "height": Double(size.height)])
+  }
+
+  private func didAnimate() {
+    resizeAnimations -= 1
+    if resizeAnimations == 0 { channel?.invokeMethod("resizingTo", arguments: nil) }
+  }
+
+  /// 縮放（綠燈、選單、雙擊頂端）與放回去都走這裡，動畫走完才回來。
+  override func setFrame(_ frameRect: NSRect, display flag: Bool, animate: Bool) {
+    guard animate else { return super.setFrame(frameRect, display: flag, animate: animate) }
+    willAnimate(to: frameRect.size)
+    super.setFrame(frameRect, display: flag, animate: animate)
+    didAnimate()
   }
 
   // MARK: - 雙擊頂端
@@ -409,11 +437,14 @@ extension MainFlutterWindow: NSWindowDelegate {
   }
 
   private func animate(to frame: NSRect, duration: TimeInterval) {
+    willAnimate(to: frame.size)
     NSAnimationContext.runAnimationGroup { context in
       context.duration =
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : duration
       context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
       animator().setFrame(frame, display: true)
+    } completionHandler: { [weak self] in
+      self?.didAnimate()
     }
   }
 }
