@@ -1,0 +1,24 @@
+{
+  "input": {
+    "trackId": "139774"
+  },
+  "expect": {
+    "published": true
+  },
+  "recorded": "2026-12-30",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://music.163.com/api/v3/song/detail"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json;charset=UTF-8"
+        },
+        "body": "{\"songs\":[{\"al\":{\"name\":\"The truth that you leave\"},\"publishTime\":1126108800000}],\"code\":200}"
+      }
+    }
+  ]
+}

@@ -511,7 +511,7 @@ class Playback extends Notifier<PlaybackState?> {
       }
       away = false;
       try {
-        return current = await _resolver.renew(track);
+        return current = await _resolver.renew(track, refused: refused);
       } on NetworkError {
         if (refused || await _networkUp(track)) rethrow;
         away = true;
@@ -630,11 +630,11 @@ class Playback extends Notifier<PlaybackState?> {
   }
 
   /// 用提供 [track] 的插件解析它的串流。
-  Future<AudioStream> _askPlugin(Track track) async {
+  Future<AudioStream> _askPlugin(Track track, {bool refused = false}) async {
     final host = await ref.read(pluginHostProvider.future);
     final plugin = host.pluginFor(track.ref);
     if (plugin == null) throw const Unsupported();
-    return plugin.resolveStream(track.ref);
+    return plugin.resolveStream(track.ref, refused: refused);
   }
 
   /// 佇列的下一首換成 [track]（null 是沒有下一首）。這一首出聲後才解析

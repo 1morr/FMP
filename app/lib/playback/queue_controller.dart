@@ -47,8 +47,8 @@ enum FailureOutcome {
   /// 連續 [maxConsecutiveFailures] 首播不了，停在這首。
   stopped,
 
-  /// 停在這首：沒有下一首可跳，或音源要求驗證（brief〈錯誤、log 與診斷〉：
-  /// 跳下一首也會被要求驗證）。
+  /// 停在這首：沒有下一首可跳，或音源要求驗證、整個播不了（brief〈錯誤、log 與
+  /// 診斷〉：跳下一首也一樣）。
   stayed,
 }
 
@@ -108,8 +108,8 @@ final skipAvailableProvider = Provider<({bool previous, bool next})>((ref) {
 /// 沒有網路時在原地等（[PlaybackStatus.waitingForNetwork]）不是播不了，佇列不動。
 ///
 /// 一首播不了（[Playback] 已重新解析過一次）就跳下一首，臨時曲目回到佇列；
-/// 連續 [maxConsecutiveFailures] 首播不了、沒有下一首、或音源要求驗證時
-/// 停在那首。處理結果放 [playbackFailureProvider]。
+/// 連續 [maxConsecutiveFailures] 首播不了、沒有下一首、或音源要求驗證、
+/// 整個播不了時停在那首。處理結果放 [playbackFailureProvider]。
 ///
 /// 下一首會播哪首（[_upcoming]）一變就告訴 [Playback.preloadNext]，由它預載。
 class QueueController extends Notifier<Queue> {
@@ -380,7 +380,7 @@ class QueueController extends Notifier<Queue> {
     final streak = ++_failures;
     final temporary = _temporary != null;
     final FailureOutcome outcome;
-    if (failed.error is VerificationRequired) {
+    if (failed.error is VerificationRequired || failed.error is SourceBlocked) {
       outcome = FailureOutcome.stayed;
     } else if (streak >= maxConsecutiveFailures) {
       outcome = FailureOutcome.stopped;

@@ -47,6 +47,14 @@ final class VerificationRequired extends AppError {
   String toString() => 'VerificationRequired';
 }
 
+/// 整個音源現在播不了：它擋掉了 App 的播放方式，換一首也一樣。
+final class SourceBlocked extends AppError {
+  const SourceBlocked();
+
+  @override
+  String toString() => 'SourceBlocked';
+}
+
 /// 曲目存在，但在目前帳號下聽不了。
 final class Unavailable extends AppError {
   const Unavailable(this.reason);
@@ -70,6 +78,15 @@ enum UnavailableReason {
 
   /// 只有試聽。
   trialOnly,
+
+  /// 上傳者設成私人。
+  private,
+
+  /// 正在直播或還沒開播，還不能播。
+  live,
+
+  /// 音源沒說原因，或說的認不得。
+  other,
 }
 
 /// 曲目、歌單或帳號不存在。

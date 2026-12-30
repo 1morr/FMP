@@ -9,6 +9,7 @@ String category(AppError error) => switch (error) {
   LoginRequired() => 'login required',
   CredentialInvalid() => 'credential invalid',
   VerificationRequired() => 'verification required',
+  SourceBlocked() => 'source blocked',
   Unavailable(:final reason) => 'unavailable: ${reason.name}',
   NotFound() => 'not found',
   ParseFailure() => 'parse failure',
@@ -24,6 +25,7 @@ void main() {
         const LoginRequired(),
         const CredentialInvalid(),
         const VerificationRequired(),
+        const SourceBlocked(),
         const Unavailable(UnavailableReason.region),
         const NotFound(),
         const ParseFailure(),
@@ -35,6 +37,7 @@ void main() {
         'login required',
         'credential invalid',
         'verification required',
+        'source blocked',
         'unavailable: region',
         'not found',
         'parse failure',
@@ -43,12 +46,15 @@ void main() {
     );
   });
 
-  test('unavailable carries one of the four reasons in brief〈錯誤、log 與診斷〉', () {
+  test('unavailable carries one of the known reasons', () {
     expect(UnavailableReason.values.map((r) => r.name), [
       'region',
       'copyright',
       'membershipRequired',
       'trialOnly',
+      'private',
+      'live',
+      'other',
     ]);
   });
 
