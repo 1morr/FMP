@@ -16,6 +16,7 @@ import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
+import 'package:fmp/ui/common/smooth_progress.dart';
 import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/ui/now_playing/mini_player.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
@@ -127,6 +128,8 @@ void main() {
         overrides: [
           pluginHostProvider.overrideWith((_) => host),
           playbackProvider.overrideWith(() => playback),
+          // 進度停在測試給的位置：用真的碼錶時，機器一忙就往前走了。
+          progressStopwatchProvider.overrideWithValue(_StoppedClock.new),
           queueProvider.overrideWith(() => queue),
           temporaryPlayProvider.overrideWith(() => _FixedTemporary(temporary)),
         ],
@@ -1135,4 +1138,10 @@ Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 20; i++) {
     await tester.pump(const Duration(milliseconds: 50));
   }
+}
+
+/// 開了也不走的碼錶。
+class _StoppedClock extends Stopwatch {
+  @override
+  void start() {}
 }
