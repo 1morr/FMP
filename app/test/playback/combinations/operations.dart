@@ -85,7 +85,6 @@ void _seek(World w, Duration to) {
     // 播完的拖回去會接著播；其他的照舊。
     wants: s?.status == PlaybackStatus.completed ? true : null,
     place: works ? to : null,
-    seekTo: to,
   );
 }
 

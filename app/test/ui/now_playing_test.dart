@@ -1099,8 +1099,11 @@ class _FakePlayback extends Playback {
   Future<void> playPause() async => playPauses++;
 
   @override
-  Future<void> play(Track track, {Duration from = Duration.zero}) async =>
-      played.add(track);
+  Future<void> play(
+    Track track, {
+    Duration from = Duration.zero,
+    Object? item,
+  }) async => played.add(track);
 
   @override
   Future<void> retry(PlaybackState failed) async => retried.add(failed.track);

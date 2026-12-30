@@ -66,11 +66,8 @@ class QueueSaver {
     final previous = _wanted;
     final samePlaying =
         previous != null &&
-        (temporary == null
-            ? previous.temporary == null &&
-                  previous.queue.current?.id == queue.current?.id
-            : identical(previous.temporary?.group, temporary.group) &&
-                  previous.temporary?.index == temporary.index);
+        playingItem(previous.queue, previous.temporary) ==
+            playingItem(queue, temporary);
     _wanted = SavedQueue(
       queue,
       samePlaying ? position ?? previous.position : Duration.zero,

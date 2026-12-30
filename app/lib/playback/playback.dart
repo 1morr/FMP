@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/audio_stream.dart';
+import 'package:fmp/domain/temporary_play.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/audio_backend.dart';
 import 'package:fmp/playback/network_check.dart';
@@ -224,8 +225,9 @@ class Playback extends Notifier<PlaybackState?> {
   /// 這一次載入從哪裡開始；載入完之前拖動就改它。
   Duration _startFrom = Duration.zero;
 
-  /// 後端正在跳到這裡；跳完之前它報的位置是舊的。
-  Duration? _seekingTo;
+  /// 後端正在跳的那一次；跳完之前它報的位置是舊的。每次跳都是新的物件：拖回同一
+  /// 個位置也是另一次，不能比位置。
+  Object? _seeking;
 
   /// 現在真的有聲音，與這次載入以來出過聲。
   bool _sounding = false;
@@ -248,9 +250,13 @@ class Playback extends Notifier<PlaybackState?> {
   bool _pausedBySystem = false;
 
   /// 重啟後還原的那首要從哪裡開始。播它（播放鈕、Toast 的重試、佇列接回
-  /// 它）都從這裡開始，直到真的開始播了（任何一首）才丟掉：第一次播失敗時
+  /// 它）都從這裡開始，直到真的出聲了（任何一首）才丟掉：第一次播失敗、沒有網路時
   /// 再按播放仍從這裡開始。
-  ({Track track, Duration position})? _resumeFrom;
+  ({Object? item, Duration position})? _resumeFrom;
+
+  /// 正在播的是哪一個（[playingItem]），[play] 時給的；和狀態一起換。
+  Object? get item => _item;
+  Object? _item;
 
   /// 這一首已經重開過；再壞就是失敗。順利播了 [_healthyAfter] 就還回來：
   /// 長片播了很久才出錯還救得回來，播一下就壞的也不會一直重來。
@@ -307,7 +313,8 @@ class Playback extends Notifier<PlaybackState?> {
     // 按播放才解析並從這個位置開始。
     final saved = ref.read(savedQueueProvider);
     if (saved?.playing case final track?) {
-      _resumeFrom = (track: track, position: saved!.position);
+      _item = playingItem(saved!.queue, saved.temporary);
+      _resumeFrom = (item: _item, position: saved.position);
       return PlaybackState(
         track: track,
         status: PlaybackStatus.paused,
@@ -367,10 +374,15 @@ class Playback extends Notifier<PlaybackState?> {
   }
 
   /// 播放 [track]，取代正在播的；給了 [from] 就從那裡開始（載入後先跳過去
-  /// 再播，不會先從開頭出聲），沒給而它是重啟後還原的那首就從保存的位置
-  /// 開始（[_resumeFrom]）。連點時只有最後一首會播。
-  Future<void> play(Track track, {Duration from = Duration.zero}) {
+  /// 再播，不會先從開頭出聲），沒給而 [item]（[playingItem]）是重啟後還原的那個
+  /// 就從保存的位置開始（[_resumeFrom]）。連點時只有最後一首會播。
+  Future<void> play(
+    Track track, {
+    Duration from = Duration.zero,
+    Object? item,
+  }) {
     _recorded = false;
+    _item = item;
     return _play(track, from: from);
   }
 
@@ -378,11 +390,16 @@ class Playback extends Notifier<PlaybackState?> {
   /// 已經換過別首，就是重新播它。
   Future<void> retry(PlaybackState failed) => identical(state, failed)
       ? resume()
-      : play(failed.track, from: failed.position);
+      : play(
+          failed.track,
+          from: failed.position,
+          item: failed.track == state?.track ? _item : null,
+        );
 
   Future<void> _play(Track track, {required Duration from}) {
-    if (from == Duration.zero && _resumeFrom?.track == track) {
-      from = _resumeFrom!.position;
+    if (_resumeFrom case (:final item, :final position)
+        when from == Duration.zero && item == _item) {
+      from = position;
     }
     _reopened = false;
     _wantsToPlay = true;
@@ -404,9 +421,9 @@ class Playback extends Notifier<PlaybackState?> {
 
   /// 從頭播 [track]：換了要播的那一個（換臨時播放、回到佇列），就算是同一首
   /// 曲目，重啟後還原的位置也不是它的。
-  Future<void> playFromStart(Track track) {
+  Future<void> playFromStart(Track track, {required Object? item}) {
     _resumeFrom = null;
-    return play(track);
+    return play(track, item: item);
   }
 
   /// 解析 [track] 的串流（給了 [preloaded] 就用它）、交給後端開、跳到
@@ -418,7 +435,7 @@ class Playback extends Notifier<PlaybackState?> {
   }) async {
     final generation = ++_generation;
     _startFrom = from;
-    _seekingTo = null;
+    _seeking = null;
     _sounding = false;
     _sounded = false;
     _finished = false;
@@ -507,14 +524,15 @@ class Playback extends Notifier<PlaybackState?> {
       for (var at = Duration.zero; at != _startFrom;) {
         if (!_isCurrent(generation)) return;
         at = _startFrom;
+        _seeking = Object();
         await _backend.seek(at);
       }
       if (!_isCurrent(generation)) return;
+      if (_phase == _Phase.loading) _seeking = null;
       _phase = _Phase.loaded;
       if (_wantsToPlay) {
         await _backend.play();
         if (!_isCurrent(generation)) return;
-        _resumeFrom = null;
       } else {
         // 換到預載的那條時播放器會照舊在播。
         _silence();
@@ -574,7 +592,7 @@ class Playback extends Notifier<PlaybackState?> {
     }
     _phase = _Phase.waiting;
     _startFrom = from;
-    _seekingTo = null;
+    _seeking = null;
     _sounding = false;
     _sounded = false;
     _finished = false;
@@ -648,14 +666,18 @@ class Playback extends Notifier<PlaybackState?> {
   void _putDown() {
     ++_generation;
     _phase = _Phase.none;
-    _seekingTo = null;
+    _seeking = null;
     _stopWaiting();
     _publish();
   }
 
-  /// 叫後端別出聲；沒在播就不動。
+  /// 叫後端別出聲；沒在播就不動。載入中報的「沒在播」不算：換到預載的那條時
+  /// 播放器照舊在播，換完才報。
   void _silence() {
-    if (_backendOrNull case final backend? when backend.state.playing) {
+    final backend = _backendOrNull;
+    if (backend == null) return;
+    if (backend.state.playing ||
+        backend.state.status == AudioBackendStatus.loading) {
       unawaited(backend.pause());
     }
   }
@@ -750,15 +772,17 @@ class Playback extends Notifier<PlaybackState?> {
     final current = state;
     if (current == null || current.status == PlaybackStatus.failed) return;
     if (position.isNegative) position = Duration.zero;
+    if (_resumeFrom case (:final item, position: _) when item == _item) {
+      _resumeFrom = (item: item, position: position);
+    }
     if (_phase != _Phase.loaded) {
+      // 播完之後播放器壞了：和沒壞時一樣，拖回去就接著播。
+      if (_finished) return _play(current.track, from: position);
       _startFrom = position;
-      if (_resumeFrom?.track == current.track) {
-        _resumeFrom = (track: current.track, position: position);
-      }
       return _publish(position: position);
     }
     final generation = _generation;
-    _seekingTo = position;
+    final seeking = _seeking = Object();
     _sounding = false;
     _staleEnd |= _finished;
     _finished = false; // 播完的又要接著播。
@@ -769,8 +793,8 @@ class Playback extends Notifier<PlaybackState?> {
       return _onBroken(generation, error, stackTrace, 'Seeking failed');
     }
     // 這期間又拖到別處：等那一次。
-    if (!_isCurrent(generation) || _seekingTo != position) return;
-    _seekingTo = null;
+    if (!_isCurrent(generation) || !identical(_seeking, seeking)) return;
+    _seeking = null;
     _onBackendState(_backend.state);
   }
 
@@ -780,8 +804,9 @@ class Playback extends Notifier<PlaybackState?> {
 
   /// 停在 [track] 的開頭、不出聲，也不載入：和重啟後還原的一樣，按播放才解析
   /// 並開始。
-  Future<void> stopAt(Track track) {
-    _resumeFrom = (track: track, position: Duration.zero);
+  Future<void> stopAt(Track track, {Object? item}) {
+    _item = item;
+    _resumeFrom = (item: item, position: Duration.zero);
     return _halt(PlaybackState(track: track, status: PlaybackStatus.paused));
   }
 
@@ -791,7 +816,7 @@ class Playback extends Notifier<PlaybackState?> {
     ++_generation;
     _wantsToPlay = false;
     _phase = _Phase.none;
-    _seekingTo = null;
+    _seeking = null;
     _sounding = false;
     _sounded = false;
     _finished = false;
@@ -823,7 +848,9 @@ class Playback extends Notifier<PlaybackState?> {
   Future<void> resume() async {
     final current = state;
     if (current == null || current.playing) return;
-    if (current.status == PlaybackStatus.completed) return play(current.track);
+    if (current.status == PlaybackStatus.completed) {
+      return play(current.track, item: _item);
+    }
     if (_phase == _Phase.none) {
       return _play(current.track, from: current.position);
     }
@@ -839,7 +866,6 @@ class Playback extends Notifier<PlaybackState?> {
       return _onBroken(generation, error, stackTrace, 'Resuming failed');
     }
     if (!_isCurrent(generation)) return;
-    _resumeFrom = null;
     _onBackendState(_backend.state);
   }
 
@@ -873,7 +899,8 @@ class Playback extends Notifier<PlaybackState?> {
       default:
         _log.error(programErrorMessage, error: error, stackTrace: stackTrace);
     }
-    if (!_wantsToPlay) return _putDown();
+    // 播完停著時也是：沒有人按，就不自己出聲（決定 0151）。
+    if (!_wantsToPlay || _finished) return _putDown();
     if (error is NetworkAway ||
         error is AudioBackendError && error.networkAway) {
       return _waitForNetwork(track, current.position);
@@ -886,7 +913,7 @@ class Playback extends Notifier<PlaybackState?> {
       final checking = ++_generation;
       _phase = _Phase.resolving;
       _startFrom = current.position;
-      _seekingTo = null;
+      _seeking = null;
       _sounding = false;
       _networkTimer?.cancel();
       _publish();
@@ -929,6 +956,7 @@ class Playback extends Notifier<PlaybackState?> {
     if (current == null || !identical(backend.stream, current.stream)) return;
     if (_phase == _Phase.loading &&
         _startFrom == Duration.zero &&
+        _seeking == null &&
         backend.playing &&
         backend.status == AudioBackendStatus.ready) {
       // 換到預載的那條時接著就出聲，不等後端收拾完。
@@ -963,13 +991,13 @@ class Playback extends Notifier<PlaybackState?> {
     final wasSounding = _sounding;
     _sounding =
         _wantsToPlay &&
-        _seekingTo == null &&
+        _seeking == null &&
         backend.playing &&
         backend.status == AudioBackendStatus.ready;
     _sounded |= _sounding;
     _finished =
         _wantsToPlay &&
-        _seekingTo == null &&
+        _seeking == null &&
         !_staleEnd &&
         backend.status == AudioBackendStatus.completed;
     if (_sounding && backend.position - _startFrom >= _healthyAfter) {
@@ -985,10 +1013,11 @@ class Playback extends Notifier<PlaybackState?> {
       );
     }
     _publish(
-      position: _seekingTo ?? backend.position,
+      position: _seeking == null ? backend.position : null,
       duration: backend.duration,
     );
     if (_sounding && !wasSounding) {
+      _resumeFrom = null;
       _stopWaiting();
       _syncPreload();
       if (!_recorded) {

@@ -71,7 +71,7 @@ final stages = [
       _play(w);
       _temporary(w, () => w.controller.playTemporarily(songs[1]));
       const to = Duration(minutes: 2);
-      w.press('拖', () => w.playback.seek(to), place: to, seekTo: to);
+      w.press('拖', () => w.playback.seek(to), place: to);
       w.run(second);
       w.restart();
     },
@@ -123,7 +123,6 @@ final stages = [
       '拖',
       () => w.playback.seek(const Duration(minutes: 3)),
       place: const Duration(minutes: 3),
-      seekTo: const Duration(minutes: 3),
     );
     w.run(_ms * 50);
   }, (w) => _is(w, PlaybackStatus.buffering)),
