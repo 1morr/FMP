@@ -22,8 +22,8 @@ flowchart TB
   PLAY["playback 佇列、臨時播放、預載"]
   RELAY["本機轉送（dart:io HttpServer，續傳、換網址）"]
   HOST["plugins 插件宿主（fjs / QuickJS）"]
-  BILI["bilibili 插件（TypeScript）"]
-  YT["youtube、netease、lrclib 插件（規劃中）"]
+  BILI["bilibili、netease 插件（TypeScript）"]
+  YT["youtube、lrclib 插件（規劃中）"]
   DATA["data 資料庫（drift / SQLite）"]
   PLAT["platform 平台能力、系統媒體控制"]
   LIB["library 歌單、accounts 帳號、lyrics 歌詞（規劃中）"]
@@ -123,7 +123,7 @@ app/
 | log | logger 2.8.0 | `AdvancedFileOutput` 依大小輪替、限制保留份數；只在 `core/log/` 用（brief 事實 K12） |
 | App 目錄 | path_provider 2.1.6 | flutter.dev 官方；log 目錄與資料庫檔案由 `platform/` 經它取得（brief 事實 K13） |
 | JS 引擎 | fjs 3.3.2 | 四平台同一個 QuickJS-NG，能中斷、能設記憶體上限、支援 async（brief 事實 K11） |
-| 插件建置 | TypeScript 7.0.2、esbuild 0.28.2（`app/plugins/package.json`，需 Node） | ADR 0038；版本由 `package-lock.json` 鎖住，閘門以 `npm ci` 安裝後重建比對 |
+| 插件建置 | TypeScript 7.0.2、esbuild 0.28.2（`app/plugins/package.json`，需 Node） | ADR 0038；版本由 `package-lock.json` 鎖住，閘門以 `npm ci` 安裝後重建比對。netease 用的 MD5 與 AES-128-ECB 自己寫，沒有執行期的 npm 依賴 |
 | lint（dev） | flutter_lints 6.0.0 | `flutter create` 的預設；`app/analysis_options.yaml` 另開幾條 |
 | 依賴規則測試（dev） | analyzer 14.7.0 | 以 AST 判斷 import 與分支，不靠字串比對；只在測試裡用，不做 lint 套件（〈依賴規則〉） |
 | 主機上跑 fjs（dev） | flutter_rust_bridge 2.13.0 | fjs 釘死的版本；`test/support/fjs.dart` 用它的 `ExternalLibrary` 載入 macOS 動態庫（brief 事實 K19） |

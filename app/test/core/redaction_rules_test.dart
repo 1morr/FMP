@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/core/host_patterns.dart';
@@ -191,22 +192,37 @@ void main() {
     });
   }
 
+  // 比「長四倍要花幾倍時間」，不看秒數：機器忙的時候絕對時間不準。線性約 4 倍，
+  // 每個字都從頭再掃一次的話是 16 倍。取三次最快的，兩種長度輪流量。
+  double timesSlower(String Function(int length) text) {
+    int once(String text) {
+      final watch = Stopwatch()..start();
+      redact(text, [google, netease]);
+      return watch.elapsedMicroseconds;
+    }
+
+    final (short, long) = (text(1), text(4));
+    var (shortest, longest) = (once(short), once(long));
+    for (var i = 0; i < 2; i++) {
+      shortest = min(shortest, once(short));
+      longest = min(longest, once(long));
+    }
+    // 太快的量不準，至少當成 2 毫秒。
+    return longest / max(shortest, 2000);
+  }
+
   group('long text does not make it slow', () {
-    for (final (name, text) in [
-      ('a long key', 'GET $media?${'a' * 30000}%3A=1 done'),
-      ('plain text', '一般文字 plain text, a: b=c. ' * 16000),
-      ('backslashes', r'\' * 100000),
-      ('backslashes and a field', 'visitorData ${r'\' * 100000}"'),
-      ('escapes', r'\u0041' * 20000),
-      ('percent escapes', '%41' * 30000),
-      ('percent escapes with equals', '%41=' * 30000),
-      ('spaces', '${' ' * 50000}='),
+    for (final (name, text) in <(String, String Function(int))>[
+      ('a long key', (n) => 'GET $media?${'a' * (7500 * n)}%3A=1 done'),
+      ('plain text', (n) => '一般文字 plain text, a: b=c. ' * (4000 * n)),
+      ('backslashes', (n) => r'\' * (25000 * n)),
+      ('backslashes and a field', (n) => 'visitorData ${r'\' * (25000 * n)}"'),
+      ('escapes', (n) => r'\u0041' * (5000 * n)),
+      ('percent escapes', (n) => '%41' * (7500 * n)),
+      ('percent escapes with equals', (n) => '%41=' * (7500 * n)),
+      ('spaces', (n) => '${' ' * (12500 * n)}='),
     ]) {
-      test(name, () {
-        final watch = Stopwatch()..start();
-        redact(text, [google, netease]);
-        expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
-      });
+      test(name, () => expect(timesSlower(text), lessThan(9)));
     }
   });
 

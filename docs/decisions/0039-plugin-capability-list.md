@@ -113,6 +113,7 @@ type SearchSort = 'relevance' | 'viewCount' | 'date';
 
 - `playCount`：播放數，非負整數；`url`：曲目在音源網站上的頁面，http 或 https 的絕對網址（有網址才出現「複製連結」與「在瀏覽器開啟」，見上面〈不是插件能力〉）。給了不合格的值，整次搜尋算解析失敗（同 `coverUrl`）。
 - bilibili（事實 F26）：`relevance`、`viewCount`、`date` 對到 `order=totalrank`、`click`、`pubdate`，沒給用 `totalrank`，一律帶 `order`；`page` 照傳；`isEnd` 看回應的 `data.numPages`（頁碼大於等於它）或這頁沒有結果，讀不到 `numPages` 時當成最後一頁；`playCount` 取每筆的 `play`（有限的非負數字才給）；`url` 是 `https://www.bilibili.com/video/<bvid>`。
+- netease（事實 F33）：不宣告 `searchSorts`，沒有播放數；每頁 20 筆。（票 078）
 - 契約測試：search 案例的 `input` 可以加 `sort`（要是 manifest 宣告過的名字）與 `page`（正整數）；`expect` 可以加 `playCounts`、`urls`（每首都有）、`playCountsDescending`（播放數由大到小，驗最多播放的排序）、`more`（`isEnd` 要是 false）。宣告了 `searchSorts` 的插件，聯網冒煙測試多打一次非預設排序的案例。（2026-11-19 擁有者同意。）
 
 ### `listParts` 與搜尋結果的分 P 數（M1 票 15）
@@ -153,6 +154,7 @@ interface TrackInfoResponse {
 - 時長、網址、分 P 數、作者、封面已經在曲目上，不在這裡重給。manifest 只在 `capabilities` 多一個 `trackInfo`，沒有別的欄位。
 - Dart 端是 `Plugin.trackInfo(TrackRef ref)`，回 `TrackInfo`（`domain/`）；`ref` 不是這個插件的曲目是程式錯誤（同 `resolveStream`）。結果只在記憶體（ARCHITECTURE〈快取〉）。
 - bilibili（事實 F1）：打 `x/web-interface/wbi/view?bvid=<bvid>`，不簽 WBI；分 P（`<bvid>?p=<n>`）用同一支、回整支影片的資訊。`pubdate`（秒）→ `publishedAtMs`、`stat.view` → `playCount`、`stat.like` → `likeCount`、`stat.reply` → `commentCount`、`desc` → `description`；B 站沒有專輯，不給。
+- netease（事實 F33）：只有專輯與發佈時間。（票 078）
 - 契約測試：`trackInfo` 案例的 `input` 是 `{"trackId": "..."}`；形狀由宿主檢查，沒有期望時空的也合格。`expect` 可以加 `stats`（三個計數都有）、`published`、`description`。聯網冒煙測試照「每個插件能力用第一個案例」涵蓋。（2026-11-20 擁有者同意。）
 
 ### `charts`（M1 票 18）
@@ -172,6 +174,7 @@ interface ChartsResponse { tracks: PluginTrack[] } // 依名次，第一個是�
 - `chartTitle`：榜名，語言標籤（BCP 47）對文字，宣告 `charts` 時必填、要有 `en`；宿主照 App 的語言挑，沒有就用 `en`（照 Chrome 擴充的 `default_locale` 退回）。放 manifest 不放回應，因為載入中與失敗時也要顯示榜名（`docs/design/home.html`）。缺 `en`、不是物件或有空的榜名，整個插件不載入（同其他欄位）。
 - Dart 端是 `Plugin.charts({int limit = 10})`，回依名次的 `List<Track>`；`PluginManifest.chartTitle(languageTag)` 給榜名。榜存 drift（ARCHITECTURE〈快取〉）。
 - bilibili（事實 F28）：打 `x/web-interface/ranking/v2?rid=1003&type=all`（音樂區，舊版用的），不簽 WBI；回 100 筆，取前 `limit`。`owner.name` → 作者、`duration`（秒）→ 時長、`videos` → `partCount`、`stat.view` → `playCount`、`pic` 照 `search` 換成兩種封面、網址是 `https://www.bilibili.com/video/<bvid>`；0 的時長與分 P 數當成沒給。
+- netease（事實 F33）：熱歌榜，榜名 `Hot songs chart`、熱歌榜、热歌榜。（票 078）
 - 契約測試：`charts` 案例的 `input` 是 `{"limit": 10}`；契約是不是空的、每首屬於這個插件、有 id 與標題（同 `search`）；`expect` 沿用 `search` 的 `covers`、`largeCovers`、`playCounts`、`urls`、`partCounts`。聯網冒煙測試照「每個插件能力用第一個案例」涵蓋。慣例參考 MusicFree 的 `getTopLists`，簡化成一張榜。（2026-11-20 擁有者同意。）
 
 ## 後果

@@ -52,3 +52,5 @@ flutter:
     - plugins/bilibili/dist/plugin.js
     - plugins/youtube/manifest.json
     - plugins/youtube/dist/plugin.js
+    - plugins/netease/manifest.json
+    - plugins/netease/dist/plugin.js

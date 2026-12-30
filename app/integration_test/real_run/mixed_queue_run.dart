@@ -15,7 +15,7 @@ import '../../test/support/shell.dart';
 import 'driver.dart';
 import 'persist_run.dart' show expectFileName;
 
-/// 幾個音源的歌排在同一個佇列，自己播完輪流接下去；播到一半關掉，後半用
+/// 三個音源的歌排在同一個佇列（各兩首、交錯），自己播完輪流接下去；播到一半關掉，後半用
 /// `restore_run.dart` 重開。用假的音源（要 `--fake`），兩段連著跑：
 ///
 ///     dart run tool/device_lock.dart -- bash -c 'dart run tool/real_run.dart -d macos --fake --out <暫存目錄>/mixed integration_test/real_run/mixed_queue_run.dart && dart run tool/real_run.dart -d macos --fake --out <暫存目錄>/restore integration_test/real_run/restore_run.dart'
@@ -38,10 +38,14 @@ void main() {
     await run.waitFor(
       until(() {
         final sources = container.read(searchProvider)?.sources ?? const [];
-        return sources.length > 1 && sources.every((s) => s.tracks.isNotEmpty);
+        return sources.length == 3 && sources.every((s) => s.tracks.isNotEmpty);
       }),
     );
     final sources = container.read(searchProvider)!.sources;
+    expect(
+      {for (final source in sources) source.manifest.id},
+      {'bilibili', 'netease', 'youtube'},
+    );
     final tracks = [
       for (final i in [0, 1])
         for (final source in sources) source.tracks[i],
@@ -57,6 +61,14 @@ void main() {
             playing()!.position >= position,
       ),
     );
+    final heard = <String>[];
+    container.listen(playbackProvider, (_, now) {
+      final id = now?.track.ref.pluginId;
+      if (now?.status == PlaybackStatus.playing &&
+          (heard.isEmpty || heard.last != id)) {
+        heard.add(id!);
+      }
+    });
     final player = container.read(playbackProvider.notifier);
     for (var i = 0; i < tracks.length - 1; i++) {
       await reaches(i, const Duration(seconds: 1));
@@ -67,6 +79,9 @@ void main() {
     await player.seek(const Duration(minutes: 1));
     await reaches(last, const Duration(seconds: 63));
     expect(container.read(playbackFailureProvider), isNull);
+    // ignore: avoid_print -- 留在實跑的輸出裡。
+    print('[mixed] heard ${heard.join(' → ')}');
+    expect(heard, [for (final track in tracks) track.ref.pluginId]);
     await openQueue(tester);
     await run.step('queue');
 
