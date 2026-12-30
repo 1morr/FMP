@@ -8,9 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/audio_backend_lifecycle.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/queue_store.dart';
+import 'package:fmp/data/settings_store.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_saver.dart';
+import 'package:fmp/playback/volume.dart';
 
 import '../support/fake_audio_backend.dart';
 
@@ -34,6 +36,23 @@ class _Store implements QueueStore {
 
   @override
   Future<void> clear() async {}
+}
+
+/// 寫一次要 [delay] 的設定存放處。
+class _Settings implements SettingsStore {
+  _Settings(this.delay);
+
+  final Duration delay;
+  final written = <String>[];
+
+  @override
+  Future<Map<String, String>> load() async => const {};
+
+  @override
+  Future<void> write(String key, String value) async {
+    await Future<void>.delayed(delay);
+    written.add(value);
+  }
 }
 
 /// 釋放時丟錯的後端。
@@ -133,6 +152,54 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     expect(answer(), 'exit');
     expect(store.written.single.queue.repeat, Repeat.all);
+  });
+
+  testWidgets('the volume is written too, the last value, within the same '
+      'limit', (tester) async {
+    for (final (delay, saved) in [
+      (const Duration(milliseconds: 300), true),
+      (const Duration(minutes: 1), false),
+    ]) {
+      final settings = _Settings(delay);
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            logProvider.overrideWithValue(_Warnings()),
+            queueStoreProvider.overrideWithValue(
+              _Store(() => Future<void>.delayed(delay)),
+            ),
+            settingsStoreProvider.overrideWithValue(settings),
+          ],
+          child: const ExitGuard(child: SizedBox()),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SizedBox)),
+      );
+      container
+          .read(queueSaverProvider)!
+          .changed(Queue.empty.withRepeat(Repeat.all), null, Duration.zero);
+      final volume = container.read(volumeProvider.notifier);
+      for (var i = 90; i >= 60; i--) {
+        unawaited(volume.setLevel(i / 100));
+      }
+      String? answer;
+      unawaited(requestAppExit(tester).then((value) => answer = value));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(answer, isNull);
+      await tester.pump(const Duration(milliseconds: 300));
+      if (saved) {
+        expect(answer, 'exit');
+        expect(settings.written.last, '0.6');
+      } else {
+        expect(answer, isNull);
+        // 兩個一起等，不是一個接一個各等 2 秒。
+        await tester.pump(exitSaveLimit - const Duration(milliseconds: 700));
+        expect(answer, 'exit');
+        await tester.pump(const Duration(minutes: 3));
+      }
+    }
   });
 
   testWidgets('a save that keeps failing does not keep the app open', (

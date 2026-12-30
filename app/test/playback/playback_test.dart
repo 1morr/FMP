@@ -10,6 +10,7 @@ import 'package:fmp/domain/track.dart';
 import 'package:fmp/playback/audio_backend.dart';
 import 'package:fmp/playback/network_check.dart';
 import 'package:fmp/playback/playback.dart';
+import 'package:fmp/playback/volume.dart';
 import 'package:fmp/plugins/plugins.dart';
 
 import '../support/fake_audio_backend.dart';
@@ -132,6 +133,19 @@ void main() {
     expect(statuses.first, PlaybackStatus.resolving);
     expect(statuses, contains(PlaybackStatus.loading));
   });
+
+  test(
+    'the volume is set before the first load and follows every change',
+    () async {
+      await container.read(volumeProvider.notifier).setLevel(.5);
+      await playback().play(playable);
+      expect(backend.gainsAtLoad, [.125]);
+      await container.read(volumeProvider.notifier).toggleMute();
+      expect(backend.gain, 0);
+      await container.read(volumeProvider.notifier).toggleMute();
+      expect(backend.gain, .125);
+    },
+  );
 
   test('pause and resume go through the backend', () async {
     await playback().play(playable);

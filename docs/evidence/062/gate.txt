@@ -1,0 +1,46 @@
+# 完整閘門 --skip-windows，b9c82985，2026-12-30 11:44–12:45，tool/check.dart 的結果（Windows 的都是 SKIP）
+ok   i18n (slang)
+ok   codegen (build_runner)
+ok   format
+ok   analyze
+ok   test
+ok   schema snapshot (drift)
+ok   doc gate
+ok   doc gate tests
+ok   secret scan (gitleaks)
+ok   dependency audit (osv-scanner)
+ok   build macos
+ok   build macos native tests
+ok   build ios
+ok   build android
+ok   lock shared devices
+ok   native tests macos
+ok   integration_test macos: integration_test/app_test.dart
+ok   integration_test macos: integration_test/network_loss_acceptance_test.dart
+ok   integration_test macos: integration_test/parts_test.dart
+ok   integration_test macos: integration_test/playback_acceptance_test.dart
+ok   integration_test macos: integration_test/preload_test.dart
+ok   integration_test macos: integration_test/queue_test.dart
+ok   integration_test macos: integration_test/search_and_play_test.dart
+ok   integration_test macos: integration_test/stream_duration_test.dart
+ok   integration_test macos: integration_test/stream_refresh_test.dart
+ok   integration_test ios: integration_test/app_test.dart
+ok   integration_test ios: integration_test/network_loss_acceptance_test.dart
+ok   integration_test ios: integration_test/parts_test.dart
+ok   integration_test ios: integration_test/playback_acceptance_test.dart
+ok   integration_test ios: integration_test/preload_test.dart
+ok   integration_test ios: integration_test/queue_test.dart
+ok   integration_test ios: integration_test/search_and_play_test.dart
+ok   integration_test ios: integration_test/stream_duration_test.dart
+ok   integration_test ios: integration_test/stream_refresh_test.dart
+ok   integration_test android: integration_test/app_test.dart
+ok   integration_test android: integration_test/network_loss_acceptance_test.dart
+ok   integration_test android: integration_test/parts_test.dart
+ok   integration_test android: integration_test/playback_acceptance_test.dart
+ok   integration_test android: integration_test/preload_test.dart
+FAIL integration_test android: integration_test/queue_test.dart
+ok   integration_test android: integration_test/search_and_play_test.dart
+ok   integration_test android: integration_test/stream_duration_test.dart
+ok   integration_test android: integration_test/stream_refresh_test.dart
+ok   unlock shared devices
+ok   plugin bundles (esbuild)

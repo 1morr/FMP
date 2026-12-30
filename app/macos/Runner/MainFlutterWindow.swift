@@ -49,6 +49,7 @@ class MainFlutterWindow: NSWindow {
     }
 
     self.channel = channel
+    queueMenu = QueueMenu(messenger: flutterViewController.engine.binaryMessenger)
     self.delegate = self
     observeFrame()
 
@@ -62,6 +63,7 @@ class MainFlutterWindow: NSWindow {
   }
 
   private var channel: FlutterMethodChannel?
+  private(set) var queueMenu: QueueMenu?
 
   // MARK: - 頂端的點擊
 

@@ -685,3 +685,35 @@ class WindowResizeTests: XCTestCase {
     }
   }
 }
+
+/// 選單列的「佇列」（QueueMenu）：列出按鍵，但不攔鍵盤。
+final class QueueMenuTests: XCTestCase {
+  func testListsTheKeysWithoutTakingThem() throws {
+    let window = try XCTUnwrap(
+      NSApp.windows.compactMap { $0 as? MainFlutterWindow }.first)
+    let queue = try XCTUnwrap(window.queueMenu)
+    queue.show([
+      "title": "Queue",
+      "items": [
+        ["id": "play", "title": "Play", "key": "\r", "option": false, "enabled": true],
+        ["id": "moveUp", "title": "Up", "key": "\u{F700}", "option": true, "enabled": false],
+      ],
+    ])
+    let main = try XCTUnwrap(NSApp.mainMenu)
+    XCTAssertEqual(main.items.filter { $0 === queue.item }.count, 1)
+    let menu = try XCTUnwrap(queue.item.submenu)
+    let rows = menu.items
+    queue.menuWillOpen(menu)
+    XCTAssertEqual(rows.map(\.keyEquivalent), ["\r", "\u{F700}"])
+    XCTAssertEqual(rows.map(\.keyEquivalentModifierMask), [[], .option])
+    XCTAssertEqual(rows.map(\.isEnabled), [true, false])
+
+    queue.menuDidClose(menu)
+    let enter = try XCTUnwrap(
+      NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+        windowNumber: window.windowNumber, context: nil, characters: "\r",
+        charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+    XCTAssertFalse(main.performKeyEquivalent(with: enter))
+  }
+}

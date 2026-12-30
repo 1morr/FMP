@@ -65,6 +65,11 @@ abstract interface class AudioBackend {
   /// 跳到 [position]，播放中就從那裡接著播。之後的 [state] 從那裡報位置。
   Future<void> seek(Duration position);
 
+  /// 這個 App 自己的音量，不動系統的：[gain] 是波形乘上的倍數（0 沒有聲音，
+  /// 1 照原樣），不是滑桿的位置。馬上生效，換歌、換到預載的那條、播放器壞掉
+  /// 換新的都留著；還沒載入過也能設，第一個聲音出來前就已經是它。沒設過是 1。
+  Future<void> setVolume(double gain);
+
   /// 停止並釋放原生播放器；之後不能再用。
   Future<void> dispose();
 }

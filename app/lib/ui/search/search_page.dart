@@ -18,6 +18,7 @@ import 'package:fmp/search/search.dart';
 import 'package:fmp/search/search_history.dart';
 import 'package:fmp/ui/common/empty_state.dart';
 import 'package:fmp/ui/common/fmp_button.dart';
+import 'package:fmp/ui/common/selection_action_bar.dart';
 import 'package:fmp/ui/common/table_focus.dart';
 import 'package:fmp/ui/common/track_actions.dart';
 import 'package:fmp/ui/search/search_field.dart';
@@ -89,7 +90,8 @@ class _SearchPageState extends ConsumerState<SearchPage>
   void initState() {
     super.initState();
     _dock = ref.read(dockHiddenProvider.notifier);
-    _keyboard = KeyboardFocus(_focus)..addListener(_onKeyboardFocus);
+    _keyboard = KeyboardFocus(_focus, onEnter: _onEnter)
+      ..addListener(() => setState(() {}));
     _scroll.addListener(_maybeLoadMore);
     _afterFrame(_maybeLoadMore);
   }
@@ -220,15 +222,14 @@ class _SearchPageState extends ConsumerState<SearchPage>
 
   /// 用鍵盤移進表格時，還沒選取就選第一首，外框才有地方畫
   /// （`table_focus.dart`）。
-  void _onKeyboardFocus() {
+  void _onEnter() {
     final tracks = _tracksOf(
       ref.read(searchProvider),
       ref.read(searchFilterProvider),
     );
-    if (_keyboard.value && _anchor == null && tracks.isNotEmpty) {
-      _selectOnly(tracks.first.ref);
+    if (_anchor == null && tracks.isNotEmpty) {
+      setState(() => _selectOnly(tracks.first.ref));
     }
-    setState(() {});
   }
 
   /// 畫面上的結果：全部音源交錯，或篩選的那一個（同 [build]）。
@@ -265,7 +266,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
           event,
           selection: () => _anchor,
           open: (point) =>
-              showTrackActions(context, ref, tracks[at], at: point),
+              showTrackActions(context, ref, [tracks[at]], at: point),
         ),
       );
       return KeyEventResult.handled;
@@ -421,7 +422,6 @@ class _SearchPageState extends ConsumerState<SearchPage>
       ],
     );
 
-    final playing = ref.watch(playbackProvider.select((s) => s != null));
     final count = _selected.length;
     Widget page = Stack(
       children: [
@@ -448,22 +448,17 @@ class _SearchPageState extends ConsumerState<SearchPage>
             ),
           )
         else
-          Positioned(
+          Positioned.fill(
             key: const ValueKey('selection bar slot'),
-            left: 0,
-            right: 0,
-            bottom: playing ? 94 : 24,
-            child: Center(
-              child: AppearSwitcher(
-                child: (table ? count >= 2 : _selecting && count > 0)
-                    ? SelectionActionBar(
-                        key: const ValueKey('selection bar'),
-                        count: count,
-                        onAction: (a) => _runSelection(a, tracks),
-                        onClear: _clearSelection,
-                      )
-                    : null,
-              ),
+            child: SelectionBarSlot(
+              bar: (table ? count >= 2 : _selecting && count > 0)
+                  ? SelectionActionBar(
+                      key: const ValueKey('selection bar'),
+                      count: count,
+                      onAction: (a) => _runSelection(a, tracks),
+                      onClear: _clearSelection,
+                    )
+                  : null,
             ),
           ),
       ],
@@ -676,12 +671,14 @@ class _SearchPageState extends ConsumerState<SearchPage>
       final first = from;
       final at = selected - first;
       from = i + 1;
+      final length = from - first;
       slivers.add(
         SelectedRowSliver(
           key: ValueKey(('rows', tracks[first].ref)),
-          selectedRow: at >= 0 && at < from - first ? _selectedRow : null,
-          topIn: (_) => at * SearchTableRow.height,
-          height: SearchTableRow.height,
+          selectedRow: _selectedRow,
+          rowIn: (_) => at >= 0 && at < length
+              ? (top: at * SearchTableRow.height, height: SearchTableRow.height)
+              : null,
           sliver: SliverFixedExtentList.list(
             itemExtent: SearchTableRow.height,
             children: [for (var j = first; j < from; j++) row(j)],
@@ -758,7 +755,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
             !expanded,
         onPointerDown: (event) => _pointerSelect(event, tracks, i),
         onPlay: () => _play(track, isCurrent: isCurrent),
-        onMenu: (at) => showTrackActions(context, ref, track, at: at),
+        onMenu: (at) => showTrackActions(context, ref, [track], at: at),
         partCount: parts ? track.partCount : null,
         expanded: expanded,
         loadingParts: loadingParts,
@@ -776,7 +773,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
       onTap: () =>
           _selecting ? _toggle(track) : _play(track, isCurrent: isCurrent),
       onLongPress: () => _selecting ? _toggle(track) : _startSelecting(track),
-      onMore: (at) => showTrackActions(context, ref, track, at: at),
+      onMore: (at) => showTrackActions(context, ref, [track], at: at),
       partCount: parts ? track.partCount : null,
       expanded: expanded,
       loadingParts: loadingParts,
@@ -830,7 +827,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
                 narrow: narrowTable,
                 isCurrent: part.ref == current,
                 onPlay: () => _playPart(part),
-                onMenu: (at) => showTrackActions(context, ref, part, at: at),
+                onMenu: (at) => showTrackActions(context, ref, [part], at: at),
               )
             : SearchPartTouchRow(
                 key: ValueKey(('part', part.ref)),
@@ -840,7 +837,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
                 playing: playing,
                 selecting: _selecting,
                 onTap: () => _playPart(part),
-                onMore: (at) => showTrackActions(context, ref, part, at: at),
+                onMore: (at) => showTrackActions(context, ref, [part], at: at),
               ),
     ];
   }

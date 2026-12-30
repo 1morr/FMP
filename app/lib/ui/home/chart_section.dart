@@ -15,7 +15,7 @@ import 'package:fmp/ui/common/fmp_button.dart';
 import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/source_error_card.dart';
 import 'package:fmp/ui/common/source_mark.dart';
-import 'package:fmp/ui/common/table_focus.dart';
+import 'package:fmp/ui/common/track_list.dart';
 import 'package:fmp/ui/common/track_row.dart';
 import 'package:fmp/ui/search/search_parts.dart' show searchErrorReason;
 import 'package:material_ui/material_ui.dart';
@@ -40,13 +40,6 @@ String chartErrorReason(Translations t, AppError error, String source) =>
 String chartTitleOf(BuildContext context, PluginManifest manifest) =>
     manifest.chartTitle(context.t.$meta.locale.languageTag) ?? manifest.name;
 
-/// 榜上一列現在的選取狀態。
-typedef ChartRowState = ({
-  bool selected,
-  bool focused,
-  SelectedRow? selectedRow,
-});
-
 /// 首頁上一個音源的排行榜（根目錄 `DESIGN.md` 第 11 節）：標題是榜名加音源符號，
 /// 底下分欄，每欄 [rowsPerColumn] 首、先直後橫，欄寬至少 [_columnMin]、最多三欄，
 /// 內容寬 [_fourFrom] 以上四欄。只有一欄時先列一欄，其他的就地展開。
@@ -61,13 +54,7 @@ class ChartSection extends ConsumerWidget {
     required VoidCallback this.onExpand,
     required VoidCallback this.onRetry,
     required ValueChanged<int> this.onColumns,
-    required ChartRowState Function(Track track) this.rowState,
-    required void Function(
-      Track track, {
-      required bool toggle,
-      required bool range,
-    })
-    this.onSelect,
+    required TrackListController<TrackRef> this.list,
   });
 
   /// 插件還在載入，還不知道有哪些音源：只有骨架。
@@ -77,8 +64,7 @@ class ChartSection extends ConsumerWidget {
       onExpand = null,
       onRetry = null,
       onColumns = null,
-      rowState = null,
-      onSelect = null;
+      list = null;
 
   static const rowsPerColumn = 5;
   static const _columnMin = 320.0;
@@ -95,9 +81,7 @@ class ChartSection extends ConsumerWidget {
 
   /// 排版時告訴外面分成幾欄。
   final ValueChanged<int>? onColumns;
-  final ChartRowState Function(Track track)? rowState;
-  final void Function(Track track, {required bool toggle, required bool range})?
-  onSelect;
+  final TrackListController<TrackRef>? list;
 
   static int columnsIn(double width) =>
       width >= _fourFrom ? 4 : (width / _columnMin).floor().clamp(1, 3);
@@ -190,18 +174,22 @@ class ChartSection extends ConsumerWidget {
   ) {
     Widget row(int i) {
       final track = tracks[i];
-      final (:selected, :focused, :selectedRow) = rowState!(track);
-      return TrackRow(
+      return TrackListRow(
         key: ValueKey(('chart', i, track.ref)),
-        track: track,
-        rank: i + 1,
-        height: touch ? TrackRow.touchHeight : TrackRow.chartHeight,
-        inset: rowInset,
-        selected: selected,
-        focused: focused,
-        selectedRow: selectedRow,
-        onSelect: ({required toggle, required range}) =>
-            onSelect!(track, toggle: toggle, range: range),
+        controller: list!,
+        id: track.ref,
+        builder: (context, state) => TrackRow(
+          track: track,
+          rank: i + 1,
+          height: touch ? TrackRow.touchHeight : TrackRow.chartHeight,
+          inset: rowInset,
+          selected: state.selected,
+          focused: state.focused,
+          selectedRow: state.selectedRow,
+          onMenu: touch ? null : (at) => list!.openMenu(track.ref, at),
+          onSelect: ({required toggle, required range}) =>
+              list!.click(track.ref, toggle: toggle, range: range),
+        ),
       );
     }
 

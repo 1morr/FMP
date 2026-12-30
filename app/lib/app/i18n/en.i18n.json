@@ -35,7 +35,10 @@
     "previous": "Previous",
     "play": "Play",
     "pause": "Pause",
-    "loading": "Loading"
+    "loading": "Loading",
+    "volume": "Volume",
+    "mute": "Mute",
+    "unmute": "Unmute"
   },
   "toast": {
     "retry": "Retry",
@@ -67,6 +70,7 @@
     "showQueue": "Show queue"
   },
   "queue": {
+    "menuBar": "Queue",
     "more": "More",
     "actions": {
       "playNext": "Play Next",
@@ -79,6 +83,12 @@
     "dragHandle": "Drag to reorder",
     "playFromHere": "Play from Here",
     "moveToNext": "Move to Next",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "removeCount(plural, param=count)": {
+      "one": "Remove $count track",
+      "other": "Remove $count tracks"
+    },
     "clearConfirm": {
       "title": "Clear the queue?",
       "message(plural, param=count)": {

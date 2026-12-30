@@ -13,6 +13,7 @@ import 'package:fmp/platform/traffic_lights.dart';
 import 'package:fmp/playback/media_controls.dart';
 import 'package:fmp/app/router.dart';
 import 'package:fmp/ui/now_playing/playback_shortcuts.dart';
+import 'package:fmp/ui/queue/queue_menu_bar.dart';
 import 'package:go_router/go_router.dart';
 
 /// Riverpod 3 預設會自動重試失敗的 provider（10 次、約 38 秒），連
@@ -81,7 +82,7 @@ class _FmpAppState extends ConsumerState<FmpApp> with WidgetsBindingObserver {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       builder: (context, child) => PlaybackShortcuts(
         navigatorKey: _router.routerDelegate.navigatorKey,
-        child: PhoneSizedWindow(child: child!),
+        child: QueueMenuBar(child: PhoneSizedWindow(child: child!)),
       ),
     );
   }

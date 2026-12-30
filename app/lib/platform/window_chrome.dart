@@ -58,6 +58,10 @@ abstract final class WindowChrome {
   static String get altKeyLabel => _usesCommandKey ? '⌥' : 'Alt';
   static String get enterKeyLabel => _usesCommandKey ? '⏎' : 'Enter';
 
+  /// Alt＋[key] 寫給人看的樣子，例如「⌥↑」「Alt ↑」。
+  static String altShortcutLabel(String key) =>
+      _usesCommandKey ? '⌥$key' : 'Alt $key';
+
   /// 快捷鍵修飾鍵自己的樣子（⌘ 或 Ctrl），提示「⌘ 點選多選」用。
   static String get commandKeyLabel => _usesCommandKey ? '⌘' : 'Ctrl';
 

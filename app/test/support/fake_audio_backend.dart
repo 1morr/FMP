@@ -88,6 +88,7 @@ class FakeAudioBackend implements AudioBackend {
   @override
   Future<void> load(AudioStream stream, {RenewStream? renew}) async {
     renews.add(renew);
+    gainsAtLoad.add(gain);
     loaded.add(stream);
     if (identical(stream, _current)) {
       calls.add('load current');
@@ -175,6 +176,21 @@ class FakeAudioBackend implements AudioBackend {
     calls.add('pause');
     emit(state.copyWith(playing: false));
   }
+
+  /// 目前的音量。
+  double gain = 1;
+
+  @override
+  Future<void> setVolume(double gain) async {
+    this.gain = gain;
+    volumes.add(gain);
+  }
+
+  /// 依序收到的音量。不記進 [calls]：每個播放器一建好都會收到一次。
+  final volumes = <double>[];
+
+  /// 每次 [load] 時的音量。
+  final gainsAtLoad = <double>[];
 
   @override
   Future<void> dispose() async {

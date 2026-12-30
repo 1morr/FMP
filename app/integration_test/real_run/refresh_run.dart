@@ -144,5 +144,8 @@ class _FirstLoadRefused implements AudioBackend {
   Future<void> seek(Duration position) => _backend.seek(position);
 
   @override
+  Future<void> setVolume(double gain) => _backend.setVolume(gain);
+
+  @override
   Future<void> dispose() => _backend.dispose();
 }
