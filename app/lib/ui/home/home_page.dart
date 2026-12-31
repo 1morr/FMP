@@ -254,6 +254,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                   ref.read(chartsProvider.notifier).refresh(only: only),
                 ),
                 onRetryUnreachable: _retryUnreachable,
+                notHere: source == null ? null : notHereText(context.t, charts),
               ),
             ),
           ),

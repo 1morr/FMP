@@ -791,6 +791,118 @@ void main() {
     });
   });
 
+  test('new this week is one public playlist of the ordinary YouTube, without '
+      'asking YouTube Music', () async {
+    respond = (_, _) => FakeResponse.json({'contents': <String, Object?>{}});
+    await expectLater(
+      youtube().charts('new-this-week', limit: 10),
+      throwsA(isA<ParseFailure>()),
+    );
+    expect(http.requests.single.uri.host, 'www.youtube.com');
+    expect(sent(0)['browseId'], 'VLOLPPnm121Qlcoo7kKykmswKG0IepmDUVpag');
+  });
+
+  // 不提供 YouTube Music 的地方，每一頁都只有這個。
+  Map<String, Object?> notOffered({String? icon, String text = 'Sorry'}) => {
+    'contents': {
+      'singleColumnBrowseResultsRenderer': {
+        'tabs': [
+          {
+            'tabRenderer': {
+              'content': {
+                'sectionListRenderer': {
+                  'contents': [
+                    {
+                      'itemSectionRenderer': {
+                        'contents': [
+                          {
+                            'messageRenderer': {
+                              'text': runs(text),
+                              'icon': {'iconType': ?icon},
+                            },
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        ],
+      },
+    },
+  };
+
+  for (final (name, page) in [
+    ('the icon', notOffered(icon: 'MUSIC_UNAVAILABLE')),
+    (
+      'the sentence',
+      notOffered(text: "YouTube Music isn't available in your country, but"),
+    ),
+  ]) {
+    test('a place without YouTube Music is known by $name, and nothing more '
+        'is asked', () async {
+      respond = (_, _) => FakeResponse.json(page);
+      await expectLater(
+        youtube().charts('videos', limit: 10),
+        throwsA(
+          isA<Unavailable>().having(
+            (e) => e.reason,
+            'reason',
+            UnavailableReason.region,
+          ),
+        ),
+      );
+      expect(http.requests, hasLength(1));
+    });
+  }
+
+  test('an empty item on the charts page is a parse failure, not a crash of '
+      'the plugin', () async {
+    respond = (_, _) => FakeResponse.json({
+      'contents': {
+        'singleColumnBrowseResultsRenderer': {
+          'tabs': [
+            {
+              'tabRenderer': {
+                'content': {
+                  'sectionListRenderer': {
+                    'contents': [
+                      {
+                        'itemSectionRenderer': {
+                          'contents': [null],
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+    });
+    await expectLater(
+      youtube().charts('videos', limit: 10),
+      throwsA(isA<ParseFailure>()),
+    );
+    await log.close(); // 寫完再讀。
+    expect(
+      File('${logDir.path}/${Log.fileName}').readAsStringSync(),
+      contains('the charts page links to no playlist'),
+    );
+  });
+
+  test('another message on the charts page is still a parse failure', () async {
+    respond = (_, _) =>
+        FakeResponse.json(notOffered(text: 'Something went wrong'));
+    await expectLater(
+      youtube().charts('videos', limit: 10),
+      throwsA(isA<ParseFailure>()),
+    );
+  });
+
   test('a charts page without a playlist is a parse failure', () async {
     respond = (_, _) => FakeResponse.json({'contents': <String, Object?>{}});
     await expectLater(
@@ -1161,6 +1273,121 @@ void main() {
       final playlists = await youtube().recommendedPlaylists();
       expect(playlists.map((p) => p.title), ['Bad cover', 'Good']);
       expect(playlists.first.coverUrl, isNull);
+    });
+
+    group('in a place without YouTube Music', () {
+      Object lockup(Object? id, Object? title, {Object? sources}) => {
+        'richItemRenderer': {
+          'content': {
+            'lockupViewModel': {
+              'contentId': id,
+              'metadata': {
+                'lockupMetadataViewModel': {
+                  'title': {'content': title},
+                },
+              },
+              'contentImage': {
+                'collectionThumbnailViewModel': {
+                  'primaryThumbnail': {
+                    'thumbnailViewModel': {
+                      'image': {
+                        'sources':
+                            sources ??
+                            [
+                              for (final size in [180, 640, 1200])
+                                {'url': 'https://i9.ytimg.com/$size?rs=x'},
+                            ],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      };
+      void channel(List<List<Object?>> rows) => respond = (_, body) =>
+          FakeResponse.json(
+            body['browseId'] == 'FEmusic_home'
+                ? notOffered(icon: 'MUSIC_UNAVAILABLE')
+                : {
+                    'contents': {
+                      'twoColumnBrowseResultsRenderer': {
+                        'tabs': [
+                          {
+                            'tabRenderer': {
+                              'content': {
+                                'richGridRenderer': {
+                                  'contents': [
+                                    null,
+                                    for (final row in rows)
+                                      {
+                                        'richSectionRenderer': {
+                                          'content': {
+                                            'richShelfRenderer': {
+                                              'contents': row,
+                                            },
+                                          },
+                                        },
+                                      },
+                                  ],
+                                },
+                              },
+                            },
+                          },
+                        ],
+                      },
+                    },
+                  },
+          );
+
+      test('it takes the official playlists of the music channel, each once, '
+          'up to the limit', () async {
+        channel([
+          [
+            lockup('RDCLAKone', 'One'),
+            null,
+            lockup('song0000001', 'A video'),
+            lockup('PLother', 'Not official'),
+            lockup('RDCLAKblank', ' '),
+          ],
+          [lockup('RDCLAKone', 'One'), lockup('RDCLAKtwo', 'Two')],
+          [lockup('RDCLAKthree', 'Three')],
+        ]);
+        final playlists = await youtube().recommendedPlaylists(limit: 2);
+        expect(playlists.map((p) => p.ref.playlistId), [
+          'RDCLAKone',
+          'RDCLAKtwo',
+        ]);
+        expect(playlists.first.author, 'YouTube Music');
+        expect(playlists.first.coverUrl, 'https://i9.ytimg.com/180?rs=x');
+        expect(playlists.first.coverLargeUrl, 'https://i9.ytimg.com/640?rs=x');
+        expect(sent(1)['browseId'], 'UC-9-kyTW8ZkZNDHQJ6FgpwQ');
+        expect(http.requests, hasLength(2));
+        expect(http.requests.last.uri.host, 'www.youtube.com');
+      });
+
+      test('one with broken covers is left out, the others stay', () async {
+        channel([
+          [
+            lockup('RDCLAKone', 'One'),
+            lockup('RDCLAKbroken', 'Broken', sources: 'x'),
+            lockup('RDCLAKtwo', 'Two'),
+          ],
+        ]);
+        final playlists = await youtube().recommendedPlaylists();
+        expect(playlists.map((p) => p.title), ['One', 'Two']);
+      });
+
+      test('a channel without them is a parse failure', () async {
+        channel([
+          [lockup('song0000001', 'A video')],
+        ]);
+        await expectLater(
+          youtube().recommendedPlaylists(),
+          throwsA(isA<ParseFailure>()),
+        );
+      });
     });
 
     test('no playlists at all is a parse failure', () async {

@@ -558,6 +558,29 @@ void main() {
       expect(card(), everyElement(startsWith('p')));
     });
 
+    test('a chart not offered here: neither waited for nor picked from, the '
+        'playlists are enough', () async {
+      final manifest = host.plugins
+          .firstWhere((p) => p.manifest.id == 'tube')
+          .manifest;
+      charts.show(
+        ChartsState(
+          charts: [
+            chartOf(manifest, const [], at: now, notHere: true, loading: true),
+          ],
+        ),
+      );
+      // 官方頻道列的沒有首數（`RemotePlaylist.trackCount`）。
+      recommendations.offer(3);
+      pages.tracks = songs('p', 40);
+      await showHome('tube');
+      expect(card('tube'), hasLength(3));
+      expect(card('tube'), everyElement(startsWith('p')));
+      mix().playOrPause('tube');
+      expect(playing(), startsWith('p'));
+      expect(q().entries, hasLength(mixBatch));
+    });
+
     for (final (what, set) in [
       ('one that cannot be read', (_Pages p) => p.error = const NetworkError()),
       (

@@ -322,14 +322,27 @@ interface WatchSection {
   videoSecondaryInfoRenderer?: { attributedDescription?: { content?: unknown } };
 }
 
+/** YouTube 官方 Music 頻道整理的本週熱門影片，公開播放清單（事實 F48）。 */
+const NEW_THIS_WEEK = 'OLPPnm121Qlcoo7kKykmswKG0IepmDUVpag';
+
+export async function charts({ chartId, limit }: ChartsRequest): Promise<ChartsResponse> {
+  const list = (await innerTube(WEB, 'browse', {
+    browseId: chartId === 'new-this-week' ? `VL${NEW_THIS_WEEK}` : await videoChart(),
+  })) as PlaylistPage;
+  return { tracks: tracksOf(playlistVideos(list).videos, lockupTrack).slice(0, limit) };
+}
+
 /**
  * YouTube Music 的榜頁連到公開的播放清單，依網路位置決定是哪個地區的；打開第一張
  * 有 100 首。
  */
-export async function charts({ limit }: ChartsRequest): Promise<ChartsResponse> {
+async function videoChart(): Promise<string> {
   const page = (await innerTube(WEB_REMIX, 'browse', {
     browseId: 'FEmusic_charts',
   })) as ChartsPage;
+  if (notOffered(page)) {
+    throw new PluginError('unavailable_region', 'YouTube Music is not offered here');
+  }
   const browseId = (sectionsOf(page.contents?.singleColumnBrowseResultsRenderer) ?? [])
     .flatMap((s) => s?.musicCarouselShelfRenderer?.contents ?? [])
     .map((c) => c?.musicTwoRowItemRenderer?.navigationEndpoint?.browseEndpoint?.browseId)
@@ -337,17 +350,36 @@ export async function charts({ limit }: ChartsRequest): Promise<ChartsResponse> 
   if (browseId === undefined) {
     throw new PluginError('parse_failure', 'the charts page links to no playlist');
   }
-  const list = (await innerTube(WEB, 'browse', { browseId })) as PlaylistPage;
-  return { tracks: tracksOf(playlistVideos(list).videos, lockupTrack).slice(0, limit) };
+  return browseId as string;
 }
 
-/** YouTube Music 首頁的公開播放清單；有哪些依網路位置與每次請求變（事實 F42）。 */
+/**
+ * YouTube Music 不提供服務的地方，每一頁都只有一句「YouTube Music isn't available in
+ * your country」（事實 F48）。
+ */
+function notOffered(page: ChartsPage): boolean {
+  return (sectionsOf(page.contents?.singleColumnBrowseResultsRenderer) ?? [])
+    .flatMap((s) => s?.itemSectionRenderer?.contents ?? [])
+    .some(
+      (item) =>
+        item?.messageRenderer?.icon?.iconType === 'MUSIC_UNAVAILABLE' ||
+        /\bavailable in your (country|region)\b/i.test(
+          textOf(item?.messageRenderer?.text) ?? '',
+        ),
+    );
+}
+
+/**
+ * YouTube Music 首頁的公開播放清單；有哪些依網路位置與每次請求變（事實 F42）。它不
+ * 提供服務的地方，用官方 Music 頻道列的那些。
+ */
 export async function recommendedPlaylists({
   limit,
 }: RecommendedPlaylistsRequest): Promise<RecommendedPlaylistsResponse> {
   const page = (await innerTube(WEB_REMIX, 'browse', {
     browseId: 'FEmusic_home',
   })) as ChartsPage;
+  if (notOffered(page)) return { playlists: (await channelPlaylists()).slice(0, limit) };
   const sections = sectionsOf(page.contents?.singleColumnBrowseResultsRenderer);
   if (!Array.isArray(sections)) {
     throw new PluginError('parse_failure', 'the home page has no sections');
@@ -366,6 +398,58 @@ export async function recommendedPlaylists({
 
 /** YouTube 官方編的歌單。其他 `RD` 開頭的是電台，不收。 */
 const OFFICIAL = 'RDCLAK';
+
+/** YouTube 官方的 Music 頻道，一般的 YouTube 頁面（事實 F48）。 */
+const MUSIC_CHANNEL = 'UC-9-kyTW8ZkZNDHQJ6FgpwQ';
+
+/** 頻道頁上的官方歌單，照頁面的順序；有的在兩排都出現，只留第一次。 */
+async function channelPlaylists(): Promise<PluginPlaylist[]> {
+  const page = (await innerTube(WEB, 'browse', { browseId: MUSIC_CHANNEL })) as ChannelPage;
+  const playlists = new Map<string, PluginPlaylist>();
+  const rows =
+    page.contents?.twoColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content
+      ?.richGridRenderer?.contents ?? [];
+  for (const item of rows.flatMap(
+    (row) => row?.richSectionRenderer?.content?.richShelfRenderer?.contents ?? [],
+  )) {
+    const lockup = item?.richItemRenderer?.content?.lockupViewModel;
+    const id = lockup?.contentId;
+    const title = lockup?.metadata?.lockupMetadataViewModel?.title?.content;
+    if (
+      typeof id !== 'string' ||
+      !id.startsWith(OFFICIAL) ||
+      !PLAYLIST_ID.test(id) ||
+      typeof title !== 'string' ||
+      title.trim() === '' ||
+      playlists.has(id)
+    ) {
+      continue;
+    }
+    // 由小到大 180、640、1200；大封面用 640 的就夠。網址少了參數就打不開。
+    const sources =
+      lockup?.contentImage?.collectionThumbnailViewModel?.primaryThumbnail?.thumbnailViewModel
+        ?.image?.sources ?? [];
+    // 這一張壞了只少它，不拖累其他的。
+    if (!Array.isArray(sources)) continue;
+    const covers = sources
+      .map((s) => s?.url)
+      .filter((url) => typeof url === 'string')
+      .filter((url) => /^https?:\/\/[^/]/.test(url));
+    // 標示的首數不給：和打開後的不一樣（事實 F48）。
+    playlists.set(id, {
+      id,
+      title: title.trim(),
+      author: 'YouTube Music',
+      coverUrl: covers[0],
+      coverLargeUrl: covers[1] ?? covers[0],
+      url: playlistUrl(id),
+    });
+  }
+  if (playlists.size === 0) {
+    throw new PluginError('parse_failure', 'no official playlists on the music channel');
+  }
+  return [...playlists.values()];
+}
 
 /** 專輯、電台與讀不懂的是 undefined：一張壞的不拖累其他的。 */
 function homePlaylist(item: TwoRowItem | undefined): PluginPlaylist | undefined {
@@ -593,6 +677,26 @@ interface ChartsPage {
   contents?: { singleColumnBrowseResultsRenderer?: Tabs };
 }
 
+interface ChannelPage {
+  contents?: {
+    twoColumnBrowseResultsRenderer?: {
+      tabs?: {
+        tabRenderer?: { content?: { richGridRenderer?: { contents?: ChannelRow[] } } };
+      }[];
+    };
+  };
+}
+
+interface ChannelRow {
+  richSectionRenderer?: {
+    content?: {
+      richShelfRenderer?: {
+        contents?: { richItemRenderer?: { content?: { lockupViewModel?: Lockup } } }[];
+      };
+    };
+  };
+}
+
 interface Tabs {
   tabs?: {
     tabRenderer?: { content?: { sectionListRenderer?: { contents?: BrowseSection[] } } };
@@ -607,6 +711,7 @@ interface BrowseSection extends PlaylistItem {
 }
 
 interface PlaylistItem {
+  messageRenderer?: { text?: Text; icon?: { iconType?: unknown } };
   lockupViewModel?: Lockup;
   continuationItemViewModel?: {
     continuationCommand?: {
@@ -632,6 +737,10 @@ interface Lockup {
   contentId?: unknown;
   contentType?: unknown;
   contentImage?: {
+    /** 歌單的；影片的直接是 thumbnailViewModel。 */
+    collectionThumbnailViewModel?: {
+      primaryThumbnail?: { thumbnailViewModel?: { image?: { sources?: { url?: unknown }[] } } };
+    };
     thumbnailViewModel?: {
       overlays?: {
         thumbnailBottomOverlayViewModel?: {

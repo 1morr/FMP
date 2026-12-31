@@ -344,7 +344,11 @@ class MixController extends Notifier<MixState> {
     if (shown.isEmpty) {
       // 榜還在讀就等它；讀完了還是沒有，才靠一張推薦歌單。
       final charts = ref.read(chartsProvider);
-      if (charts.starting || charts.charts.any((c) => c.loading)) return;
+      // 這個地區不提供的再問也多半沒有，不等。
+      if (charts.starting ||
+          charts.charts.any((c) => c.loading && !c.notHere)) {
+        return;
+      }
       if (_reading) return;
       if (_nextPlaylist(source) != null) {
         unawaited(_readPlaylist(source));

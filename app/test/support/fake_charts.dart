@@ -35,9 +35,11 @@ SourceChart chartOf(
   List<Track> tracks, {
   required DateTime at,
   bool loading = false,
+  bool notHere = false,
 }) => SourceChart(
   manifest: manifest,
   declaration: const ChartDeclaration(id: 'top', titles: {'en': 'Top'}),
-  chart: loading ? null : Chart(tracks: tracks, fetchedAt: at),
+  chart: loading || notHere ? null : Chart(tracks: tracks, fetchedAt: at),
   loading: loading,
+  notHere: notHere,
 );
