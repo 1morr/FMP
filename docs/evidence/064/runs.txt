@@ -26,3 +26,34 @@
 [measure] backup while playing (100.8 MB): 343 ms, longest main isolate gap 8 ms, played 2200 ms, made 3.9 MB
 00:18 +1: All tests passed!
 
+
+以下是照審查意見改完後，在 7c5f68ef 上重跑的（指名自己開的模擬器；同時有別的模擬器在跑，所以比較慢）。
+
+# ios 模擬器，integration_test/real_run/backup_run.dart（假音源），commit 7c5f68ef
+[measure] start check, typical (6.3 MB): [19, 8, 6, 5, 4] ms
+[measure] start check, full cache (100.6 MB): [79, 76, 62, 59, 55] ms
+2026-12-31T04:56:00.089104Z ERROR The database file is corrupt
+2026-12-31T04:56:00.102061Z WARNING Moved the unusable database to fmp.sqlite.unreadable-20261231T045600Z (100642816 bytes)
+2026-12-31T04:56:00.117075Z WARNING Restored the database from fmp-000001-20261230T045558Z.sqlite (3919872 bytes)
+2026-12-31T04:56:00.795946Z INFO Backed up the database to fmp-000002-20261231T045600Z.sqlite (3919872 bytes)
+[measure] read 1,000 songs: 4 ms
+[measure] move one song: 4 ms
+2026-12-31T04:56:09.897717Z INFO Backed up the database to fmp-000003-20261231T045609Z.sqlite (3919872 bytes)
+[measure] without a backup: longest main isolate gap 6 ms, played 1997 ms
+[measure] backup while playing (100.8 MB): 341 ms, longest main isolate gap 7 ms, played 2400 ms, made 3.9 MB
+00:14 +1: All tests passed!
+
+# android 模擬器，integration_test/real_run/backup_run.dart（假音源），commit 7c5f68ef
+[measure] start check, typical (6.3 MB): [14, 15, 14, 22, 15] ms
+[measure] start check, full cache (100.6 MB): [146, 135, 129, 161, 144] ms
+2026-12-31T04:57:21.254043Z ERROR The database file is corrupt
+2026-12-31T04:57:21.344589Z WARNING Moved the unusable database to fmp.sqlite.unreadable-20261231T045721Z (100642816 bytes)
+2026-12-31T04:57:21.395187Z WARNING Restored the database from fmp-000001-20261230T045718Z.sqlite (3919872 bytes)
+2026-12-31T04:57:24.291161Z INFO Backed up the database to fmp-000002-20261231T045723Z.sqlite (3919872 bytes)
+[measure] read 1,000 songs: 16 ms
+[measure] move one song: 36 ms
+2026-12-31T04:57:41.879960Z INFO Backed up the database to fmp-000003-20261231T045741Z.sqlite (3919872 bytes)
+[measure] without a backup: longest main isolate gap 29 ms, played 1994 ms
+[measure] backup while playing (100.7 MB): 645 ms, longest main isolate gap 13 ms, played 2599 ms, made 3.9 MB
+00:27 +1: All tests passed!
+
