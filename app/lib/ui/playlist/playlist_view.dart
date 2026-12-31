@@ -85,7 +85,7 @@ class PlaylistView extends ConsumerStatefulWidget {
   /// 標題下面的一句說明；整張榜用。
   final String? description;
 
-  /// 「98 首，3 首聽不到」；還不知道是 null。
+  /// 「98 首，3 首無法播放」；還不知道是 null。
   final String? count;
 
   /// 讀到的歌，照歌單的順序。

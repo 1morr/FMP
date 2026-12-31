@@ -233,7 +233,7 @@
     "error": {
       "title": "$source 的榜載入不了",
       "failed": "這個音源暫時給不了排行榜。",
-      "nothingPlayable": "這張榜現在沒有聽得到的歌。"
+      "nothingPlayable": "這張榜現在沒有能播放的歌。"
     }
   },
   "settings": {
@@ -288,21 +288,21 @@
     "countJoin": "，",
     "membership": "$n 首要會員",
     "purchase": "$n 首要購買",
-    "missing": "$n 首聽不到",
-    "cannotPlay": "$n 首現在聽不到",
+    "missing": "$n 首無法播放",
+    "cannotPlay": "$n 首現在無法播放",
     "allLocked": "全部要會員或購買才聽得到",
-    "mostlyMembership": "現在都聽不到，多半要會員",
-    "allUnavailable": "音源現在都不給聽",
+    "mostlyMembership": "現在都無法播放，多半要會員",
+    "allUnavailable": "現在都無法播放，可能要登入或沒有版權",
     "empty": "這張歌單沒有歌。",
     "nothingPlayable": "這張歌單的歌都要會員或購買才聽得到。",
-    "nothingOffered": "這張歌單的歌，音源現在都不給聽。",
+    "nothingOffered": "${source}沒有提供這張歌單的播放，可能要登入或沒有版權。",
     "access": {
       "membership": "需會員",
       "purchase": "需付費",
       "membershipLabel": "要會員才聽得到",
       "purchaseLabel": "要購買才聽得到",
-      "unavailable": "聽不到",
-      "unavailableLabel": "音源現在不給聽"
+      "unavailable": "無法播放",
+      "unavailableReason": "${source}沒有提供播放，可能要登入或沒有版權"
     }
   }
 }

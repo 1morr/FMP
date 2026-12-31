@@ -233,7 +233,7 @@
     "error": {
       "title": "$source 的榜加载不了",
       "failed": "这个音源暂时给不了排行榜。",
-      "nothingPlayable": "这张榜现在没有能听的歌。"
+      "nothingPlayable": "这张榜现在没有能播放的歌。"
     }
   },
   "settings": {
@@ -288,21 +288,21 @@
     "countJoin": "，",
     "membership": "$n 首要会员",
     "purchase": "$n 首要购买",
-    "missing": "$n 首听不到",
-    "cannotPlay": "$n 首现在听不到",
+    "missing": "$n 首无法播放",
+    "cannotPlay": "$n 首现在无法播放",
     "allLocked": "全部要会员或购买才听得到",
-    "mostlyMembership": "现在都听不到，多半要会员",
-    "allUnavailable": "音源现在都不给听",
+    "mostlyMembership": "现在都无法播放，多半要会员",
+    "allUnavailable": "现在都无法播放，可能要登录或没有版权",
     "empty": "这张歌单没有歌。",
     "nothingPlayable": "这张歌单的歌都要会员或购买才听得到。",
-    "nothingOffered": "这张歌单的歌，音源现在都不给听。",
+    "nothingOffered": "${source}没有提供这张歌单的播放，可能要登录或没有版权。",
     "access": {
       "membership": "需会员",
       "purchase": "需付费",
       "membershipLabel": "要会员才听得到",
       "purchaseLabel": "要购买才听得到",
-      "unavailable": "听不到",
-      "unavailableLabel": "音源现在不给听"
+      "unavailable": "无法播放",
+      "unavailableReason": "${source}没有提供播放，可能要登录或没有版权"
     }
   }
 }

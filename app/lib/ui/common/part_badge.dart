@@ -18,16 +18,20 @@ class PartBadge extends StatelessWidget {
 }
 
 /// 存取等級（根目錄 `DESIGN.md` 第 2 節）：需會員是金底，需付費是外框。音源不給聽的
-/// 只有字，沒有底。
+/// 只有字，沒有底，滑鼠停上去寫原因。
 class AccessBadge extends StatelessWidget {
-  const AccessBadge(this.access, {super.key});
+  const AccessBadge(this.access, {super.key, required this.source});
 
   final TrackAccess access;
+
+  /// 音源的名稱，寫在原因裡。
+  final String source;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.fmpColors;
     final t = context.t.playlist.access;
+    final reason = t.unavailableReason(source: source);
     return switch (access) {
       TrackAccess.membership => _Badge(
         text: t.membership,
@@ -41,10 +45,16 @@ class AccessBadge extends StatelessWidget {
         ink: colors.paid,
         border: colors.paid,
       ),
-      TrackAccess.unavailable => _Badge(
-        text: t.unavailable,
-        label: t.unavailableLabel,
-        ink: colors.label2,
+      TrackAccess.unavailable => Tooltip(
+        message: reason,
+        // 螢幕閱讀器讀的是下面的 label；觸控的長按留給整列的選單。
+        excludeFromSemantics: true,
+        triggerMode: TooltipTriggerMode.manual,
+        child: _Badge(
+          text: t.unavailable,
+          label: '${t.unavailable}${context.t.playlist.countJoin}$reason',
+          ink: colors.label2,
+        ),
       ),
     };
   }
