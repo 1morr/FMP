@@ -10,7 +10,7 @@ import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/ui/common/filter_chip_button.dart';
 import 'package:fmp/ui/common/track_row.dart';
 import 'package:fmp/ui/home/chart_shelf.dart';
-import 'package:fmp/ui/home/mix_card.dart';
+import 'package:fmp/ui/home/home_page.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -111,15 +111,29 @@ void main() {
     );
 
     // 按別的歌：播它；再按大卡就接著隨心聽，佇列沒有重排。
+    final page = tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(HomePage),
+                matching: find.byWidgetPredicate(
+                  (w) => w is Scrollable && w.axis == Axis.vertical,
+                ),
+              )
+              .first,
+        )
+        .position;
+    page.jumpTo(300);
+    await run.wait(const Duration(milliseconds: 500));
     final row = find
         .descendant(of: find.byType(ChartCard), matching: find.byType(TrackRow))
         .first;
-    await tester.ensureVisible(row);
+    await Scrollable.ensureVisible(tester.element(row), alignment: .5);
     await run.wait(const Duration(milliseconds: 500));
     await tester.tap(row);
     await run.waitForStatus(PlaybackStatus.playing);
     expect(container.read(playingSourceProvider), isNull);
-    await tester.ensureVisible(find.byType(MixCardView));
+    page.jumpTo(0);
     await run.wait(const Duration(milliseconds: 500));
     await run.step('another-song');
     await tester.tap(play);

@@ -523,8 +523,13 @@ void main() {
     test('it goes on from the same song and still adds more', () async {
       await showHome();
       mix().playOrPause(null);
+      for (var i = 0; i < 4; i++) {
+        unawaited(queue().next());
+        await settle();
+      }
       await sounds();
       final shown = card();
+      final entries = q().entries;
       await reopen();
       expect(card(), shown);
       expect(playing(), shown.first);
@@ -532,6 +537,7 @@ void main() {
       mix().playOrPause(null);
       await sounds();
       expect(source(), const Mix(null));
+      expect(q().entries, entries);
       for (var i = 0; i < 25; i++) {
         unawaited(queue().next());
         await settle();

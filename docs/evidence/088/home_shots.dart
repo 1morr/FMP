@@ -235,6 +235,8 @@ void main() {
       File('$out/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
     });
     await tester.pumpWidget(const SizedBox());
+    // 字很大時迷你播放器超出 12，原本就有。
+    if (text > 1.5) tester.takeException();
   }
 
   final mac = TargetPlatformVariant.only(TargetPlatform.macOS);

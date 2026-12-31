@@ -194,6 +194,20 @@ void main() {
     }
   });
 
+  test('fewer songs are lined up when there are few, not counting skipped '
+      'ones', () {
+    int lined(int size, {int skipped = 0}) =>
+        pool(charts: songs('c', size))
+            .lowWater({for (var i = 0; i < skipped; i++) song('c$i').ref});
+    expect(
+      [
+        for (final n in [1, 2, 3, 6, 7, 50]) lined(n),
+      ],
+      [1, 1, 2, 5, 6, 6],
+    );
+    expect(lined(4, skipped: 2), 1);
+  });
+
   test('the only song there is plays again', () {
     final only = song('only');
     final p = pool(charts: [only]);

@@ -119,7 +119,8 @@ class _MixCardViewState extends ConsumerState<MixCardView> {
           left: FmpSpace.s4,
           top: FmpSpace.s4,
           bottom: FmpSpace.s4,
-          right: phone ? 170 : 232,
+          // 左邊那張轉過之後的左緣，再隔 12。
+          right: (phone ? 172 : 231) + FmpSpace.s3,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
