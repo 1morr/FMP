@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 以上，同 backup_rules.xml。直接傳到另一台裝置沒有那個上限，照樣帶。 -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="backups/" />
+    </cloud-backup>
+</data-extraction-rules>

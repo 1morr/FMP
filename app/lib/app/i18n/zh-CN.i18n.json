@@ -44,6 +44,8 @@
     "retry": "重试",
     "databaseUnavailable": "无法打开数据库，这次的队列与进度不会保存",
     "queueUnreadable": "上次的队列读不回来，已另存一份",
+    "databaseRestored": "数据库坏了，已用 ${date} 的备份还原",
+    "databaseReset": "数据库坏了，也没有能用的备份，已从空的开始。坏掉的文件还留着",
     "waitingForNetwork": "没有网络，恢复后会接着播。",
     "playback": {
       "network": "连不上「${title}」的音源，无法播放。",

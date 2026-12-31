@@ -8,6 +8,7 @@ import 'package:fmp/data/chart_tables.dart';
 import 'package:fmp/data/database.steps.dart';
 import 'package:fmp/data/list_play_tables.dart';
 import 'package:fmp/data/play_history_tables.dart';
+import 'package:fmp/data/playlist_tables.dart';
 import 'package:fmp/data/queue_tables.dart';
 import 'package:fmp/data/remote_playlist_tables.dart';
 import 'package:fmp/data/search_history_tables.dart';
@@ -54,6 +55,8 @@ String describeDatabaseError(Object error) {
     CachedPlaylists,
     CachedPlaylistTracks,
     ListPlays,
+    Playlists,
+    PlaylistTracks,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -67,14 +70,19 @@ class AppDatabase extends _$AppDatabase {
   Future<void> copyTo(File file) =>
       customStatement('VACUUM INTO ?', [file.path]);
 
+  /// 這個 App 認得的 schema 版本；開檔之前就要知道（`database_backup.dart`）。
+  static const version = 10;
+
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => version;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     // 整段升級連同版本號是一個交易：drift 自己不包，做到一半失敗的話，留下的
     // 欄位會讓之後每次升級都撞到「欄位已存在」。
     onUpgrade: (m, from, to) => transaction(() => _upgrade(m, from, to)),
+    // 外鍵預設是關的，而且每條連線要各自打開。
+    beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
 
   static final OnUpgrade _upgrade = stepByStep(
@@ -132,6 +140,11 @@ class AppDatabase extends _$AppDatabase {
         ),
       );
       await m.createTable(schema.listPlays);
+    },
+    from9To10: (m, schema) async {
+      await m.createTable(schema.playlists);
+      await m.createTable(schema.playlistTracks);
+      await m.createIndex(schema.playlistTracksOrder);
     },
   );
 

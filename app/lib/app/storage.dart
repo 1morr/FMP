@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:fmp/app/storage_notice.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/database.dart';
+import 'package:fmp/data/database_backup.dart';
 import 'package:fmp/data/play_history_store.dart';
 import 'package:fmp/data/queue_store.dart';
 import 'package:fmp/data/settings_store.dart';
@@ -26,70 +27,134 @@ const Storage _unavailable = (
   saved: null,
   settings: {},
   recent: [],
-  notice: StorageNotice.databaseUnavailable,
+  notice: DatabaseUnavailable(),
 );
 
 /// 開 [file] 上的資料庫、讀回上次的佇列與設定。設定讀不回來時用預設值、
 /// 播放紀錄讀不回來時當成沒有，都不另存。讀不回來的資料不靜靜蓋掉，先另存
 /// 成 [unreadableBackupFile]（[now] 決定檔名），照 Firefox 把壞掉的
-/// `places.sqlite` 另存的慣例：
+/// `places.sqlite` 另存的慣例，只留最近兩份：
 ///
-/// - 資料庫檔本身壞了（[isCorruptDatabase]）：把它連同 `-wal`、`-shm`、
-///   `-journal` 改名成另存的檔，開一個新的空資料庫，提示
-///   [StorageNotice.queueUnreadable]。
+/// - 開之前先檢查整個檔（[checkDatabaseFile]）。壞了，或不見了而有備份：把它連同
+///   `-wal`、`-shm`、`-journal` 改名成另存的檔，用最近一份能用的備份還原
+///   （決定 0167），提示 [DatabaseRestored]；一份都不能用時開一個新的空資料庫，
+///   提示 [DatabaseReset]。
+/// - 要升級：先備份一份。做不成就不升級，和開不了一樣。
 /// - 檔案沒壞、存的佇列對不起來：整個資料庫複製成另存的檔（`VACUUM INTO`），
-///   清掉存的佇列，從空佇列開始，提示 [StorageNotice.queueUnreadable]。
-/// - 其他原因開不了（權限、磁碟滿），或另存也失敗：這次不保存（`database`
-///   是 null），原本的檔不動，提示 [StorageNotice.databaseUnavailable]。
+///   清掉存的佇列，從空佇列開始，提示 [QueueUnreadable]。
+/// - 其他原因開不了（權限、磁碟滿、較新的版本），或另存、還原也失敗：這次不保存
+///   （`database` 是 null），原本的檔不動，提示 [DatabaseUnavailable]。
 ///
-/// log 只寫原因（例外與堆疊），不寫曲目等內容。
+/// log 只寫原因（例外與堆疊）、檔名與大小，不寫曲目等內容。
 Future<Storage> openStorage(
   File file,
   Log log, {
   DateTime Function() now = DateTime.now,
 }) async {
+  final backups = DatabaseBackups(databaseBackupDirectory(file));
   try {
-    return await _openAndRestore(file, log, now);
-  } catch (error, stackTrace) {
-    if (!isCorruptDatabase(error)) {
+    final check = await checkDatabaseFile(file);
+    switch (check.state) {
+      case DatabaseFileState.damaged:
+        log.error('The database file is corrupt');
+        return await _recover(file, backups, log, now);
+      case DatabaseFileState.absent when backups.list().isNotEmpty:
+        log.error('The database file is missing or empty, but has backups');
+        return await _recover(file, backups, log, now);
+      case DatabaseFileState.absent:
+        break;
+      case DatabaseFileState.healthy
+          when check.version > 0 && check.version < AppDatabase.version:
+        final made = await backups.take(
+          (to) => copyClosedDatabase(file, to),
+          now(),
+        );
+        log.info(
+          'Backed up the database before upgrading from version '
+          '${check.version}: ${_describe(made.file)}',
+        );
+      case DatabaseFileState.healthy:
+        break;
+    }
+    try {
+      return await _openAndRestore(file, log, now);
+    } catch (error, stackTrace) {
+      if (!isCorruptDatabase(error)) rethrow;
       log.error(
-        'Opening the database failed; nothing will be saved this time',
+        'The database file is corrupt',
         error: error,
         stackTrace: stackTrace,
       );
-      return _unavailable;
     }
-    log.error(
-      'The database file is corrupt',
-      error: error,
-      stackTrace: stackTrace,
-    );
-  }
-  final backup = unreadableBackupFile(file, now());
-  try {
-    for (final suffix in const ['', '-wal', '-shm', '-journal']) {
-      final part = File('${file.path}$suffix');
-      if (part.existsSync()) await part.rename('${backup.path}$suffix');
-    }
-    final database = await _open(file, log);
-    log.warning(
-      'Moved the corrupt database to ${_name(backup)}; started a new one',
-    );
-    return (
-      database: database,
-      saved: null,
-      settings: const <String, String>{},
-      recent: const <Track>[],
-      notice: StorageNotice.queueUnreadable,
-    );
+    return await _recover(file, backups, log, now);
   } catch (error, stackTrace) {
     log.error(
-      'Moving the corrupt database aside failed; nothing will be saved this '
-      'time',
+      'Opening the database failed; nothing will be saved this time',
       error: error,
       stackTrace: stackTrace,
     );
     return _unavailable;
+  }
+}
+
+/// 資料庫壞了或不見了：把它移開，換成最近一份能用的備份，沒有就開新的。
+///
+/// 先把備份複製好、檢查過才動原本的檔。兩次改名之間斷電的話檔案不見，下次啟動會再
+/// 還原一次。
+Future<Storage> _recover(
+  File file,
+  DatabaseBackups backups,
+  Log log,
+  DateTime Function() now,
+) async {
+  final restoring = File('${file.path}.restoring');
+  final backup = await backups.restoreTo(
+    restoring,
+    onUnusable: (backup) => log.error(
+      'Skipped a backup that cannot be used: ${_describe(backup.file)}',
+    ),
+  );
+  final aside = unreadableBackupFile(file, now());
+  // 附屬的檔先移：留在原地的 `-journal` 會被套到還原的檔上。
+  for (final suffix in const ['-wal', '-shm', '-journal', '']) {
+    final part = File('${file.path}$suffix');
+    if (!part.existsSync()) continue;
+    final moved = await part.rename('${aside.path}$suffix');
+    log.warning('Moved the unusable database to ${_describe(moved)}');
+  }
+  if (backup != null) await restoring.rename(file.path);
+  await _prune(file, aside, log);
+  final storage = await _openAndRestore(file, log, now);
+  if (backup == null) {
+    log.warning('No usable backup; started a new database');
+  } else {
+    log.warning('Restored the database from ${_describe(backup.file)}');
+  }
+  return (
+    database: storage.database,
+    saved: storage.saved,
+    settings: storage.settings,
+    recent: storage.recent,
+    // 還原成功但連佇列都不能保存時，那件事比較要緊。
+    notice: storage.database == null
+        ? storage.notice
+        : backup == null
+        ? const DatabaseReset()
+        : DatabaseRestored(backup.takenAt),
+  );
+}
+
+/// 舊的壞檔刪不掉不影響開檔。
+Future<void> _prune(File file, File latest, Log log) async {
+  try {
+    for (final old in await pruneUnreadableBackups(file, latest: latest)) {
+      log.info('Deleted an old unreadable copy: ${_name(old)}');
+    }
+  } on FileSystemException catch (error) {
+    log.warning(
+      'Deleting old unreadable copies failed '
+      '(${error.osError?.errorCode})',
+    );
   }
 }
 
@@ -170,15 +235,16 @@ Future<Storage> _restore(
     return _unavailable;
   }
   log.warning(
-    'Kept the unreadable queue in ${_name(backup)}; starting with an empty '
+    'Kept the unreadable queue in ${_describe(backup)}; starting with an empty '
     'queue',
   );
+  await _prune(file, backup, log);
   return (
     database: database,
     saved: null,
     settings: settings,
     recent: recent,
-    notice: StorageNotice.queueUnreadable,
+    notice: const QueueUnreadable(),
   );
 }
 
@@ -217,5 +283,7 @@ Future<void> _closeQuietly(AppDatabase database) async {
     // 本來就沒開起來，關不了也沒關係。
   }
 }
+
+String _describe(File file) => '${_name(file)} (${file.lengthSync()} bytes)';
 
 String _name(File file) => file.uri.pathSegments.last;

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/storage_notice.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
+import 'package:fmp/ui/common/format.dart';
 
 /// 一則提示（`.toast`，brief〈錯誤、log 與診斷〉）：一句話、可選的圖示，
 /// 最多一個動作。錯誤與成功都用它。
@@ -42,11 +43,18 @@ class Toasts extends Notifier<ToastMessage?> {
     ref.onDispose(() => _timer?.cancel());
     final notice = ref.read(storageNoticeProvider);
     if (notice == null) return null;
-    _timer = Timer(plainDuration, dismiss);
-    return ToastMessage(switch (notice) {
-      StorageNotice.databaseUnavailable => t.toast.databaseUnavailable,
-      StorageNotice.queueUnreadable => t.toast.queueUnreadable,
-    }, icon: FmpIcons.warn);
+    final (text, duration) = switch (notice) {
+      DatabaseUnavailable() => (t.toast.databaseUnavailable, plainDuration),
+      QueueUnreadable() => (t.toast.queueUnreadable, plainDuration),
+      // 少了一段資料，留久一點讓人看完。
+      DatabaseRestored(:final takenAt) => (
+        t.toast.databaseRestored(date: formatDate(takenAt)),
+        actionDuration,
+      ),
+      DatabaseReset() => (t.toast.databaseReset, actionDuration),
+    };
+    _timer = Timer(duration, dismiss);
+    return ToastMessage(text, icon: FmpIcons.warn);
   }
 
   void show(ToastMessage message) {

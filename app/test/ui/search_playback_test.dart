@@ -166,9 +166,7 @@ void main() {
         overrides: [
           pluginHostProvider.overrideWith((_) => host),
           audioBackendProvider.overrideWithValue(backend),
-          storageNoticeProvider.overrideWithValue(
-            StorageNotice.databaseUnavailable,
-          ),
+          storageNoticeProvider.overrideWithValue(const DatabaseUnavailable()),
         ],
       ),
     );
@@ -195,9 +193,7 @@ void main() {
         overrides: [
           pluginHostProvider.overrideWith((_) => host),
           audioBackendProvider.overrideWithValue(FakeAudioBackend()),
-          storageNoticeProvider.overrideWithValue(
-            StorageNotice.queueUnreadable,
-          ),
+          storageNoticeProvider.overrideWithValue(const QueueUnreadable()),
         ],
       ),
     );

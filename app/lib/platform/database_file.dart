@@ -8,6 +8,11 @@ Future<File> databaseFile(Directory data) async {
   return File('${data.path}${Platform.pathSeparator}fmp.sqlite');
 }
 
+/// 資料庫的備份放的目錄（決定 0167）：[database] 旁邊的 `backups/`。Android 的雲端
+/// 備份排除它（`res/xml/backup_rules.xml`），改名要一起改。
+Directory databaseBackupDirectory(File database) =>
+    Directory('${database.parent.path}${Platform.pathSeparator}backups');
+
 /// 讀不回來的資料另存的檔案：[database] 旁邊的
 /// `<檔名>.unreadable-<UTC 時間，到秒>Z`，照 Firefox 把壞掉的 `places.sqlite`
 /// 另存成 `.corrupt` 的慣例，留給之後查。已有同名的檔（同一秒內又另存一次）
@@ -26,4 +31,28 @@ File unreadableBackupFile(File database, DateTime now) {
     candidate = File('$base-$n');
   }
   return candidate;
+}
+
+/// 另存的壞檔只留最近 [keep] 份，連同它們的 `-journal` 這些一起算；回傳刪掉的。
+/// [latest] 是剛另存的那份，一定留著：系統時鐘往回調時，它的檔名不是最大的。
+Future<List<File>> pruneUnreadableBackups(
+  File database, {
+  required File latest,
+  int keep = 2,
+}) async {
+  final start = '${database.uri.pathSegments.last}.unreadable-';
+  final sets = <String, List<File>>{};
+  for (final file in database.parent.listSync().whereType<File>()) {
+    final name = file.uri.pathSegments.last;
+    if (!name.startsWith(start)) continue;
+    final main = name.replaceFirst(RegExp(r'-(wal|shm|journal)$'), '');
+    sets.putIfAbsent(main, () => []).add(file);
+  }
+  sets.remove(latest.uri.pathSegments.last);
+  final old = (sets.keys.toList()..sort()).reversed.skip(keep - 1);
+  final removed = [for (final name in old) ...sets[name]!];
+  for (final file in removed) {
+    await file.delete();
+  }
+  return removed;
 }

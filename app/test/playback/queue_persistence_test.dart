@@ -696,7 +696,7 @@ void main() {
 
     await restart();
 
-    expect(notice, StorageNotice.queueUnreadable);
+    expect(notice, isA<QueueUnreadable>());
     expect(current().isEmpty, isTrue);
     expect(playback(), isNull);
     final backup = File('${databaseFile().path}.unreadable-20261118T093015Z');
