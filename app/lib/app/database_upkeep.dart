@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/database.dart';
 import 'package:fmp/data/database_backup.dart';
+import 'package:fmp/data/database_lock.dart';
 import 'package:fmp/platform/database_file.dart';
 
 /// 有改動的日子備份資料庫一次（決定 0167）。
@@ -15,7 +16,10 @@ class DatabaseUpkeep {
     this._database,
     this._log, {
     this.now = DateTime.now,
-  }) : _backups = DatabaseBackups(databaseBackupDirectory(_file));
+  }) : _backups = DatabaseBackups(
+         databaseBackupDirectory(_file),
+         warn: _log.warning,
+       );
 
   final File _file;
   final AppDatabase _database;
@@ -28,27 +32,29 @@ class DatabaseUpkeep {
   Future<void> backUpIfDue() =>
       _running ??= _backUpIfDue().whenComplete(() => _running = null);
 
-  static bool _sameDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
+  bool _due(DateTime at) {
+    final last = _backups.list().firstOrNull;
+    if (last == null) return true;
+    if (_backups.hasOneOn(at)) return false;
+    // 備份的時間比現在晚是時鐘調過，看不出改過沒有。
+    return last.takenAt.isAfter(at) ||
+        _file.lastModifiedSync().isAfter(last.takenAt);
+  }
 
   Future<void> _backUpIfDue() async {
     try {
-      final at = now();
-      final last = _backups.list().firstOrNull;
-      if (last != null) {
-        if (_sameDay(last.takenAt.toLocal(), at.toLocal())) return;
-        // 備份的時間比現在晚是時鐘調過，看不出改過沒有。
-        final changed =
-            last.takenAt.isAfter(at) ||
-            _file.lastModifiedSync().isAfter(last.takenAt);
-        if (!changed) return;
-      }
-      // 經過 App 開著的那條連線：另開一條的話，複製時別人寫不進去。
-      final made = await _backups.take(_database.copyTo, at);
-      _log.info(
-        'Backed up the database to ${made.name} '
-        '(${made.file.lengthSync()} bytes)',
-      );
+      if (!_due(now())) return;
+      await DatabaseLock.hold(_file, () async {
+        // 等鎖的時候，另一個 App 可能已經備份好了。
+        final at = now();
+        if (!_due(at)) return;
+        // 經過 App 開著的那條連線：另開一條的話，複製時別人寫不進去。
+        final made = await _backups.take(_database.copyTo, at);
+        _log.info(
+          'Backed up the database to ${made.name} '
+          '(${made.file.lengthSync()} bytes)',
+        );
+      });
     } on Object catch (error) {
       _log.error(
         'Backing up the database failed (${describeDatabaseError(error)})',

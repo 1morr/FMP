@@ -10,6 +10,11 @@ class DatabaseUnavailable extends StorageNotice {
   const DatabaseUnavailable();
 }
 
+/// 資料是較新版本的 App 存的：這次什麼都不保存，更新 App 就讀得到。
+class DatabaseFromNewerApp extends StorageNotice {
+  const DatabaseFromNewerApp();
+}
+
 /// 上次的佇列讀不回來：讀不了的那份已另存，從空佇列開始。
 class QueueUnreadable extends StorageNotice {
   const QueueUnreadable();

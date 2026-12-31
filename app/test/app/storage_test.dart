@@ -174,7 +174,7 @@ void main() {
     final storage = await openStorage(databaseFile(), log, now: () => now);
     await log.close();
     expect(storage.database, isNull);
-    expect(storage.notice, isA<DatabaseUnavailable>());
+    expect(storage.notice, isA<DatabaseFromNewerApp>());
     expect(databaseFile().readAsBytesSync(), before);
   });
 

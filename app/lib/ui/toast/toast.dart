@@ -45,6 +45,7 @@ class Toasts extends Notifier<ToastMessage?> {
     if (notice == null) return null;
     final (text, duration) = switch (notice) {
       DatabaseUnavailable() => (t.toast.databaseUnavailable, plainDuration),
+      DatabaseFromNewerApp() => (t.toast.databaseFromNewerApp, actionDuration),
       QueueUnreadable() => (t.toast.queueUnreadable, plainDuration),
       // 少了一段資料，留久一點讓人看完。
       DatabaseRestored(:final takenAt) => (

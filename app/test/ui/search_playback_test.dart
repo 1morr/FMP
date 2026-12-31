@@ -205,4 +205,22 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('上次的佇列讀不回來，已另存一份'), findsNothing);
   });
+
+  testWidgets('when the data is from a newer version, a toast says to '
+      'update', (tester) async {
+    await tester.pumpWidget(
+      buildRoot(
+        overrides: [
+          pluginHostProvider.overrideWith((_) => host),
+          audioBackendProvider.overrideWithValue(FakeAudioBackend()),
+          storageNoticeProvider.overrideWithValue(const DatabaseFromNewerApp()),
+        ],
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('請更新 FMP'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 8));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('請更新 FMP'), findsNothing);
+  });
 }
