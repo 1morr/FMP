@@ -234,23 +234,24 @@ class _HomeTopState extends ConsumerState<HomeTop> {
     return LayoutBuilder(
       builder: (context, box) {
         final width = box.maxWidth - InterfaceScale.slackOf(context);
-        if (phone || width <= HomeTop._stackedTo) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: FmpSpace.s4,
-            children: [card, grid(null)],
-          );
-        }
+        final stacked = phone || width <= HomeTop._stackedTo;
         final wide = ShortcutGrid.wideAt(width);
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        // 兩種排法是同一個 Flex：按了播放、面板打開而變窄時，大卡還是同一個，鍵盤
+        // 焦點才留得住。flex 0 就是照內容的高度。
+        return Flex(
+          direction: stacked ? Axis.vertical : Axis.horizontal,
+          crossAxisAlignment: stacked
+              ? CrossAxisAlignment.stretch
+              : CrossAxisAlignment.start,
           spacing: FmpSpace.s4,
           children: [
-            Expanded(flex: wide ? 100 : 104, child: card),
+            Expanded(flex: stacked ? 0 : (wide ? 100 : 104), child: card),
             Expanded(
-              flex: wide ? 150 : 100,
+              flex: stacked ? 0 : (wide ? 150 : 100),
               child: grid(
-                few
+                stacked
+                    ? null
+                    : few
                     ? (columns: 1, wide: false)
                     : (columns: wide ? 3 : 2, wide: wide),
               ),

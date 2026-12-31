@@ -257,6 +257,31 @@ void main() {
     expect(order, ['card', 'card', 'shortcuts']);
   });
 
+  testMac('playing opens the panel and the card moves above the shortcuts: '
+      'the focus stays, Tab goes on to another song', (tester) async {
+    await start(tester, desktop);
+    Rect at(Type type) => tester.getRect(find.byType(type));
+    expect(at(ShortcutGrid).top, at(MixCardView).top);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    while (FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<MixCardView>() ==
+        null) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    final focused = FocusManager.instance.primaryFocus;
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    expect(playback(tester)!.playing, isTrue);
+    expect(at(ShortcutGrid).top, greaterThan(at(MixCardView).bottom));
+    expect(FocusManager.instance.primaryFocus, focused);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    final next = FocusManager.instance.primaryFocus!.context!;
+    expect(next.findAncestorWidgetOfExactType<MixCardView>(), isNotNull);
+    expect(FocusManager.instance.primaryFocus, isNot(focused));
+  });
+
   testWidgets('a phone: large enough to tap, readable', (tester) async {
     final semantics = tester.ensureSemantics();
     await start(tester, phone);

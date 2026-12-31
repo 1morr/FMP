@@ -29,3 +29,14 @@
 原因在假網易雲：曲目詳情說播得了，給播放網址時卻只認得前 8 首，其餘一律回 404，
 抽到連續三首就停。改成標成播得了的都有網址後，上面三段重跑都過；
 同樣用它的 netease_run.dart 在 macOS 也過。App 的程式沒有改。
+
+# 第二輪（審查後，併了 main a7199fdb），macOS，假音源，mix_run.dart 與 mix_restart_run.dart，2026-12-31
+[mix] playing the song on the card; 20 queued from 3 sources, 0 locked
+[mix] skipped: the next song sounds
+[mix] played to the end: the next song followed
+[mix] 25 songs later: 40 queued, 40 different, 12 still to come
+[mix] another song, then back to the mix without a new queue
+[mix] left at bilibili/BV1fake00031, 12 to come
+[mix] opened again at 6s of the same song; 20 songs later 40 became 60 queued, 12 to come
+[mix] 60 songs later: 76 queued, 63 played, 12 to come
+[mix] previous and next: one song back, and here again

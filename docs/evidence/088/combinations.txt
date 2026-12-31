@@ -8,3 +8,6 @@
 兩步，第 4 份：10040 種
 兩步，第 3 份：10040 種
 All tests passed!
+
+# 第二輪（審查後，併了 main a7199fdb）：播放組合同樣 47,000 種，連同 test/playback、domain、mix、architecture 與首頁、佇列、歌單頁的測試，2026-12-31
+02:14 +939: All tests passed!
