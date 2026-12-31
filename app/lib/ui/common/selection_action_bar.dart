@@ -7,6 +7,7 @@ import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/playback/playback.dart';
+import 'package:fmp/ui/common/glass_menu.dart' show globalRectOf;
 import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/track_actions.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
@@ -120,10 +121,16 @@ class SelectionActionBar extends StatelessWidget {
     required this.count,
     required this.onAction,
     required this.onClear,
+    this.removable = false,
   });
 
   final int count;
-  final ValueChanged<TrackAction> onAction;
+
+  /// 按了哪一個，與那顆按鈕的位置（全域座標）。
+  final void Function(TrackAction action, Rect from) onAction;
+
+  /// 自己的歌單：多一顆「移除」。
+  final bool removable;
   final VoidCallback onClear;
 
   @override
@@ -131,38 +138,39 @@ class SelectionActionBar extends StatelessWidget {
     final t = context.t;
     final colors = context.fmpColors;
     final touch = FormFactor.of(context).density == Density.touch;
-    Widget action(FmpIcons icon, String label, TrackAction value) =>
-        ShellButton(
-          onTap: () => onAction(value),
-          label: label,
-          focusRadius: 999,
-          // 觸控的點擊區上下補到 44，剛好是整條玻璃的高。
-          hitPadding: touch ? const EdgeInsets.symmetric(vertical: 6) : null,
-          builder: (context, hovered) => Container(
-            height: 32,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: hovered ? colors.glassPress : null,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FmpIcon(icon, size: 16, color: colors.glassInk),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0,
-                    color: colors.glassInk,
-                  ),
-                ),
-              ],
-            ),
+    Widget action(FmpIcons icon, String label, TrackAction value) => Builder(
+      builder: (context) => ShellButton(
+        onTap: () => onAction(value, globalRectOf(context)),
+        label: label,
+        focusRadius: 999,
+        // 觸控的點擊區上下補到 44，剛好是整條玻璃的高。
+        hitPadding: touch ? const EdgeInsets.symmetric(vertical: 6) : null,
+        builder: (context, hovered) => Container(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: hovered ? colors.glassPress : null,
+            borderRadius: BorderRadius.circular(16),
           ),
-        );
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FmpIcon(icon, size: 16, color: colors.glassInk),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0,
+                  color: colors.glassInk,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
     return Glass(
       radius: 22,
       child: SizedBox(
@@ -193,6 +201,20 @@ class SelectionActionBar extends StatelessWidget {
                 t.queue.actions.addToQueue,
                 TrackAction.addToQueue,
               ),
+              const SizedBox(width: 2),
+              action(
+                FmpIcons.plus,
+                t.playlist.addTo.title,
+                TrackAction.addToPlaylist,
+              ),
+              if (removable) ...[
+                const SizedBox(width: 2),
+                action(
+                  FmpIcons.trash,
+                  t.playlist.removeShort,
+                  TrackAction.removeFromPlaylist,
+                ),
+              ],
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: SizedBox(

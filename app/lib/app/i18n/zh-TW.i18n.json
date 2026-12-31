@@ -21,7 +21,24 @@
       "resize": "調整面板寬度"
     },
     "library": {
-      "empty": "還沒有歌單"
+      "empty": "還沒有歌單",
+      "create": "建立歌單",
+      "playlists": "歌單",
+      "nameHint": "歌單名稱",
+      "defaultName": "新歌單",
+      "confirmName": "建立",
+      "find": "找歌單",
+      "sort": {
+        "label": "排序：$sort",
+        "own": "自己排的順序",
+        "recent": "最近播放",
+        "name": "名稱"
+      },
+      "showWall": "改成封面",
+      "showList": "改成清單",
+      "more": "更多",
+      "rename": "改名",
+      "delete": "刪除歌單"
     },
     "window": {
       "minimize": "最小化",
@@ -42,7 +59,7 @@
   },
   "toast": {
     "retry": "重試",
-    "databaseUnavailable": "無法開啟資料庫，這次的佇列與進度不會保存",
+    "databaseUnavailable": "無法開啟資料庫，這次的佇列、進度與歌單不會保存",
     "databaseFromNewerApp": "資料庫是較新版本的 FMP 存的，這次的改動不會保存。請更新 FMP",
     "queueUnreadable": "上次的佇列讀不回來，已另存一份",
     "databaseRestored": "資料庫壞了，已用 ${date} 的備份還原",
@@ -305,6 +322,72 @@
       "purchaseLabel": "要購買才聽得到",
       "unavailable": "聽不到",
       "unavailableLabel": "音源現在不給聽"
-    }
+    },
+    "add": "加歌",
+    "rename": "改名",
+    "renameLabel": "改名：$name",
+    "delete": "刪除歌單",
+    "arrange": "排順序、選取",
+    "select": "選取",
+    "sortBy": "排序",
+    "remove": "從歌單移除",
+    "removeCount(plural, param=count)": {
+      "one": "移除這 $count 首",
+      "other": "移除這 $count 首"
+    },
+    "dragHandle": "拖動調整順序",
+    "source": "音源",
+    "done": "完成",
+    "removed": "已移除「$title」",
+    "removedCount(plural, param=count)": {
+      "one": "已移除 $count 首",
+      "other": "已移除 $count 首"
+    },
+    "undo": "復原",
+    "renamed": "已改名",
+    "deleted": "已刪除「$name」",
+    "saveFailed": "存不進去，沒有改到",
+    "deleteConfirm": {
+      "title": "刪除「$name」？",
+      "message(plural, param=count)": {
+        "one": "裡面的 $count 首會一起不見，不能復原。",
+        "other": "裡面的 $count 首會一起不見，不能復原。"
+      },
+      "messageEmpty": "裡面還沒有歌，不能復原。",
+      "cancel": "取消",
+      "confirm": "刪除"
+    },
+    "addTo": {
+      "title": "加入歌單",
+      "new": "新歌單",
+      "newHint": "新歌單的名稱",
+      "find": "找歌單",
+      "there": "已經在裡面",
+      "confirm": "建立並加入",
+      "open": "打開",
+      "added": "已加入「$name」",
+      "alreadyThere": "已經在「$name」裡",
+      "addedCount(plural, param=count)": {
+        "one": "已加入 $count 首到「$name」",
+        "other": "已加入 $count 首到「$name」"
+      },
+      "addedSome(plural, param=count)": {
+        "one": "已加入 $count 首到「$name」，$there 首本來就有",
+        "other": "已加入 $count 首到「$name」，$there 首本來就有"
+      },
+      "allThere(plural, param=count)": {
+        "one": "這 $count 首都已經在「$name」裡",
+        "other": "這 $count 首都已經在「$name」裡"
+      }
+    },
+    "addSongs": {
+      "title": "加到「$name」",
+      "search": "搜尋歌曲、歌手",
+      "recent": "最近播放",
+      "offline": "沒有網路",
+      "add": "加入「$title」",
+      "takeOut": "拿掉「$title」"
+    },
+    "removeShort": "移除"
   }
 }

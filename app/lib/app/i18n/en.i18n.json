@@ -21,7 +21,24 @@
       "resize": "Resize the panel"
     },
     "library": {
-      "empty": "No playlists yet"
+      "empty": "No playlists yet",
+      "create": "New playlist",
+      "playlists": "Playlists",
+      "nameHint": "Playlist name",
+      "defaultName": "New playlist",
+      "confirmName": "Create",
+      "find": "Find a playlist",
+      "sort": {
+        "label": "Sort: $sort",
+        "own": "My order",
+        "recent": "Recently played",
+        "name": "Name"
+      },
+      "showWall": "Show as covers",
+      "showList": "Show as list",
+      "more": "More",
+      "rename": "Rename",
+      "delete": "Delete playlist"
     },
     "window": {
       "minimize": "Minimize",
@@ -42,7 +59,7 @@
   },
   "toast": {
     "retry": "Retry",
-    "databaseUnavailable": "Couldn't open the database. The queue and progress won't be saved this time.",
+    "databaseUnavailable": "Couldn’t open the database. This session’s queue, progress and playlists won’t be saved",
     "databaseFromNewerApp": "The database was saved by a newer version of FMP, so nothing will be saved this time. Please update FMP.",
     "queueUnreadable": "Couldn't restore the last queue. A copy has been kept.",
     "databaseRestored": "The database was damaged. Restored the backup from ${date}.",
@@ -305,6 +322,72 @@
       "purchaseLabel": "Needs purchase",
       "unavailable": "Unavailable",
       "unavailableLabel": "The source isn’t offering this song right now"
-    }
+    },
+    "add": "Add songs",
+    "rename": "Rename",
+    "renameLabel": "Rename: $name",
+    "delete": "Delete playlist",
+    "arrange": "Reorder or select",
+    "select": "Select",
+    "sortBy": "Sort",
+    "remove": "Remove from playlist",
+    "removeCount(plural, param=count)": {
+      "one": "Remove this song",
+      "other": "Remove these $count songs"
+    },
+    "dragHandle": "Drag to reorder",
+    "source": "Source",
+    "done": "Done",
+    "removed": "Removed “$title”",
+    "removedCount(plural, param=count)": {
+      "one": "Removed $count song",
+      "other": "Removed $count songs"
+    },
+    "undo": "Undo",
+    "renamed": "Renamed",
+    "deleted": "Deleted “$name”",
+    "saveFailed": "Couldn’t save. Nothing was changed",
+    "deleteConfirm": {
+      "title": "Delete “$name”?",
+      "message(plural, param=count)": {
+        "one": "The $count song in it goes too. This can’t be undone.",
+        "other": "The $count songs in it go too. This can’t be undone."
+      },
+      "messageEmpty": "It has no songs. This can’t be undone.",
+      "cancel": "Cancel",
+      "confirm": "Delete"
+    },
+    "addTo": {
+      "title": "Add to playlist",
+      "new": "New playlist",
+      "newHint": "Name the new playlist",
+      "find": "Find a playlist",
+      "there": "Already in it",
+      "confirm": "Create and add",
+      "open": "Open",
+      "added": "Added to “$name”",
+      "alreadyThere": "Already in “$name”",
+      "addedCount(plural, param=count)": {
+        "one": "Added $count song to “$name”",
+        "other": "Added $count songs to “$name”"
+      },
+      "addedSome(plural, param=count)": {
+        "one": "Added $count song to “$name”, $there already there",
+        "other": "Added $count songs to “$name”, $there already there"
+      },
+      "allThere(plural, param=count)": {
+        "one": "Already in “$name”",
+        "other": "All $count are already in “$name”"
+      }
+    },
+    "addSongs": {
+      "title": "Add to “$name”",
+      "search": "Search songs or artists",
+      "recent": "Recently played",
+      "offline": "You’re offline",
+      "add": "Add “$title”",
+      "takeOut": "Take out “$title”"
+    },
+    "removeShort": "Remove"
   }
 }

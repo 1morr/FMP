@@ -10,6 +10,7 @@ import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/platform/window_chrome.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/ui/common/confirm_dialog.dart';
+import 'package:fmp/ui/common/drag_row.dart';
 import 'package:fmp/ui/common/glass_menu.dart';
 import 'package:fmp/ui/common/inert.dart';
 import 'package:fmp/ui/common/table_focus.dart';
@@ -96,6 +97,7 @@ enum _MenuAction {
   moveToNext,
   moveUp,
   moveDown,
+  addToPlaylist,
   remove,
   copyLink,
   openInBrowser,
@@ -327,11 +329,24 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
     if (ids.isEmpty) return;
     final t = context.t;
     if (ids.length > 1) {
+      final entries = ref.read(queueProvider).entries;
+      final tracks = [
+        for (final entry in entries)
+          if (ids.contains(entry.id)) entry.track,
+      ];
+      final run = trackActionRunner(context, ref);
       final remove = await showGlassMenu<bool>(
         context: context,
         at: at,
         header: SelectionSummary(count: ids.length),
         entries: [
+          GlassMenuItem(
+            value: false,
+            label: t.playlist.addTo.title,
+            icon: FmpIcons.plus,
+            submenu: playlistSubmenu(context, tracks),
+          ),
+          const GlassMenuDivider(),
           GlassMenuItem(
             value: true,
             label: t.queue.removeCount(count: ids.length),
@@ -341,7 +356,9 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
           ),
         ],
       );
-      if (mounted && (remove ?? false)) _removeAll(ids);
+      if (!mounted || remove == null) return;
+      if (remove) return _removeAll(ids);
+      await run(TrackAction.addToPlaylist, tracks);
       return;
     }
     final id = ids.single;
@@ -390,6 +407,12 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
             enabled: _stepFrom(index, 1) != null,
           ),
         ],
+        GlassMenuItem(
+          value: _MenuAction.addToPlaylist,
+          label: t.playlist.addTo.title,
+          icon: FmpIcons.plus,
+          submenu: playlistSubmenu(context, [track]),
+        ),
         if (track.url != null) ...[
           const GlassMenuDivider(),
           GlassMenuItem(
@@ -424,6 +447,8 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
         _moveBy(id, -1);
       case _MenuAction.moveDown:
         _moveBy(id, 1);
+      case _MenuAction.addToPlaylist:
+        await run(TrackAction.addToPlaylist, [track]);
       case _MenuAction.remove:
         _removeAll([id]);
       case _MenuAction.copyLink:
@@ -586,7 +611,7 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
                   (_) => _dropFinishedGhosts(),
                 );
               },
-              proxyDecorator: (child, _, _) => _Lifted(child: child),
+              proxyDecorator: (child, _, _) => LiftedRow(child: child),
               itemBuilder: (context, i) => KeyedSubtree(
                 key: ValueKey((
                   upcoming[i].entry.id,
@@ -672,6 +697,7 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
       inset: widget.inset,
       dim: played,
       selected: state.selected,
+      checked: state.checked,
       focused: state.focused,
       focusInset: true,
       selectedRow: state.selectedRow,
@@ -690,12 +716,21 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
         if (drag != null)
           ReorderableDragStartListener(
             index: drag,
-            child: const _DragHandle(key: Key('queue-drag-handle')),
+            child: DragHandle(
+              key: const Key('queue-drag-handle'),
+              label: context.t.queue.dragHandle,
+              size: TrackRow.actionSize,
+            ),
           ),
       ],
     );
     Widget row = ghost != null
-        ? draw((selected: false, focused: false, selectedRow: null))
+        ? draw((
+            selected: false,
+            checked: false,
+            focused: false,
+            selectedRow: null,
+          ))
         : TrackListRow(
             controller: _list,
             id: id,
@@ -833,54 +868,6 @@ class _NothingNext extends StatelessWidget {
     child: Text(
       context.t.player.nothingNext,
       style: context.fmpText.sub.copyWith(color: context.fmpColors.label2),
-    ),
-  );
-}
-
-class _DragHandle extends StatelessWidget {
-  const _DragHandle({super.key});
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: context.t.queue.dragHandle,
-    child: MouseRegion(
-      cursor: SystemMouseCursors.grab,
-      child: SizedBox.square(
-        dimension: TrackRow.actionSize,
-        child: Center(
-          child: FmpIcon(
-            FmpIcons.drag,
-            size: 16,
-            color: context.fmpColors.label2,
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-/// 拖起來的那列：浮起的實心底。
-class _Lifted extends StatelessWidget {
-  const _Lifted({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    type: MaterialType.transparency,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: context.fmpColors.cell2,
-        borderRadius: BorderRadius.circular(10),
-        boxShadow: const [
-          BoxShadow(
-            color: Color.fromRGBO(0, 0, 0, .25),
-            blurRadius: 30,
-            offset: Offset(0, 10),
-          ),
-        ],
-      ),
-      child: child,
     ),
   );
 }

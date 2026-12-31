@@ -35,7 +35,8 @@ bool _isOlder(PerfSample sample) => [
   'states',
   'tracks',
   'moved',
-  if (sample['name'] case 'queue_scroll' || 'home_scroll') ...[
+  if (sample['name']
+      case 'queue_scroll' || 'playlist_scroll' || 'home_scroll') ...[
     'wheel',
     'scrolled',
   ],
@@ -63,7 +64,8 @@ String? sampleProblem(PerfSample sample) {
     return 'the position moved ${moved.round()} ms in ${millis.round()} ms '
         'while $wanted';
   }
-  if (sample['name'] case 'queue_scroll' || 'home_scroll') {
+  if (sample['name']
+      case 'queue_scroll' || 'playlist_scroll' || 'home_scroll') {
     final wheel = sample['wheel']! as num;
     final scrolled = sample['scrolled']! as num;
     if (wheel <= 0 || scrolled < wheel / 2) {
@@ -192,6 +194,13 @@ List<PerfResult> judgePerf({
   limit(
     'scrolling a queue of 1,200: frames over 16.7 ms',
     'queue_scroll',
+    'slow',
+    PerfLimits.slowScrollFrames.toDouble(),
+    unit: '',
+  );
+  limit(
+    'scrolling a playlist of 1,000: frames over 16.7 ms',
+    'playlist_scroll',
     'slow',
     PerfLimits.slowScrollFrames.toDouble(),
     unit: '',

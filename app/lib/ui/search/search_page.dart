@@ -313,14 +313,23 @@ class _SearchPageState extends ConsumerState<SearchPage>
     if (!_selected.remove(track.ref)) _selected.add(track.ref);
   });
 
-  Future<void> _runSelection(TrackAction action, List<Track> tracks) async {
+  Future<void> _runSelection(
+    TrackAction action,
+    List<Track> tracks,
+    Rect from,
+  ) {
     final chosen = [
       for (final t in tracks)
         if (_selected.contains(t.ref)) t,
     ];
-    final run = trackActionRunner(context, ref);
-    _clearSelection();
-    await run(action, chosen);
+    final run = trackActionRunner(context, ref, from: from);
+    return runOnSelection(
+      action,
+      () => run(action, chosen),
+      clear: () {
+        if (mounted) _clearSelection();
+      },
+    );
   }
 
   @override
@@ -442,7 +451,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
               child: _selecting
                   ? PhoneSelectionBar(
                       key: const ValueKey('selection bar'),
-                      onAction: (a) => _runSelection(a, tracks),
+                      onAction: (a, from) => _runSelection(a, tracks, from),
                     )
                   : null,
             ),
@@ -455,7 +464,7 @@ class _SearchPageState extends ConsumerState<SearchPage>
                   ? SelectionActionBar(
                       key: const ValueKey('selection bar'),
                       count: count,
-                      onAction: (a) => _runSelection(a, tracks),
+                      onAction: (a, from) => _runSelection(a, tracks, from),
                       onClear: _clearSelection,
                     )
                   : null,

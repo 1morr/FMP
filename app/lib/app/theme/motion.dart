@@ -22,6 +22,13 @@ abstract final class FmpMotion {
   static const menuOpen = Duration(milliseconds: 380);
   static const menuClose = Duration(milliseconds: 200);
 
+  /// 選單旁邊展開的那一塊（「加入歌單」）。
+  static const panelOpen = Duration(milliseconds: 300);
+
+  /// 歌單裡移除一首時那一列收起來、復原時長回來（決定 0172）。
+  static const rowLeave = Duration(milliseconds: 220);
+  static const rowReturn = mid;
+
   /// 選取膠囊滑動與拉長、開關、播放頁頁面點點。
   static const spring = Duration(milliseconds: 520);
   static const springCurve = Cubic(.32, 1.28, .52, 1);

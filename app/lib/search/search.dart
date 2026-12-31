@@ -131,7 +131,18 @@ List<SearchSort> sortsOf(Iterable<PluginManifest> manifests) {
 /// 目前的搜尋；還沒搜過是 null。
 final searchProvider = NotifierProvider<Search, SearchState?>(Search.new);
 
+/// 「加歌」裡的搜尋：和搜尋頁各自一份，不記進搜尋紀錄；收起就丟掉。
+final addSongsSearchProvider =
+    NotifierProvider.autoDispose<Search, SearchState?>(
+      () => Search(remember: false),
+    );
+
 class Search extends Notifier<SearchState?> {
+  Search({this.remember = true});
+
+  /// 記進搜尋紀錄。
+  final bool remember;
+
   /// 每次重新搜尋加一；舊搜尋慢慢回來時不蓋掉新的。
   int _generation = 0;
 
@@ -146,7 +157,7 @@ class Search extends Notifier<SearchState?> {
   Future<void> search(String query) async {
     final q = query.trim();
     if (q.isEmpty) return;
-    ref.read(searchHistoryProvider.notifier).record(q);
+    if (remember) ref.read(searchHistoryProvider.notifier).record(q);
     await _start(q, state?.sort);
   }
 

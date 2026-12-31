@@ -13,12 +13,16 @@ class OneTabStop extends StatefulWidget {
     required this.count,
     required this.builder,
     this.columns,
+    this.onFar,
   });
 
   final int count;
 
   /// null 是只有一排。
   final int? columns;
+
+  /// 要去的那一張離得太遠、還沒建出來：先捲過去，下一格再停在它上面。
+  final ValueChanged<int>? onFar;
 
   /// 排好所有的卡片；第 index 張要用 item 包起來。
   final Widget Function(
@@ -72,7 +76,17 @@ class _OneTabStopState extends State<OneTabStop> {
     };
     if (to == null) return KeyEventResult.ignored;
     if (to >= 0 && to <= last) {
-      _button(_items[to])?.requestFocus();
+      final button = _button(_items[to]);
+      if (button == null && widget.onFar != null) {
+        widget.onFar!(to);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _button(_items[to])?.requestFocus();
+          scheduleMicrotask(FocusMovedNotification.dispatchFromFocus);
+        });
+        return KeyEventResult.handled;
+      }
+      button?.requestFocus();
       // 等焦點真的移過去，頁面才知道要捲到哪裡。
       scheduleMicrotask(FocusMovedNotification.dispatchFromFocus);
     }

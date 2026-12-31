@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,7 +39,9 @@ class TrackRow extends ConsumerStatefulWidget {
     this.onPlay,
     this.onMenu,
     this.onSelect,
+    this.onTap,
     this.selected = false,
+    this.checked = false,
     this.focused = false,
     this.focusInset = false,
     this.selectedRow,
@@ -46,6 +49,8 @@ class TrackRow extends ConsumerStatefulWidget {
     this.dim = false,
     this.placeInQueue = false,
     this.actions = const [],
+    this.leading,
+    this.trailing,
     this.height = height66,
     this.titleLines = 2,
     this.inset = FmpSpace.s2,
@@ -80,7 +85,13 @@ class TrackRow extends ConsumerStatefulWidget {
   /// 按住 ⌘ 或 ⇧ 點；null 時照一般的點。
   final void Function({required bool toggle, required bool range})? onSelect;
 
+  /// 點下去不是播，例如正在選好幾首。
+  final VoidCallback? onTap;
+
   final bool selected;
+
+  /// 選了好幾列，這是其中一列：封面換成打勾。
+  final bool checked;
 
   /// 清單有鍵盤焦點、這列是選取的那列（`table_focus.dart`）。
   final bool focused;
@@ -101,6 +112,12 @@ class TrackRow extends ConsumerStatefulWidget {
   /// 滑鼠移上去時在右邊的按鈕，每顆 [actionSize] 寬。
   final List<Widget> actions;
   static const actionSize = 28.0;
+
+  /// 封面前面的，例如選好幾首時的圓圈。
+  final Widget? leading;
+
+  /// 最右邊一直看得到的；觸控時代替 ⋮。
+  final Widget? trailing;
 
   final double height;
   final int titleLines;
@@ -130,8 +147,9 @@ class TrackRow extends ConsumerStatefulWidget {
 class _TrackRowState extends ConsumerState<TrackRow> {
   bool _hovered = false;
 
-  Future<void> _play() {
+  Future<void> _play() async {
     final row = widget;
+    if (row.onTap case final tap?) return tap();
     if (row.placeInQueue) return row.onPlay!();
     return tapTrack(context, ref, row.track, play: row.onPlay);
   }
@@ -280,6 +298,10 @@ class _TrackRowState extends ConsumerState<TrackRow> {
               style: small.copyWith(fontSize: 13, color: colors.label3),
             ),
           ),
+        if (widget.leading case final leading?) ...[
+          leading,
+          const SizedBox(width: FmpSpace.s3),
+        ],
         _cover(context, now, touch: touch),
         const SizedBox(width: FmpSpace.s3),
         if (wide) ...[
@@ -300,6 +322,7 @@ class _TrackRowState extends ConsumerState<TrackRow> {
           ),
         const SizedBox(width: FmpSpace.s3),
         _trailing(context, small, wide: wide, touch: touch),
+        if (!touch) ?widget.trailing,
       ],
     );
   }
@@ -353,6 +376,24 @@ class _TrackRowState extends ConsumerState<TrackRow> {
             child: glyph,
           ),
         ),
+        PreservedFade(
+          opacity: widget.checked ? 1 : 0,
+          duration: FmpMotion.fast,
+          child: Container(
+            width: size,
+            height: size,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: context.fmpColors.accentFill,
+              borderRadius: BorderRadius.circular(radius),
+            ),
+            child: FmpIcon(
+              FmpIcons.check,
+              size: 18,
+              color: context.fmpColors.accentInk,
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -373,25 +414,32 @@ class _TrackRowState extends ConsumerState<TrackRow> {
         mainAxisSize: MainAxisSize.min,
         children: [
           time,
-          Builder(
-            builder: (context) => PlainIconButton(
-              icon: FmpIcons.more,
-              tooltip: context.t.queue.more,
-              size: 44,
-              focusable: true,
-              onTap: () {
-                final box = context.findRenderObject()! as RenderBox;
-                _menu(box.localToGlobal(box.size.bottomRight(Offset.zero)));
-              },
+          if (widget.trailing case final trailing?)
+            trailing
+          else
+            Builder(
+              builder: (context) => PlainIconButton(
+                icon: FmpIcons.more,
+                tooltip: context.t.queue.more,
+                size: 44,
+                focusable: true,
+                onTap: () {
+                  final box = context.findRenderObject()! as RenderBox;
+                  _menu(box.localToGlobal(box.size.bottomRight(Offset.zero)));
+                },
+              ),
             ),
-          ),
         ],
       );
     }
     final swap = _hovered && widget.actions.isNotEmpty;
     return ConstrainedBox(
       constraints: BoxConstraints(
-        minWidth: wide ? 64 : widget.actions.length * TrackRow.actionSize,
+        // 按鈕比時長寬時先留好，滑過去作者那一欄不會動。
+        minWidth: math.max(
+          wide ? 64 : 0,
+          widget.actions.length * TrackRow.actionSize,
+        ),
       ),
       child: Stack(
         alignment: Alignment.centerRight,

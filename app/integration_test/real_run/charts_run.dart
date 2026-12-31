@@ -14,9 +14,11 @@ import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/home/shortcut_grid.dart';
 import 'package:fmp/ui/playlist/playlist_view.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
+import 'package:fmp/ui/shell/destination.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../test/support/shell.dart';
 import 'driver.dart';
 import 'fake_bilibili.dart';
 
@@ -149,10 +151,8 @@ void main() {
     for (var i = 0; i < 3; i++) {
       container.read(listPlaysProvider.notifier).record(often.ref, title: '');
     }
-    await tester.tap(find.text(t.shell.nav.library).first);
-    await run.wait(const Duration(seconds: 1));
-    await tester.tap(find.text(t.shell.nav.home).first);
-    await run.wait(const Duration(seconds: 1));
+    await openDestination(tester, Destination.library);
+    await openDestination(tester, Destination.home);
     final second = tester.widget<ShortcutTile>(find.byType(ShortcutTile).at(1));
     expect(
       second.title,
