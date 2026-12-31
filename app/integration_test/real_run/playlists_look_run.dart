@@ -9,8 +9,11 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/domain/playlist.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/library/library_view.dart';
+import 'package:fmp/library/list_plays.dart';
 import 'package:fmp/library/playlists.dart';
 import 'package:fmp/ui/common/cover_shelf.dart';
+import 'package:fmp/ui/home/mix_card.dart';
+import 'package:fmp/ui/home/shortcut_grid.dart';
 import 'package:fmp/ui/library/library_page.dart';
 import 'package:fmp/ui/playlist/playlist_routes.dart';
 import 'package:fmp/ui/playlist/playlist_view.dart';
@@ -21,9 +24,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../test/support/shell.dart';
 import 'driver.dart';
 
-/// 自己的歌單的樣子（票 064）：音樂庫（封面牆、清單）、側欄、歌單頁、加入歌單與加歌。
-/// macOS 截 1280×800、720×560、2560×1440，手機截自己的大小；深淺色各一次。名稱長短
-/// 不一，要假的音源給封面：
+/// 自己的歌單的樣子（票 064）：音樂庫（封面牆、清單）、側欄、歌單頁、加入歌單與加歌，
+/// 與首頁上隨心聽旁邊的歌單捷徑。macOS 截 1280×800、720×560、2560×1440，再把視窗縮到
+/// 手機寬截主要的幾頁；手機截自己的大小；深淺色各一次。名稱長短不一，要假的音源給封面：
 ///
 ///     dart run tool/real_run.dart -d macos --fake integration_test/real_run/playlists_look_run.dart
 void main() {
@@ -46,6 +49,12 @@ void main() {
         ]);
         refs.insert(0, ref);
       }
+      // 前三張有歌的常聽，首頁才有它們的捷徑。
+      for (final i in [0, 1, 3]) {
+        container
+            .read(listPlaysProvider.notifier)
+            .record(refs[i], title: _names[i]);
+      }
     });
     await run.wait(const Duration(seconds: 1));
     BuildContext page() => tester.element(find.byType(Navigator).last);
@@ -60,6 +69,13 @@ void main() {
         kind: PointerDeviceKind.mouse,
       ),
     );
+
+    Future<void> home(String at) async {
+      await openDestination(tester, Destination.home);
+      await run.waitFor(find.widgetWithText(ShortcutTile, _names.first));
+      expect(find.byType(MixCardView), findsOneWidget);
+      await run.step('$at-home');
+    }
 
     Future<void> pages(String at, {required bool phone}) async {
       final layout = libraryLayoutProvider(phone).notifier;
@@ -126,22 +142,47 @@ void main() {
       await run.step('$at-empty-playlist');
       await tester.tap(find.byTooltip(t.playlist.back));
       await run.wait(const Duration(seconds: 1));
+      await home(at);
     }
 
-    Future<void> both(String size, {required bool phone}) async {
+    /// 桌面的視窗縮到手機寬。
+    Future<void> narrow(String at) async {
+      await openDestination(tester, Destination.library);
+      await run.waitFor(find.byType(LibraryPage));
+      final layout = container.read(libraryLayoutProvider(true).notifier);
+      await layout.set(LibraryLayout.wall);
+      await run.step('$at-wall');
+      await layout.set(LibraryLayout.list);
+      await run.step('$at-list');
+      openLocalPlaylist(page(), refs[1]);
+      await run.waitFor(find.byType(PlaylistView));
+      await run.wait(const Duration(seconds: 1));
+      await run.step('$at-playlist');
+      await tester.tap(find.byTooltip(t.playlist.back));
+      await run.wait(const Duration(seconds: 1));
+      await home(at);
+    }
+
+    Future<void> both(
+      String size,
+      Future<void> Function(String at) pages,
+    ) async {
       for (final value in [Brightness.dark, Brightness.light]) {
         binding.platformDispatcher.platformBrightnessTestValue = value;
         await run.wait(const Duration(milliseconds: 500));
-        await pages('$size-${value.name}', phone: phone);
+        await pages('$size-${value.name}');
       }
     }
 
-    if (!desktop) return both('phone', phone: true);
+    if (!desktop) return both('phone', (at) => pages(at, phone: true));
     for (final size in ['1280x800', '720x560', '2560x1440']) {
       await run.system('resize-$size', 'resize', [size]);
       await run.wait(const Duration(seconds: 1));
-      await both(size, phone: false);
+      await both(size, (at) => pages(at, phone: false));
     }
+    await run.system('resize-390x844', 'resize', ['390x844']);
+    await run.wait(const Duration(seconds: 1));
+    await both('390x844', narrow);
   });
 }
 
