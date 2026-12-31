@@ -574,16 +574,18 @@ integration_test 的介面大小永遠是 100%。最大化動畫前的 `resizing
 指音源現在不給這首歌的播放網址，可能要登入、要會員或沒有版權，音源沒說是哪一種。
 
 ## 83: Windows 上中文字粗細不一，同一個按鈕裡「重」細、「試」粗
-- status: open
+- status: fixed
 - from: agent
 
 擁有者的截圖上看到的：英文是粗的，中文有的細有的粗。`DESIGN.md` 只寫用系統字型，Windows 上缺字時換到別的字型，粗細就對不上。
 
 ## 84: Windows 上三個自動測試沒過
-- status: open
+- status: fixed
 - from: agent
 
 2026-12-31 第一次在 Windows 補跑：八個檔過五個，沒過的是 `app_test`、`after_the_end_test`、`stream_duration_test`，還不知道是 App 還是測試的錯；另外三個還沒跑。
+
+2027-01-01：app_test 是那次漏帶參數；stream_duration_test 是測試的錯；after_the_end_test 測試與 App 都有錯：播完後拖回去不出聲，連拖到最尾會停住。
 
 ## 85: 資料庫檔有幾種很少見的壞法，不會自動還原
 - status: open
@@ -682,3 +684,21 @@ integration_test 的介面大小永遠是 100%。最大化動畫前的 `resizing
 - from: agent
 
 從 1280 縮到 600，左欄還在滑動時。三次遇到一次，之後正常。
+
+## 100: 播完後同一瞬間連送多次「拖到最尾」，會從頭重播（Windows）
+- status: open
+- from: agent
+
+正常操作碰不到：間隔 10 毫秒以上都正常。推測是前一次的 play 排在後面的 seek 之後，media_kit 又記成播完，play 會跳回開頭。位置：`app/lib/playback/backends/media_kit_backend.dart` 的 `seek`。
+
+## 101: 拖到最尾的同一瞬間換歌，按播放前的進度停在上一首的結尾
+- status: open
+- from: agent
+
+一播放就正確，間隔 120 毫秒以上沒有。只在後端量到，畫面上看不看得到沒有試。同一個檔的 `seek`：一般那條路沒有比對是不是還是同一首。
+
+## 102: 「沒有網路時只問音源一次」的測試偶爾會紅
+- status: open
+- from: agent
+
+`waiting_test` 的「without a network the source is asked once」，2027-01-01 整批跑時紅過一次，當時同時有別的測試在跑；單獨 3 次與之後整批都過，原因沒查。

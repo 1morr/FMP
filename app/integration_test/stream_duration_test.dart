@@ -190,15 +190,29 @@ void main() {
       await until((s) => playingPast(s, const Duration(milliseconds: 500)));
       // 拿得到的只有前 20 秒：跳到快沒有的地方。
       await backend.seek(const Duration(seconds: 13));
-      await until((s) => s.status == AudioBackendStatus.buffering && s.playing);
-      final dry = backend.state.position;
+      // 跳過去的那一下也會緩衝（Windows 的 mpv），接著還有幾秒可以播：緩衝了
+      // 兩秒、位置也沒動，才是沒有資料。
+      late Duration dry;
+      final watch = Stopwatch()..start();
+      while (true) {
+        await until(
+          (s) => s.status == AudioBackendStatus.buffering && s.playing,
+        );
+        dry = backend.state.position;
+        await Future<void>.delayed(const Duration(seconds: 2));
+        final now = backend.state;
+        if (now.status == AudioBackendStatus.buffering &&
+            now.playing &&
+            now.position - dry < const Duration(milliseconds: 300)) {
+          break;
+        }
+        expect(
+          watch.elapsed,
+          lessThan(const Duration(seconds: 20)),
+          reason: '一直沒有停在那裡等：$now',
+        );
+      }
       expect(dry, lessThan(const Duration(seconds: 21)));
-      await Future<void>.delayed(const Duration(seconds: 2));
-      expect(backend.state.status, AudioBackendStatus.buffering);
-      expect(
-        backend.state.position - dry,
-        lessThan(const Duration(milliseconds: 300)),
-      );
 
       holding = false;
       await until((s) => playingPast(s, dry + const Duration(seconds: 2)));

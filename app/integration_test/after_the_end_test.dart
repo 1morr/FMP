@@ -82,6 +82,35 @@ void main() {
         reason: '自己接著播了：$seen',
       );
     });
+
+    test('dragged to the very end again it ends again, and dragged back it '
+        'sounds', () async {
+      for (var i = 0; i < 3; i++) {
+        seen.clear();
+        await backend.seek(backend.state.duration!);
+        // 跳過去時還報著上一次的播完：先離開它，再播完，才是這一次的。
+        await until(
+          () =>
+              seen.any((s) => s.status != AudioBackendStatus.completed) &&
+              backend.state.status == AudioBackendStatus.completed,
+        );
+      }
+      await backend.seek(const Duration(seconds: 1));
+      await until(
+        () =>
+            backend.state.playing &&
+            backend.state.status == AudioBackendStatus.ready &&
+            backend.state.position > const Duration(seconds: 2),
+      );
+    });
+
+    test('dragged to the very end while paused, play ends it', () async {
+      await backend.pause();
+      await backend.seek(backend.state.duration!);
+      await until(() => backend.state.status != AudioBackendStatus.completed);
+      await backend.play();
+      await until(() => backend.state.status == AudioBackendStatus.completed);
+    });
   });
 
   test('the queue: adding and repeating stay quiet; dragging, play and next '
@@ -191,4 +220,125 @@ void main() {
     await quietAt(songs[2]);
     await playFromTheStart(songs[2]);
   }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('after the end: shuffling stays quiet, dragging to the very end ends '
+      'again, play starts over and goes on to the added one', () async {
+    final songs = [Song('BV1ab411c7w1', 10), Song('BV1ab411c7w2', 30)];
+    final w = await World.start(songs);
+    addTearDown(w.close);
+    w.play([songs[0]]);
+    await w.until(() => w.s.status == SliceStatus.ended, '播完', seconds: 30);
+    final container = containerOf(w.slice);
+    final queue = container.read(queueProvider.notifier);
+    final player = container.read(playbackProvider.notifier);
+    final backend = container.read(audioBackendProvider);
+    PlaybackState playback() => container.read(playbackProvider)!;
+
+    /// 真的播放器停下來、兩秒都沒動，畫面還是播完。Windows 報播完時裝置裡還有
+    /// 約 0.2 秒的聲音，位置會走到底才停：只准多走這一點。
+    Future<void> quiet() async {
+      final ended = backend.state.position;
+      var last = ended;
+      final still = Stopwatch()..start();
+      await w.until(
+        () {
+          final now = backend.state.position;
+          if (now != last) still.reset();
+          last = now;
+          return still.elapsed >= const Duration(seconds: 2);
+        },
+        '播放器停下來',
+        seconds: 10,
+      );
+      expect(playback().status, PlaybackStatus.completed);
+      expect((last - ended).inMilliseconds.abs(), lessThan(500));
+    }
+
+    queue.toggleShuffle();
+    await quiet();
+    // 拖動後畫面要等播放器真的又播完，才會再說播完。
+    await player.seek(const Duration(seconds: 10));
+    await w.until(
+      () => playback().status == PlaybackStatus.completed,
+      '拖到最尾後播完',
+    );
+    await quiet();
+    // 再拖到最尾一次仍是播完；再拖回中間要出聲。
+    await player.seek(playback().duration!);
+    await w.until(
+      () => playback().status == PlaybackStatus.completed,
+      '再拖到最尾後播完',
+    );
+    await quiet();
+    await player.seek(const Duration(seconds: 5));
+    await w.until(
+      () =>
+          playback().status == PlaybackStatus.playing &&
+          backend.state.position > const Duration(seconds: 6),
+      '拖回中間後出聲',
+    );
+    await w.until(
+      () => playback().status == PlaybackStatus.completed,
+      '又播完',
+      seconds: 15,
+    );
+
+    queue.toggleShuffle();
+    await queue.add([_track(songs[1])]);
+    await quiet();
+    await player.playPause();
+    await w.sounding(0);
+    expect(playback().position.inSeconds, lessThan(3));
+    await w.until(
+      () =>
+          playback().track.ref.trackId == songs[1].id &&
+          playback().status == PlaybackStatus.playing,
+      '${songs[1].id} 出聲',
+      seconds: 15,
+    );
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  // 播完的前後 0.3 秒加歌：不是停著不出聲，就是接到新的那首，畫面和聲音一致。
+  for (final offset in [-300, -100, 0, 100, 300]) {
+    test('adding a song $offset ms around the end: the screen and the sound '
+        'agree', () async {
+      final songs = [Song('BV1ab411c7v1', 10), Song('BV1ab411c7v2', 30)];
+      final w = await World.start(songs);
+      addTearDown(w.close);
+      w.play([songs[0]]);
+      await w.sounding(0);
+      final container = containerOf(w.slice);
+      final backend = container.read(audioBackendProvider);
+      PlaybackState playback() => container.read(playbackProvider)!;
+      final length = playback().duration!;
+      await container
+          .read(playbackProvider.notifier)
+          .seek(length - const Duration(seconds: 3));
+      await w.sounding(0);
+      final left = length - playback().position;
+      await w.wait(left.inMilliseconds + offset);
+      await container.read(queueProvider.notifier).add([_track(songs[1])]);
+      await w.wait(2500);
+
+      final before = backend.state.position;
+      await w.wait(1000);
+      final moved = backend.state.position != before;
+      final now = playback();
+      if (now.status == PlaybackStatus.completed) {
+        expect(now.track.ref.trackId, songs[0].id);
+        expect(moved, isFalse, reason: '畫面停著，播放器還在走：$now');
+      } else {
+        expect(now.status, PlaybackStatus.playing);
+        expect(now.track.ref.trackId, songs[1].id);
+        expect(moved, isTrue, reason: '畫面在播，播放器沒有走：$now');
+      }
+    }, timeout: const Timeout(Duration(minutes: 1)));
+  }
 }
+
+Track _track(Song song) => Track(
+  ref: TrackRef(pluginId: 'bilibili', trackId: song.id),
+  title: song.id,
+  author: 'A',
+  duration: Duration(seconds: song.seconds),
+);

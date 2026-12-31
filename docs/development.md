@@ -6,7 +6,7 @@
 
 每個平台一節：用的框架與套件、怎麼建置、怎麼實跑驗證。以下指令都在 `app/` 裡跑，`<暫存目錄>` 放截圖（截圖不進 repo）。框架與套件由加入它們的票補。
 
-完整閘門（〈開發環境與閘門〉）在每個平台跑 `integration_test/` 的每個 `*_test.dart`，一次一個檔；四平台共用的測試依賴是 `integration_test`（SDK）。各節的「閘門」是 `tool/check.dart` 實際下的指令，手動重跑單一平台時照抄。每個 integration_test 都帶 `--dart-define=FMP_SCRATCH_DATA=fmp-integration-test`（Windows 是 `test.ps1 -ScratchData fmp-integration-test`）：開真的 App 的 `app_test.dart` 把資料庫與 log 放在裝置系統暫存目錄底下的 `fmp-integration-test/`、開 App 前清空，不寫擁有者 dev 版的資料；沒帶就直接失敗（`test/support/scratch_data.dart`）。手動重跑時照抄這個 define。
+完整閘門（〈開發環境與閘門〉）在每個平台跑 `integration_test/` 的每個 `*_test.dart`，一次一個檔；四平台共用的測試依賴是 `integration_test`（SDK）。各節的「閘門」是 `tool/check.dart` 實際下的指令，手動重跑單一平台時照抄。每個 integration_test 都帶 `--dart-define=FMP_SCRATCH_DATA=fmp-integration-test`（Windows 是 `test.ps1 -ScratchData fmp-integration-test`；手動單獨跑 `app_test` 也要帶，漏了它會拒絕跑）：開真的 App 的 `app_test.dart` 把資料庫與 log 放在裝置系統暫存目錄底下的 `fmp-integration-test/`、開 App 前清空，不寫擁有者 dev 版的資料；沒帶就直接失敗（`test/support/scratch_data.dart`）。手動重跑時照抄這個 define。
 
 `winpc` 的 `C:\fmp-wt`、iOS 與 Android 模擬器、Mac 上的 `com.personal.fmp.dev` 是所有 worktree 共用的：`sync.sh` 每次都刪掉 `C:\fmp-wt\app` 再解開，模擬器與 Mac 上同一個 applicationId 只有一份。所以碰它們之前一律先拿共用裝置鎖（〈開發環境與閘門〉的共用裝置鎖）。每台一把鎖，互不阻擋：macOS 的 App、iOS 模擬器、Android 模擬器、`winpc`。完整閘門與實跑驅動（〈實跑驅動〉）自己拿；其他手動操作經包裝指令 `dart run tool/device_lock.dart [--macos] [--ios] [--android] [--winpc] -- <指令>`（在 `app/` 裡跑），只寫用得到的裝置，別的 worktree 才能同時用其他的；都不寫就拿 Mac 上的三把。不碰這些裝置的（build_runner、slang、analyze、`flutter test` 的單元測試、快速閘門、commit、`flutter build`）不拿鎖。鎖以 worktree 為單位：同一個 worktree 已持有時，包裝指令與 `tool/winpc/` 的腳本直接執行，不會等自己。兩種用法：
 

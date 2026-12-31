@@ -24,9 +24,9 @@ void main() {
     final container = ProviderScope.containerOf(
       tester.element(find.byType(Navigator).first),
     );
-    await run.waitFor(find.byType(ChartCard));
+    await run.waitFor(find.byType(ChartCard, skipOffstage: false));
     await run.wait(const Duration(seconds: 2));
-    expect(find.byType(ChartCard), findsNWidgets(2));
+    expect(find.byType(ChartCard, skipOffstage: false), findsNWidgets(2));
     await run.step('youtube-only');
     await tester.tap(find.widgetWithText(FilterChipButton, t.search.all).first);
     await run.wait(const Duration(seconds: 1));
