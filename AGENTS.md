@@ -68,7 +68,7 @@ GitHub `1morr/FMP` 的 issue 收外部回報，用 `gh` 處理；工作用的票
 ## 踩過的坑
 
 - 完整檢查會挑第一台開著的 iPhone 模擬器。別的項目也開著模擬器時，會跑到它那台上：先自己指定 `flutter test <檔> -d <udid>`。
-- 同時開著兩個 FMP Dev（例如 Release 與 Debug 版），實跑驅動會卡在調整視窗那一步。跑之前先關掉另一個。
+- 同時開著兩個 FMP Dev（例如 Release 與 Debug 版），實跑驅動會卡在調整視窗那一步。跑之前先關掉另一個：這台 Mac 上擁有者開著的 FMP Dev 可以直接關，不用問（擁有者 2027-01-01 定），用 `osascript -e 'quit app id "com.personal.fmp.dev"'` 正常結束，佇列與進度才存得到。別的 worktree 正在實跑的不要關。
 - macOS 的實跑與 integration_test：視窗被別的視窗完全蓋住時，macOS 停止更新它的畫面，測試就一直等下一幀、不會失敗也不會結束（2026-12-25 查到）。跑的時候視窗要露出一角。
 - worktree 偶爾留下空的 `index.lock`，commit 與合併會直接失敗（2026-12-30 遇到多次，原因沒查到）。先用 `lsof` 與 `ps` 確認沒有 git 在用，再移開自己那個 worktree 的。
 - 各平台的怪癖在 `docs/development.md`〈其他已知怪癖〉。
