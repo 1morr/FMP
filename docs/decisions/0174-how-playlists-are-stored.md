@@ -1,6 +1,7 @@
 ---
 status: accepted
 decided-by: agent
+ratified: yes
 ticket: 064
 ---
 # 歌單存成兩張表，順序用整數鍵

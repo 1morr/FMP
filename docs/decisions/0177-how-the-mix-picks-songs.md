@@ -1,6 +1,7 @@
 ---
 status: accepted
 decided-by: agent
+ratified: yes
 ticket: 088
 ---
 # 隨心聽從手上有的歌隨機挑，在佇列裡一直補
