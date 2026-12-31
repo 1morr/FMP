@@ -283,6 +283,7 @@ class _ChartCardState extends ConsumerState<ChartCard> {
     final colors = context.fmpColors;
     final chart = source.chart;
     final failed = source.error != null && source.error is! NetworkError;
+    final showAge = failed || _aimed;
     final now = ref.watch(sourceStateProvider(source.ref));
     final title = Row(
       spacing: FmpSpace.s2,
@@ -305,20 +306,28 @@ class _ChartCardState extends ConsumerState<ChartCard> {
             ),
           ),
         ),
+        // 看不到時不佔寬度，榜名才寫得完整。
         if (chart != null)
-          PreservedFade(
-            opacity: failed || _aimed ? 1 : 0,
-            duration: FmpMotion.fast,
-            child: Text(
-              chartAgeText(
-                context.t,
-                ref.watch(chartsClockProvider)().difference(chart.fetchedAt),
-              ),
-              maxLines: 1,
-              style: context.fmpText.sub.copyWith(
-                fontSize: 12,
-                letterSpacing: 0,
-                color: colors.label2,
+          AnimatedAlign(
+            alignment: Alignment.centerLeft,
+            widthFactor: showAge ? 1 : 0,
+            duration: FmpMotion.reduced(context)
+                ? Duration.zero
+                : FmpMotion.fast,
+            child: PreservedFade(
+              opacity: showAge ? 1 : 0,
+              duration: FmpMotion.fast,
+              child: Text(
+                chartAgeText(
+                  context.t,
+                  ref.watch(chartsClockProvider)().difference(chart.fetchedAt),
+                ),
+                maxLines: 1,
+                style: context.fmpText.sub.copyWith(
+                  fontSize: 12,
+                  letterSpacing: 0,
+                  color: colors.label2,
+                ),
               ),
             ),
           ),

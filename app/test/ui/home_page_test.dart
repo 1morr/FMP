@@ -549,6 +549,17 @@ void main() {
       await mouse.removePointer();
     });
 
+    testMac('the hidden age takes no room from a long name', (tester) async {
+      await start(tester, desktop, sources: five());
+      LocaleSettings.setLocaleSync(AppLocale.en);
+      await _settle(tester);
+      final age = find.ancestor(
+        of: find.text('5 min ago').first,
+        matching: find.byType(AnimatedAlign),
+      );
+      expect(tester.getSize(age).width, 0);
+    });
+
     testMac('the arrows and a drag both move the row', (tester) async {
       await start(tester, desktop, sources: five());
       double left() => tester.getTopLeft(find.byType(ChartCard).first).dx;
