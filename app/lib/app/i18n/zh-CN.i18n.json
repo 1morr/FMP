@@ -212,6 +212,7 @@
     "sources": "音源",
     "offline": "没有网络",
     "unreachable": "连不上 $sources",
+    "notHere": "$services 在这个地区不提供",
     "sourceJoin": "、",
     "age": {
       "now": "刚刚更新",

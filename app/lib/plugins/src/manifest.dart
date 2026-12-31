@@ -43,7 +43,11 @@ enum SearchSort {
 ///   "capabilities": ["search"],
 ///   "searchSorts": ["relevance", "viewCount", "date"],
 ///   "charts": [
-///     {"id": "music", "title": {"en": "Music chart", "zh-TW": "音樂區排行榜"}}
+///     {
+///       "id": "music",
+///       "title": {"en": "Music chart", "zh-TW": "音樂區排行榜"},
+///       "service": "Example Music"
+///     }
 ///   ],
 ///   "needsLogin": ["recommendedPlaylists"],
 ///   "domains": ["api.example.com", "*.example.com"],
@@ -227,11 +231,19 @@ final _id = RegExp(r'^[a-z0-9_-]+$');
 
 /// 插件宣告的一張榜。
 class ChartDeclaration {
-  const ChartDeclaration({required this.id, required this._titles});
+  const ChartDeclaration({
+    required this.id,
+    required this._titles,
+    this.service,
+  });
 
   /// 在這個插件裡認這張榜，也是插件能力 `charts` 收到的 `chartId`。存進資料庫，
   /// 發佈後不改。
   final String id;
+
+  /// 這張榜來自音源的哪個服務，例如「YouTube Music」；那個服務在這個地區不提供時寫給
+  /// 使用者看。沒宣告是 null，就用插件的 `name`。
+  final String? service;
 
   /// 語言標籤（BCP 47，例如 `zh-TW`）對榜名，一定有 `en`。
   final Map<String, String> _titles;
@@ -250,7 +262,15 @@ List<ChartDeclaration> _parseCharts(Object? json) {
     for (final chart in json)
       if (chart case {'id': final String id, 'title': final Object title}
           when _id.hasMatch(id))
-        ChartDeclaration(id: id, titles: _parseChartTitles(title))
+        ChartDeclaration(
+          id: id,
+          titles: _parseChartTitles(title),
+          service: switch (chart['service']) {
+            null => null,
+            final String service when service.trim().isNotEmpty => service,
+            _ => throw const FormatException('a chart "service" must be text'),
+          },
+        )
       else
         throw const FormatException('a manifest chart needs "id" and "title"'),
   ];

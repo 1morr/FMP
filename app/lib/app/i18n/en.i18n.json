@@ -212,6 +212,7 @@
     "sources": "Source",
     "offline": "No connection",
     "unreachable": "Can't reach $sources",
+    "notHere": "$services isn't available in this region",
     "sourceJoin": ", ",
     "age": {
       "now": "Updated just now",

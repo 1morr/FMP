@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/chart_store.dart';
+import 'package:fmp/data/settings_store.dart';
 import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/plugins/plugins.dart';
@@ -20,6 +21,9 @@ final chartsClockProvider = Provider<DateTime Function()>(
 /// （brief〈之後的里程碑〉的不做清單）。
 const chartStaleAfter = Duration(hours: 1);
 
+/// 音源說這個地區不提供的榜，隔這麼久才自動再問；重開 App 也問一次（人可能換了地方）。
+const chartNotHereRetryAfter = Duration(hours: 6);
+
 /// 每張榜抓前幾名。首頁只畫前三首，其他的在整張榜。
 const chartLength = 100;
 
@@ -31,6 +35,7 @@ class SourceChart {
     this.chart,
     this.loading = false,
     this.error,
+    this.notHere = false,
   });
 
   /// 這張榜的插件；畫面用它的名稱與音源標識。
@@ -50,6 +55,10 @@ class SourceChart {
   /// 最近一次抓榜失敗的原因；下一次抓到時清掉。有 [chart] 時畫面照樣顯示它。
   final AppError? error;
 
+  /// 音源說這個地區不提供這張榜：沒有 [chart]，首頁不出現。一直算到真的抓到為止，再問
+  /// 的途中、問的時候斷網都不變。
+  final bool notHere;
+
   SourceChart _copyWith({
     Chart? chart,
     bool? loading,
@@ -60,7 +69,51 @@ class SourceChart {
     chart: chart ?? this.chart,
     loading: loading ?? this.loading,
     error: error == null ? this.error : error(),
+    notHere: chart == null && notHere,
   );
+
+  SourceChart _notHere(AppError error) => SourceChart(
+    manifest: manifest,
+    declaration: declaration,
+    error: error,
+    notHere: true,
+  );
+}
+
+/// 上次問的時候這個地區不提供的榜。存起來，重開 App 時才不會先出現再消失。
+final chartsNotHereProvider = NotifierProvider<ChartsNotHere, Set<ChartRef>>(
+  ChartsNotHere.new,
+);
+
+class ChartsNotHere extends SavedSetting<Set<ChartRef>> {
+  @override
+  String get key => 'charts.notHere';
+
+  @override
+  Set<ChartRef> get fallback => const {};
+
+  /// `<插件 id>/<榜 id>`，逗號分開；兩種 id 都只有小寫英數、`_`、`-`。
+  @override
+  String encode(Set<ChartRef> value) =>
+      value.map((c) => '${c.pluginId}/${c.chartId}').join(',');
+
+  @override
+  ({Set<ChartRef> value})? decode(String raw) {
+    final charts = <ChartRef>{};
+    for (final part in raw.split(',').where((p) => p.isNotEmpty)) {
+      if (part.split('/') case [final pluginId, final chartId]) {
+        charts.add((pluginId: pluginId, chartId: chartId));
+      } else {
+        return null;
+      }
+    }
+    return (value: charts);
+  }
+
+  Future<void> mark(ChartRef chart, {required bool notHere}) async {
+    if (state.contains(chart) == notHere) return;
+    await set(notHere ? {...state, chart} : ({...state}..remove(chart)));
+  }
 }
 
 /// 所有的榜：各音源的第一張依插件的順序排在前面，再來是各音源的第二張。
@@ -142,6 +195,9 @@ class Charts extends Notifier<ChartsState> {
   /// 正在抓的榜與它的抓榜工作；再要抓同一張時等這個，不重複抓。
   final _inFlight = <ChartRef, Future<void>>{};
 
+  /// 這次開著時，音源什麼時候說過不提供。
+  final _notHereSince = <ChartRef, DateTime>{};
+
   @override
   ChartsState build() {
     final generation = ++_generation;
@@ -155,6 +211,7 @@ class Charts extends Notifier<ChartsState> {
     }
     final manifests = [for (final plugin in host.plugins) plugin.manifest];
     final most = manifests.map((m) => m.charts.length).fold(0, math.max);
+    final notHere = ref.read(chartsNotHereProvider);
     _restored = _restore(generation);
     return ChartsState(
       charts: [
@@ -165,6 +222,10 @@ class Charts extends Notifier<ChartsState> {
                 manifest: manifest,
                 declaration: manifest.charts[i],
                 loading: true,
+                notHere: notHere.contains((
+                  pluginId: manifest.id,
+                  chartId: manifest.charts[i].id,
+                )),
               ),
       ],
     );
@@ -196,8 +257,9 @@ class Charts extends Notifier<ChartsState> {
           SourceChart(
             manifest: s.manifest,
             declaration: s.declaration,
-            chart: saved[s.ref],
+            chart: s.notHere ? null : saved[s.ref],
             error: s.error,
+            notHere: s.notHere,
           ),
       ],
     );
@@ -207,8 +269,8 @@ class Charts extends Notifier<ChartsState> {
   }
 
   /// 首頁出現、網路恢復、切回 App 時叫：沒有榜、比 [chartStaleAfter] 舊、以前的
-  /// 版本存的（[Chart.outdated]）、或上次因為沒有網路抓不到的，在背景重抓。正在抓的不重複抓。插件還沒載入完時不用
-  /// 再叫：載入完、讀回快取後自己會抓一次。
+  /// 版本存的（[Chart.outdated]）、或上次因為沒有網路抓不到的，在背景重抓；這個地區不
+  /// 提供的隔 [chartNotHereRetryAfter] 才再問。正在抓的不重複抓。插件還沒載入完時不用再叫：載入完、讀回快取後自己會抓一次。
   Future<void> refreshStale() async {
     await _restored;
     await _fetchStale();
@@ -220,6 +282,10 @@ class Charts extends Notifier<ChartsState> {
       (s) =>
           s.error is NetworkError ||
           switch (s.chart) {
+            null when s.notHere => switch (_notHereSince[s.ref]) {
+              null => true,
+              final since => now.difference(since) > chartNotHereRetryAfter,
+            },
             null => true,
             final chart =>
               chart.outdated ||
@@ -267,7 +333,7 @@ class Charts extends Notifier<ChartsState> {
       asked.ref,
       (s) => s._copyWith(
         loading: true,
-        error: s.chart == null ? () => null : null,
+        error: s.chart == null && !s.notHere ? () => null : null,
       ),
     );
     final Chart chart;
@@ -286,6 +352,14 @@ class Charts extends Notifier<ChartsState> {
       chart = Chart(tracks: tracks, fetchedAt: ref.read(chartsClockProvider)());
     } on AppError catch (error) {
       if (!ref.mounted || generation != _generation) return;
+      if (error case Unavailable(reason: UnavailableReason.region)) {
+        _notHereSince[asked.ref] = ref.read(chartsClockProvider)();
+        _update(asked.ref, (s) => s._notHere(error));
+        await ref
+            .read(chartsNotHereProvider.notifier)
+            .mark(asked.ref, notHere: true);
+        return;
+      }
       _update(
         asked.ref,
         (s) => s._copyWith(loading: false, error: () => error),
@@ -296,6 +370,9 @@ class Charts extends Notifier<ChartsState> {
       asked.ref,
       (s) => s._copyWith(chart: chart, loading: false, error: () => null),
     );
+    await ref
+        .read(chartsNotHereProvider.notifier)
+        .mark(asked.ref, notHere: false);
     await _save(asked.ref, chart);
   }
 

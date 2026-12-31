@@ -55,7 +55,7 @@ class PlaylistShortcut extends Shortcut {
 /// 排好），不夠 [ShortcutGrid.most] 格用榜和推薦歌單輪流補。
 ///
 /// [charts] 與 [recommended] 只有現在看的那個音源（[source]，null 是全部）的。
-/// 榜或音源的插件不在了的不放。
+/// 榜或音源的插件不在了、榜在這個地區不提供的不放。
 List<Shortcut> shortcutsOf({
   required String? source,
   required ChartsState charts,
@@ -77,7 +77,7 @@ List<Shortcut> shortcutsOf({
   for (final PlayedList(:list, :title, :coverUrl, :coverLargeUrl) in played) {
     switch (list) {
       case final ChartRef ref:
-        if (charts.find(ref) case final chart?) {
+        if (charts.find(ref) case final chart? when !chart.notHere) {
           add(ChartShortcut(chart, chartCoverOf(chart)?.coverUrl ?? coverUrl));
         }
       case final RemotePlaylistRef ref:

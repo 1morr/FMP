@@ -14,7 +14,12 @@
   "charts": [
     {
       "id": "videos",
-      "title": { "en": "Music video chart", "zh-TW": "音樂影片排行榜", "zh-CN": "音乐视频排行榜" }
+      "title": { "en": "Music video chart", "zh-TW": "音樂影片排行榜", "zh-CN": "音乐视频排行榜" },
+      "service": "YouTube Music"
+    },
+    {
+      "id": "new-this-week",
+      "title": { "en": "New this week", "zh-TW": "本週新歌", "zh-CN": "本周新歌" }
     }
   ],
   "domains": ["www.youtube.com", "music.youtube.com"],

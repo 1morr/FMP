@@ -10,6 +10,7 @@ import 'package:fmp/charts/charts.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/database.dart';
+import 'package:fmp/data/settings_store.dart';
 import 'package:fmp/plugins/plugins.dart';
 
 import '../drift/app_database/generated/schema_v8.dart' as v8;
@@ -77,6 +78,7 @@ void main() {
       const path = '$id' + (chartId === 'top' ? '' : '-' + chartId);
       const res = await host.http.request({ url: 'https://api.example.com/' + path });
       if (res.status === 503) throw new PluginError('network', 'offline');
+      if (res.status === 451) throw new PluginError('unavailable_region', 'not here');
       if (res.status === 429) throw new PluginError('rate_limited', 'busy');
       return JSON.parse(res.body);
     }
@@ -106,6 +108,7 @@ void main() {
     bool withDatabase = true,
     List<String> without = const [],
     Map<String, List<String>> charts = const {},
+    Map<String, String> saved = const {},
   }) {
     final host = PluginHost(
       bundles: [
@@ -127,6 +130,7 @@ void main() {
         pluginHostProvider.overrideWith((_) => host),
         if (withDatabase) appDatabaseProvider.overrideWithValue(db ?? database),
         chartsClockProvider.overrideWithValue(() => now),
+        savedSettingsProvider.overrideWithValue(saved),
       ],
     );
     addTearDown(container.dispose);
@@ -369,6 +373,86 @@ void main() {
       [for (var i = 0; i < 3; i++) titles(state, i)!.first],
       ['one #1 (fetch 1)', 'two #1 (fetch 1)', 'two-new #1 (fetch 1)'],
     );
+  });
+
+  group('a chart the source does not offer here', () {
+    const charts = {
+      'one': ['top', 'new'],
+    };
+    SourceChart top(ProviderContainer c) =>
+        c.read(chartsProvider).find((pluginId: 'one', chartId: 'top'))!;
+
+    test('is dropped with the one saved before, and asked again only after a '
+        'while', () async {
+      await show(open(['one'], charts: charts));
+      now = now.add(const Duration(hours: 2));
+      respond['one'] = () => const FakeResponse(451);
+      final c = open(['one'], charts: charts);
+      final state = await show(c);
+      expect(top(c).notHere, isTrue);
+      expect(top(c).chart, isNull);
+      expect(top(c).loading, isFalse);
+      expect(state.unreachable, isEmpty);
+      expect(state.todayHot.map((t) => t.title), [
+        for (var i = 1; i <= 3; i++) 'one-new #$i (fetch 2)',
+      ]);
+      expect(fetches, {'one': 2, 'one-new': 2});
+
+      now = now.add(chartNotHereRetryAfter);
+      await c.read(chartsProvider.notifier).refreshStale();
+      expect(fetches['one'], 2);
+      now = now.add(const Duration(minutes: 1));
+      await c.read(chartsProvider.notifier).refreshStale();
+      expect(fetches['one'], 3);
+      expect(top(c).notHere, isTrue);
+    });
+
+    test('is known from the start after a restart, asked once, and back when '
+        'the source has it', () async {
+      respond['one'] = () => const FakeResponse(451);
+      await show(open(['one'], charts: charts));
+
+      Future<ProviderContainer> reopen() async {
+        final saved = await SettingsStore(database).load();
+        final c = open(['one'], charts: charts, saved: saved);
+        c.listen(chartsProvider, (_, _) {});
+        await c.read(pluginHostProvider.future);
+        return c;
+      }
+
+      final again = await reopen();
+      expect(top(again).notHere, isTrue);
+      expect(top(again).chart, isNull);
+      await show(again);
+      expect(fetches['one'], 2);
+
+      // 再問的時候斷網：照樣不出現，網路回來就再問。
+      respond['one'] = () => const FakeResponse(503);
+      final offline = await reopen();
+      await show(offline);
+      expect(top(offline).notHere, isTrue);
+      expect(top(offline).error, isA<NetworkError>());
+
+      respond.remove('one');
+      await offline.read(chartsProvider.notifier).refreshStale();
+      expect(top(offline).notHere, isFalse);
+      expect(top(offline).chart!.tracks, hasLength(3));
+      expect(top(await reopen()).notHere, isFalse);
+    });
+
+    test('stays gone while it is asked again', () async {
+      respond['one'] = () => const FakeResponse(451);
+      final c = open(['one'], charts: charts);
+      await show(c);
+      hold['one'] = Completer();
+      final asked = c.read(chartsProvider.notifier).refresh();
+      await Future<void>.delayed(Duration.zero);
+      expect(top(c).loading, isTrue);
+      expect(top(c).notHere, isTrue);
+      expect(top(c).error, isA<Unavailable>());
+      hold['one']!.complete();
+      await asked;
+    });
   });
 
   test('retrying a source without a chart clears its failure while it '

@@ -29,8 +29,8 @@ import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 讀不到歌時頁面上寫的一句話，與「重試」。
-typedef PlaylistProblem = ({String text, VoidCallback onRetry});
+/// 讀不到歌時頁面上寫的一句話，與「重試」；再試也沒有用時是 null。
+typedef PlaylistProblem = ({String text, VoidCallback? onRetry});
 
 /// 歌單頁（決定 0172）：有色的標頭、播放、找歌、排序與歌。音源的公開歌單與自己的
 /// 歌單是同一頁，差別由給的東西決定：自己的歌單把「加歌」放 [actions]、把移除與
@@ -778,11 +778,14 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
           EmptyState(
             gap: 72,
             title: problem.text,
-            action: FmpButton(
-              label: t.search.error.retry,
-              onTap: problem.onRetry,
-              touchTarget: true,
-            ),
+            action: switch (problem.onRetry) {
+              final retry? => FmpButton(
+                label: t.search.error.retry,
+                onTap: retry,
+                touchTarget: true,
+              ),
+              null => null,
+            },
           ),
         ];
       }
@@ -1036,12 +1039,13 @@ class _ProblemLine extends StatelessWidget {
           ),
         ),
       ),
-      FmpButton(
-        label: context.t.search.error.retry,
-        size: FmpButtonSize.small,
-        onTap: problem.onRetry,
-        touchTarget: true,
-      ),
+      if (problem.onRetry case final retry?)
+        FmpButton(
+          label: context.t.search.error.retry,
+          size: FmpButtonSize.small,
+          onTap: retry,
+          touchTarget: true,
+        ),
     ],
   );
 }

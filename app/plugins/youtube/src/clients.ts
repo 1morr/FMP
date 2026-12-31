@@ -40,7 +40,7 @@ export const WEB: InnerTubeClient = {
   context: { clientName: 'WEB', clientVersion: '2.20260708.00.00' },
 };
 
-/** YouTube Music，只用來找排行榜。 */
+/** YouTube Music，只用來找排行榜與推薦歌單；有的地方不提供（事實 F48）。 */
 export const WEB_REMIX: InnerTubeClient = {
   host: 'music.youtube.com',
   id: 67,
