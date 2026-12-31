@@ -1,0 +1,49 @@
+# 把 App 故意改壞，配修好的假 CDN（e4f3241b），Android 整檔各 1 次。紅的才列。
+
+## A
+-    this.every = const Duration(seconds: 2),
++    this.every = const Duration(seconds: 20),
+
+00:58 +0 -1: 斷網（refused）30 秒：停在原地等，回來自己接著播 [E]
+01:55 +0 -2: 斷網（silent）30 秒：停在原地等，回來自己接著播 [E]
+03:30 +2 -3: 等的時候按下一首：在那首等，回來從頭播 [E]
+04:33 +2 -4: 斷網時這首播完：預載的下一首有多少播多少，再停在那裡等 [E]
+06:27 +7 -4: Some tests failed.
+
+## B
+-        return _start(track, from: _startFrom);
++        return _start(track, from: Duration.zero);
+-      return _play(current.track, from: current.position);
++      return _play(current.track, from: Duration.zero);
+
+00:53 +0 -1: 斷網（refused）30 秒：停在原地等，回來自己接著播 [E]
+01:46 +0 -2: 斷網（silent）30 秒：停在原地等，回來自己接著播 [E]
+02:44 +1 -3: 等的時候按暫停：回來後不出聲，再按播放從那裡播 [E]
+04:19 +2 -4: 斷網時這首播完：預載的下一首有多少播多少，再停在那裡等 [E]
+06:19 +6 -5: 播不了之後再按播放：從剛才的位置 [E]
+06:19 +6 -5: Some tests failed.
+
+## C
+-    this.awayEvery = const Duration(seconds: 2),
++    this.awayEvery = const Duration(seconds: 60),
+-            return wanted();
++            return false;
++      Timer(const Duration(seconds: 2), () => unawaited(resume()));
+
+02:45 +3 -1: 等的時候按暫停：回來後不出聲，再按播放從那裡播 [E]
+04:51 +6 -2: 斷網時點歌，1.5 秒就回來而那條連線沒接回來：還是播這首 [E]
+06:19 +9 -2: Some tests failed.
+
+## D
+-        _failWhenDry();
++        _fail(const AudioBackendError.networkAway());
+-      if (up) {
++      if (up && _waitingSince == null) {
+
+00:39 +0 -1: 斷網（refused）30 秒：停在原地等，回來自己接著播 [E]
+01:31 +0 -2: 斷網（silent）30 秒：停在原地等，回來自己接著播 [E]
+01:58 +0 -3: 斷網比緩衝短：聲音不斷 [E]
+02:30 +1 -4: 等的時候按下一首：在那首等，回來從頭播 [E]
+02:51 +1 -5: 斷網時這首播完：預載的下一首有多少播多少，再停在那裡等 [E]
+03:04 +1 -6: 斷網時點一首新的：停在那首等，回來播 [E]
+04:48 +5 -6: Some tests failed.
