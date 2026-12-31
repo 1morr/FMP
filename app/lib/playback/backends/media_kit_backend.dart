@@ -297,10 +297,21 @@ class MediaKitBackend implements AudioBackend {
     return _player.pause();
   }
 
+  /// 跳到最尾時停在結尾前這麼多，讓它自己播完（和 `RelayedBackend` 一樣）。
+  static const _beforeEnd = Duration(milliseconds: 250);
+
   /// 播完時 mpv 自己暫停（`keep-open-pause` 預設 yes，mpv 0.36 options.rst），
   /// 拖回去也不放開；沒有人按過暫停就接著播。
+  ///
+  /// 不跳到剛好結尾：已經在結尾、或暫停中跳過去時，mpv 不再通知播完，之後
+  /// 會停在「在播」卻沒有聲音（ISSUES 84）。比 [_beforeEnd] 短的從頭播。不能
+  /// 先等別的再跳：途中按播放，media_kit 還記著播完，會從頭重播。
   @override
   Future<void> seek(Duration position) async {
+    final length = _states.current.duration ?? Duration.zero;
+    if (length > Duration.zero && position > length - _beforeEnd) {
+      position = length > _beforeEnd ? length - _beforeEnd : Duration.zero;
+    }
     if (!_wantsToPlay || !_player.state.completed) {
       await _player.seek(position);
       return _states.seekedTo(position);

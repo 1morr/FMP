@@ -7,7 +7,7 @@ import 'package:fmp/playback/backends/media_kit_backend.dart';
 import 'package:media_kit/media_kit.dart' as mk;
 
 /// Windows 的播放器播完之後（ISSUES 84）：拖回去接著播，沒有人要它播時不
-/// 出聲。[_Mpv] 照 media_kit 1.2.6 與 mpv 0.36 播完時的樣子報。
+/// 出聲；跳到最尾也要算播完。[_Mpv] 照 media_kit 1.2.6 與 mpv 0.36 的樣子報。
 void main() {
   const five = Duration(seconds: 5);
   final song = AudioStream(url: Uri.parse('http://127.0.0.1/a'));
@@ -94,6 +94,80 @@ void main() {
     expect(mpv.paused, isTrue);
     expect(backend.state.playing, isFalse);
   });
+
+  group('to the very end', () {
+    const ten = Duration(seconds: 10);
+
+    /// 播得到結尾、報了播完；拖回去也還會出聲。
+    Future<void> endsAndComesBack() async {
+      await pumpEventQueue();
+      mpv.playOn();
+      await pumpEventQueue();
+      expect(backend.state.status, AudioBackendStatus.completed);
+      await backend.seek(Duration.zero);
+      await pumpEventQueue();
+      expect(mpv.sounding, isTrue);
+      expect(backend.state.status, AudioBackendStatus.ready);
+      expect(backend.state.playing, isTrue);
+    }
+
+    test('again after the end is the end again', () async {
+      await playToTheEnd();
+      for (var i = 0; i < 3; i++) {
+        await backend.seek(ten);
+        await pumpEventQueue();
+        mpv.playOn();
+        await pumpEventQueue();
+        expect(backend.state.status, AudioBackendStatus.completed);
+      }
+      await endsAndComesBack();
+    });
+
+    test('while paused, then play', () async {
+      await backend.pause();
+      await backend.seek(ten);
+      await pumpEventQueue();
+      expect(backend.state.playing, isFalse);
+      await backend.play();
+      await endsAndComesBack();
+    });
+
+    test('of a song shorter than the margin', () async {
+      mpv.length = const Duration(milliseconds: 200);
+      await backend.load(another);
+      await backend.play();
+      await playToTheEnd();
+      await backend.seek(mpv.length);
+      await endsAndComesBack();
+    });
+
+    test('whose length changed after it was opened', () async {
+      mpv.correctLength(const Duration(seconds: 8));
+      await playToTheEnd();
+      await backend.seek(const Duration(seconds: 8));
+      await endsAndComesBack();
+    });
+
+    test('is left alone when the length is not known', () async {
+      mpv.correctLength(Duration.zero);
+      await pumpEventQueue();
+      await backend.seek(five);
+      expect(mpv.position, five);
+    });
+  });
+
+  test('pausing and playing while dragging back goes on from there', () async {
+    await playToTheEnd();
+    final seeking = backend.seek(five);
+    await backend.pause();
+    await backend.play();
+    await seeking;
+    await pumpEventQueue();
+
+    expect(mpv.sounding, isTrue);
+    expect(mpv.position, five);
+    expect(backend.state.playing, isTrue);
+  });
 }
 
 /// 只有後端用到的那幾個方法；其他的一叫就失敗。
@@ -121,9 +195,29 @@ class _Mpv implements mk.NativePlayer {
     if (completed != null) _events.completedController.add(completed);
   }
 
+  Duration length = const Duration(seconds: 10);
+  Duration position = Duration.zero;
+
+  void correctLength(Duration value) {
+    length = value;
+    _events.durationController.add(value);
+  }
+
+  /// mpv 的 `eof-reached`。
+  bool _ended = false;
+
+  bool get sounding => !paused && !_ended;
+
+  /// 沒暫停的話播到結尾。
+  void playOn() {
+    if (sounding) reachTheEnd();
+  }
+
   /// `keep-open=yes`：播完自己按暫停。
   void reachTheEnd() {
     paused = true;
+    _ended = true;
+    position = length;
     _set(playing: false, completed: true);
   }
 
@@ -135,14 +229,17 @@ class _Mpv implements mk.NativePlayer {
   }) async {
     _path = (playable as mk.Media).uri;
     paused = !play;
+    _ended = false;
+    position = Duration.zero;
     state = state.copyWith(playlist: mk.Playlist([playable]));
     _set(playing: play, completed: false);
   }
 
   @override
   Future<void> play({bool synchronized = true}) async {
-    paused = false;
     _set(playing: true);
+    if (state.completed) await seek(Duration.zero);
+    paused = false;
   }
 
   @override
@@ -151,10 +248,17 @@ class _Mpv implements mk.NativePlayer {
     _set(playing: false);
   }
 
+  /// 已經在結尾時再跳到剛好結尾：`eof-reached` 一直是 yes，沒有變就不通知，
+  /// 而 media_kit 已經把播完清掉。暫停中跳過去也不通知（真的 libmpv 量到的，
+  /// `docs/evidence/issue-83-84/`）。
   @override
   Future<void> seek(Duration duration, {bool synchronized = true}) async {
     await holdSeeks?.future;
+    final silent = _ended || paused;
+    position = duration;
+    _ended = length > Duration.zero && duration >= length;
     _set(completed: false);
+    if (_ended && !silent) reachTheEnd();
   }
 
   @override
@@ -168,7 +272,10 @@ class _Mpv implements mk.NativePlayer {
   Future<String> getProperty(
     String property, {
     bool waitForInitialization = true,
-  }) async => property == 'path' ? _path : '10';
+  }) async {
+    if (property == 'path') return _path;
+    return length == Duration.zero ? '' : '${length.inMicroseconds / 1e6}';
+  }
 
   @override
   Future<void> dispose({bool synchronized = true}) => _events.dispose();

@@ -82,6 +82,31 @@ void main() {
         reason: '自己接著播了：$seen',
       );
     });
+
+    test('dragged to the very end again it ends again, and dragged back it '
+        'sounds', () async {
+      for (var i = 0; i < 3; i++) {
+        await backend.seek(backend.state.duration!);
+        // 有的平台跳過去時還報著播完：等它安定下來再看。
+        await Future<void>.delayed(const Duration(seconds: 1));
+        await until(() => backend.state.status == AudioBackendStatus.completed);
+      }
+      await backend.seek(const Duration(seconds: 1));
+      await until(
+        () =>
+            backend.state.playing &&
+            backend.state.status == AudioBackendStatus.ready &&
+            backend.state.position > const Duration(seconds: 2),
+      );
+    });
+
+    test('dragged to the very end while paused, play ends it', () async {
+      await backend.pause();
+      await backend.seek(backend.state.duration!);
+      await Future<void>.delayed(const Duration(seconds: 1));
+      await backend.play();
+      await until(() => backend.state.status == AudioBackendStatus.completed);
+    });
   });
 
   test('the queue: adding and repeating stay quiet; dragging, play and next '
@@ -221,6 +246,26 @@ void main() {
       '拖到最尾後播完',
     );
     await quiet();
+    // 再拖到最尾一次仍是播完；再拖回中間要出聲。
+    await player.seek(playback().duration!);
+    await w.wait(1000);
+    await w.until(
+      () => playback().status == PlaybackStatus.completed,
+      '再拖到最尾後播完',
+    );
+    await quiet();
+    await player.seek(const Duration(seconds: 5));
+    await w.until(
+      () =>
+          playback().status == PlaybackStatus.playing &&
+          backend.state.position > const Duration(seconds: 6),
+      '拖回中間後出聲',
+    );
+    await w.until(
+      () => playback().status == PlaybackStatus.completed,
+      '又播完',
+      seconds: 15,
+    );
 
     queue.toggleShuffle();
     await queue.add([_track(songs[1])]);
