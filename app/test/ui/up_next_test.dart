@@ -579,7 +579,7 @@ void main() {
     });
 
     queueTest('＋ puts the track last without touching what plays or what '
-        'comes next, and turns into a check', (tester) async {
+        'comes next, and turns into a check that takes it out', (tester) async {
       await start(tester, detoured: true);
       await tester.tap(find.byTooltip('加入佇列'));
       await tester.pumpAndSettle();
@@ -587,10 +587,16 @@ void main() {
       expect(current(), 'Song 21');
       expect(playback.played, isEmpty);
       expect(container.read(temporaryPlayProvider), isNotNull);
-      expect(find.byTooltip('已在佇列裡'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('已在佇列裡'));
       expect(order(), hasLength(31));
+
+      await tester.tap(find.byKey(const Key('keep-track')));
+      await tester.pumpAndSettle();
+      expect(order(), hasLength(30));
+      expect(order(), isNot(contains('Detour')));
+      expect(current(), 'Song 21');
+      expect(playback.played, isEmpty);
+      expect(container.read(temporaryPlayProvider), isNotNull);
+      expect(find.byTooltip('加入佇列'), findsOneWidget);
     });
 
     for (final reduced in [false, true]) {

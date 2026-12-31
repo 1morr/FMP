@@ -1,0 +1,43 @@
+合併前的檢查，commit f8b2f407，2027-01-01
+
+整合測試（05:49 到 06:33）：
+ok macos after_the_end_test.dart 67s
+ok macos app_test.dart 41s
+ok macos network_loss_acceptance_test.dart 380s
+FAIL(1) macos parts_test.dart 28s
+ok macos playback_acceptance_test.dart 171s
+ok macos preload_test.dart 55s
+FAIL(1) macos queue_test.dart 86s
+FAIL(1) macos search_and_play_test.dart 56s
+ok macos stream_duration_test.dart 33s
+FAIL(1) macos stream_refresh_test.dart 56s
+ok macos youtube_stream_test.dart 65s
+ok ios after_the_end_test.dart 117s
+ok ios app_test.dart 25s
+ok ios network_loss_acceptance_test.dart 387s
+ok ios parts_test.dart 33s
+ok ios playback_acceptance_test.dart 178s
+ok ios preload_test.dart 55s
+ok ios queue_test.dart 52s
+ok ios search_and_play_test.dart 57s
+ok ios stream_duration_test.dart 70s
+ok ios stream_refresh_test.dart 62s
+ok ios youtube_stream_test.dart 73s
+
+沒過的四個都是搜尋頁篩選列超出 46（ISSUES 96，這條分支沒有改搜尋頁）。同一個 commit 重跑（06:42）：
+exit 0 parts window 800, 600 32s
+exit 0 queue window 800, 600 27s
+exit 0 search_and_play window 800, 600 21s
+exit 0 stream_refresh window 800, 600 20s
+
+性能（tool/perf.dart）：
+ok   home, playing: CPU: 6.4% (6.0–6.6, n=5), limit 12%
+ok   home, playing: frames per second: 14.0 (13.3–14.0, n=5), limit 30
+ok   player page, playing: CPU: 6% (5.4–6.3, n=5), limit 18%
+ok   player page, paused: CPU: 7.1% (6.5–9.7, n=5), limit 12%
+ok   home, paused: CPU: 0.0% (0.0–0.2, n=5), limit 12%
+ok   another app in front: frames per second: 0 (0–0, n=1), limit 0
+ok   3-hour track: frames per second: 1.0 (1.0–1.0, n=1), under 2
+ok   scrolling a queue of 1,200: frames over 16.7 ms: 0 (0–0, n=1), limit 0
+ok   scrolling a playlist of 1,000: frames over 16.7 ms: 0 (0–0, n=1), limit 0
+ok   300 songs in a row: memory growth: 3.2 MB (Dart 0.6, malloc 1.2, graphics 1.4), limit 30 MB; physical memory -33.2 MB, limit 55 MB

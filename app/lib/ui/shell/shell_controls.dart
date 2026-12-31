@@ -19,6 +19,7 @@ class ShellButton extends StatefulWidget {
     this.label,
     this.tapHint,
     this.selected = false,
+    this.toggled,
     this.tooltip,
     this.focusRadius,
     this.focusInset = false,
@@ -39,6 +40,9 @@ class ShellButton extends StatefulWidget {
   /// 螢幕閱讀器說點了會怎樣（例如「打開播放頁」）；和點擊在同一個節點上。
   final String? tapHint;
   final bool selected;
+
+  /// 開關鈕現在開著沒有，螢幕閱讀器和名字一起讀；null 是一般按鈕。
+  final bool? toggled;
 
   /// 只有圖示時給滑鼠 hover 與長按看的說明。
   final String? tooltip;
@@ -154,6 +158,7 @@ class _ShellButtonState extends State<ShellButton> {
       enabled: enabled,
       onTapHint: widget.tapHint,
       selected: widget.selected,
+      toggled: widget.toggled,
       label: widget.label,
       child: child,
     );
@@ -174,6 +179,7 @@ class GlassIconButton extends StatelessWidget {
     required this.onTap,
     required this.touch,
     this.variant = GlassVariant.regular,
+    this.on,
   });
 
   final FmpIcons icon;
@@ -184,6 +190,9 @@ class GlassIconButton extends StatelessWidget {
   /// 播放頁的色場上用清玻璃。
   final GlassVariant variant;
 
+  /// 開關鈕：開著時有底色。null 是一般按鈕。
+  final bool? on;
+
   @override
   Widget build(BuildContext context) {
     final side = touch ? 44.0 : 34.0;
@@ -192,13 +201,25 @@ class GlassIconButton extends StatelessWidget {
       onTap: onTap,
       tooltip: tooltip,
       label: tooltip,
+      toggled: on,
       focusRadius: 999,
       builder: (context, _) {
         final glass = Glass(
           variant: variant,
-          child: SizedBox.square(
-            dimension: side,
-            child: Center(child: glyph),
+          child: Builder(
+            builder: (context) => AnimatedContainer(
+              duration: FmpMotion.fast,
+              width: side,
+              height: side,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: context.fmpColors.glassPress.withValues(
+                  alpha: on ?? false ? context.fmpColors.glassPress.a : 0,
+                ),
+                shape: BoxShape.circle,
+              ),
+              child: glyph,
+            ),
           ),
         );
         return Opacity(
@@ -211,7 +232,7 @@ class GlassIconButton extends StatelessWidget {
 }
 
 /// 實心面上的圖示鈕（`.ibtn`）：hover 時填色。[focusable] 時鍵盤選得到、畫
-/// 焦點外框（[ShellButton.focusRadius]）。
+/// 焦點外框（[ShellButton.focusRadius]）。[onTap] 為 null 時停用（40% 透明）。
 class PlainIconButton extends StatelessWidget {
   const PlainIconButton({
     super.key,
@@ -224,7 +245,7 @@ class PlainIconButton extends StatelessWidget {
 
   final FmpIcons icon;
   final String tooltip;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final double size;
   final bool focusable;
 
@@ -246,7 +267,10 @@ class PlainIconButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(size / 2),
         ),
         alignment: Alignment.center,
-        child: FmpIcon(icon, size: 18, color: colors.label),
+        child: Opacity(
+          opacity: onTap == null ? .4 : 1,
+          child: FmpIcon(icon, size: 18, color: colors.label),
+        ),
       ),
     );
   }

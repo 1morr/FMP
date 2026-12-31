@@ -11,7 +11,6 @@
 
 ## Paused
 
-- ISSUES 93 到 95（播放頁的佇列鈕、✓ 再按拿掉、音量滑桿）：擁有者同意了，照[決定 0178](decisions/0178-player-page-buttons-and-volume.md)，在 `1morr/fix-93-95` 做，合併後重建 Mac 試用版。
 - ISSUES 83、84（`1morr/fix-83-84`，`f46919e5`）：Windows debug 版 2026-12-31 19:03 建好了，在 `C:\fmp-wt`。還沒跑測試、還沒審。接回去：擁有者閒置滿 15 分鐘後用 `docs/evidence/windows-run/run_tests.sh` 跑 `app_test`、`after_the_end_test`、`stream_duration_test` 與 `charts_run`（看截圖裡的字型），再請沒參與的 session 審。合併時補進 `docs/development.md`：手動跑 `app_test` 也要帶 `-ScratchData fmp-integration-test`。
 - 83、84 合併後重建 Windows 試用版（擁有者 2026-12-31 說試用版關著、當晚可以覆蓋；`docs/evidence/windows-run/build_trial.sh`），再把 `docs/evidence/windows-to-check.md` 積著的跑完。
 - 之後的順序：ISSUES 88、票 085、081、065、066、067，兩個 Dependabot PR。`1morr/issue-33-late-network` 只有一份舊的 Windows 記錄，沒有程式。
@@ -19,6 +18,7 @@
 
 ## Unverified
 
+- [問題 93 到 95] Windows、Android、iPad 沒有實際操作過；很長的音源名稱只有測試與畫出來的圖；真的螢幕閱讀器沒試過。
 - [088] Windows 沒跑；登入後、真的斷網時的大卡沒有實跑；真的音源只播過兩首。
 - [問題 80] 在 YouTube Music 不提供的地方，沒有真的打開過 App，只用當地錄的回應與匿名查詢驗；Windows 與 iPad 沒有跑。
 - [064] 自己的歌單：Windows 沒跑，平板的寬側欄與細欄沒有截圖；「加歌」裡的搜尋、分 P 影片只有元件測試。自動備份與還原：Windows 沒試過；真的沒電、真的很舊的手機上的啟動時間沒量過。
@@ -44,6 +44,7 @@
 
 ## Try
 
+- [問題 93][問題 94][問題 95] macOS：打開播放頁，右上角的佇列是圖示鈕，按一下收起右欄。滑鼠移到喇叭，音量條在左邊展開，不蓋曲名。點一首歌臨時播放，按「＋」變成 ✓，再按一次就從佇列拿掉。
 - [064] macOS：側欄「歌單」旁按「＋」，打名字、按 ↩；到搜尋結果在歌上按右鍵選「加入歌單」。點側欄的歌單進去，拖動換順序，移除一首再按「復原」；「播放全部」整張播。音樂庫可以換封面牆或清單、換排序。關掉再開都還在。
 - [088][問題 76][問題 77][問題 78] macOS：首頁最上面的「隨心聽」按播放，就一直播下去；按旁邊的「換一首」，封面飛走、聲音跟著換。切到某個音源再按，只挑那個音源的。關掉再開，按播放接著播。介面選英文時，榜卡的名字完整。
 - [問題 80][問題 81][問題 82] macOS：首頁的排行榜，同一個音源的排在一起；點開一張，標題下寫這張是什麼榜，YouTube 多一張「本週新歌」。你的網路位置沒有 YouTube Music 時，影片榜不出現，選「YouTube」會寫原因、沒有「重試」。歌單裡灰色的歌寫「無法播放」，滑鼠停上去說原因。

@@ -634,7 +634,7 @@ integration_test 的介面大小永遠是 100%。最大化動畫前的 `resizing
 `test/core/log_test.dart` 的「a file that grows past the limit while running is rotated」，2026-12-31 整批跑時紅過一次（三個 log 檔都是空的），單獨重跑沒有重現，原因沒查。
 
 ## 93: 播放頁右上角只有「佇列」是文字，旁邊都是圖示
-- status: open
+- status: fixed
 - from: you
 
 > 感覺怪怪的，特別是右上角那個佇列與其他格格不入，只有他是中文
@@ -642,7 +642,7 @@ integration_test 的介面大小永遠是 100%。最大化動畫前的 `resizing
 （Mac 試用版，2560 寬的播放頁。）旁邊的 ✓ 與 ⋯ 是圓的圖示鈕。`DESIGN.md` 第 5 節原本定「歌詞｜佇列」兩段文字切換，歌詞還沒做，只剩一段。位置：`app/lib/ui/player/player_page.dart` 的 `_QueueToggle`。
 
 ## 94: 臨時播放的歌按「＋」加進佇列後，再按 ✓ 拿不掉
-- status: open
+- status: fixed
 - from: you
 
 > 已經添加到了佇列中的無法再次點擊來移除
@@ -650,9 +650,35 @@ integration_test 的介面大小永遠是 100%。最大化動畫前的 `resizing
 位置：`app/lib/ui/queue/now_block.dart` 的 `KeepButton`。播放頁和右側面板都用它。
 
 ## 95: 播放頁的音量滑桿打開時蓋住曲名
-- status: open
+- status: fixed
 - from: you
 
 > 當前我在想這個音量條放到icon的左邊會不會更好
 
 播放頁裡，喇叭左邊到音源膠囊之間是空的。[決定 0162](decisions/0162-volume-slider-floats-above-the-bar.md) 只比過播放列上的樣子。
+
+## 96: 視窗縮窄時，搜尋頁的篩選列放不下，排序鈕被切掉
+- status: open
+- from: agent
+- ticket: 065
+
+搜尋頁只剩約 484 寬、三個音源都有時，右邊超出 46（`app/lib/ui/search/search_parts.dart` 的 `SearchFilterBar`，表格那種排法不能橫捲）。2027-01-01 macOS 的整合測試有四個因此沒過，同一個 commit 重跑、視窗 800 寬時都過；沒過的那次視窗為什麼比較窄沒查到。
+
+## 97: 按 ✓ 拿掉被打斷的那首，再按下一首會停在前一首的開頭
+- status: open
+- from: agent
+
+用「＋」加過的歌輪到播放時，又從搜尋臨時播放同一首，按 ✓ 拿掉的是被打斷的那一筆；它是佇列最後一首時才會遇到。沒有拿掉別的歌。
+
+## 98: 播放頁按 Tab 的順序和看到的不一樣
+- status: open
+- from: agent
+- ticket: 065
+
+1280 寬：佇列標題之後先到隨機，再到音源、上一首；喇叭在循環之後。
+
+## 99: 播放頁的視窗突然縮窄，約半秒內喇叭點不到
+- status: open
+- from: agent
+
+從 1280 縮到 600，左欄還在滑動時。三次遇到一次，之後正常。

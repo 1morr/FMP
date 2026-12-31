@@ -11,6 +11,8 @@ import 'package:fmp/playback/volume.dart';
 import 'package:fmp/ui/now_playing/volume_button.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/motion.dart' as motion;
+
 /// 喇叭鈕（決定 0149）：滑鼠移上去出現滑桿、拖動、滾輪、鍵盤與靜音。
 void main() {
   late ProviderContainer container;
@@ -241,5 +243,137 @@ void main() {
     expect(volume().level, .45);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     expect(volume(), const Volume(.45, muted: true));
+  });
+
+  group('on the player the slider opens to the left of the button '
+      '(decision 0178)', () {
+    Future<void> openRow(WidgetTester tester, {double width = 340}) async {
+      container = ProviderContainer();
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: TranslationProvider(
+            child: MaterialApp(
+              theme: buildTheme(
+                brightness: Brightness.dark,
+                density: Density.pointer,
+              ),
+              home: Center(
+                child: SizedBox(
+                  width: width,
+                  child: const VolumeRow(
+                    leading: SizedBox(
+                      key: Key('leading'),
+                      width: 400,
+                      height: 26,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    testWidgets('it never overlaps what is left of it, which never moves', (
+      tester,
+    ) async {
+      for (final width in [228.0, 283.0, 340.0, 560.0]) {
+        await openRow(tester, width: width);
+        final leading = tester.getRect(find.byKey(const Key('leading')));
+        final pointer = await mouse(tester);
+        await pointer.moveTo(tester.getCenter(button));
+        await rest(tester);
+        await rest(tester);
+        final box = tester.getRect(slider);
+        final speaker = tester.getRect(button);
+        expect(box.left, greaterThanOrEqualTo(leading.right + 8));
+        expect(box.right, speaker.left - 8);
+        expect(box.width, inInclusiveRange(56, 112));
+        expect(box.center.dy, speaker.center.dy);
+        expect(box.height, lessThanOrEqualTo(speaker.height));
+        expect(tester.getRect(find.byKey(const Key('leading'))), leading);
+        await pointer.moveTo(Offset.zero);
+        await rest(tester);
+        await rest(tester);
+        expect(slider, findsNothing);
+        await pointer.removePointer();
+      }
+    });
+
+    testWidgets('only the button opens it, a slow walk to its far end keeps '
+        'it, and dragging holds it', (tester) async {
+      await openRow(tester);
+      final pointer = await mouse(tester);
+      final from = tester.getCenter(button);
+      await pointer.moveTo(from.translate(-60, 0));
+      await rest(tester);
+      expect(slider, findsNothing);
+
+      await pointer.moveTo(from);
+      await rest(tester);
+      await rest(tester);
+      final box = tester.getRect(slider);
+      for (var x = from.dx; x > box.left + 1; x -= 2) {
+        await pointer.moveTo(Offset(x, from.dy));
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(slider.hitTestable(), findsOneWidget);
+      }
+      await pointer.down(box.center);
+      expect(volume().level, closeTo(.5, .02));
+      await pointer.moveTo(box.center.translate(box.width / 4, -200));
+      await rest(tester);
+      expect(volume().level, closeTo(.75, .02));
+      expect(slider, findsOneWidget);
+      await pointer.up();
+      await rest(tester);
+      await rest(tester);
+      expect(slider, findsNothing);
+    });
+
+    testWidgets('wheel over the slider, keyboard and mute work the same', (
+      tester,
+    ) async {
+      await openRow(tester);
+      await container.read(volumeProvider.notifier).setLevel(.5);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await rest(tester);
+      expect(slider, findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      expect(volume().level, .55);
+      final wheel = TestPointer(1, PointerDeviceKind.mouse);
+      await tester.sendEventToBinding(wheel.hover(tester.getCenter(slider)));
+      await tester.sendEventToBinding(wheel.scroll(const Offset(0, 100)));
+      expect(volume().level, .5);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(volume(), const Volume(.5, muted: true));
+      await rest(tester);
+    });
+
+    for (final reduced in [false, true]) {
+      testWidgets('it fades in${reduced ? ' without moving' : ' and slides'}', (
+        tester,
+      ) async {
+        if (reduced) motion.reduceMotion(tester);
+        await openRow(tester);
+        final pointer = await mouse(tester);
+        await pointer.moveTo(tester.getCenter(button));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 30));
+        final fade = tester.widget<FadeTransition>(
+          find
+              .ancestor(of: slider, matching: find.byType(FadeTransition))
+              .first,
+        );
+        expect(fade.opacity.value, inExclusiveRange(0, 1));
+        final midway = tester.getRect(slider).left;
+        await rest(tester);
+        await rest(tester);
+        final settled = tester.getRect(slider).left;
+        expect(midway, reduced ? settled : greaterThan(settled));
+      });
+    }
   });
 }

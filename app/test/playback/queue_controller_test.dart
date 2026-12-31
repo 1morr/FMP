@@ -1091,6 +1091,137 @@ void main() {
       },
     );
 
+    group('the ＋ on the temporary track (decision 0178)', () {
+      Track x() => track('x');
+      ({bool queued, bool kept}) keeping([String id = 'x']) =>
+          container.read(keepingProvider(track(id).ref));
+      Future<void> press([String id = 'x']) => queue().toggleKept(track(id));
+
+      test('adds it last, and again takes that one out; the sound goes on and '
+          'then returns to the queue', () async {
+        await queue().add([track('a'), track('b')]);
+        await queue().playTemporarily(x());
+        await settle();
+        final calls = backend.calls.where((c) => !c.startsWith('preload'));
+        final before = calls.toList();
+
+        await press();
+        expect(ids(), ['a', 'b', 'x']);
+        expect(keeping(), (queued: true, kept: true));
+
+        await press();
+        expect(ids(), ['a', 'b']);
+        expect(keeping(), (queued: false, kept: false));
+        expect(calls.toList(), before, reason: 'nothing touched the sound');
+        expect(temporary()!.track, x());
+
+        await finishTemporary();
+        expect(playing(), 'a');
+      });
+
+      test('leaves a copy the queue already had', () async {
+        await queue().add([track('a'), x(), track('b')]);
+        await queue().playTemporarily(x());
+        expect(keeping(), (queued: true, kept: false));
+        await press();
+        expect(ids(), ['a', 'x', 'b']);
+      });
+
+      test('a copy added elsewhere afterwards stays', () async {
+        await queue().add([track('a')]);
+        await queue().playTemporarily(x());
+        await press();
+        await queue().add([x()]);
+        final other = container.read(queueProvider).entries.last;
+        await press();
+        expect(ids(), ['a', 'x']);
+        expect(container.read(queueProvider).entries.last, other);
+        expect(keeping(), (queued: true, kept: false));
+      });
+
+      test('quick presses never add two', () async {
+        await queue().add([track('a')]);
+        await queue().playTemporarily(x());
+        for (var i = 1; i <= 5; i++) {
+          unawaited(press());
+          expect(ids(), ['a', if (i.isOdd) 'x']);
+        }
+      });
+
+      test('removed elsewhere, it can be added again', () async {
+        await queue().add([track('a')]);
+        await queue().playTemporarily(x());
+        await press();
+        await queue().remove(1);
+        expect(keeping(), (queued: false, kept: false));
+        await press();
+        expect(ids(), ['a', 'x']);
+      });
+
+      test('moved to the front, also in a shuffled queue, that one is still '
+          'taken out', () async {
+        await queue().add([track('a'), track('b'), track('c')]);
+        queue().toggleShuffle();
+        final order = ids();
+        await queue().playTemporarily(x());
+        await press();
+        queue().move(3, 0);
+        expect(ids(), ['x', ...order]);
+        await press();
+        expect(ids(), order);
+        await finishTemporary();
+        expect(playing(), order.first);
+      });
+
+      test('with an empty queue it plays on after ＋ and after ✓', () async {
+        await queue().playTemporarily(x());
+        await settle();
+        await press();
+        expect(ids(), ['x']);
+        await press();
+        expect(ids(), isEmpty);
+        expect(playing(), 'x');
+        expect(
+          container.read(playbackProvider)!.status,
+          PlaybackStatus.playing,
+        );
+      });
+
+      test('once the queue has reached it, a late press does nothing, and the '
+          'next temporary play starts over', () async {
+        await queue().add([track('a')]);
+        await queue().playTemporarily(x());
+        await press();
+        await queue().next();
+        await queue().next();
+        await settle();
+        expect(playing(), 'x');
+        await press();
+        expect(ids(), ['a', 'x']);
+        expect(playing(), 'x');
+
+        await queue().add([track('b')]);
+        await queue().next();
+        await queue().playTemporarily(x());
+        expect(keeping(), (queued: false, kept: false));
+        await press();
+        expect(ids(), ['a', 'x', 'b', 'x']);
+        await press();
+        expect(ids(), ['a', 'x', 'b']);
+      });
+
+      test('two temporary tracks in a row each keep their own', () async {
+        await queue().add([track('a')]);
+        await queue().playTemporarily(x());
+        await press();
+        await queue().playTemporarily(track('y'));
+        await press('y');
+        await queue().playTemporarily(x());
+        await press();
+        expect(ids(), ['a', 'y']);
+      });
+    });
+
     test('播完回到佇列原本那首，從頭播', () async {
       await queue().add([track('a'), track('b')]);
       at(const Duration(seconds: 90));

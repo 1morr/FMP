@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/core/errors/app_error.dart';
+import 'package:fmp/data/settings_store.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/temporary_play.dart';
 import 'package:fmp/domain/track.dart';
@@ -32,6 +33,57 @@ class TemporaryPlayHolder extends Notifier<TemporaryPlay?> {
 
   void set(TemporaryPlay? value) => state = value;
 }
+
+/// 臨時播放時用「＋」（[QueueController.toggleKept]）加進佇列的位置
+/// （`QueueEntry.id`，不重複使用），再按一次才知道要拿掉哪一筆（決定 0178）。存起來，
+/// 重開 App 後照樣拿得掉。只有 [QueueController] 改它。
+final keptEntriesProvider = NotifierProvider<KeptEntries, Set<int>>(
+  KeptEntries.new,
+);
+
+/// [keptEntriesProvider] 的持有者；只給 [QueueController] 用。
+class KeptEntries extends SavedSetting<Set<int>> {
+  @override
+  String get key => 'queue.keptEntries';
+
+  @override
+  Set<int> get fallback => const {};
+
+  @override
+  String encode(Set<int> value) => value.join(',');
+
+  @override
+  ({Set<int> value})? decode(String raw) {
+    final ids = <int>{};
+    for (final part in raw.split(',').where((part) => part.isNotEmpty)) {
+      final id = int.tryParse(part);
+      if (id == null) return null;
+      ids.add(id);
+    }
+    return (value: ids);
+  }
+}
+
+/// 臨時播放的這首在還沒播的裡面有沒有（`queued`），以及其中有沒有「＋」加的、
+/// 再按一次可以拿掉的（`kept`）。
+final keepingProvider = Provider.family<({bool queued, bool kept}), TrackRef>((
+  ref,
+  track,
+) {
+  final queue = ref.watch(queueProvider);
+  return (
+    queued: _waiting(queue, track).isNotEmpty,
+    kept: _keptEntry(queue, track, ref.watch(keptEntriesProvider)) != null,
+  );
+});
+
+/// [track] 還沒播的位置。臨時播放時目前那首也還沒播，算在裡面。
+Iterable<QueueEntry> _waiting(Queue queue, TrackRef track) => queue.entries
+    .skip(queue.currentIndex ?? 0)
+    .where((entry) => entry.track.ref == track);
+
+QueueEntry? _keptEntry(Queue queue, TrackRef track, Set<int> kept) =>
+    _waiting(queue, track).where((entry) => kept.contains(entry.id)).lastOrNull;
 
 /// 佇列現在是哪一份（一張歌單、一張榜）的歌。
 class QueueSource {
@@ -571,6 +623,26 @@ class QueueController extends Notifier<Queue> {
   Future<void> removeEntry(int id) async {
     final index = state.entries.indexWhere((entry) => entry.id == id);
     if (index >= 0) await remove(index);
+  }
+
+  /// 臨時播放的 [track] 要不要留下來：排到佇列最後；已經用這裡加過就拿掉那一筆。
+  /// 佇列原本就有的同一首不動。都不打斷正在播的。臨時播放已經結束（按得慢了）時
+  /// 什麼都不做：那一筆可能正在播。
+  Future<void> toggleKept(Track track) async {
+    if (_temporary == null) return;
+    final kept = ref.read(keptEntriesProvider);
+    if (_keptEntry(state, track.ref, kept) case final entry?) {
+      return removeEntry(entry.id);
+    }
+    if (_waiting(state, track.ref).isNotEmpty) return;
+    final id = state.nextEntryId;
+    final added = add([track]);
+    // 已經不在佇列裡的順便忘掉。
+    await ref.read(keptEntriesProvider.notifier).set({
+      for (final entry in state.entries)
+        if (entry.id == id || kept.contains(entry.id)) entry.id,
+    });
+    await added;
   }
 
   /// 清空佇列並停止播放，臨時播放也一起停。

@@ -124,7 +124,8 @@ class _Title extends StatelessWidget {
 }
 
 /// 臨時播放的這首要留下來：排到佇列最後，不動正在播的，也不動等一下要接著播
-/// 的（決定 0138）。已經在後面了就變成勾。[glass] 是播放頁頂列上的樣子。
+/// 的（決定 0138）。加了就變成勾，再按一次拿掉剛加的那一筆（決定 0178）；佇列裡
+/// 原本就有同一首時是停用的勾。[glass] 是播放頁頂列上的樣子。
 class KeepButton extends ConsumerWidget {
   const KeepButton({
     super.key,
@@ -139,21 +140,16 @@ class KeepButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final kept = ref.watch(
-      queueProvider.select(
-        // 臨時播放時目前那首也還沒播，算在後面。
-        (queue) => queue.entries
-            .skip(queue.currentIndex ?? 0)
-            .any((entry) => entry.track.ref == track.ref),
-      ),
-    );
-    final icon = kept ? FmpIcons.check : FmpIcons.plus;
+    final (:queued, :kept) = ref.watch(keepingProvider(track.ref));
+    final icon = queued ? FmpIcons.check : FmpIcons.plus;
     final label = kept
+        ? context.t.queue.remove
+        : queued
         ? context.t.queue.alreadyQueued
         : context.t.queue.actions.addToQueue;
-    void keep() {
-      if (!kept) unawaited(ref.read(queueProvider.notifier).add([track]));
-    }
+    final onTap = queued && !kept
+        ? null
+        : () => unawaited(ref.read(queueProvider.notifier).toggleKept(track));
 
     return glass
         ? GlassIconButton(
@@ -162,7 +158,7 @@ class KeepButton extends ConsumerWidget {
             tooltip: label,
             touch: size >= 44,
             variant: GlassVariant.clear,
-            onTap: keep,
+            onTap: onTap,
           )
         : PlainIconButton(
             key: const Key('keep-track'),
@@ -170,7 +166,7 @@ class KeepButton extends ConsumerWidget {
             tooltip: label,
             size: size,
             focusable: true,
-            onTap: keep,
+            onTap: onTap,
           );
   }
 }
