@@ -16,9 +16,17 @@ import 'package:material_ui/material_ui.dart';
 /// 有色標頭的底（根目錄 `DESIGN.md` 5.2）：從封面取的四個顏色，底色加三個柔邊
 /// 色團，不動。還沒取到、沒有封面時是灰的，取到了漸變過去。
 class PlaylistField extends ConsumerWidget {
-  const PlaylistField({super.key, required this.coverUrl, this.child});
+  const PlaylistField({
+    super.key,
+    required this.coverUrl,
+    this.duration = FmpMotion.mid,
+    this.child,
+  });
 
   final String? coverUrl;
+
+  /// 換封面時顏色漸變多久。
+  final Duration duration;
   final Widget? child;
 
   @override
@@ -30,6 +38,7 @@ class PlaylistField extends ConsumerWidget {
         Theme.of(context).brightness,
       ),
       lerp: AmbientColors.lerp,
+      duration: duration,
       builder: (context, colors, child) =>
           CustomPaint(painter: _FieldPainter(colors), child: child),
       child: child,
@@ -184,6 +193,7 @@ class PlaylistRoundButton extends StatelessWidget {
     required this.onTap,
     this.loading = false,
     this.onPage = false,
+    this.size,
   });
 
   static double sizeOf({required bool touch, bool onPage = false}) => touch
@@ -194,6 +204,9 @@ class PlaylistRoundButton extends StatelessWidget {
 
   /// 不在有色的標頭上，在頁面的底上（音樂庫）。
   final bool onPage;
+
+  /// null 是 [sizeOf]。
+  final double? size;
 
   final FmpIcons icon;
   final String tooltip;
@@ -216,8 +229,8 @@ class PlaylistRoundButton extends StatelessWidget {
         pressScale: FmpMotion.iconPressScale,
         builder: (context, hovered) => AnimatedContainer(
           duration: FmpMotion.fast,
-          width: sizeOf(touch: touch, onPage: onPage),
-          height: sizeOf(touch: touch, onPage: onPage),
+          width: size ?? sizeOf(touch: touch, onPage: onPage),
+          height: size ?? sizeOf(touch: touch, onPage: onPage),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: onPage

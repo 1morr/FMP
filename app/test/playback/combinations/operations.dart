@@ -1,5 +1,6 @@
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/track.dart';
+import 'package:fmp/mix/mix.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 
@@ -339,6 +340,59 @@ final listOperations = [
   }),
 ];
 
+/// 隨心聽（票 088）。
+final mixOperations = [
+  const Operation('隨心聽', _mix, second: true),
+  const Operation('隨心聽換一首', _skipMix, second: true),
+];
+
+/// 隨心聽的大卡現在指著佇列裡的哪一格；它不在佇列裡時是 null。
+int? _onMixCard(World w) {
+  final source = w.queueSource;
+  final current = w.queue.currentIndex;
+  if (source?.id != const Mix(null) || current == null) return null;
+  final at = w.queue.entries.indexWhere(
+    (e) => source!.entries.contains(e.id),
+    current,
+  );
+  return at < 0 ? null : at;
+}
+
+void _mix(World w) {
+  void press({required bool wants, Duration? place}) => w.press(
+    '隨心聽',
+    () {
+      w.mix.playOrPause(null);
+      return null;
+    },
+    wants: wants,
+    place: place,
+  );
+  if (w.playingSource == const Mix(null)) {
+    final s = w.state!;
+    return press(
+      wants: !s.playing,
+      place: s.status == PlaybackStatus.completed ? Duration.zero : null,
+    );
+  }
+  press(wants: true, place: Duration.zero);
+}
+
+void _skipMix(World w) {
+  Future<void>? skip() {
+    w.mix.skip(null);
+    return null;
+  }
+
+  final at = _onMixCard(w);
+  final playing = w.state?.playing ?? false;
+  if (at == null || at != w.queue.currentIndex || w.temporary != null) {
+    return w.press('換一首', skip);
+  }
+  // 在播就播下一首，停著就停在下一首的開頭。
+  w.press('換一首', skip, wants: playing, place: Duration.zero);
+}
+
 /// 讀到的最後一首播完或播不了、還在等後面的：讀到了就自己接著播，讀不到而列表循環就
 /// 繞回去。
 void _goesOnAfterEnd(World w, {required bool more}) {
@@ -361,4 +415,4 @@ void _goesOnAfterEnd(World w, {required bool more}) {
 /// 沒有整份播的；隨機的那批用它，加了新操作時原本的序列不會跟著變。
 final baseOperations = [...presses, ...events];
 
-final operations = [...baseOperations, ...listOperations];
+final operations = [...baseOperations, ...listOperations, ...mixOperations];

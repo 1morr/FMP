@@ -34,8 +34,8 @@ import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 讀不到歌時頁面上寫的一句話，與「重試」。
-typedef PlaylistProblem = ({String text, VoidCallback onRetry});
+/// 讀不到歌時頁面上寫的一句話，與「重試」；再試也沒有用時是 null。
+typedef PlaylistProblem = ({String text, VoidCallback? onRetry});
 
 /// 自己的歌單多出來的（[PlaylistView.own]）。
 class OwnPlaylist {
@@ -84,6 +84,7 @@ class PlaylistView extends ConsumerStatefulWidget {
     this.coverUrl,
     this.coverPreviewUrl,
     this.pluginId,
+    this.description,
     this.count,
     this.loading = false,
     this.complete = true,
@@ -114,7 +115,10 @@ class PlaylistView extends ConsumerStatefulWidget {
   /// 整張來自同一個音源時的符號。
   final String? pluginId;
 
-  /// 「98 首，3 首聽不到」；還不知道是 null。
+  /// 標題下面的一句說明；整張榜用。
+  final String? description;
+
+  /// 「98 首，3 首無法播放」；還不知道是 null。
   final String? count;
 
   /// 讀到的歌，照歌單的順序。
@@ -839,6 +843,7 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _title(context),
+                  _description(context),
                   _count(context),
                   const SizedBox(height: FmpSpace.s4),
                   if (_hasButtons)
@@ -895,6 +900,7 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
         Center(child: _cover(160)),
         const SizedBox(height: FmpSpace.s4),
         _title(context, centered: true),
+        _description(context, centered: true),
         _count(context, centered: true),
         const SizedBox(height: FmpSpace.s4),
         if (_hasButtons)
@@ -926,6 +932,7 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
           _cover(320),
           const SizedBox(height: FmpSpace.s6),
           _title(context),
+          _description(context),
           _count(context),
           const SizedBox(height: FmpSpace.s4),
           if (_hasButtons)
@@ -1044,6 +1051,30 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
                 ),
               ),
             ),
+    );
+  }
+
+  Widget _description(BuildContext context, {bool centered = false}) {
+    final description = widget.description;
+    if (description == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: FmpSpace.s2),
+      child: PreservedSwitcher(
+        alignment: centered ? Alignment.topCenter : Alignment.topLeft,
+        child: Text(
+          description,
+          key: ValueKey(description),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: centered ? TextAlign.center : null,
+          style: TextStyle(
+            fontSize: 13,
+            height: 17 / 13,
+            letterSpacing: 0,
+            color: context.fmpColors.label,
+          ),
+        ),
+      ),
     );
   }
 
@@ -1241,11 +1272,14 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
           EmptyState(
             gap: 72,
             title: problem.text,
-            action: FmpButton(
-              label: t.search.error.retry,
-              onTap: problem.onRetry,
-              touchTarget: true,
-            ),
+            action: switch (problem.onRetry) {
+              final retry? => FmpButton(
+                label: t.search.error.retry,
+                onTap: retry,
+                touchTarget: true,
+              ),
+              null => null,
+            },
           ),
         ];
       }
@@ -1774,12 +1808,13 @@ class _ProblemLine extends StatelessWidget {
           ),
         ),
       ),
-      FmpButton(
-        label: context.t.search.error.retry,
-        size: FmpButtonSize.small,
-        onTap: problem.onRetry,
-        touchTarget: true,
-      ),
+      if (problem.onRetry case final retry?)
+        FmpButton(
+          label: context.t.search.error.retry,
+          size: FmpButtonSize.small,
+          onTap: retry,
+          touchTarget: true,
+        ),
     ],
   );
 }

@@ -176,6 +176,6 @@ void main() {
     await tester.tap(find.widgetWithText(FilterChipButton, 'YouTube').first);
     await run.wait(const Duration(seconds: 1));
     await run.step('youtube-only');
-    expect(find.byType(ChartCard), findsOneWidget);
+    expect(find.byType(ChartCard), findsNWidgets(2));
   });
 }

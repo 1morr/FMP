@@ -6,13 +6,13 @@ import 'dart:typed_data';
 /// 實跑用的假網易雲，和假 B 站同一個伺服器（`fake_bilibili.dart`，`--fake`）：
 /// 搜尋（45 首、三頁）、三張榜、推薦歌單、讀歌單、曲目詳情、播放網址與音訊。
 ///
-/// 前 [resolvable] 首有播放網址的回應，其中 [membersOnly]、[trialOnly]、[loginOnly]
-/// 照 2026-12-30 實測的形狀拿不到整首。音訊是無聲的 WAV，網址是 `http`，簽名在
-/// 路徑裡；沒帶 Referer 與瀏覽器的 User-Agent，或 `Range` 沒寫結尾，就回 403。
+/// 每首都有播放網址，只有 [membersOnly]、[trialOnly]、[loginOnly] 照 2026-12-30
+/// 實測的形狀拿不到整首：榜與歌單標成播得了的歌，和真的一樣就要播得了。
+/// 音訊是無聲的 WAV，網址是 `http`，簽名在路徑裡；沒帶 Referer 與瀏覽器的
+/// User-Agent，或 `Range` 沒寫結尾，就回 403。
 class FakeNetease {
   FakeNetease({required this.cover});
 
-  static const resolvable = 8;
   static const membersOnly = 3;
   static const trialOnly = 4;
   static const loginOnly = 5;
@@ -186,11 +186,11 @@ class FakeNetease {
   }
 
   static Map<String, Object?> _stream(int i) =>
-      i < 0 || i == membersOnly || i == loginOnly
+      i == membersOnly || i == loginOnly
       ? {'url': null, 'br': 0, 'code': 404, 'expi': 1200, 'fee': 0, 'flag': 4}
       : {
           'url':
-              'http://m1.music.126.net/20261230/$signature/$i.wav'
+              'http://m1.music.126.net/20261230/$signature/${max(i, 0)}.wav'
               '?vuutv=$signature',
           'br': 128000,
           'code': 200,
@@ -202,6 +202,7 @@ class FakeNetease {
 
   /// 加密後的請求裡第 i 首的那 16 個位元組（十六進位）。AES-ECB 同樣的明文區塊
   /// 出來一樣，而九位數的 id 剛好落在一個區塊裡，不用解密就認得出是哪首。
+  /// 只列前幾首，其餘認不出來（-1），都當成播得了。
   static const _blocks = [
     'F88483E8E60D1F6362AF176F45E78C41',
     '3FC221C5FBBC07502032C18EFC8C614C',

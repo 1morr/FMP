@@ -14,7 +14,22 @@
   "charts": [
     {
       "id": "videos",
-      "title": { "en": "Music video chart", "zh-TW": "音樂影片排行榜", "zh-CN": "音乐视频排行榜" }
+      "title": { "en": "Music video chart", "zh-TW": "音樂影片排行榜", "zh-CN": "音乐视频排行榜" },
+      "description": {
+        "en": "The most viewed music videos, updated daily, 100 songs",
+        "zh-TW": "觀看次數最多的音樂影片，每天更新，100 首",
+        "zh-CN": "观看次数最多的音乐视频，每天更新，100 首"
+      },
+      "service": "YouTube Music"
+    },
+    {
+      "id": "new-this-week",
+      "title": { "en": "New this week", "zh-TW": "本週新歌", "zh-CN": "本周新歌" },
+      "description": {
+        "en": "The week's hottest videos from YouTube's official channel, updated weekly, about 20 songs",
+        "zh-TW": "YouTube 官方頻道整理的本週熱門影片，每週更新，約 20 首",
+        "zh-CN": "YouTube 官方频道整理的本周热门视频，每周更新，约 20 首"
+      }
     }
   ],
   "domains": ["www.youtube.com", "music.youtube.com"],

@@ -1,5 +1,7 @@
 ---
-status: todo
+status: review
+worker: Claude Code, Opus 5.6
+reviewer: Claude Code, Opus 5.6
 phase: 5
 feature: 首頁
 needs: [086, 087]
@@ -33,3 +35,8 @@ needs: [086, 087]
 - 第一版只是隨機挑，不做口味推薦。
 
 ## Evidence
+
+## Review
+
+- 第一輪打回（d03f5202）：同一個隨心聽一直接著聽，佇列只加不減，約兩週後不再挑以前聽過的歌。
+- 第二輪核准 7051e417；另外找到自己加 7 首以上、輪到它們時大卡會消失，合併前先修。

@@ -1,0 +1,13 @@
+# dart run tool/perf.dart，c8d0ced1，macOS，2026-12-31。之後的 App 改動只有大卡歌名的右內距
+Load before: 12.80
+Load after: 6.88
+Window 800×600 @2.0x, 160 Hz
+ok   home, playing: CPU: 7.4% (7.0–8.7, n=5), limit 12%
+ok   home, playing: frames per second: 14.0 (13.3–14.7, n=5), limit 30
+ok   player page, playing: CPU: 6.5% (5.7–6.9, n=5), limit 18%
+ok   player page, paused: CPU: 6.0% (5.5–6.6, n=5), limit 12%
+ok   home, paused: CPU: 0.0% (0.0–0.1, n=5), limit 12%
+ok   another app in front: frames per second: 0 (0–0, n=1), limit 0
+ok   3-hour track: frames per second: 1.0 (1.0–1.0, n=1), under 2
+ok   scrolling a queue of 1,200: frames over 16.7 ms: 0 (0–0, n=1), limit 0
+ok   300 songs in a row: memory growth: 3.5 MB (Dart 0.5, malloc 0.8, graphics 2.1), limit 30 MB; physical memory 9.1 MB, limit 55 MB

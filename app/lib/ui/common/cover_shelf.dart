@@ -361,11 +361,11 @@ class _ShelfState extends ConsumerState<Shelf> {
                         spacing: FmpSpace.s2,
                         children: [
                           if (widget.note case final note?)
-                            // 標題至少留三分之一。
+                            // 標題至少留四分之一。
                             ConstrainedBox(
                               constraints: BoxConstraints(
                                 maxWidth:
-                                    (box.maxWidth - insets.horizontal) * 2 / 3,
+                                    (box.maxWidth - insets.horizontal) * 3 / 4,
                               ),
                               child: note,
                             ),

@@ -22,7 +22,12 @@ class PlayHistoryStore {
   final int keep;
 
   /// 最近聽的 [limit] 首，新到舊；同一首只算最近的那一次。
-  Future<List<Track>> recent(int limit) async {
+  Future<List<Track>> recent(int limit) async => [
+    for (final (:track, at: _) in await heard(limit)) track,
+  ];
+
+  /// [recent] 加上那一次的時間。
+  Future<List<({Track track, DateTime at})>> heard(int limit) async {
     final rows = await _database
         .customSelect(
           'SELECT * FROM play_history_entries WHERE id IN ('
@@ -33,7 +38,13 @@ class PlayHistoryStore {
           readsFrom: {_database.playHistoryEntries},
         )
         .get();
-    return [for (final row in rows) trackFromColumns(row)];
+    return [
+      for (final row in rows)
+        (
+          track: trackFromColumns(row),
+          at: DateTime.fromMillisecondsSinceEpoch(row.read<int>('played_at')),
+        ),
+    ];
   }
 
   /// 記下 [track] 在 [at] 開始出聲。同一個交易裡刪掉 [keep] 筆以前的：id 是
