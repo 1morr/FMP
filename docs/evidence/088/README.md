@@ -1,19 +1,52 @@
 # 票 088 的證據
 
-程式在 `c8d0ced1`，之後的 commit 只動實跑工具、情境檔與這個目錄。合併時要改的文件（含挑歌規則）在 [merge-notes.md](merge-notes.md)。
+App 的程式在 `fe613b5f`，之後的 commit 只動實跑的假音源與這個目錄。`perf.txt`、`combinations.txt` 跑在 `c8d0ced1`，兩個之間 App 只差大卡歌名的右內距。合併時要改的文件（含挑歌規則）在 [merge-notes.md](merge-notes.md)。
 
-`mac.jpg`、`narrow.jpg`、`phone.jpg` 是真的 App 加假音源，封面是色塊。`sizes.jpg`、`skip.jpg` 由 `home_shots.dart` 畫出來，不開 App，字型與玻璃不是真的，只看版面。改之前的首頁是 [086 的 app-home](../086/app-home.jpg)。真的音源的截圖有真封面，不放。
+`mac.jpg`、`narrow.jpg`、`phone.jpg` 是真的 App 加假音源，封面是色塊。`sizes.jpg`、`sizes-phone.jpg`、`skip.jpg` 由 `home_shots.dart` 畫出來，不開 App，字型與玻璃不是真的，只看版面。改之前的首頁是 [086 的 app-home](../086/app-home.jpg)。真的音源的截圖有真封面，不放。
 
 | 驗收例子 | 怎麼驗 | 結果 |
 | --- | --- | --- |
-| 大卡看得到第一首；按播放從它開始，播完接下一首，不會播完就停 | `runs.txt`、`mac.jpg`、`phone.jpg`：出聲的就是大卡上那首；拖到最後 3 秒，自己接下一首；往下 25 首，後面還排著歌，60 首沒有重複 | 過 |
+| 大卡看得到第一首；按播放從它開始，播完接下一首，不會播完就停 | `runs.txt`、`mac.jpg`、`phone.jpg`：出聲的就是大卡上那首；拖到最後 3 秒，自己接下一首；往下 25 首，補到 40 首都不同，後面還有 12 首；重開後再 20 首，補到 60 首 | 過 |
 | 換一首：最上面的封面移走換成下一首，正在播時聲音也換 | `runs.txt`、`mac.jpg` 的中途那格、`skip.jpg`；停著時不出聲在 `mix_test` | 過 |
 | 剛裝好、沒聽過歌：從推薦歌單和榜裡挑 | 實跑都是清空資料後第一次打開；只有推薦歌單時在 `mix_test` | 過 |
-| 標題切到某個音源：只挑那個音源的 | `runs.txt`、`mac.jpg`、`phone.jpg`；正在播的不停 | 過 |
-| 播不了的跳過；最近播過的不會馬上又出現 | `phone.jpg` 第三格：要登入的那首跳過、接著播；`mix_pool_test`、`mix_test` | 過 |
-| 沒有網路又沒有可以挑的：大卡不出現，捷徑補滿 | `mix_card_test`、`mix_test` | 過（自動測試） |
+| 標題切到某個音源：只挑那個音源的 | `runs.txt`、`mac.jpg`、`phone.jpg`；`mac.jpg` 最後一格正在播的還是原來那首 | 過 |
+| 播不了的跳過；最近播過的不會馬上又出現 | `mix_pool_test`、`mix_test` 的 `songs that cannot be played`；連續 3 首播不了會停，這條規則沒變 | 過 |
+| 沒有網路又沒有可以挑的：大卡不出現，捷徑補滿 | `mix_card_test`、`mix_test`，沒有實跑 | 過 |
 | 按別的歌再回來、使用者自己加歌、清空、換一張歌單 | `runs.txt`；`mix_test` 的 `with the queue` | 過 |
 | 關掉再開：停在同一首、不出聲，按播放接著播、照樣補歌；存的讀不懂或對不上就是一般的佇列 | `runs.txt` 第二段；`mix_test` 的 `opened again` | 過 |
 | 只有一首可挑，隨機、列表循環、單曲循環開著 | `mix_test` 的 `only one song to pick` | 過 |
 | 播放的每個階段 × 每個操作，加上「隨心聽」與「換一首」 | [combinations.txt](combinations.txt) | 47,000 種都過 |
 | 鍵盤、點擊區、對比、很大的字、減少動態效果 | `mix_card_test` | 過 |
+
+窄視窗（720 寬）在播與重開後停著的樣子在 `narrow.jpg`。故意改壞挑歌、補歌與重開的程式九處，對應的測試都紅。效能九項都在門檻內（`perf.txt`）。完整閘門（`--skip-windows`）在 `gate.txt`。
+
+## 自己決定的
+
+- 挑歌與佇列的規則都先問過，寫在 [merge-notes.md](merge-notes.md)；下面是沒問的。
+- 還不知道有沒有歌可挑時，大卡的位置先放灰塊，捷徑不會跳一下。
+- 很快按過、沒出聲的歌也算走過，不會馬上又被挑到。
+- 只有一兩首可挑時，後面的封面只畫有的，不重複畫同一張。
+- 鍵盤先到大卡，再到捷徑。
+- `real_run.dart` 加了 `--udid`，指定用哪一台 iPhone 模擬器。
+- 假網易雲原本把播不了的歌標成播得了，實跑因此紅過一次（`runs.txt` 最後一段），改成和真的一樣。
+
+## 要知道的
+
+- 連續遇到 3 首播不了會停下來，和其他佇列一樣。標了聽不到的歌不會挑進來，真的音源那次 20 首裡 0 首被鎖，但遇到音源標錯時仍可能停。
+- 聽過的歌還很少時，大多來自榜與推薦歌單。
+- 手機的系統字放到 1.9 倍以上時，迷你播放器與底部導覽的字會超出；這次之前就這樣，沒有改，merge-notes 建議開 issue。
+
+## 沒驗的
+
+- Windows、Android 上實際操作大卡；Android 只有閘門的建置與自動測試。
+- 登入之後的真的音源；真的音源只播了兩首，補歌與重開只用假音源驗。
+- 真的斷網時的大卡，只有自動測試。
+
+## 重跑
+
+在 `app/`：
+
+- `flutter test test/mix test/ui/mix_card_test.dart test/playback/combinations`
+- `OUT=<暫存目錄> flutter test ../docs/evidence/088/home_shots.dart`，目錄要先建好。
+- `dart run tool/real_run.dart -d macos --fake integration_test/real_run/mix_run.dart`，接著同樣參數跑 `mix_restart_run.dart`。
+- iPhone：`dart run tool/real_run.dart -d ios --udid <udid> --fake integration_test/real_run/mix_run.dart`
