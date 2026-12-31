@@ -43,6 +43,8 @@ void main() {
     expect(backend.state.playing, isTrue);
     expect(backend.state.status, AudioBackendStatus.ready);
     expect(backend.state.position, five);
+    // 一開始就從拖到的地方報，不能說「在播」卻還是結尾的位置。
+    expect(seen.map((s) => s.position), everyElement(five));
     // 中途報一次「停了」，呼叫端會當成系統暫停。
     expect(
       seen.where((s) => s.status == AudioBackendStatus.ready && !s.playing),
@@ -123,6 +125,17 @@ void main() {
       await endsAndComesBack();
     });
 
+    test('says it left the end before it ends again, however soon', () async {
+      await playToTheEnd();
+      mpv.endsAtOnce = true;
+      await backend.seek(ten);
+      await pumpEventQueue();
+      // 沒離開過，呼叫端會當成上一次的播完，一直等下去。
+      expect(seen.first.status, AudioBackendStatus.ready);
+      expect(seen.first.playing, isTrue);
+      expect(seen.last.status, AudioBackendStatus.completed);
+    });
+
     test('while paused, then play', () async {
       await backend.pause();
       await backend.seek(ten);
@@ -195,6 +208,9 @@ class _Mpv implements mk.NativePlayer {
     if (completed != null) _events.completedController.add(completed);
   }
 
+  /// 剩下的太短：[play] 還沒回來就播完了。
+  bool endsAtOnce = false;
+
   Duration length = const Duration(seconds: 10);
   Duration position = Duration.zero;
 
@@ -240,6 +256,7 @@ class _Mpv implements mk.NativePlayer {
     _set(playing: true);
     if (state.completed) await seek(Duration.zero);
     paused = false;
+    if (endsAtOnce) reachTheEnd();
   }
 
   @override

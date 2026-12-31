@@ -321,7 +321,18 @@ class MediaKitBackend implements AudioBackend {
     try {
       await _player.seek(position);
       // 這期間按了暫停或換了一首，就不播。
-      if (_wantsToPlay && generation == _generation) await _player.play();
+      if (_wantsToPlay && generation == _generation) {
+        // 先報離開了播完：剩下的可能在 play 回來前就播完，呼叫端會把新的
+        // 播完當成上一次的，一直等下去。
+        _states.update(
+          (s) => s.copyWith(
+            status: AudioBackendStatus.ready,
+            playing: true,
+            position: position,
+          ),
+        );
+        await _player.play();
+      }
     } finally {
       _goingOn = false;
     }
