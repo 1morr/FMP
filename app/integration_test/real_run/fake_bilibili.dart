@@ -61,6 +61,11 @@ class FakeBilibili extends HttpOverrides {
         ..findProxy = ((_) => 'DIRECT')
         ..connectionFactory = (url, proxyHost, proxyPort) {
           hosts.add(url.host);
+          tries.add(url.host);
+          if (down.any(url.host.contains)) {
+            // 沒有人聽的埠：連線被拒。
+            return Socket.startConnect(InternetAddress.loopbackIPv4, 1);
+          }
           return url.host == InternetAddress.loopbackIPv4.address
               ? Socket.startConnect(url.host, url.port)
               : Socket.startConnect(InternetAddress.loopbackIPv4, _server.port);
@@ -78,13 +83,20 @@ class FakeBilibili extends HttpOverrides {
     'pic': '//i0.hdslb.com/bfs/archive/$i.jpg',
   };
 
+  /// 主機名稱裡有這些字的連不上，例如 `youtube`；連線就失敗，看網路的也看得出來。
+  static Set<String> down = {};
+
+  /// 每一次連線的主機，依時間。
+  static final tries = <String>[];
+
   /// 所有音源的 API 都連不上；已經載過的封面不受影響。
   static bool offline = false;
 
   Future<void> _handle(HttpRequest request) async {
     final url = request.uri;
     final response = request.response;
-    if (offline) {
+    // 還開著的舊連線也要斷。
+    if (offline || down.any((request.headers.host ?? '').contains)) {
       return (await response.detachSocket(writeHeaders: false)).destroy();
     }
     if (FakeNetease.handles(request.headers.host ?? '')) {

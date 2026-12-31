@@ -9,6 +9,7 @@ import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/common/filter_chip_button.dart';
 import 'package:fmp/ui/common/glass_menu.dart';
+import 'package:fmp/ui/home/chart_play.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 首頁現在看哪個音源：選過的那個（[homeSourceProvider]），它沒有榜了就是全部（null）。
@@ -34,9 +35,6 @@ class HomeSourceFilter extends ConsumerWidget {
 
   static const _most = 4;
 
-  static String _nameOf(PluginManifest source) =>
-      source.mark?.short ?? source.name;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final table = FormFactor.of(context).density == Density.pointer;
@@ -61,7 +59,7 @@ class HomeSourceFilter extends ConsumerWidget {
           ),
           for (final source in sources)
             FilterChipButton.roomy(
-              label: _nameOf(source),
+              label: sourceNameOf(source),
               pluginId: source.id,
               on: selected == source.id,
               table: table,
@@ -79,7 +77,7 @@ class HomeSourceFilter extends ConsumerWidget {
         chip(all, icon: false) +
         [
           for (final source in sources)
-            FmpSpace.s2 + chip(_nameOf(source), icon: source.mark != null),
+            FmpSpace.s2 + chip(sourceNameOf(source), icon: source.mark != null),
         ].fold(0.0, (sum, w) => sum + w);
     return needed <= width - InterfaceScale.slackOf(context);
   }
@@ -92,7 +90,9 @@ class HomeSourceFilter extends ConsumerWidget {
     final chosen = sources.where((s) => s.id == selected).firstOrNull;
     return Builder(
       builder: (context) => FilterChipButton.roomy(
-        label: chosen == null ? context.t.home.allSources : _nameOf(chosen),
+        label: chosen == null
+            ? context.t.home.allSources
+            : sourceNameOf(chosen),
         pluginId: chosen?.id,
         on: false,
         table: table,
@@ -114,7 +114,7 @@ class HomeSourceFilter extends ConsumerWidget {
               for (final source in sources)
                 GlassMenuItem(
                   value: (id: source.id),
-                  label: _nameOf(source),
+                  label: sourceNameOf(source),
                   checked: source.id == chosen?.id,
                 ),
             ],

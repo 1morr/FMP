@@ -43,7 +43,7 @@ void main() {
     );
     expect(
       tester.widget<ShortcutTile>(find.byType(ShortcutTile).at(1)).title,
-      charts.last.declaration.title(t.$meta.locale.languageTag),
+      endsWith(charts.last.declaration.title(t.$meta.locale.languageTag)),
     );
     await run.step('all');
   });

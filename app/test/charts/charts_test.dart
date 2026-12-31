@@ -177,15 +177,30 @@ void main() {
     );
     expect(state.charts[1].chart, isNotNull);
     expect(state.charts[2].error, isA<NetworkError>());
-    expect(state.offline, isTrue);
+    // 另一個音源好好的：不是沒有網路，是它連不上；只看它的榜時也一樣。
+    List<String> down(ChartsState s) => [for (final m in s.unreachable) m.id];
+    expect(down(state), ['two']);
+    expect(state.offline, isFalse);
+    expect(down(state.only('two')), ['two']);
+    expect(state.only('two').offline, isFalse);
     expect(state.only('one').charts.single.manifest.id, 'one');
-    expect(state.only('one').offline, isFalse);
+    expect(down(state.only('one')), isEmpty);
 
     // 只有沒抓到的那張重抓，抓到的還新。
     respond.remove('two-new');
     await c.read(chartsProvider.notifier).refreshStale();
     expect(fetches, {'one': 1, 'two': 1, 'two-new': 2});
-    expect(c.read(chartsProvider).offline, isFalse);
+    expect(down(c.read(chartsProvider)), isEmpty);
+
+    // 只重抓一個音源的。
+    await c.read(chartsProvider.notifier).refresh(sources: {'two'});
+    expect(fetches, {'one': 1, 'two': 2, 'two-new': 3});
+
+    // 每個音源都有連不到的才是沒有網路。
+    respond['one'] = respond['two'] = () => const FakeResponse(503);
+    await c.read(chartsProvider.notifier).refresh();
+    expect(c.read(chartsProvider).offline, isTrue);
+    expect(c.read(chartsProvider).only('one').offline, isTrue);
   });
 
   test('a fresh chart whose refresh failed offline is fetched again once '

@@ -2,19 +2,25 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/platform/form_factor.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/ui/common/equalizer.dart';
 import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/now_state.dart';
+import 'package:fmp/ui/common/one_tab_stop.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 首頁最上面的捷徑（決定 0170）：電腦一排三格、手機兩格，最多 [most] 格。
+/// 首頁最上面的捷徑（決定 0170）：電腦一排三格、手機兩格，最多 [most] 格；內容寬
+/// [_wideFrom] 以上時格子高一點。
+///
+/// 鍵盤：六格是一個 Tab 停點，方向鍵換一格，再按 Tab 到那一格的播放鈕。
 class ShortcutGrid extends StatelessWidget {
   const ShortcutGrid({super.key, required this.tiles});
 
   static const most = 6;
+  static const _wideFrom = 1100.0;
 
   final List<Widget> tiles;
 
@@ -24,22 +30,48 @@ class ShortcutGrid extends StatelessWidget {
     final columns = phone ? 2 : 3;
     final gap = phone ? FmpSpace.s2 : FmpSpace.s3;
     final shown = tiles.take(most).toList();
-    return Column(
-      spacing: gap,
-      children: [
-        for (var from = 0; from < shown.length; from += columns)
-          Row(
+    return LayoutBuilder(
+      builder: (context, box) => _TileSize(
+        wide:
+            !phone &&
+            box.maxWidth - InterfaceScale.slackOf(context) >= _wideFrom,
+        child: OneTabStop(
+          count: shown.length,
+          columns: columns,
+          builder: (context, item) => Column(
             spacing: gap,
             children: [
-              for (var i = from; i < from + columns; i++)
-                Expanded(
-                  child: i < shown.length ? shown[i] : const SizedBox.shrink(),
+              for (var from = 0; from < shown.length; from += columns)
+                Row(
+                  spacing: gap,
+                  children: [
+                    for (var i = from; i < from + columns; i++)
+                      Expanded(
+                        child: i < shown.length
+                            ? item(i, shown[i])
+                            : const SizedBox.shrink(),
+                      ),
+                  ],
                 ),
             ],
           ),
-      ],
+        ),
+      ),
     );
   }
+}
+
+/// [ShortcutGrid] 夠寬，裡面的格子要用大的尺寸。
+class _TileSize extends InheritedWidget {
+  const _TileSize({required this.wide, required super.child});
+
+  final bool wide;
+
+  static bool wideOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_TileSize>()?.wide ?? false;
+
+  @override
+  bool updateShouldNotify(_TileSize old) => wide != old.wide;
 }
 
 /// 捷徑的一格：封面、名稱，匯入的歌單有新歌時下面寫「新 3 首」。點了進去；滑鼠移上去
@@ -70,7 +102,13 @@ class ShortcutTile extends StatefulWidget {
   /// 在封面外面包一層，例如換頁時移動封面的。
   final Widget Function(Widget cover)? wrapCover;
 
-  static double heightOf({required bool phone}) => phone ? 60 : 76;
+  /// 在 [context] 這個位置的一格多高，封面也是這麼大。
+  static double heightOf(BuildContext context) =>
+      FormFactor.of(context).widthClass == WidthClass.narrow
+      ? 60
+      : _TileSize.wideOf(context)
+      ? 108
+      : 68;
 
   static const radius = 12.0;
 
@@ -87,7 +125,13 @@ class _ShortcutTileState extends State<ShortcutTile> {
     final form = FormFactor.of(context);
     final phone = form.widthClass == WidthClass.narrow;
     final touch = form.density == Density.touch;
-    final height = ShortcutTile.heightOf(phone: phone);
+    final wide = _TileSize.wideOf(context);
+    final height = ShortcutTile.heightOf(context);
+    final (font, line) = phone
+        ? (13.5, 18.0)
+        : wide
+        ? (15.0, 20.0)
+        : (13.0, 18.0);
     final now = widget.now;
     Widget cover = Cover(url: widget.coverUrl, size: height, radius: 0);
     if (widget.wrapCover case final wrap?) cover = wrap(cover);
@@ -119,7 +163,7 @@ class _ShortcutTileState extends State<ShortcutTile> {
                   alignment: Alignment.center,
                   children: [
                     cover,
-                    _onCover(now, height, aimed: aimed),
+                    _onCover(now, height, wide ? 40 : 32, aimed: aimed),
                   ],
                 ),
                 const SizedBox(width: FmpSpace.s3),
@@ -131,11 +175,11 @@ class _ShortcutTileState extends State<ShortcutTile> {
                     children: [
                       Text(
                         widget.title,
-                        maxLines: _twoLinesFit(context, height) ? 2 : 1,
+                        maxLines: _twoLinesFit(context, line, height) ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: phone ? 13.5 : 13,
-                          height: phone ? 18 / 13.5 : 18 / 13,
+                          fontSize: font,
+                          height: line / font,
                           fontWeight: now == null
                               ? FontWeight.w600
                               : FontWeight.w700,
@@ -167,14 +211,19 @@ class _ShortcutTileState extends State<ShortcutTile> {
   }
 
   /// 高度固定，還要寫新歌，或系統的字放得很大時，名稱退成一行。
-  bool _twoLinesFit(BuildContext context, double height) {
+  bool _twoLinesFit(BuildContext context, double line, double height) {
     final scaler = MediaQuery.textScalerOf(context);
     final more = widget.newCount > 0 ? FmpSpace.half + scaler.scale(16) : 0;
-    return scaler.scale(2 * 18) + more <= height;
+    return scaler.scale(2 * line) + more <= height;
   }
 
   /// 封面上的一層：移上去是播放或暫停，正在播是蓋滿封面的等化器。
-  Widget _onCover(NowState? now, double size, {required bool aimed}) {
+  Widget _onCover(
+    NowState? now,
+    double size,
+    double button, {
+    required bool aimed,
+  }) {
     const white = Color(0xFFFFFFFF);
     const ink = Color(0xFF141616);
     final t = context.t;
@@ -228,8 +277,8 @@ class _ShortcutTileState extends State<ShortcutTile> {
                   focusRadius: 999,
                   pressScale: FmpMotion.iconPressScale,
                   builder: (_, _) => Container(
-                    width: 32,
-                    height: 32,
+                    width: button,
+                    height: button,
                     alignment: Alignment.center,
                     decoration: const BoxDecoration(
                       color: Color(0xFFF4F5F5),

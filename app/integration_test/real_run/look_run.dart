@@ -278,7 +278,7 @@ class _StaticCharts extends Charts {
   Future<void> refreshStale() async {}
 
   @override
-  Future<void> refresh({ChartRef? only}) async {}
+  Future<void> refresh({ChartRef? only, Set<String>? sources}) async {}
 }
 
 class _StaticSearch extends Search {

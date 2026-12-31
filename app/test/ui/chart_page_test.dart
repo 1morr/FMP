@@ -27,6 +27,7 @@ import 'package:fmp/ui/home/chart_shelf.dart';
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/home/shortcut_grid.dart';
 import 'package:fmp/ui/home/shortcuts.dart';
+import 'package:fmp/ui/playlist/playlist_routes.dart';
 import 'package:fmp/ui/playlist/playlist_view.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -424,6 +425,32 @@ void main() {
     });
   });
 
+  for (final (width, height, wraps) in const [
+    (720.0, 900.0, true),
+    (390.0, 844.0, false),
+  ]) {
+    testMac('$width wide, the names of the charts '
+        '${wraps ? 'go on a new line' : 'stay on one line'}', (tester) async {
+      // 三張榜的名字不長，字大一點才放不下。
+      tester.platformDispatcher.textScaleFactorTestValue = 1.9;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await start(
+        tester,
+        Size(width, height),
+        all: [
+          for (final ref in [hot, other, fresh]) source(ref, tracks: const []),
+        ],
+      );
+      openChart(tester.element(find.byType(HomePage)), hot);
+      await _settle(tester);
+      final chips = onPage(find.byType(FilterChipButton));
+      expect(chips, findsNWidgets(3));
+      expect({
+        for (var i = 0; i < 3; i++) tester.getTopLeft(chips.at(i)).dy,
+      }, hasLength(wraps ? greaterThan(1) : 1));
+    });
+  }
+
   group('shortcuts', () {
     PlayedList played(Object list, int plays, {String title = 'Mine'}) =>
         PlayedList(list: list, title: title, plays: plays, lastPlayedAt: now);
@@ -438,7 +465,7 @@ void main() {
           source(other, tracks: hundred(other)),
         ],
       );
-      expect(tiles(tester), ['今日熱門', 'demo hot', 'other hot']);
+      expect(tiles(tester), ['今日熱門', 'demo demo hot', 'other other hot']);
       await tester.tap(tile('今日熱門'));
       await _settle(tester);
       final rows = tester.widgetList<TrackRow>(onPage(find.byType(TrackRow)));
@@ -472,7 +499,13 @@ void main() {
         desktop,
         played: [played(playlist, 9), played(fresh, 4), played(other, 4)],
       );
-      const before = ['今日熱門', 'Mine', 'demo new', 'other hot', 'demo hot'];
+      const before = [
+        '今日熱門',
+        'Mine',
+        'demo demo new',
+        'other other hot',
+        'demo demo hot',
+      ];
       expect(tiles(tester), before);
       for (var i = 0; i < 5; i++) {
         container.read(listPlaysProvider.notifier).record(other, title: 'x');
@@ -486,9 +519,9 @@ void main() {
       expect(tiles(tester), [
         '今日熱門',
         'Mine',
-        'other hot',
-        'demo new',
-        'demo hot',
+        'other other hot',
+        'demo demo new',
+        'demo demo hot',
       ]);
     });
 
@@ -496,11 +529,11 @@ void main() {
         'the same chart', (tester) async {
       await start(tester, desktop);
       final cover = find.descendant(
-        of: tile('demo hot'),
+        of: tile('demo demo hot'),
         matching: find.byType(CoverHero),
       );
       final from = tester.getRect(cover);
-      await tester.tap(tile('demo hot'));
+      await tester.tap(tile('demo demo hot'));
       await tester.pump();
       await tester.pump();
       final flying = tester.getRect(
@@ -606,11 +639,15 @@ void main() {
         ?.source
         ?.ref;
 
-    // 走到捷徑。
+    // 走到捷徑；六格是一個停點，加上那一格的播放鈕。
     for (var i = 0; i < 12 && !within(ShortcutGrid); i++) {
       await press(LogicalKeyboardKey.tab);
     }
     expect(within(ShortcutGrid), isTrue);
+    await press(LogicalKeyboardKey.tab);
+    expect(within(ShortcutGrid), isTrue);
+    await press(LogicalKeyboardKey.tab);
+    expect(within(ShortcutGrid), isFalse);
     var last = at();
     final stops = <Object?>[];
     for (var i = 0; i < 20 && onCardOf() == null; i++) {
@@ -673,7 +710,8 @@ class _Charts extends Charts {
   Future<void> refreshStale() async {}
 
   @override
-  Future<void> refresh({ChartRef? only}) async => refreshes.add(only);
+  Future<void> refresh({ChartRef? only, Set<String>? sources}) async =>
+      refreshes.add(only);
 }
 
 class _Played extends ListPlays {

@@ -55,7 +55,7 @@ void main() {
       await font(family, '/System/Library/Fonts/Hiragino Sans GB.ttc');
     }
     manifests = [
-      for (final id in ['bilibili', 'netease', 'youtube'])
+      for (final id in ['bilibili', 'youtube', 'netease'])
         PluginManifest.parse(
           File('plugins/$id/manifest.json').readAsStringSync(),
         ),
@@ -90,6 +90,7 @@ void main() {
     required bool dark,
     String? source,
     AppError? error,
+    String? down,
     bool loaded = true,
     String? open,
     Duration? midway,
@@ -118,7 +119,7 @@ void main() {
                     SourceChart(
                       manifest: m,
                       declaration: m.charts[i],
-                      error: error,
+                      error: m.id == down ? const NetworkError() : error,
                       chart: !loaded
                           ? null
                           : Chart(
@@ -236,7 +237,7 @@ void main() {
       await shoot(tester, '390-$theme', const Size(390, 1500), dark: dark);
     }, variant: ios);
   }
-  for (final (name, open) in [('chart', '熱歌榜'), ('today', '今日熱門')]) {
+  for (final (name, open) in [('chart', '網易雲熱歌榜'), ('today', '今日熱門')]) {
     for (final size in const [
       Size(2560, 1440),
       Size(1440, 900),
@@ -269,7 +270,7 @@ void main() {
         'open-$ms',
         const Size(1280, 800),
         dark: true,
-        open: '熱歌榜',
+        open: '網易雲熱歌榜',
         midway: Duration(milliseconds: ms),
       );
     }, variant: mac);
@@ -292,6 +293,24 @@ void main() {
       error: const NetworkError(),
     );
   }, variant: mac);
+  testWidgets('one source down', (tester) async {
+    await shoot(
+      tester,
+      '1280-youtube-down',
+      const Size(1280, 800),
+      dark: true,
+      down: 'youtube',
+    );
+  }, variant: mac);
+  testWidgets('one source down on a phone', (tester) async {
+    await shoot(
+      tester,
+      '390-youtube-down',
+      const Size(390, 1500),
+      dark: false,
+      down: 'youtube',
+    );
+  }, variant: ios);
   testWidgets('failed', (tester) async {
     await shoot(
       tester,

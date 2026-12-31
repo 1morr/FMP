@@ -305,6 +305,52 @@ void main() {
       expect(find.byType(ChartCard), findsNWidgets(2));
     });
 
+    for (final (locale, text, retry) in [
+      (AppLocale.zhTw, '連不上 Other', '重試'),
+      (AppLocale.zhCn, '连不上 Other', '重试'),
+      (AppLocale.en, "Can't reach Other", 'Retry'),
+    ]) {
+      testWidgets('one source that cannot be reached is named, and only it is '
+          'fetched again: $text', (tester) async {
+        await start(
+          tester,
+          phone,
+          sources: [
+            // 還在抓的。
+            missing('demo'),
+            missing('other', error: const NetworkError()),
+          ],
+        );
+        LocaleSettings.setLocaleSync(locale);
+        await _settle(tester);
+        expect(find.text(text), findsOneWidget);
+        expect(find.text('沒有網路'), findsNothing);
+        expect(find.byType(ChartCard), findsOneWidget);
+        await tester.tap(find.text(retry));
+        expect(charts.refreshes, [
+          {'other'},
+        ]);
+      });
+    }
+
+    testWidgets('a long line about sources is cut, not the page', (
+      tester,
+    ) async {
+      await start(
+        tester,
+        phone,
+        sources: [
+          ready('demo'),
+          missing('other', error: const NetworkError()),
+        ],
+      );
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('重試').hitTestable(), findsOneWidget);
+    });
+
     testWidgets('a chart that could not update for another reason says how '
         'old it is', (tester) async {
       await start(
@@ -1395,7 +1441,7 @@ class _FakeCharts extends Charts {
   _FakeCharts(this._initial);
 
   final ChartsState _initial;
-  final refreshes = <ChartRef?>[];
+  final refreshes = <Object?>[];
   int staleChecks = 0;
 
   @override
@@ -1407,7 +1453,8 @@ class _FakeCharts extends Charts {
   Future<void> refreshStale() async => staleChecks++;
 
   @override
-  Future<void> refresh({ChartRef? only}) async => refreshes.add(only);
+  Future<void> refresh({ChartRef? only, Set<String>? sources}) async =>
+      refreshes.add(only ?? sources);
 }
 
 class _FakeQueue extends QueueController {

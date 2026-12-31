@@ -42,7 +42,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(chartsUpkeepProvider);
+    keepChartsFresh(context, ref);
     final t = context.t;
     final table = FormFactor.of(context).density == Density.pointer;
     final all = ref.watch(chartsProvider);
@@ -65,7 +65,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
       heroTag: _chart == widget.chart && widget.from?.coverTag != null
           ? widget.from!.coverTag!
           : PlaylistCoverTag(_chart),
-      title: source == null ? '' : chartTitleOf(context, source),
+      title: source == null ? '' : fullChartTitleOf(context, source),
       coverUrl: cover?.coverLargeUrl ?? cover?.coverUrl,
       coverPreviewUrl: cover?.coverUrl,
       pluginId: _chart.pluginId,
@@ -80,7 +80,12 @@ class _ChartPageState extends ConsumerState<ChartPage> {
                 ? (text: t.home.error.failed, onRetry: _refresh)
                 : null
           : (
-              text: chartErrorReason(t, error, source!.manifest.name),
+              text: chartErrorReason(
+                t,
+                error,
+                all.only(_chart.pluginId),
+                source: source!.manifest.name,
+              ),
               onRetry: _refresh,
             ),
       onPlay: () => playOrPauseChart(context, ref, source!),
@@ -141,7 +146,7 @@ class _TodayHotPageState extends ConsumerState<TodayHotPage> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(chartsUpkeepProvider);
+    keepChartsFresh(context, ref);
     final t = context.t;
     final all = ref.watch(chartsProvider);
     final today = TodayHot(shownSourceOf(all, ref.watch(homeSourceProvider)));
@@ -162,13 +167,16 @@ class _TodayHotPageState extends ConsumerState<TodayHotPage> {
       loading: loading,
       listTools: false,
       ranked: true,
-      problem: charts.offline || tracks.isEmpty && !loading
+      problem: charts.unreachable.isNotEmpty || tracks.isEmpty && !loading
           ? (
-              text: error == null
-                  ? t.home.error.failed
-                  : chartErrorReason(t, error, ''),
-              onRetry: () =>
-                  unawaited(ref.read(chartsProvider.notifier).refresh()),
+              text:
+                  unreachableText(t, charts) ??
+                  (error == null
+                      ? t.home.error.failed
+                      : chartErrorReason(t, error, charts)),
+              onRetry: () => charts.unreachable.isEmpty
+                  ? unawaited(ref.read(chartsProvider.notifier).refresh())
+                  : retryUnreachable(ref, charts),
             )
           : null,
       onPlay: () => playOrPauseTodayHot(context, ref, today),

@@ -86,7 +86,8 @@ class _Charts extends Charts {
   ChartsState build() => ChartsState(charts: [_chart()]);
 
   @override
-  Future<void> refresh({ChartRef? only}) => _fetched.future;
+  Future<void> refresh({ChartRef? only, Set<String>? sources}) =>
+      _fetched.future;
 
   void arrive(int songs) {
     state = ChartsState(

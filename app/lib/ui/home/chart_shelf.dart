@@ -33,8 +33,8 @@ String chartAgeText(Translations t, Duration age) => switch (age) {
 };
 
 /// 首頁的排行榜（決定 0170）：一張榜一張卡，列前 [ChartCard.shown] 首，往右一直加，
-/// 右邊露出下一張的一小截。沒有網路只在標題右邊說一次，附「重試」；因為沒有網路而
-/// 一首都沒有的卡片不出現。
+/// 右邊露出下一張的一小截。沒有網路，或哪個音源連不上，只在標題右邊說一次，附
+/// 「重試」；因為連不上而一首都沒有的卡片不出現。
 class ChartShelf extends StatelessWidget {
   const ChartShelf({
     super.key,
@@ -42,14 +42,17 @@ class ChartShelf extends StatelessWidget {
     required this.insets,
     required this.list,
     required this.onRetry,
+    required this.onRetryUnreachable,
   });
 
   final ChartsState charts;
   final EdgeInsets insets;
   final HomeList list;
 
-  /// 重抓一張；null 是全部。
-  final void Function(ChartRef? only) onRetry;
+  final void Function(ChartRef only) onRetry;
+
+  /// 標題旁邊那句話的「重試」。
+  final VoidCallback onRetryUnreachable;
 
   static const _gap = FmpSpace.s4;
   static const _touchGap = FmpSpace.s3;
@@ -88,7 +91,10 @@ class ChartShelf extends StatelessWidget {
       touchSize: _touchCard,
       grid: (width, slack) => _grid(width, slack, count),
       onTitle: cards.isEmpty ? null : () => openChart(context, cards.first.ref),
-      note: _OfflineNote(offline: charts.offline, onRetry: () => onRetry(null)),
+      note: _UnreachableNote(
+        text: unreachableText(context.t, charts),
+        onRetry: onRetryUnreachable,
+      ),
       itemBuilder: (context, i, size) => ChartCard(
         key: ValueKey(charts.starting ? i : cards[i].ref),
         source: charts.starting ? null : cards[i],
@@ -100,27 +106,32 @@ class ChartShelf extends StatelessWidget {
   }
 }
 
-/// 標題右邊的「沒有網路」和「重試」，淡入淡出。
-class _OfflineNote extends StatelessWidget {
-  const _OfflineNote({required this.offline, required this.onRetry});
+/// 標題右邊的「沒有網路」或「連不上 …」和「重試」，淡入淡出；太長時截斷。
+class _UnreachableNote extends StatelessWidget {
+  const _UnreachableNote({required this.text, required this.onRetry});
 
-  final bool offline;
+  final String? text;
   final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) => PreservedSwitcher(
     alignment: Alignment.centerRight,
-    child: !offline
+    child: text == null
         ? const SizedBox.shrink()
         : Row(
+            key: ValueKey(text),
             mainAxisSize: MainAxisSize.min,
             spacing: FmpSpace.s3,
             children: [
-              Text(
-                context.t.home.offline,
-                style: context.fmpText.sub.copyWith(
-                  letterSpacing: 0,
-                  color: context.fmpColors.label2,
+              Flexible(
+                child: Text(
+                  text!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.fmpText.sub.copyWith(
+                    letterSpacing: 0,
+                    color: context.fmpColors.label2,
+                  ),
                 ),
               ),
               FmpButton(
@@ -457,7 +468,12 @@ class _Failed extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
-            chartErrorReason(t, error, source.manifest.name),
+            chartErrorReason(
+              t,
+              error,
+              const ChartsState(),
+              source: source.manifest.name,
+            ),
             textAlign: TextAlign.center,
             maxLines: 3,
             overflow: TextOverflow.ellipsis,

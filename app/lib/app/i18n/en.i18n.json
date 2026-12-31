@@ -211,6 +211,8 @@
     "allSources": "All sources",
     "sources": "Source",
     "offline": "No connection",
+    "unreachable": "Can't reach $sources",
+    "sourceJoin": ", ",
     "age": {
       "now": "Updated just now",
       "minutes(plural, param=n)": {

@@ -211,6 +211,8 @@
     "allSources": "全部音源",
     "sources": "音源",
     "offline": "沒有網路",
+    "unreachable": "連不上 $sources",
+    "sourceJoin": "、",
     "age": {
       "now": "剛剛更新",
       "minutes(plural, param=n)": {

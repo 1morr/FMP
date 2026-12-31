@@ -7,7 +7,6 @@ import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/played_list.dart';
 import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/library/list_plays.dart';
-import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/remote_playlists/remote_playlists.dart';
 import 'package:fmp/ui/common/cover_hero.dart';
@@ -192,7 +191,7 @@ class _ShortcutSectionState extends ConsumerState<ShortcutSection> {
     final (title, coverUrl) = switch (shortcut) {
       TodayShortcut(:final coverUrl) => (context.t.home.today, coverUrl),
       ChartShortcut(:final chart, :final coverUrl) => (
-        chartTitleOf(context, chart),
+        fullChartTitleOf(context, chart),
         coverUrl,
       ),
       PlaylistShortcut(:final playlist) => (
@@ -230,9 +229,7 @@ class _Waiting extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    height: ShortcutTile.heightOf(
-      phone: FormFactor.of(context).widthClass == WidthClass.narrow,
-    ),
+    height: ShortcutTile.heightOf(context),
     decoration: BoxDecoration(
       color: context.fmpColors.fill,
       borderRadius: BorderRadius.circular(ShortcutTile.radius),

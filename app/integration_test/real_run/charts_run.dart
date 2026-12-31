@@ -154,7 +154,10 @@ void main() {
     await tester.tap(find.text(t.shell.nav.home).first);
     await run.wait(const Duration(seconds: 1));
     final second = tester.widget<ShortcutTile>(find.byType(ShortcutTile).at(1));
-    expect(second.title, often.declaration.title(t.$meta.locale.languageTag));
+    expect(
+      second.title,
+      endsWith(often.declaration.title(t.$meta.locale.languageTag)),
+    );
     await run.step('often-played');
 
     // 斷網：榜留著，旁邊一行字；網路回來自己消失。

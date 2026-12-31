@@ -693,17 +693,30 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
 
   // ───── 清單 ─────
 
-  Widget _filters(EdgeInsets insets, {required bool split}) => Padding(
-    padding: const EdgeInsets.only(top: FmpSpace.s4),
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      clipBehavior: Clip.none,
-      padding: split
-          ? EdgeInsets.zero
-          : EdgeInsets.only(left: insets.left, right: insets.right),
-      child: Row(spacing: FmpSpace.s2, children: widget.filters),
-    ),
-  );
+  /// 放不下時手機橫著捲，其他換行。
+  Widget _filters(EdgeInsets insets, {required bool split}) {
+    final sides = split
+        ? EdgeInsets.zero
+        : EdgeInsets.only(left: insets.left, right: insets.right);
+    return Padding(
+      padding: const EdgeInsets.only(top: FmpSpace.s4),
+      child: FormFactor.of(context).widthClass == WidthClass.narrow
+          ? SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: sides,
+              child: Row(spacing: FmpSpace.s2, children: widget.filters),
+            )
+          : Padding(
+              padding: sides,
+              child: Wrap(
+                spacing: FmpSpace.s2,
+                runSpacing: FmpSpace.s2,
+                children: widget.filters,
+              ),
+            ),
+    );
+  }
 
   /// 標頭和清單之間：手機的找歌，與「沒有網路」。
   Widget _tools(BuildContext context, {required bool phone}) {

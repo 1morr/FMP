@@ -23,10 +23,14 @@ void main() {
     expect(missingPluginAssets(assets, ids), isEmpty);
   });
 
-  test('loadBundledPlugins reads each manifest with its bundle', () async {
+  test('loadBundledPlugins reads each manifest with its bundle, in the order '
+      'the sources are shown', () async {
     final bundles = await loadBundledPlugins(rootBundle);
-    expect(bundles, hasLength(pluginIds().length));
-    for (final (i, id) in pluginIds().indexed) {
+    const order = ['bilibili', 'youtube', 'netease'];
+    // 新的插件要在 `_order` 排好位置。
+    expect(order, unorderedEquals(pluginIds()));
+    expect(bundles, hasLength(order.length));
+    for (final (i, id) in order.indexed) {
       expect(
         bundles[i].manifest,
         File('plugins/$id/manifest.json').readAsStringSync(),

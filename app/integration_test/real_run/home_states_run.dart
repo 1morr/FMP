@@ -319,7 +319,7 @@ class _FakeCharts extends Charts {
   Future<void> refreshStale() async {}
 
   @override
-  Future<void> refresh({ChartRef? only}) async {}
+  Future<void> refresh({ChartRef? only, Set<String>? sources}) async {}
 }
 
 /// 狀態由情境直接換的播放：不碰音訊後端。

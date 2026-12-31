@@ -8,7 +8,6 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/charts/charts.dart';
 import 'package:fmp/charts/charts_upkeep.dart';
-import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/playback/play_history.dart';
@@ -19,6 +18,7 @@ import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/selection_action_bar.dart';
 import 'package:fmp/ui/common/track_actions.dart';
 import 'package:fmp/ui/common/track_list.dart';
+import 'package:fmp/ui/home/chart_play.dart';
 import 'package:fmp/ui/home/chart_shelf.dart';
 import 'package:fmp/ui/home/home_list.dart';
 import 'package:fmp/ui/home/home_source.dart';
@@ -94,7 +94,6 @@ class _HomePageState extends ConsumerState<HomePage> {
     _scroll.addListener(_updateScrolled);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(ref.read(chartsProvider.notifier).refreshStale());
       unawaited(ref.read(recommendationsProvider.notifier).refreshStale());
     });
   }
@@ -177,11 +176,12 @@ class _HomePageState extends ConsumerState<HomePage> {
     return {for (final track in chosen) track.ref: track}.values.toList();
   }
 
-  /// 重試一張榜；[only] 是 null 時全部重抓，推薦歌單也一起（決定 0170）。
-  void _retry(ChartRef? only) {
-    unawaited(ref.read(chartsProvider.notifier).refresh(only: only));
-    if (only == null) {
-      unawaited(ref.read(recommendationsProvider.notifier).refresh());
+  /// 重抓連不到的音源，推薦歌單也一起（決定 0170）。
+  void _retryUnreachable() {
+    final sources = retryUnreachable(ref, _shown().charts);
+    final recommendations = ref.read(recommendationsProvider.notifier);
+    for (final only in sources ?? {null}) {
+      unawaited(recommendations.refresh(only: only));
     }
   }
 
@@ -193,14 +193,16 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    ref
-      ..watch(chartsUpkeepProvider)
-      // 網路回來了：推薦歌單也補抓。
-      ..listen(chartsProvider.select((s) => s.offline), (before, offline) {
-        if ((before ?? false) && !offline) {
-          unawaited(ref.read(recommendationsProvider.notifier).refreshStale());
-        }
-      });
+    keepChartsFresh(context, ref);
+    // 有音源又連得到了：推薦歌單也補抓。
+    ref.listen(chartsProvider.select((s) => s.unreachable.length), (
+      before,
+      now,
+    ) {
+      if (now < (before ?? 0)) {
+        unawaited(ref.read(recommendationsProvider.notifier).refreshStale());
+      }
+    });
     final form = FormFactor.of(context);
     final phone = form.widthClass == WidthClass.narrow;
     final touch = form.density == Density.touch;
@@ -248,7 +250,10 @@ class _HomePageState extends ConsumerState<HomePage> {
                 charts: charts,
                 insets: insets,
                 list: _chartList,
-                onRetry: _retry,
+                onRetry: (only) => unawaited(
+                  ref.read(chartsProvider.notifier).refresh(only: only),
+                ),
+                onRetryUnreachable: _retryUnreachable,
               ),
             ),
           ),

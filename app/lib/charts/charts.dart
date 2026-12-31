@@ -65,15 +65,33 @@ class SourceChart {
 
 /// 所有的榜：各音源的第一張依插件的順序排在前面，再來是各音源的第二張。
 class ChartsState {
-  const ChartsState({this.starting = false, this.charts = const []});
+  const ChartsState({this.starting = false, this.charts = const []})
+    : _all = null;
+
+  ChartsState._of(ChartsState this._all, this.charts)
+    : starting = _all.starting;
+
+  /// 只看一個音源時（[only]）原來的那份：有沒有網路要看全部的音源。
+  final ChartsState? _all;
 
   /// 插件還沒載入完，還不知道有哪些榜（畫面照載入中畫）。
   final bool starting;
 
   final List<SourceChart> charts;
 
-  /// 有榜因為沒有網路而抓不到。
-  bool get offline => charts.any((c) => c.error is NetworkError);
+  /// 連不到的音源：有榜因為沒有網路而抓不到。
+  List<PluginManifest> get unreachable => {
+    for (final c in charts)
+      if (c.error is NetworkError) c.manifest.id: c.manifest,
+  }.values.toList();
+
+  /// 沒有網路：每個音源都連不到。只有一部分時是那些音源自己的問題（[unreachable]）。
+  bool get offline {
+    final all = _all ?? this;
+    final down = {for (final m in all.unreachable) m.id};
+    return down.isNotEmpty &&
+        all.charts.every((c) => down.contains(c.manifest.id));
+  }
 
   SourceChart? find(ChartRef ref) =>
       charts.where((c) => c.ref == ref).firstOrNull;
@@ -93,13 +111,20 @@ class ChartsState {
   /// 只留 [pluginId] 這個音源的；null 是全部。
   ChartsState only(String? pluginId) => pluginId == null
       ? this
-      : ChartsState(
-          starting: starting,
-          charts: [
-            for (final chart in charts)
-              if (chart.manifest.id == pluginId) chart,
-          ],
-        );
+      : ChartsState._of(_all ?? this, [
+          for (final chart in charts)
+            if (chart.manifest.id == pluginId) chart,
+        ]);
+}
+
+/// 使用者要過幾次（[Charts.refresh]）；背景重試的間隔看它歸零。
+final chartsAskedProvider = NotifierProvider<ChartsAsked, int>(ChartsAsked.new);
+
+class ChartsAsked extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void add() => state++;
 }
 
 final chartsProvider = NotifierProvider<Charts, ChartsState>(Charts.new);
@@ -205,11 +230,17 @@ class Charts extends Notifier<ChartsState> {
   }
 
   /// 使用者要的，不管新舊都重抓，音源還在停（[sourceAccessProvider]）也試一次：
-  /// [only] 給了只抓那一張（重試、重新整理），沒給抓全部（下拉刷新）。正在抓的不
-  /// 重複抓，等它抓完。
-  Future<void> refresh({ChartRef? only}) async {
+  /// [only] 給了只抓那一張（重試、重新整理），[sources] 給了只抓那些音源的，都沒給
+  /// 抓全部（下拉刷新）。正在抓的不重複抓，等它抓完。
+  Future<void> refresh({ChartRef? only, Set<String>? sources}) async {
+    ref.read(chartsAskedProvider.notifier).add();
     await _restored;
-    await _fetchWhere((s) => only == null || s.ref == only, byUser: true);
+    await _fetchWhere(
+      (s) =>
+          (only == null || s.ref == only) &&
+          (sources == null || sources.contains(s.manifest.id)),
+      byUser: true,
+    );
   }
 
   Future<void> _fetchWhere(
