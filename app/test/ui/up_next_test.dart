@@ -815,6 +815,80 @@ void main() {
       expect(playback.played, isEmpty);
     });
 
+    group('a drag that is cut short', () {
+      late TestGesture mouse;
+
+      Future<void> open(WidgetTester tester) async {
+        await start(tester);
+        mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: Offset.zero);
+      }
+
+      /// 滑到 [title] 那一列的 [button] 上按下去。
+      Future<void> pressOn(
+        WidgetTester tester,
+        String title,
+        Finder button,
+      ) async {
+        await mouse.moveTo(tester.getCenter(rowOf(title)));
+        await tester.pumpAndSettle();
+        final at = tester.getCenter(
+          find.descendant(of: rowOf(title), matching: button),
+        );
+        await mouse.moveTo(at);
+        await mouse.down(at);
+      }
+
+      Future<void> lift(WidgetTester tester, String title) async {
+        await pressOn(
+          tester,
+          title,
+          find.byKey(const Key('queue-drag-handle')),
+        );
+        for (var i = 0; i < 14; i++) {
+          await mouse.moveBy(const Offset(0, 10));
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+      }
+
+      /// 移除的那一列收完就不再留在清單裡，而且還拖得動。
+      Future<void> expectStillWorks(WidgetTester tester) async {
+        await pressOn(tester, 'Song 24', find.byTooltip('從佇列移除'));
+        await mouse.up();
+        await tester.pumpAndSettle();
+        expect(order(), isNot(contains('Song 24')));
+        expect(inQueue(find.text('Song 24')), findsNothing);
+        await lift(tester, 'Song 22');
+        await mouse.up();
+        await tester.pumpAndSettle();
+        expect(order().sublist(20, 24), [
+          'Song 21',
+          'Song 23',
+          'Song 25',
+          'Song 22',
+        ]);
+      }
+
+      queueTest('by a song arriving leaves the queue working', (tester) async {
+        await open(tester);
+        await lift(tester, 'Song 22');
+        await container.read(queueProvider.notifier).add([song(40)]);
+        await tester.pumpAndSettle();
+        await mouse.up();
+        await tester.pumpAndSettle();
+        await expectStillWorks(tester);
+      });
+
+      queueTest('by the system leaves the queue working', (tester) async {
+        await open(tester);
+        await lift(tester, 'Song 22');
+        await mouse.cancel();
+        await tester.pumpAndSettle();
+        await expectStillWorks(tester);
+      });
+    });
+
     queueTest('clearing asks first', (tester) async {
       await start(tester);
       Future<void> clear(String answer) async {

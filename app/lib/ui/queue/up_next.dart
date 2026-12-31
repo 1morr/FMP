@@ -603,15 +603,17 @@ class _UpNextState extends ConsumerState<UpNext> with TickerProviderStateMixin {
                   ? _extent(upcoming[i], interrupted: interrupted && i == 0)
                   : null,
               onReorderItem: (from, to) => _onReorder(upcoming, from, to),
-              onReorderStart: (_) => _reordering = true,
-              onReorderEnd: (_) {
-                _reordering = false;
-                // 放下的這一幀之後再拿掉，免得和這次排序的重建撞在一起。
-                WidgetsBinding.instance.addPostFrameCallback(
-                  (_) => _dropFinishedGhosts(),
-                );
-              },
-              proxyDecorator: (child, _, _) => LiftedRow(child: child),
+              proxyDecorator: (child, _, _) => DragWatch(
+                onChanged: (dragging) {
+                  _reordering = dragging;
+                  if (dragging) return;
+                  // 放下的這一幀之後再拿掉，免得和這次排序的重建撞在一起。
+                  WidgetsBinding.instance.addPostFrameCallback(
+                    (_) => _dropFinishedGhosts(),
+                  );
+                },
+                child: LiftedRow(child: child),
+              ),
               itemBuilder: (context, i) => KeyedSubtree(
                 key: ValueKey((
                   upcoming[i].entry.id,
