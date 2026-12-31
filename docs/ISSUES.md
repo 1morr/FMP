@@ -632,3 +632,27 @@ integration_test 的介面大小永遠是 100%。最大化動畫前的 `resizing
 - from: agent
 
 `test/core/log_test.dart` 的「a file that grows past the limit while running is rotated」，2026-12-31 整批跑時紅過一次（三個 log 檔都是空的），單獨重跑沒有重現，原因沒查。
+
+## 93: 播放頁右上角只有「佇列」是文字，旁邊都是圖示
+- status: open
+- from: you
+
+> 感覺怪怪的，特別是右上角那個佇列與其他格格不入，只有他是中文
+
+（Mac 試用版，2560 寬的播放頁。）旁邊的 ✓ 與 ⋯ 是圓的圖示鈕。`DESIGN.md` 第 5 節原本定「歌詞｜佇列」兩段文字切換，歌詞還沒做，只剩一段。位置：`app/lib/ui/player/player_page.dart` 的 `_QueueToggle`。
+
+## 94: 臨時播放的歌按「＋」加進佇列後，再按 ✓ 拿不掉
+- status: open
+- from: you
+
+> 已經添加到了佇列中的無法再次點擊來移除
+
+位置：`app/lib/ui/queue/now_block.dart` 的 `KeepButton`。播放頁和右側面板都用它。
+
+## 95: 播放頁的音量滑桿打開時蓋住曲名
+- status: open
+- from: you
+
+> 當前我在想這個音量條放到icon的左邊會不會更好
+
+播放頁裡，喇叭左邊到音源膠囊之間是空的。[決定 0162](decisions/0162-volume-slider-floats-above-the-bar.md) 只比過播放列上的樣子。
