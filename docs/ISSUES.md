@@ -368,12 +368,15 @@ macOS 的可用高度小於 560（視窗最小高度）才會遇到，例如 128
 查到的：那時整台 Mac 都查不到網址，直接連 IP 是通的。App 等網路、恢復後接著播，這部分沒有錯；錯在說法，看的人會以為是 App 壞了。應該分得出「沒有連線」和「連得上，但查不到網址（DNS）」，後者請人檢查 DNS、VPN 或代理。DNS 逾時現在在 log 裡也只寫成 `connectionTimeout`。位置在 `app/lib/playback/network_check.dart` 與插件請求的錯誤分類。
 
 ## 54: 網路恢復後，電腦上的首頁排行榜還是寫「沒有網路」，也沒有地方按重新整理
-- status: open
+- status: fixed
 - from: you
+- ticket: 086
 
 > 當前這個排行榜仍然顯示沒有網絡，是3小時前的，可以怎樣刷新之類的嗎
 
 有舊榜可以顯示時，只有首頁重新出現才會再抓一次；網路恢復、切回 App 都不會抓，電腦上也沒有刷新的按鈕（手機可以下拉）。應該：網路恢復或切回 App 時自己重抓；那一行旁邊有「重試」。位置在 `app/lib/charts/charts.dart` 與 `app/lib/ui/home/home_page.dart`。
+
+試法：關掉 Wi-Fi 打開首頁，排行榜旁邊寫「沒有網路」和「重試」；打開 Wi-Fi，幾秒內自己消失。整張榜裡有重新整理鈕。
 
 ## 55: 手機寬度有三個音源時，搜尋頁的「YouTube」篩選被排序鈕蓋住
 - status: open
@@ -521,3 +524,27 @@ integration_test 的介面大小永遠是 100%。最大化動畫前的 `resizing
 第 45 條修好後，假 CDN 每次都把被丟掉的連線全額還回去，次數不限。把本機轉送改成每段多抓再丟掉，舊的假 CDN 會紅三條，新的全過。可以改成網路每次恢復只還一次，還沒試（`app/integration_test/acceptance/world.dart` 的 `giveBack`）。
 
 「斷網比緩衝短：聲音不斷」在 Android 上也抓不到太晚重試：改成 60 秒才重試照樣過，macOS 抓得到。
+
+## 76: 介面選英文時，首頁榜卡的榜名只剩「Music…」
+- status: open
+- from: agent
+
+看不見的「多久前更新」佔著寬度，B 站和 YouTube 兩張看起來一樣。位置：`app/lib/ui/home/chart_shelf.dart` 的 `_title`。
+
+## 77: 只有 YouTube 連不上時，打開它的歌單寫「沒有網路」
+- status: open
+- from: agent
+
+首頁已經會寫是哪個音源，歌單頁還沒改。
+
+## 78: 手機上的長字放不下：兩個音源同時連不上的那句話會截斷；字放到很大時榜卡的歌名超出一點
+- status: open
+- from: agent
+
+前者寫成「連不上 YouTube、網…」。後者是系統字放到 1.9 倍時，兩行歌名超出列高 8。
+
+## 79: 播放次數有一列讀不懂時，捷徑的次數整份讀不回來
+- status: open
+- from: agent
+
+正常操作寫不出這種列；再播一次就會蓋好，資料沒有丟。位置：`app/lib/data/list_play_store.dart` 的 `load`。慢慢拖視窗的測試也沒有量捷徑的高度（`slow_drag_test`）。

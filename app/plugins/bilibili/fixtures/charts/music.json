@@ -1,5 +1,6 @@
 {
   "input": {
+    "chartId": "music",
     "limit": 10
   },
   "expect": {

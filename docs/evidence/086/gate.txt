@@ -1,0 +1,74 @@
+# 完整閘門 --skip-windows，248eb3be，2026-12-31
+exit 0, 51:08 in total, free disk now 56 GB
+
+ok   i18n (slang)                                                              0:00
+ok   codegen (build_runner)                                                    0:04
+ok   format                                                                    0:00
+ok   analyze                                                                   0:01
+ok   test                                                                      2:12
+ok   schema snapshot (drift)                                                   0:06
+ok   doc gate                                                                  0:02
+ok   doc gate tests                                                            0:01
+ok   secret scan (gitleaks)                                                    0:02
+ok   dependency audit (osv-scanner)                                            0:00
+ok   build macos                                                               0:17
+ok   build macos native tests                                                  0:08
+ok   build ios                                                                 0:22
+ok   build android                                                             0:56
+ok   lock macos                                                                0:00
+ok   native tests macos                                                        3:03
+ok   integration_test macos: integration_test/after_the_end_test.dart          1:06
+ok   integration_test macos: integration_test/app_test.dart                    0:17
+ok   integration_test macos: integration_test/network_loss_acceptance_test.dart 6:17
+ok   integration_test macos: integration_test/parts_test.dart                  0:25
+ok   integration_test macos: integration_test/playback_acceptance_test.dart    2:49
+ok   integration_test macos: integration_test/preload_test.dart                0:50
+ok   integration_test macos: integration_test/queue_test.dart                  0:22
+ok   integration_test macos: integration_test/search_and_play_test.dart        0:18
+ok   integration_test macos: integration_test/stream_duration_test.dart        0:27
+ok   integration_test macos: integration_test/stream_refresh_test.dart         0:18
+ok   integration_test macos: integration_test/youtube_stream_test.dart         0:23
+ok   unlock macos                                                              0:00
+ok   lock ios                                                                  0:00
+ok   integration_test ios: integration_test/after_the_end_test.dart            1:12
+ok   integration_test ios: integration_test/app_test.dart                      0:20
+ok   integration_test ios: integration_test/network_loss_acceptance_test.dart  6:21
+ok   integration_test ios: integration_test/parts_test.dart                    0:33
+ok   integration_test ios: integration_test/playback_acceptance_test.dart      2:54
+ok   integration_test ios: integration_test/preload_test.dart                  0:52
+ok   integration_test ios: integration_test/queue_test.dart                    0:31
+ok   integration_test ios: integration_test/search_and_play_test.dart          0:21
+ok   integration_test ios: integration_test/stream_duration_test.dart          0:30
+ok   integration_test ios: integration_test/stream_refresh_test.dart           0:21
+ok   integration_test ios: integration_test/youtube_stream_test.dart           0:27
+ok   unlock ios                                                                0:00
+ok   lock android                                                              0:00
+ok   integration_test android: integration_test/after_the_end_test.dart        1:12
+ok   integration_test android: integration_test/app_test.dart                  0:25
+ok   integration_test android: integration_test/network_loss_acceptance_test.dart 6:34
+ok   integration_test android: integration_test/parts_test.dart                0:40
+ok   integration_test android: integration_test/preload_test.dart              0:56
+ok   integration_test android: integration_test/queue_test.dart                0:40
+ok   integration_test android: integration_test/search_and_play_test.dart      0:26
+ok   integration_test android: integration_test/stream_duration_test.dart      0:42
+ok   integration_test android: integration_test/stream_refresh_test.dart       0:26
+ok   integration_test android: integration_test/youtube_stream_test.dart       0:32
+ok   unlock android                                                            0:00
+ok   lock android alone                                                        0:00
+ok   integration_test android: integration_test/playback_acceptance_test.dart  2:59
+ok   unlock android alone                                                      0:00
+ok   plugin bundles (esbuild)                                                  0:02
+
+locks (taken, released, held):
+  macos    10:46:11 11:02:52 16:41
+  macos    11:29:57 11:32:56 2:59
+  ios      11:02:52 11:17:19 14:26
+  ios      11:29:57 11:32:56 2:59
+  android  11:17:19 11:29:57 12:37
+  android  11:29:57 11:32:56 2:59
+
+notes:
+  10:46:13 booted iPhone 18 Pro: exit 0
+  11:02:58 booted the Android emulator: exit 0
+  11:32:59 closed my ios simulator: exit 0
+  11:32:59 closed my android simulator: exit 0

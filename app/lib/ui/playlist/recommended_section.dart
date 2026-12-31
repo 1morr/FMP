@@ -5,6 +5,7 @@ import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/remote_playlists/remote_playlists.dart';
 import 'package:fmp/ui/common/cover_shelf.dart';
 import 'package:fmp/ui/common/expanding_rows.dart';
+import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/playlist/play_playlist.dart';
 import 'package:fmp/ui/playlist/playlist_routes.dart';
 
@@ -16,25 +17,35 @@ class RecommendedSection extends ConsumerWidget {
     super.key,
     required this.insets,
     this.padding = EdgeInsets.zero,
+    this.source,
   });
 
   final EdgeInsets insets;
   final EdgeInsets padding;
 
+  /// 只看哪個音源的，null 是全部。
+  final String? source;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final playlists = ref.watch(recommendationsProvider).interleaved;
+    final playlists = ref
+        .watch(recommendationsProvider)
+        .only(source)
+        .interleaved;
     return ExpandingRows(
       expanded: playlists.isNotEmpty,
       child: Padding(
         padding: padding,
-        child: CoverShelf(
-          title: context.t.playlist.recommended,
-          insets: insets,
-          count: playlists.length,
-          onTitle: () => openRecommended(context),
-          itemBuilder: (context, i, size) =>
-              PlaylistCard(playlist: playlists[i], size: size),
+        child: PreservedSwitcher(
+          child: CoverShelf(
+            key: ValueKey(source),
+            title: context.t.playlist.recommended,
+            insets: insets,
+            count: playlists.length,
+            onTitle: () => openRecommended(context),
+            itemBuilder: (context, i, size) =>
+                PlaylistCard(playlist: playlists[i], size: size),
+          ),
         ),
       ),
     );

@@ -154,7 +154,11 @@ var PLAYLIST_PATH = "/api/v6/playlist/detail";
 var RECOMMENDED_PATH = "/api/personalized/playlist";
 var STREAM_HOST = "https://interface3.music.163.com";
 var STREAM_PATH = "/song/enhance/player/url/v1";
-var HOT_CHART_ID = 3778678;
+var CHARTS = /* @__PURE__ */ new Map([
+  ["hot", 3778678],
+  ["rising", 19723756],
+  ["new", 3779629]
+]);
 var SEARCH_TYPE_SONG = 1;
 var PAGE_SIZE = 20;
 var LEVEL = "exhigh";
@@ -177,9 +181,18 @@ async function search({ query, page = 1 }) {
     isEnd: songs.length === 0 || page * PAGE_SIZE >= total
   };
 }
-async function charts({ limit }) {
-  const body = await post(API + PLAYLIST_PATH, form({ id: HOT_CHART_ID, n: limit, s: 0 }));
-  return { tracks: list(record(body.playlist).tracks).slice(0, limit).map(toTrack) };
+async function charts({ chartId, limit }) {
+  const id = CHARTS.get(chartId);
+  if (id === void 0) throw new PluginError("not_found", `no such chart: ${chartId}`);
+  const body = await post(API + PLAYLIST_PATH, form({ id, n: limit, s: 0 }));
+  const playable = bitrates(body);
+  const songs = list(record(body.playlist).tracks).slice(0, limit);
+  return {
+    tracks: songs.map((song) => {
+      const { id: songId, fee } = record(song);
+      return { ...toTrack(song), access: accessOf(fee, playable.get(songId)) };
+    })
+  };
 }
 async function recommendedPlaylists({
   limit
@@ -254,9 +267,7 @@ async function songsById(ids) {
     throw e;
   }
   const songs = list(body.songs);
-  const playable = new Map(
-    list(body.privileges).map((item) => [record(item).id, count(record(item).pl)])
-  );
+  const playable = bitrates(body);
   const byId = /* @__PURE__ */ new Map();
   for (const song of songs) {
     try {
@@ -269,6 +280,11 @@ async function songsById(ids) {
     throw new PluginError("parse_failure", `none of ${songs.length} songs can be read`);
   }
   return ids.flatMap((id) => byId.get(id) ?? []);
+}
+function bitrates(body) {
+  return new Map(
+    list(body.privileges).map((item) => [record(item).id, count(record(item).pl)])
+  );
 }
 function toPlaylist(item, picture) {
   const id = count(item.id);

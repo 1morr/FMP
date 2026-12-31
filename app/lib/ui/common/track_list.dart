@@ -126,7 +126,15 @@ class TrackListController<K extends Object> extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 用鍵盤移到 [key]：只選它，捲到看得到。
+  void moveTo(K key) {
+    _selection.only(key);
+    notifyListeners();
+    unawaited(selectedRow.reveal());
+  }
+
   void clear() {
+    if (_selection.isEmpty) return;
     _selection.clear();
     notifyListeners();
   }

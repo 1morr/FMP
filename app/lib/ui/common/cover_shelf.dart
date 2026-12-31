@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
@@ -17,6 +18,7 @@ import 'package:fmp/ui/common/inert.dart';
 import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/now_state.dart';
+import 'package:fmp/ui/common/one_tab_stop.dart';
 import 'package:fmp/ui/common/source_mark.dart';
 import 'package:fmp/ui/common/track_actions.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
@@ -57,7 +59,7 @@ class SideSeeThrough extends Notifier<bool> {
   return (count: count, size: (width - peek - gap * (count - 1)) / count);
 }
 
-/// 頁面上一段的標題，字級 17/22 Bold；[mark] 跟在字後面，[trailing] 靠右。
+/// 頁面上一段的標題，字級 17/22 Bold，手機 20/25；[mark] 跟在字後面，[trailing] 靠右。
 class SectionTitle extends StatelessWidget {
   const SectionTitle(
     this.text, {
@@ -103,6 +105,7 @@ class SectionTitle extends StatelessWidget {
   );
 
   Widget _title(BuildContext context) {
+    final phone = FormFactor.of(context).widthClass == WidthClass.narrow;
     final title = Semantics(
       header: true,
       child: Text(
@@ -110,8 +113,8 @@ class SectionTitle extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          fontSize: 17,
-          height: 22 / 17,
+          fontSize: phone ? 20 : 17,
+          height: phone ? 25 / 20 : 22 / 17,
           fontWeight: FontWeight.w700,
           letterSpacing: 0,
           color: context.fmpColors.label,
@@ -119,13 +122,14 @@ class SectionTitle extends StatelessWidget {
       ),
     );
     if (onTap == null) return title;
+    final line = MediaQuery.textScalerOf(context).scale(phone ? 25 : 22);
     return ShellButton(
       onTap: onTap,
       focusRadius: 6,
       // 觸控的點擊區補到 44。
       hitPadding: EdgeInsets.symmetric(
         vertical: FormFactor.of(context).density == Density.touch
-            ? FmpSpace.s2
+            ? math.max(0, (touchHeight - line) / 2)
             : 0,
       ),
       builder: (context, hovered) => Row(
@@ -144,10 +148,8 @@ class SectionTitle extends StatelessWidget {
   }
 }
 
-/// 一排封面（根目錄 `DESIGN.md` 第 11 節）。放不下時標題右邊有左右箭頭，一次翻
-/// 一排，到底的那顆變淡；也能直接拖、用觸控板橫掃。往左捲時封面從側欄底下過
-/// （[insets] 是內容離頁面兩側多遠）。右邊露出下一張的一小截，看得出後面還有。
-class CoverShelf extends ConsumerStatefulWidget {
+/// 一排封面（根目錄 `DESIGN.md` 第 11 節），怎麼翻見 [Shelf]。
+class CoverShelf extends StatelessWidget {
   const CoverShelf({
     super.key,
     required this.title,
@@ -176,10 +178,71 @@ class CoverShelf extends ConsumerStatefulWidget {
   itemBuilder;
 
   @override
-  ConsumerState<CoverShelf> createState() => _CoverShelfState();
+  Widget build(BuildContext context) => Shelf(
+    title: title,
+    insets: insets,
+    count: count,
+    gap: gap,
+    touchSize: _touchCover,
+    // 放得下全部時不留下一張的位置，右邊才對得齊。
+    grid: (width, slack) => coverGrid(
+      width,
+      peek: count > coverGrid(width, slack: slack).count ? peek : 0,
+      slack: slack,
+    ),
+    onTitle: onTitle,
+    itemBuilder: itemBuilder,
+  );
 }
 
-class _CoverShelfState extends ConsumerState<CoverShelf> {
+/// 橫的一排（封面、榜卡）。放不下時標題右邊有左右箭頭，一次翻一排，到底的那顆
+/// 變淡；也能直接拖、用觸控板橫掃。往左捲時內容從側欄底下過（[insets] 是內容離
+/// 頁面兩側多遠）。觸控沒有箭頭，靠右邊露出的一截看得出後面還有。
+///
+/// 鍵盤：一整排是一個 Tab 停點，← → 換一張（[OneTabStop]）。
+class Shelf extends ConsumerStatefulWidget {
+  const Shelf({
+    super.key,
+    required this.title,
+    required this.insets,
+    required this.count,
+    required this.gap,
+    required this.touchSize,
+    required this.grid,
+    required this.itemBuilder,
+    this.note,
+    this.onTitle,
+  });
+
+  final String title;
+
+  /// 點標題看全部。
+  final VoidCallback? onTitle;
+
+  /// 標題右邊、箭頭前面的一小塊。
+  final Widget? note;
+  final EdgeInsets insets;
+  final int count;
+
+  /// 兩張之間。
+  final double gap;
+
+  /// 觸控時每張的寬。
+  final double touchSize;
+
+  /// 滑鼠時一排放幾張、每張多寬。slack 是 width 裡因為分級放大多出來的
+  /// （`InterfaceScale.slackOf`），不拿來決定放幾張。
+  final ({int count, double size}) Function(double width, double slack) grid;
+
+  /// 第 index 張，寬 size。
+  final Widget Function(BuildContext context, int index, double size)
+  itemBuilder;
+
+  @override
+  ConsumerState<Shelf> createState() => _ShelfState();
+}
+
+class _ShelfState extends ConsumerState<Shelf> {
   final _scroll = ScrollController();
   late final SideSeeThrough _side;
 
@@ -274,13 +337,13 @@ class _CoverShelfState extends ConsumerState<CoverShelf> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
     return LayoutBuilder(
       builder: (context, box) {
-        final grid = coverGrid(
+        final grid = widget.grid(
           box.maxWidth - insets.horizontal,
-          peek: CoverShelf.peek,
-          slack: InterfaceScale.slackOf(context),
+          InterfaceScale.slackOf(context),
         );
-        final size = mouse ? grid.size : CoverShelf._touchCover;
-        final page = grid.count * (size + CoverShelf.gap);
+        final size = mouse ? grid.size : widget.touchSize;
+        final page = grid.count * (size + widget.gap);
+        final arrows = mouse && widget.count > grid.count;
         final t = context.t.shelf;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -290,29 +353,40 @@ class _CoverShelfState extends ConsumerState<CoverShelf> {
               child: SectionTitle(
                 widget.title,
                 onTap: widget.onTitle,
-                trailing: mouse && widget.count > grid.count
+                trailing: arrows || widget.note != null
                     ? Row(
                         mainAxisSize: MainAxisSize.min,
-                        spacing: FmpSpace.s1,
+                        spacing: FmpSpace.s2,
                         children: [
-                          _Arrow(
-                            forward: false,
-                            label: t.back,
-                            enabled: _back,
-                            onTap: () => _turn(-page),
-                          ),
-                          _Arrow(
-                            forward: true,
-                            label: t.forward,
-                            enabled: _forward,
-                            onTap: () => _turn(page),
-                          ),
+                          if (widget.note case final note?)
+                            // 標題至少留三分之一。
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth:
+                                    (box.maxWidth - insets.horizontal) * 2 / 3,
+                              ),
+                              child: note,
+                            ),
+                          if (arrows) ...[
+                            _Arrow(
+                              forward: false,
+                              label: t.back,
+                              enabled: _back,
+                              onTap: () => _turn(-page),
+                            ),
+                            _Arrow(
+                              forward: true,
+                              label: t.forward,
+                              enabled: _forward,
+                              onTap: () => _turn(page),
+                            ),
+                          ],
                         ],
                       )
                     : null,
               ),
             ),
-            const SizedBox(height: FmpSpace.s3),
+            if (widget.count > 0) const SizedBox(height: FmpSpace.s3),
             Padding(
               padding: EdgeInsets.only(right: mouse ? insets.right : 0),
               child: ScrollConfiguration(
@@ -331,13 +405,16 @@ class _CoverShelfState extends ConsumerState<CoverShelf> {
                       left: insets.left,
                       right: mouse ? 0 : insets.right,
                     ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: CoverShelf.gap,
-                      children: [
-                        for (var i = 0; i < widget.count; i++)
-                          widget.itemBuilder(context, i, size),
-                      ],
+                    child: OneTabStop(
+                      count: widget.count,
+                      builder: (context, item) => Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: widget.gap,
+                        children: [
+                          for (var i = 0; i < widget.count; i++)
+                            item(i, widget.itemBuilder(context, i, size)),
+                        ],
+                      ),
                     ),
                   ),
                 ),

@@ -170,6 +170,7 @@ class PlaylistRoundButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onTap,
+    this.loading = false,
   });
 
   static double sizeOf({required bool touch}) => touch ? 44 : 36;
@@ -179,6 +180,9 @@ class PlaylistRoundButton extends StatelessWidget {
 
   /// 帶著按鈕自己的 context，選單從它長出來。
   final void Function(BuildContext button) onTap;
+
+  /// 正在做這件事：圖示換成轉圈。
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -199,7 +203,9 @@ class PlaylistRoundButton extends StatelessWidget {
             color: _onField(context, hovered: hovered),
             shape: BoxShape.circle,
           ),
-          child: FmpIcon(icon, size: 18, color: context.fmpColors.label),
+          child: loading
+              ? LoadingRing(size: 18, color: context.fmpColors.label)
+              : FmpIcon(icon, size: 18, color: context.fmpColors.label),
         ),
       ),
     );
@@ -434,6 +440,8 @@ class PlaylistCover extends StatelessWidget {
               previewUrl: previewUrl,
               size: size,
               radius: context.fmpMetrics.radii.coverLarge,
+              // 整張榜的頁面上換一張榜。
+              crossFade: true,
             ),
           );
     return CoverHero(tag: heroTag, child: cover);

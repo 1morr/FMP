@@ -14,6 +14,7 @@ import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/domain/track.dart';
+import 'package:fmp/library/list_plays.dart';
 import 'package:fmp/library/playlist_sort.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
@@ -25,6 +26,7 @@ import 'package:fmp/ui/common/equalizer.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/common/track_row.dart';
 import 'package:fmp/ui/home/home_page.dart';
+import 'package:fmp/ui/home/shortcut_grid.dart';
 import 'package:fmp/ui/playlist/playlist_header.dart';
 import 'package:fmp/ui/playlist/playlist_view.dart';
 import 'package:fmp/ui/playlist/recommended_page.dart';
@@ -165,8 +167,16 @@ void main() {
   ProviderContainer containerOf(WidgetTester tester) =>
       ProviderScope.containerOf(tester.element(find.byType(FmpApp)));
 
-  final first = find.text('Playlist 0').first;
+  // 捷徑上也有同一張。
+  final first = find
+      .descendant(of: find.byType(CoverCard), matching: find.text('Playlist 0'))
+      .first;
   Future<void> open(WidgetTester tester) async {
+    // 字很大、視窗很矮時，那一排在畫面外。
+    if (first.hitTestable().evaluate().isEmpty) {
+      await Scrollable.ensureVisible(tester.element(first), alignment: .5);
+      await _settle(tester);
+    }
     await tester.tap(first);
     await _settle(tester);
     expect(find.byType(PlaylistView), findsOneWidget);
@@ -176,6 +186,77 @@ void main() {
     for (final row in tester.widgetList<TrackRow>(find.byType(TrackRow)))
       row.track.title,
   ];
+
+  group('a shortcut to a playlist', () {
+    const mine = RemotePlaylistRef(pluginId: 'one', playlistId: 'mine');
+    final tile = find.ancestor(
+      of: find.text('Mine'),
+      matching: find.byType(ShortcutTile),
+    );
+
+    /// 首頁有它的捷徑。
+    Future<void> startWithTile(WidgetTester tester) async {
+      await start(
+        tester,
+        desktop,
+        state: const RemotePlaylistState(loading: true),
+      );
+      containerOf(tester)
+          .read(listPlaysProvider.notifier)
+          .record(mine, title: 'Mine');
+      await tester.tap(find.text('音樂庫').first);
+      await _settle(tester);
+      await tester.tap(find.text('首頁').first);
+      await _settle(tester);
+      expect(tile, findsOneWidget);
+    }
+
+    for (final (what, state, stays) in [
+      ('gone', const RemotePlaylistState(error: NotFound()), false),
+      ('gone, with an old copy', read(5, error: const NotFound()), false),
+      (
+        'missing only its next page',
+        read(5, atEnd: false, error: const NotFound()),
+        true,
+      ),
+      ('offline', const RemotePlaylistState(error: NetworkError()), true),
+      ('broken', const RemotePlaylistState(error: ParseFailure()), true),
+    ]) {
+      testMac('$what: it ${stays ? 'stays' : 'is not there any more'}', (
+        tester,
+      ) async {
+        await startWithTile(tester);
+        await tester.tap(tile);
+        await _settle(tester);
+        reader.set(state);
+        await _settle(tester);
+        await tester.tap(find.byTooltip('返回'));
+        await _settle(tester);
+        expect(tile, stays ? findsOneWidget : findsNothing);
+        expect(
+          containerOf(tester).read(listPlaysProvider),
+          hasLength(stays ? 1 : 0),
+        );
+      });
+    }
+
+    for (final (what, failure, stays) in [
+      ('gone', (error: const NotFound(), queued: 0), false),
+      ('offline', (error: const NetworkError(), queued: 0), true),
+      ('cut short', (error: const NotFound(), queued: 5), true),
+    ]) {
+      testMac('played from the tile and $what: it '
+          '${stays ? 'stays' : 'is not there any more'}', (tester) async {
+        _FakePlay.failure = failure;
+        addTearDown(() => _FakePlay.failure = null);
+        await startWithTile(tester);
+        tester.widget<ShortcutTile>(tile).onPlay();
+        await _settle(tester);
+        expect(played, ['mine']);
+        expect(tile, stays ? findsOneWidget : findsNothing);
+      });
+    }
+  });
 
   group('the row on the home page', () {
     testMac('takes one from each source in turn; its title opens them all', (
@@ -361,9 +442,7 @@ void main() {
         ),
       );
       final position = tester.state<ScrollableState>(list.first).position;
-      if (position.maxScrollExtent > 0) {
-        position.jumpTo(position.maxScrollExtent / 2);
-      }
+      position.jumpTo(80);
       await tester.pump();
       final before = position.pixels;
       await tester.tap(first, warnIfMissed: false);
@@ -954,6 +1033,7 @@ class _FakePlay extends PlayRemotePlaylist {
   Future<PlaylistPlayFailure?> call(
     RemotePlaylistRef playlist, {
     bool shuffle = false,
+    void Function()? onStarted,
   }) async {
     played.add('${playlist.playlistId}${shuffle ? ' shuffled' : ''}');
     return failure;

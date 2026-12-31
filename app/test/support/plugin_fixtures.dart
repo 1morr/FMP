@@ -244,6 +244,7 @@ Future<List<String>> checkContract(
       'playCounts',
       'urls',
       'partCounts',
+      'access',
     },
     PluginCapability.recommendedPlaylists => const {
       'covers',
@@ -369,7 +370,11 @@ Future<List<String>> checkContract(
           'charts input needs a positive integer "limit"',
         );
       }
-      final tracks = await plugin.charts(limit: limit);
+      final chartId = input['chartId'];
+      if (chartId is! String) {
+        throw const FormatException('charts input needs a "chartId" string');
+      }
+      final tracks = await plugin.charts(chartId, limit: limit);
       return [
         ...searchContractViolations(
           plugin.manifest.id,
@@ -451,8 +456,6 @@ Future<List<String>> _readPlaylistViolations(
           '$unavailable unavailable',
     if (expect.containsKey('pages') && pages < 2)
       'expected more than one page, got $pages',
-    if (expect.containsKey('access') && tracks.every((t) => t.access == null))
-      'expected a track that cannot be heard now, got none',
     if (expect.containsKey('unavailable') && unavailable == 0)
       'expected unavailable tracks, got none',
   ];
@@ -474,6 +477,8 @@ List<String> trackExpectationViolations(
     ...every('playCounts', 'a play count', (t) => t.playCount != null),
     ...every('urls', 'a url', (t) => t.url != null),
     ...every('partCounts', 'a part count', (t) => t.partCount != null),
+    if (expect.containsKey('access') && tracks.every((t) => t.access == null))
+      'expected a track that cannot be heard now, got none',
   ];
 }
 

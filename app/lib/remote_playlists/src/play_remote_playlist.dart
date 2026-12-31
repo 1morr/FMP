@@ -26,10 +26,12 @@ class PlayRemotePlaylist {
 
   final Ref _ref;
 
-  /// 讀不到時回傳原因；播了、或使用者改了主意是 null。
+  /// 讀不到時回傳原因；播了、或使用者改了主意是 null。第一批歌進了佇列時叫
+  /// [onStarted]。
   Future<PlaylistPlayFailure?> call(
     RemotePlaylistRef playlist, {
     bool shuffle = false,
+    void Function()? onStarted,
   }) async {
     final provider = remotePlaylistProvider(playlist);
     final fill = _ref.read(queueProvider.notifier).playSource(playlist);
@@ -49,7 +51,9 @@ class PlayRemotePlaylist {
       if (more.isEmpty) return;
       if (queued > 0) {
         fill.add(more);
-      } else if (!fill.start(more, shuffle: shuffle)) {
+      } else if (fill.start(more, shuffle: shuffle)) {
+        onStarted?.call();
+      } else {
         return;
       }
       queued += more.length;

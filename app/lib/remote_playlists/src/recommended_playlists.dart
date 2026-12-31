@@ -59,6 +59,16 @@ class RecommendationsState {
     return null;
   }
 
+  /// 只留 [pluginId] 這個音源的；null 是全部。
+  RecommendationsState only(String? pluginId) => pluginId == null
+      ? this
+      : RecommendationsState(
+          sources: [
+            for (final source in sources)
+              if (source.manifest.id == pluginId) source,
+          ],
+        );
+
   /// 各音源輪流各取一張（決定 0170）；空的就整排不出現。
   List<RemotePlaylist> get interleaved {
     final lists = [

@@ -4,6 +4,8 @@ var PAGELIST_URL = "https://api.bilibili.com/x/player/pagelist";
 var PLAYURL_URL = "https://api.bilibili.com/x/player/playurl";
 var VIEW_URL = "https://api.bilibili.com/x/web-interface/wbi/view";
 var RANKING_URL = "https://api.bilibili.com/x/web-interface/ranking/v2?rid=1003&type=all";
+var WEEKLY_PERIODS_URL = "https://api.bilibili.com/x/copyright-music-publicity/toplist/all_period?list_type=1";
+var WEEKLY_LIST_URL = "https://api.bilibili.com/x/copyright-music-publicity/toplist/music_list";
 var INFOS_URL = "https://api.bilibili.com/x/v3/fav/resource/infos";
 var RESOURCE_TYPE_VIDEO = 2;
 var API_REFERER = "https://www.bilibili.com/";
@@ -126,10 +128,33 @@ async function trackInfo({
 function count(value) {
   return Number.isSafeInteger(value) && value >= 0 ? value : void 0;
 }
-async function charts({ limit }) {
+async function charts({ chartId, limit }) {
+  if (chartId === "weekly-hot") return { tracks: (await weeklyHot()).slice(0, limit) };
   const data = await apiGet(RANKING_URL);
   const list = Array.isArray(data?.list) ? data.list : [];
   return { tracks: list.slice(0, limit).map(rankedTrack) };
+}
+async function weeklyHot() {
+  const periods = await apiGet(WEEKLY_PERIODS_URL);
+  const latest = Object.values(periods?.list ?? {}).flatMap((year) => Array.isArray(year) ? year : []).filter((p) => count(p?.ID) !== void 0 && count(p?.priod) !== void 0).reduce(
+    (best, p) => best && Number(best.priod) >= Number(p.priod) ? best : p,
+    void 0
+  );
+  if (latest === void 0) {
+    throw new PluginError("parse_failure", "the weekly chart lists no period");
+  }
+  const data = await apiGet(`${WEEKLY_LIST_URL}?list_id=${String(latest.ID)}`);
+  return (Array.isArray(data?.list) ? data.list : []).map((item) => {
+    const song = item ?? {};
+    return rankedTrack({
+      bvid: song.creation_bvid,
+      title: song.creation_title,
+      owner: { name: song.creation_nickname },
+      duration: song.creation_duration,
+      pic: song.creation_cover,
+      stat: { view: song.creation_play }
+    });
+  });
 }
 function rankedTrack(item) {
   const { bvid, title, owner, duration, videos, pic, stat } = item ?? {};

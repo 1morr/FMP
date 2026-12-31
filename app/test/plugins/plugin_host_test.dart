@@ -42,8 +42,8 @@ void main() {
     List<String> domains = const ['api.example.com'],
     Object? mark,
     Object? searchSorts,
+    Object? charts,
     Object? needsLogin,
-    Object? chartTitle,
   }) => jsonEncode({
     'id': id,
     'name': 'Demo',
@@ -54,8 +54,8 @@ void main() {
       'mediaDomains': ['*.example.com', 'a.example.org'],
     'mark': ?mark,
     'searchSorts': ?searchSorts,
+    'charts': ?charts,
     'needsLogin': ?needsLogin,
-    'chartTitle': ?chartTitle,
   });
 
   PluginHost host(
@@ -600,12 +600,18 @@ void main() {
     const title = {'en': 'Hits', 'zh-TW': '熱門榜', 'zh-CN': '热门榜'};
     final chartsManifest = manifest(
       capabilities: ['charts'],
-      chartTitle: title,
+      charts: [
+        {'id': 'hits', 'title': title},
+        {
+          'id': 'fresh',
+          'title': {'en': 'Fresh'},
+        },
+      ],
     );
 
     Plugin ranking(String result) => only(
       host('''
-      export async function charts({ limit }) {
+      export async function charts({ chartId, limit }) {
         return $result;
       }
     ''', manifestJson: chartsManifest),
@@ -618,7 +624,7 @@ void main() {
           coverLargeUrl: 'https://img.example.com/a-large.webp',
           playCount: 9, partCount: 3, url: 'https://example.com/a' },
         { id: 'b', title: 'Second', author: 'Y' },
-      ] }''').charts();
+      ] }''').charts('hits', limit: 10);
 
       expect(tracks.map((t) => t.ref.trackId), ['a', 'b']);
       final first = tracks.first;
@@ -633,11 +639,25 @@ void main() {
       expect(first.url, 'https://example.com/a');
     });
 
-    test('asks for the top 10 by default and passes another limit', () async {
-      const echo =
-          "{ tracks: [{ id: String(limit), title: 't', author: 'a' }] }";
-      expect((await ranking(echo).charts()).single.ref.trackId, '10');
-      expect((await ranking(echo).charts(limit: 3)).single.ref.trackId, '3');
+    test('passes on which chart and how many', () async {
+      final plugin = ranking(
+        "{ tracks: [{ id: chartId + limit, title: 't', author: 'a' }] }",
+      );
+      expect(
+        (await plugin.charts('hits', limit: 10)).single.ref.trackId,
+        'hits10',
+      );
+      expect(
+        (await plugin.charts('fresh', limit: 3)).single.ref.trackId,
+        'fresh3',
+      );
+    });
+
+    test('a chart the manifest does not declare is an ArgumentError', () {
+      expect(
+        () => ranking('{ tracks: [] }').charts('other', limit: 1),
+        throwsA(isA<ArgumentError>()),
+      );
     });
 
     test('keeps only the first limit tracks the plugin gives', () async {
@@ -645,20 +665,23 @@ void main() {
         { id: 'a', title: 'a', author: '' },
         { id: 'b', title: 'b', author: '' },
         { id: 'c', title: 'c', author: '' },
-      ] }''').charts(limit: 2);
+      ] }''').charts('hits', limit: 2);
 
       expect(tracks.map((t) => t.ref.trackId), ['a', 'b']);
     });
 
     test('a limit below 1 is an ArgumentError', () {
       expect(
-        () => ranking('{ tracks: [] }').charts(limit: 0),
+        () => ranking('{ tracks: [] }').charts('hits', limit: 0),
         throwsA(isA<ArgumentError>()),
       );
     });
 
     test('a plugin that does not declare it is Unsupported', () async {
-      await expectLater(only(host('')).charts(), throwsA(isA<Unsupported>()));
+      await expectLater(
+        only(host('')).charts('hits', limit: 10),
+        throwsA(isA<Unsupported>()),
+      );
     });
 
     final bad = {
@@ -674,36 +697,54 @@ void main() {
     for (final MapEntry(:key, :value) in bad.entries) {
       test('$key is a ParseFailure', () async {
         await expectLater(
-          ranking(value).charts(),
+          ranking(value).charts('hits', limit: 10),
           throwsA(isA<ParseFailure>()),
         );
       });
     }
 
-    group('chartTitle', () {
-      test('picks the title for the language and falls back to en', () {
+    group('manifest', () {
+      test('lists the charts in order; a title falls back to en', () {
         final m = only(host('', manifestJson: chartsManifest)).manifest;
-        expect(m.chartTitle('zh-TW'), '熱門榜');
-        expect(m.chartTitle('zh-CN'), '热门榜');
-        expect(m.chartTitle('en'), 'Hits');
-        expect(m.chartTitle('ja'), 'Hits');
+        expect([for (final c in m.charts) c.id], ['hits', 'fresh']);
+        final hits = m.charts.first;
+        expect(hits.title('zh-TW'), '熱門榜');
+        expect(hits.title('zh-CN'), '热门榜');
+        expect(hits.title('en'), 'Hits');
+        expect(hits.title('ja'), 'Hits');
       });
 
-      test('a plugin without charts has no chart title', () {
-        expect(only(host('')).manifest.chartTitle('en'), isNull);
+      test('a plugin without the capability has no charts', () {
+        expect(only(host('')).manifest.charts, isEmpty);
       });
 
+      Map<String, Object?> chart(Object? title) => {
+        'id': 'hits',
+        'title': title,
+      };
       for (final MapEntry(:key, :value) in {
-        'missing': null,
-        'without en': {'zh-TW': '熱門榜'},
-        'with an empty title': {'en': ''},
-        'with a title that is not a string': {'en': 1},
-        'not an object': 'Hits',
+        'no charts': null,
+        'an empty list': <Object>[],
+        'a chart without an id': [
+          {'title': title},
+        ],
+        'the same id twice': [chart(title), chart(title)],
+        'no title': [chart(null)],
+        'a title without en': [
+          chart({'zh-TW': '熱門榜'}),
+        ],
+        'an empty title': [
+          chart({'en': ''}),
+        ],
+        'a title that is not text': [
+          chart({'en': 1}),
+        ],
+        'a title that is not an object': [chart('Hits')],
       }.entries) {
-        test('charts with a chartTitle $key skips the plugin', () {
+        test('$key skips the plugin', () {
           final h = host(
             '',
-            manifestJson: manifest(capabilities: ['charts'], chartTitle: value),
+            manifestJson: manifest(capabilities: ['charts'], charts: value),
           );
           expect(h.plugins, isEmpty);
         });

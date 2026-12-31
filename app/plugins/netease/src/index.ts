@@ -14,8 +14,12 @@ const RECOMMENDED_PATH = '/api/personalized/playlist';
 const STREAM_HOST = 'https://interface3.music.163.com';
 const STREAM_PATH = '/song/enhance/player/url/v1';
 
-/** 官方的熱歌榜，是一張公開的歌單。 */
-const HOT_CHART_ID = 3778678;
+/** 官方的榜是公開的歌單：manifest 的榜 id 對歌單 id。 */
+const CHARTS = new Map([
+  ['hot', 3778678],
+  ['rising', 19723756],
+  ['new', 3779629],
+]);
 
 /** `type=1` 是單曲。 */
 const SEARCH_TYPE_SONG = 1;
@@ -50,10 +54,19 @@ export async function search({ query, page = 1 }: SearchRequest): Promise<Search
   };
 }
 
-export async function charts({ limit }: ChartsRequest): Promise<ChartsResponse> {
+export async function charts({ chartId, limit }: ChartsRequest): Promise<ChartsResponse> {
+  const id = CHARTS.get(chartId);
+  if (id === undefined) throw new PluginError('not_found', `no such chart: ${chartId}`);
   // `n` 是附上完整資料的歌數，不用再查一次曲目詳情；`s` 是收藏者數，不要。
-  const body = await post(API + PLAYLIST_PATH, form({ id: HOT_CHART_ID, n: limit, s: 0 }));
-  return { tracks: list(record(body.playlist).tracks).slice(0, limit).map(toTrack) };
+  const body = await post(API + PLAYLIST_PATH, form({ id, n: limit, s: 0 }));
+  const playable = bitrates(body);
+  const songs = list(record(body.playlist).tracks).slice(0, limit);
+  return {
+    tracks: songs.map((song) => {
+      const { id: songId, fee } = record(song);
+      return { ...toTrack(song), access: accessOf(fee, playable.get(songId)) };
+    }),
+  };
 }
 
 export async function recommendedPlaylists({
@@ -143,9 +156,7 @@ async function songsById(ids: unknown[]): Promise<PluginTrack[]> {
     throw e;
   }
   const songs = list(body.songs);
-  const playable = new Map(
-    list(body.privileges).map((item) => [record(item).id, count(record(item).pl)]),
-  );
+  const playable = bitrates(body);
   const byId = new Map<unknown, PluginTrack>();
   for (const song of songs) {
     try {
@@ -159,6 +170,13 @@ async function songsById(ids: unknown[]): Promise<PluginTrack[]> {
     throw new PluginError('parse_failure', `none of ${songs.length} songs can be read`);
   }
   return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+/** 每首歌現在播得了的位元率（[accessOf]）；歌單詳情與曲目詳情的回應都有。 */
+function bitrates(body: Fields): Map<unknown, number | undefined> {
+  return new Map(
+    list(body.privileges).map((item) => [record(item).id, count(record(item).pl)]),
+  );
 }
 
 /** 推薦與讀歌單的形狀一樣，只有封面的欄位名不同。沒有 id 或名稱時是 undefined。 */
@@ -221,7 +239,7 @@ const FEE_MEMBERSHIP = 1;
 const FEE_ALBUM = 4;
 
 /**
- * [bitrate] 是曲目詳情的 `privileges.pl`：現在的身分播得了的位元率，0 是播不了（證據
+ * [bitrate] 是曲目詳情或歌單詳情的 `privileges.pl`：現在的身分播得了的位元率，0 是播不了（證據
  * 087 的 facts-draft）。播不了的，`fee` 只說得出要付錢的（事實 F15）；其他的分不出是要
  * 登入還是沒有播放權（事實 F16）。沒給 `pl` 時只看 `fee`。
  */

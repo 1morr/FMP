@@ -85,9 +85,10 @@ Future<({Element navigator, ProviderContainer container})> openWindowApp({
     ..read(playbackProvider);
   charts.show(
     ChartsState(
-      sources: [
+      charts: [
         SourceChart(
           manifest: manifest,
+          declaration: manifest.charts.first,
           chart: Chart(tracks: ranked, fetchedAt: DateTime.now()),
         ),
       ],
@@ -257,5 +258,5 @@ class _FakeCharts extends Charts {
   Future<void> refreshStale() async {}
 
   @override
-  Future<void> refresh({String? only}) async {}
+  Future<void> refresh({ChartRef? only, Set<String>? sources}) async {}
 }

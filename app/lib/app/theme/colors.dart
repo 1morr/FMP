@@ -16,6 +16,8 @@ class FmpColors extends ThemeExtension<FmpColors> {
     required this.cell,
     required this.cell2,
     required this.cellHover,
+    required this.card,
+    required this.cardHover,
     required this.label,
     required this.label2,
     required this.label3,
@@ -49,6 +51,8 @@ class FmpColors extends ThemeExtension<FmpColors> {
       cell: Color(0xFF191A1A),
       cell2: Color(0xFF212224),
       cellHover: Color(0xFF1F2021),
+      card: Color(0xFF151617),
+      cardHover: Color(0xFF1C1D1E),
       label: _paper,
       label2: Color.fromRGBO(236, 239, 239, .66),
       label3: Color.fromRGBO(236, 239, 239, .50),
@@ -80,6 +84,8 @@ class FmpColors extends ThemeExtension<FmpColors> {
       cell: _white,
       cell2: Color(0xFFF1F2F2),
       cellHover: Color(0xFFF4F5F5),
+      card: Color(0xFFF6F7F7),
+      cardHover: Color(0xFFF0F1F1),
       label: _ink,
       label2: Color.fromRGBO(20, 23, 23, .66),
       label3: Color.fromRGBO(20, 23, 23, .60),
@@ -115,6 +121,10 @@ class FmpColors extends ThemeExtension<FmpColors> {
   final Color cell;
   final Color cell2;
   final Color cellHover;
+
+  /// 首頁榜卡的底，比背景只亮一點；滑鼠移上去時 [cardHover]。
+  final Color card;
+  final Color cardHover;
 
   /// 文字：主要，以及次要、第三、第四層。
   final Color label;
@@ -171,6 +181,8 @@ class FmpColors extends ThemeExtension<FmpColors> {
       cell: base.cell,
       cell2: base.cell2,
       cellHover: on(.08, .05),
+      card: base.card,
+      cardHover: base.cardHover,
       label: label,
       label2: on(.80, .76),
       label3: on(.62, .67),
@@ -213,6 +225,8 @@ class FmpColors extends ThemeExtension<FmpColors> {
       cell: l(cell, other.cell),
       cell2: l(cell2, other.cell2),
       cellHover: l(cellHover, other.cellHover),
+      card: l(card, other.card),
+      cardHover: l(cardHover, other.cardHover),
       label: l(label, other.label),
       label2: l(label2, other.label2),
       label3: l(label3, other.label3),

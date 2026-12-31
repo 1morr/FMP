@@ -161,15 +161,18 @@ class _PreservedSwitcherState extends State<PreservedSwitcher>
     super.dispose();
   }
 
-  /// 正在離開的點不到、Tab 不到、螢幕閱讀器讀不到；Inert 一直包著，換成
-  /// 離開時才不會重建。
+  /// 正在離開的點不到、Tab 不到、螢幕閱讀器讀不到，換頁時也不拿它的封面來移動
+  /// （同一張可能已經在別格）；兩層一直包著，換成離開時才不會重建。
   Widget? _build(_Entry entry) => switch (entry.widget) {
     null => null,
     final child => KeyedSubtree(
       key: ObjectKey(entry),
       child: Inert(
         inert: !identical(entry, _current),
-        child: widget.transition(child, entry.animation),
+        child: HeroMode(
+          enabled: identical(entry, _current),
+          child: widget.transition(child, entry.animation),
+        ),
       ),
     ),
   };

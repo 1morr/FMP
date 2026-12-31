@@ -1,3 +1,4 @@
+import 'package:fmp/ui/home/chart_page.dart';
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/library/library_page.dart';
 import 'package:fmp/domain/remote_playlist.dart';
@@ -70,13 +71,38 @@ GoRouter buildRouter() => GoRouter(
                 pluginId: state.pathParameters['source']!,
                 playlistId: state.pathParameters['id']!,
               ),
+              from: _openedFrom(state),
             ),
           ),
+        ),
+        GoRoute(
+          path: chartPath,
+          pageBuilder: (context, state) => _openedPage(
+            context,
+            state,
+            ChartPage(
+              chart: (
+                pluginId: state.pathParameters['source']!,
+                chartId: state.pathParameters['id']!,
+              ),
+              from: _openedFrom(state),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: todayHotPath,
+          pageBuilder: (context, state) =>
+              _openedPage(context, state, const TodayHotPage()),
         ),
       ],
     ),
   ],
 );
+
+OpenedFrom? _openedFrom(GoRouterState state) => switch (state.extra) {
+  final OpenedFrom from => from,
+  _ => null,
+};
 
 /// 從分頁裡打開的一頁：內容淡入，封面從卡片移到標頭（`Hero`）；返回時倒過來。減少
 /// 動態效果時直接換。底下那頁留著，返回時停在原來的位置。

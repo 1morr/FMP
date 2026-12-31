@@ -6,10 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/app.dart';
+import 'package:fmp/app/home_source.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/charts/charts.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
+import 'package:fmp/data/settings_store.dart';
 import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/temporary_play.dart';
@@ -23,8 +25,13 @@ import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/selection_action_bar.dart';
 import 'package:fmp/ui/common/track_row.dart';
-import 'package:fmp/ui/home/chart_section.dart';
+import 'package:fmp/ui/home/chart_shelf.dart';
 import 'package:fmp/ui/home/home_page.dart';
+import 'package:fmp/ui/home/home_source.dart';
+import 'package:fmp/ui/home/recent_section.dart';
+import 'package:fmp/ui/common/filter_chip_button.dart';
+import 'package:fmp/app/theme/theme.dart';
+import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/ui/queue/up_next.dart';
 import 'package:fmp/ui/shell/destination.dart';
 import 'package:material_ui/material_ui.dart';
@@ -53,17 +60,31 @@ void main() {
     LocaleSettings.setLocaleSync(AppLocale.zhTw);
     logDir = Directory.systemTemp.createTempSync('fmp_home_');
     log = await Log.open(logDir, minimumLevel: LogLevel.debug);
-    String manifest(String id, String name) => jsonEncode({
-      'id': id,
-      'name': name,
-      'version': '1.0.0',
-      'capabilities': ['charts', 'listParts'],
-      'chartTitle': {'en': '$name chart', 'zh-TW': '$name 排行榜'},
-      'domains': ['api.example.com'],
-    });
+    String manifest(String id, String name, {List<String> more = const []}) =>
+        jsonEncode({
+          'id': id,
+          'name': name,
+          'version': '1.0.0',
+          'capabilities': ['charts', 'listParts'],
+          'charts': [
+            {
+              'id': 'top',
+              'title': {'en': '$name chart', 'zh-TW': '$name 排行榜'},
+            },
+            for (final chart in more)
+              {
+                'id': chart,
+                'title': {'en': '$name $chart'},
+              },
+          ],
+          'domains': ['api.example.com'],
+        });
     host = PluginHost(
       bundles: [
-        PluginBundle(manifest: manifest('demo', 'Demo'), code: ''),
+        PluginBundle(
+          manifest: manifest('demo', 'Demo', more: ['two', 'three', 'four']),
+          code: '',
+        ),
         PluginBundle(manifest: manifest('other', 'Other'), code: ''),
       ],
       log: log,
@@ -93,14 +114,26 @@ void main() {
 
   SourceChart ready(
     String id, {
+    int chart = 0,
     List<Track>? tracks,
     Duration age = const Duration(minutes: 5),
     AppError? error,
   }) => SourceChart(
     manifest: manifestOf(id),
+    declaration: manifestOf(id).charts[chart],
     chart: Chart(tracks: tracks ?? ten(id), fetchedAt: now.subtract(age)),
     error: error,
   );
+
+  SourceChart missing(String id, {AppError? error}) => SourceChart(
+    manifest: manifestOf(id),
+    declaration: manifestOf(id).charts.first,
+    loading: error == null,
+    error: error,
+  );
+
+  /// 只看 [plugin] 的榜時抓的是哪一張。
+  ChartRef top(String plugin) => (pluginId: plugin, chartId: 'top');
 
   Future<void> start(
     WidgetTester tester,
@@ -112,6 +145,7 @@ void main() {
     PlaybackState? playback,
     bool reduceMotion = false,
     List<Track> recent = const [],
+    Map<String, String> settings = const {},
   }) async {
     tester.view
       ..physicalSize = size
@@ -123,7 +157,7 @@ void main() {
     charts = _FakeCharts(
       starting
           ? const ChartsState(starting: true)
-          : ChartsState(sources: sources ?? [ready('demo')]),
+          : ChartsState(charts: sources ?? [ready('demo')]),
     );
     queue = _FakeQueue(initialQueue);
     await tester.pumpWidget(
@@ -133,6 +167,7 @@ void main() {
           chartsProvider.overrideWith(() => charts),
           chartsClockProvider.overrideWithValue(() => now),
           savedPlayHistoryProvider.overrideWithValue(recent),
+          savedSettingsProvider.overrideWithValue(settings),
           queueProvider.overrideWith(() => queue),
           if (playback != null)
             playbackProvider.overrideWith(() => _FixedPlayback(playback)),
@@ -143,44 +178,46 @@ void main() {
     await _settle(tester);
   }
 
+  /// 只有最近播放、九首（桌面三欄三列），用來測清單的滑鼠與鍵盤。
+  Future<void> startList(
+    WidgetTester tester,
+    Size size, {
+    Queue initialQueue = Queue.empty,
+    PlaybackState? playback,
+  }) => start(
+    tester,
+    size,
+    sources: const [],
+    recent: ten(),
+    initialQueue: initialQueue,
+    playback: playback,
+  );
+
   Finder rowTitled(String title) => find.ancestor(
     of: find.text(title),
     matching: find.byWidgetPredicate((w) => w is TrackRow),
   );
 
+  /// 榜卡上的字；捷徑上也有同一張榜的名稱。
+  Finder onCard(String text) =>
+      find.descendant(of: find.byType(ChartCard), matching: find.text(text));
+
   /// 骨架的一列。
   Finder skeleton(int rank) => find.byKey(ValueKey(('chart skeleton', rank)));
 
-  /// 畫面上分成幾欄：同一行有幾首。
-  int columnsOf(WidgetTester tester) => {
-    for (final row in find.byType(TrackRow).evaluate())
-      tester.getTopLeft(find.byWidget(row.widget)).dx,
-  }.length;
-
-  final twenty = [for (var i = 1; i <= 20; i++) track('demo$i')];
-
   group('phone', () {
-    testWidgets('shows the top 5 under the chart title and expands the rest '
-        'in place', (tester) async {
-      await start(tester, phone, sources: [ready('demo', tracks: twenty)]);
-
-      expect(find.text('Demo 排行榜'), findsOneWidget);
-      expect(find.text('Song demo5'), findsOneWidget);
-      expect(find.text('Song demo6'), findsNothing);
-
-      // 捲上來，別讓 dock 蓋住。
-      await tester.drag(find.text('Song demo3'), const Offset(0, -300));
-      await _settle(tester);
-      await tester.tap(find.text('顯示第 6–20 名'));
-      await _settle(tester);
-      expect(find.text('Song demo20'), findsOneWidget);
-
-      await tester.scrollUntilVisible(find.text('收起'), 300);
-      await tester.drag(find.text('Song demo18'), const Offset(0, -200));
-      await _settle(tester);
-      await tester.tap(find.text('收起'));
-      await _settle(tester);
-      expect(find.text('Song demo6'), findsNothing);
+    testWidgets('a chart is one card with its first three songs', (
+      tester,
+    ) async {
+      await start(tester, phone);
+      expect(find.text('排行榜'), findsOneWidget);
+      expect(onCard('Demo 排行榜'), findsOneWidget);
+      expect(find.text('Song demo3'), findsOneWidget);
+      expect(find.text('Song demo4'), findsNothing);
+      expect(tester.getSize(find.byType(ChartCard)), const Size(306, 252));
+      // 多久前更新只在滑鼠移上去時出現，手機沒有。
+      expect(opacityAbove(tester, find.text('5 分鐘前更新')), 0);
+      expect(find.text('3:52'), findsNothing);
     });
 
     testWidgets('asks for stale charts every time it shows', (tester) async {
@@ -202,85 +239,135 @@ void main() {
       expect(find.text('加入佇列'), findsOneWidget);
     });
 
-    testWidgets('every source has its own section', (tester) async {
+    testWidgets('the cards go right, the next one peeks in', (tester) async {
       await start(tester, phone, sources: [ready('demo'), ready('other')]);
-
-      expect(find.text('Demo 排行榜'), findsOneWidget);
-      expect(find.text('Other 排行榜'), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text('Other 排行榜')).dy,
-        greaterThan(tester.getBottomLeft(find.text('Song demo5')).dy),
-      );
+      final first = tester.getRect(find.byType(ChartCard).first);
+      final second = tester.getRect(find.byType(ChartCard).last);
+      expect(first.left, 20);
+      expect(second.top, first.top);
+      expect(second.left, first.right + 12);
+      expect(second.left, lessThan(phone.width));
     });
 
     testWidgets('while loading the ranks show with skeleton rows', (
       tester,
     ) async {
-      await start(
-        tester,
-        phone,
-        sources: [SourceChart(manifest: manifestOf('demo'), loading: true)],
-      );
-      expect(find.text('Demo 排行榜'), findsOneWidget);
-      expect(skeleton(5), findsOneWidget);
-      expect(skeleton(6), findsNothing);
+      await start(tester, phone, sources: [missing('demo')]);
+      expect(onCard('Demo 排行榜'), findsOneWidget);
+      expect(skeleton(3), findsOneWidget);
+      expect(skeleton(4), findsNothing);
     });
 
-    testWidgets('while the plugins are still loading there are skeleton rows', (
-      tester,
-    ) async {
+    testWidgets('while the plugins are still loading there are skeleton '
+        'cards', (tester) async {
       await start(tester, phone, starting: true);
-      expect(skeleton(5), findsOneWidget);
+      expect(find.byType(ChartCard), findsNWidgets(3));
     });
 
-    testWidgets('a source that failed without a saved chart shows why and '
+    testWidgets('a chart that failed without a saved one shows why and '
         'retries only itself', (tester) async {
       await start(
         tester,
         phone,
         sources: [
-          SourceChart(
-            manifest: manifestOf('other'),
-            error: const RateLimited(),
-          ),
+          missing('other', error: const RateLimited()),
           ready('demo'),
         ],
       );
-
-      expect(find.text('Other 的榜載入不了'), findsOneWidget);
       expect(find.text('請求太頻繁，被 Other 限流。'), findsOneWidget);
+      expect(find.text('沒有網路'), findsNothing);
       expect(find.text('Song demo1'), findsOneWidget);
       await tester.tap(find.text('重試'));
-      expect(charts.refreshes, ['other']);
+      expect(charts.refreshes, [top('other')]);
     });
 
-    for (final (name, age, error, note) in [
-      (
-        'offline',
-        const Duration(hours: 3),
-        const NetworkError(),
-        '沒有網路 · 這是 3 小時前的榜',
-      ),
-      (
-        'rate limited',
-        const Duration(minutes: 90),
-        const RateLimited(),
-        'Demo 的榜更新不了 · 這是 1 小時前的榜',
-      ),
+    testWidgets('offline is said once beside the title; saved charts stay, '
+        'and a chart never loaded has no card', (tester) async {
+      const offline = NetworkError();
+      await start(
+        tester,
+        phone,
+        sources: [
+          ready('demo', error: offline, age: const Duration(hours: 3)),
+          missing('other', error: offline),
+        ],
+      );
+      expect(find.text('沒有網路'), findsOneWidget);
+      expect(find.text('Song demo1'), findsOneWidget);
+      expect(find.byType(ChartCard), findsOneWidget);
+      expect(opacityAbove(tester, find.text('3 小時前更新')), 0);
+
+      await tester.tap(find.text('重試'));
+      expect(charts.refreshes, [null]);
+      charts.show(ChartsState(charts: [ready('demo'), ready('other')]));
+      await _settle(tester);
+      expect(find.text('沒有網路'), findsNothing);
+      expect(find.byType(ChartCard), findsNWidgets(2));
+    });
+
+    for (final (locale, text, retry) in [
+      (AppLocale.zhTw, '連不上 Other', '重試'),
+      (AppLocale.zhCn, '连不上 Other', '重试'),
+      (AppLocale.en, "Can't reach Other", 'Retry'),
     ]) {
-      testWidgets('$name with a saved chart keeps showing it and says how old '
-          'it is', (tester) async {
+      testWidgets('one source that cannot be reached is named, and only it is '
+          'fetched again: $text', (tester) async {
         await start(
           tester,
           phone,
-          sources: [ready('demo', age: age, error: error)],
+          sources: [
+            // 還在抓的。
+            missing('demo'),
+            missing('other', error: const NetworkError()),
+          ],
         );
-        expect(find.text(note), findsOneWidget);
-        expect(find.text('Song demo1'), findsOneWidget);
+        LocaleSettings.setLocaleSync(locale);
+        await _settle(tester);
+        expect(find.text(text), findsOneWidget);
+        expect(find.text('沒有網路'), findsNothing);
+        expect(find.byType(ChartCard), findsOneWidget);
+        await tester.tap(find.text(retry));
+        expect(charts.refreshes, [
+          {'other'},
+        ]);
       });
     }
 
-    testWidgets('never loaded and offline is one card for every source', (
+    testWidgets('a long line about sources is cut, not the page', (
+      tester,
+    ) async {
+      await start(
+        tester,
+        phone,
+        sources: [
+          ready('demo'),
+          missing('other', error: const NetworkError()),
+        ],
+      );
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('重試').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('a chart that could not update for another reason says how '
+        'old it is', (tester) async {
+      await start(
+        tester,
+        phone,
+        sources: [
+          ready(
+            'demo',
+            error: const RateLimited(),
+            age: const Duration(minutes: 90),
+          ),
+        ],
+      );
+      expect(opacityAbove(tester, find.text('1 小時前更新')), 1);
+    });
+
+    testWidgets('never loaded and offline leaves only the title and retry', (
       tester,
     ) async {
       await start(
@@ -288,12 +375,11 @@ void main() {
         phone,
         sources: [
           for (final id in ['demo', 'other'])
-            SourceChart(manifest: manifestOf(id), error: const NetworkError()),
+            missing(id, error: const NetworkError()),
         ],
       );
-
-      expect(find.text('沒有網路，排行榜載入不了'), findsOneWidget);
-      expect(find.text('Other 排行榜'), findsNothing);
+      expect(find.text('沒有網路'), findsOneWidget);
+      expect(find.byType(ChartCard), findsNothing);
       await tester.tap(find.text('重試'));
       expect(charts.refreshes, [null]);
     });
@@ -334,85 +420,67 @@ void main() {
       expect(find.text('3P'), findsOneWidget);
     });
 
-    testWidgets('⋮, the expand button and retry take 44 tall taps', (
-      tester,
-    ) async {
+    testWidgets('⋮, the sources and retry take 44 tall taps', (tester) async {
       final semantics = tester.ensureSemantics();
       await start(
         tester,
         phone,
         sources: [
-          SourceChart(manifest: manifestOf('other'), error: const NotFound()),
+          missing('other', error: const NotFound()),
           ready('demo'),
         ],
       );
       await expectAccessible(tester, touch: true);
       semantics.dispose();
     });
-
-    for (final reduced in [false, true]) {
-      testWidgets('expanding ${reduced ? 'fades' : 'grows in place'}'
-          '${reduced ? ' with reduced motion' : ''}', (tester) async {
-        await start(tester, phone, reduceMotion: reduced);
-        expect(
-          find.descendant(
-            of: find.byType(ChartSection),
-            matching: find.byType(AnimatedSize),
-          ),
-          reduced ? findsNothing : findsOneWidget,
-        );
-      });
-    }
   });
 
-  group('columns', () {
-    for (final (size, columns) in const [
+  group('chart cards', () {
+    List<SourceChart> five() => [
+      for (var i = 0; i < 4; i++)
+        ready(
+          'demo',
+          chart: i,
+          tracks: [for (var n = 1; n <= 9; n++) track('c$i-$n')],
+        ),
+      ready('other'),
+    ];
+
+    // 數字是定案樣稿的：高 228、露出 28。
+    for (final (size, whole) in const [
+      (Size(1440, 900), 3),
+      (Size(1000, 800), 2),
       (Size(720, 560), 1),
-      (Size(960, 720), 2),
-      (Size(1280, 800), 3),
-      (Size(2560, 1440), 4),
     ]) {
-      testMac('${size.width.toInt()} wide: $columns columns of 5', (
+      testMac('$size: $whole whole cards, and part of the next shows', (
         tester,
       ) async {
-        await start(tester, size, sources: [ready('demo', tracks: twenty)]);
-        expect(columnsOf(tester), columns);
-        expect(find.byType(TrackRow), findsNWidgets(columns * 5));
-        if (columns > 1) {
-          // 先直後橫：第 6 名在第 1 名右邊、同一行。
-          final first = tester.getTopLeft(rowTitled('Song demo1'));
-          final sixth = tester.getTopLeft(rowTitled('Song demo6'));
-          expect(sixth.dy, first.dy);
-          expect(sixth.dx, greaterThan(first.dx));
-        }
+        await start(tester, size, sources: five());
+        final cards = find.byType(ChartCard);
+        expect(tester.getSize(cards.first).height, 228);
+        final viewport = tester.getRect(
+          find
+              .ancestor(of: cards.first, matching: find.byType(Scrollable))
+              .first,
+        );
+        final peeking = [
+          for (final card in cards.evaluate())
+            tester.getRect(find.byWidget(card.widget)),
+        ].where((r) => r.left < viewport.right && r.right > viewport.right);
+        expect(viewport.right - peeking.single.left, closeTo(28, .01));
+        expect([
+          for (final card in cards.evaluate())
+            if (tester.getRect(find.byWidget(card.widget)).right <=
+                viewport.right)
+              card,
+        ], hasLength(whole));
       });
     }
 
-    testMac('a row is 62 high whether its title takes one line or two', (
+    testMac('the title, the section title and the cards share a left edge', (
       tester,
     ) async {
-      final long = Track(
-        ref: const TrackRef(pluginId: 'demo', trackId: 'long'),
-        title: 'Song ${'long title ' * 12}',
-        author: 'Artist',
-      );
-      await start(
-        tester,
-        desktop,
-        sources: [
-          ready('demo', tracks: [long, ...ten().skip(1)]),
-        ],
-      );
-      expect(tester.getSize(find.text(long.title)).height, 34);
-      for (final row in find.byType(TrackRow).evaluate()) {
-        expect(row.size!.height, 62);
-      }
-    });
-
-    testMac('the title, the section title and the covers share a left edge', (
-      tester,
-    ) async {
-      await start(tester, desktop);
+      await start(tester, desktop, sources: five(), recent: ten());
       final left = tester
           .getTopLeft(
             find
@@ -423,14 +491,166 @@ void main() {
                 .first,
           )
           .dx;
-      expect(tester.getTopLeft(find.text('Demo 排行榜')).dx, left);
-      expect(tester.getTopLeft(find.text('1')).dx, left);
+      expect(tester.getTopLeft(find.text('排行榜')).dx, left);
+      expect(tester.getTopLeft(find.byType(ChartCard).first).dx, left);
+      expect(tester.getTopLeft(find.text('最近播放')).dx, left);
+    });
+
+    testMac('the age shows while the mouse is over the card', (tester) async {
+      await start(tester, desktop);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      final age = find.text('5 分鐘前更新');
+      expect(opacityAbove(tester, age), 0);
+      await mouse.moveTo(tester.getCenter(onCard('Demo 排行榜')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(opacityAbove(tester, age), inExclusiveRange(0, 1));
+      await _settle(tester);
+      expect(opacityAbove(tester, age), 1);
+      await mouse.removePointer();
+    });
+
+    testMac('the arrows and a drag both move the row', (tester) async {
+      await start(tester, desktop, sources: five());
+      double left() => tester.getTopLeft(find.byType(ChartCard).first).dx;
+      final before = left();
+      await tester.tap(find.byTooltip('往後翻'));
+      await _settle(tester);
+      final turned = left();
+      expect(turned, lessThan(before));
+      await tester.drag(
+        onCard('Demo four'),
+        const Offset(200, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await _settle(tester);
+      expect(left(), greaterThan(turned));
+      expect(queue.calls, isEmpty);
+    });
+  });
+
+  group('sources', () {
+    final heard = [track('r1'), track('r2', plugin: 'other')];
+    Finder chip(String name) => find.widgetWithText(FilterChipButton, name);
+    Finder recent(String id) => rowTitled('Song $id');
+
+    testMac('choosing one shows only what it has, cross-fades, and is '
+        'saved', (tester) async {
+      await start(
+        tester,
+        desktop,
+        sources: [ready('demo'), ready('other')],
+        recent: heard,
+      );
+      expect(recent('r1'), findsOneWidget);
+      await tester.tap(chip('Other'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(opacityAbove(tester, onCard('Demo 排行榜')), inExclusiveRange(0, 1));
+      await _settle(tester);
+      expect(onCard('Demo 排行榜'), findsNothing);
+      expect(onCard('Other 排行榜'), findsOneWidget);
+      expect(recent('r1'), findsNothing);
+      expect(recent('r2'), findsOneWidget);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HomePage)),
+      );
+      expect(container.read(homeSourceProvider), 'other');
+    });
+
+    testMac('is still chosen after a restart; a source that is gone counts '
+        'as all', (tester) async {
+      final both = [ready('demo'), ready('other')];
+      await start(
+        tester,
+        desktop,
+        sources: both,
+        settings: {'home.source': 'other'},
+      );
+      expect(find.byType(ChartCard), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await start(
+        tester,
+        desktop,
+        sources: both,
+        settings: {'home.source': 'gone'},
+      );
+      expect(find.byType(ChartCard), findsNWidgets(2));
+    });
+
+    testMac('a source without anything heard has no recent section', (
+      tester,
+    ) async {
+      await start(
+        tester,
+        desktop,
+        sources: [ready('demo'), ready('other')],
+        recent: [track('r1')],
+        settings: {'home.source': 'other'},
+      );
+      expect(find.text('最近播放'), findsNothing);
+    });
+
+    testMac('one source has nothing to switch', (tester) async {
+      await start(tester, desktop);
+      expect(find.byType(FilterChipButton), findsNothing);
+    });
+
+    testMac('more than four sources are one button with a menu', (
+      tester,
+    ) async {
+      String? chosen;
+      tester.view
+        ..physicalSize = desktop
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final sources = [
+        for (var i = 0; i < 5; i++)
+          PluginManifest.parse(
+            jsonEncode({
+              'id': 's$i',
+              'name': 'Source $i',
+              'version': '1.0.0',
+              'capabilities': <String>[],
+              'domains': ['example.com'],
+            }),
+          ),
+      ];
+      await tester.pumpWidget(
+        ProviderScope(
+          child: TranslationProvider(
+            child: MaterialApp(
+              theme: buildTheme(
+                brightness: Brightness.dark,
+                density: Density.pointer,
+              ),
+              home: Scaffold(
+                body: Consumer(
+                  builder: (context, ref, _) => HomeSourceFilter(
+                    sources: sources,
+                    selected: chosen = ref.watch(homeSourceProvider),
+                    width: 800,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('全部音源'));
+      await _settle(tester);
+      await tester.tap(find.text('Source 3'));
+      await _settle(tester);
+      expect(chosen, 's3');
+      expect(find.text('全部音源'), findsNothing);
+      expect(chip('Source 3'), findsOneWidget);
     });
   });
 
   group('mouse', () {
     testMac('one click plays; ⌘ or ⇧ click only selects', (tester) async {
-      await start(tester, desktop);
+      await startList(tester, desktop);
 
       await tester.tap(find.text('Song demo2'));
       await tester.pump();
@@ -456,7 +676,7 @@ void main() {
     });
 
     testMac('clicking the track that is playing pauses it', (tester) async {
-      await start(
+      await startList(
         tester,
         desktop,
         playback: PlaybackState(
@@ -475,7 +695,7 @@ void main() {
     });
 
     testMac('a right click opens the menu of the track', (tester) async {
-      await start(tester, desktop);
+      await startList(tester, desktop);
       await tester.tap(find.text('Song demo2'), buttons: kSecondaryButton);
       await _settle(tester);
       expect(find.text('加入佇列'), findsOneWidget);
@@ -484,7 +704,7 @@ void main() {
   });
 
   testMac('the row that is loading shows a ring', (tester) async {
-    await start(
+    await startList(
       tester,
       desktop,
       playback: PlaybackState(
@@ -509,7 +729,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    bool onCharts() => FocusManager.instance.primaryFocus?.debugLabel == 'home';
+    bool onCharts() =>
+        FocusManager.instance.primaryFocus?.debugLabel == 'home recent';
 
     /// 按 Tab 走到榜上；走不到就失敗，不會一直按。
     Future<void> tabToCharts(WidgetTester tester) async {
@@ -519,42 +740,82 @@ void main() {
       expect(onCharts(), isTrue, reason: 'Tab never reached the charts');
     }
 
-    testMac('Tab selects the first row with a ring, ↓ goes across the columns '
-        'and ↩ plays', (tester) async {
-      await start(tester, desktop);
+    testMac('Tab selects the first row with a ring, the arrow keys follow the '
+        'grid and ↩ plays', (tester) async {
+      await startList(tester, desktop);
       await tabToCharts(tester);
       expectRingInSight(tester, rowTitled('Song demo1'));
 
-      for (var i = 0; i < 5; i++) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      Future<void> press(LogicalKeyboardKey key, String title) async {
+        await tester.sendKeyEvent(key);
         await tester.pumpAndSettle();
+        expectRingInSight(tester, rowTitled(title));
       }
-      expectRingInSight(tester, rowTitled('Song demo6'));
+
+      await press(LogicalKeyboardKey.arrowDown, 'Song demo4');
+      await press(LogicalKeyboardKey.arrowRight, 'Song demo5');
+      await press(LogicalKeyboardKey.arrowDown, 'Song demo8');
+      await press(LogicalKeyboardKey.arrowDown, 'Song demo8');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await press(LogicalKeyboardKey.arrowLeft, 'Song demo7');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
-      expect(queue.calls, ['temporary demo6', 'temporary demo5']);
+      expect(queue.calls, ['temporary demo8', 'temporary demo7']);
     });
 
-    testMac('↓ stops at the last row on screen in a single column, and '
-        'reaches the rest once expanded', (tester) async {
-      await start(tester, const Size(720, 900));
-      await tabToCharts(tester);
-      Future<void> down(int times) async {
-        for (var i = 0; i < times; i++) {
-          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-          await tester.pumpAndSettle();
-        }
+    testMac('on the charts ↓ walks down a card, → goes to the next card and '
+        'brings it into view; Tab goes on to the recent ones', (tester) async {
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(
+        () => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic,
+      );
+      await start(
+        tester,
+        desktop,
+        sources: [
+          for (var i = 0; i < 4; i++)
+            ready(
+              'demo',
+              chart: i,
+              tracks: [for (var n = 1; n <= 9; n++) track('c$i-$n')],
+            ),
+        ],
+        recent: [track('r1')],
+      );
+      String? focused() => tester
+          .widgetList<TrackRow>(find.byType(TrackRow))
+          .where((row) => row.focused)
+          .firstOrNull
+          ?.track
+          .ref
+          .trackId;
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await _settle(tester);
       }
 
-      await down(7);
-      expectRingInSight(tester, rowTitled('Song demo5'));
-      await tester.tap(find.text('顯示第 6–10 名'));
-      await tester.pumpAndSettle();
-      await tabToCharts(tester);
-      await down(1);
-      expectRingInSight(tester, rowTitled('Song demo6'));
+      final seen = <String>[];
+      for (var i = 0; i < 30 && !seen.contains('r1'); i++) {
+        await press(LogicalKeyboardKey.tab);
+        if (focused() case final id? when id != seen.lastOrNull) seen.add(id);
+      }
+      // 由上到下：先榜，再最近播放。
+      expect(seen, ['c0-1', 'r1']);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      while (focused() != 'c0-1') {
+        await press(LogicalKeyboardKey.tab);
+      }
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await press(LogicalKeyboardKey.arrowDown);
+      expect(focused(), 'c0-2');
+      for (var i = 0; i < 3; i++) {
+        await press(LogicalKeyboardKey.arrowRight);
+      }
+      expect(focused(), 'c3-2');
+      expectRingInSight(tester, rowTitled('Song c3-2'));
     });
 
     for (final size in const [Size(720, 560), desktop]) {
@@ -562,7 +823,7 @@ void main() {
           'charts, comes back round, and every stop shows one ring', (
         tester,
       ) async {
-        await start(tester, size);
+        await startList(tester, size);
         await tabToCharts(tester);
         final ring = find.byWidgetPredicate((w) => w is FocusRing && w.visible);
         var back = false;
@@ -584,9 +845,7 @@ void main() {
       await start(
         tester,
         desktop,
-        sources: [
-          SourceChart(manifest: manifestOf('demo'), error: const NotFound()),
-        ],
+        sources: [missing('demo', error: const NotFound())],
         playback: PlaybackState(
           track: track('q'),
           status: PlaybackStatus.paused,
@@ -617,7 +876,7 @@ void main() {
 
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
-      expect(charts.refreshes, ['demo']);
+      expect(charts.refreshes, [top('demo')]);
     });
 
     testMac('Tab leaves the charts, walks everything with one ring at every '
@@ -628,7 +887,7 @@ void main() {
         () => FocusManager.instance.highlightStrategy =
             FocusHighlightStrategy.automatic,
       );
-      await start(
+      await startList(
         tester,
         desktop,
         initialQueue: Queue.empty.add(ten().take(4).toList()).jumpTo(0),
@@ -662,7 +921,7 @@ void main() {
 
     testMac('selecting several brings up the action bar, and the menu acts on '
         'all of them in the order on screen', (tester) async {
-      await start(tester, desktop);
+      await startList(tester, desktop);
       Future<void> pick(String title) async {
         await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
         await tester.tap(rowTitled(title));
@@ -708,7 +967,7 @@ void main() {
           600.0, 640.0, 680.0, 720.0, 800.0, 960.0, 1200.0, 1280.0, 1600.0, //
         ]) {
           for (final volumeFirst in [true, false]) {
-            await start(
+            await startList(
               tester,
               Size(width, 560),
               playback: PlaybackState(
@@ -916,7 +1175,7 @@ void main() {
           ),
         ];
         for (final way in ways) {
-          await start(
+          await startList(
             tester,
             desktop,
             playback: PlaybackState(
@@ -940,7 +1199,7 @@ void main() {
             row: rowTitled,
             pick: ('Song demo6', 'Song demo7'),
             range: range,
-            order: [for (var i = 1; i <= 10; i++) 'Song demo$i'],
+            order: [for (var i = 1; i <= 9; i++) 'Song demo$i'],
           );
           await tester.pumpWidget(const SizedBox());
         }
@@ -950,7 +1209,7 @@ void main() {
     testMac('resizing across the width classes with a row selected keeps the '
         'semantics intact and the menu key working', (tester) async {
       final semantics = tester.ensureSemantics();
-      await start(tester, desktop);
+      await startList(tester, desktop);
       await tabToCharts(tester);
 
       for (final widths in [
@@ -982,7 +1241,12 @@ void main() {
     'growing the window until the page scrolls back leaves only the large '
     'title',
     (tester) async {
-      await start(tester, const Size(720, 560));
+      await start(
+        tester,
+        const Size(720, 560),
+        sources: [ready('demo')],
+        recent: ten(),
+      );
       final page = tester
           .state<ScrollableState>(
             find
@@ -1018,10 +1282,10 @@ void main() {
         await start(
           tester,
           desktop,
-          sources: [SourceChart(manifest: manifestOf('demo'))],
+          sources: [missing('demo')],
           reduceMotion: reduced,
         );
-        charts.show(ChartsState(sources: [ready('demo')]));
+        charts.show(ChartsState(charts: [ready('demo')]));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 140));
         expect(opacityAbove(tester, skeleton(1)), inExclusiveRange(0, 1));
@@ -1037,7 +1301,7 @@ void main() {
   });
 
   group('recently played', () {
-    final eight = [for (var i = 1; i <= 8; i++) track('r$i')];
+    final twelve = [for (var i = 1; i <= 12; i++) track('r$i')];
     final title = find.text('最近播放');
     Finder recentRows() => find.byWidgetPredicate(
       (w) => w is TrackRow && w.track.ref.trackId.startsWith('r'),
@@ -1047,94 +1311,60 @@ void main() {
             .read(playHistoryProvider.notifier)
             .record(track);
 
-    testMac('is not there before anything was heard, and leaves no gap', (
-      tester,
-    ) async {
+    testMac('is not there before anything was heard', (tester) async {
       await start(tester, desktop);
       expect(title, findsNothing);
-      final heading = find.descendant(
-        of: find.byType(HomePage),
-        matching: find.text('首頁'),
-      );
-      expect(
-        tester.getTopLeft(find.text('Demo 排行榜')).dy -
-            tester.getBottomLeft(heading.first).dy,
-        lessThan(32),
-      );
     });
 
-    // 欄數、每欄幾首：三欄以上 2 首，不到三欄 3 首。
-    for (final (size, columns, rows) in [
-      (const Size(720, 560), 1, 3),
-      (const Size(1000, 800), 2, 3),
-      (const Size(1440, 900), 3, 2),
-      (const Size(2060, 1149), 4, 2),
+    for (final (size, columns, count) in [
+      (const Size(720, 560), 2, 8),
+      (const Size(1440, 900), 3, 9),
+      (const Size(2060, 900), 4, 8),
     ]) {
-      testMac('$size: $columns columns of $rows, down then across, above the '
+      testMac('$size: $count in $columns columns, across then down, below the '
           'charts', (tester) async {
-        await start(tester, size, recent: eight);
-        expect(recentRows(), findsNWidgets(columns * rows));
+        await start(tester, size, recent: twelve);
+        expect(recentRows(), findsNWidgets(count));
         Offset at(int n) => tester.getTopLeft(rowTitled('Song r$n'));
-        expect({
-          for (var i = 1; i <= columns * rows; i++) at(i).dx,
-        }, hasLength(columns));
-        expect(at(2).dx, at(1).dx);
-        expect(at(2).dy, greaterThan(at(1).dy));
-        expect(at(rows + 1 > columns * rows ? 1 : rows + 1).dy, at(1).dy);
-        expect(
-          tester.getTopLeft(title).dx,
-          tester.getTopLeft(find.text('Demo 排行榜')).dx,
-        );
+        expect({for (var i = 1; i <= count; i++) at(i).dx}, hasLength(columns));
+        expect(at(2).dy, at(1).dy);
+        expect(at(columns + 1).dx, at(1).dx);
         expect(
           tester.getTopLeft(title).dy,
-          lessThan(tester.getTopLeft(find.text('Demo 排行榜')).dy),
+          greaterThan(tester.getBottomLeft(find.byType(ChartCard)).dy),
         );
       });
     }
 
-    testWidgets('a phone lists three', (tester) async {
-      await start(tester, phone, recent: eight);
-      expect(recentRows(), findsNWidgets(3));
+    testWidgets('a phone lists six', (tester) async {
+      await start(tester, phone, recent: twelve);
+      expect(recentRows(), findsNWidgets(6));
     });
 
     testMac('clicking one plays it temporarily', (tester) async {
-      await start(tester, desktop, recent: eight);
+      await start(tester, desktop, recent: twelve);
       await tester.tap(rowTitled('Song r2'));
       await tester.pump();
       expect(queue.calls, ['temporary r2']);
     });
 
-    testMac('the arrow keys walk from the recent ones into the chart, also '
-        'when a song is in both', (tester) async {
-      final both = track('demo1');
-      await start(tester, desktop, recent: [both]);
-      Future<void> press(LogicalKeyboardKey key) async {
-        await tester.sendKeyEvent(key);
-        await _settle(tester);
-      }
-
-      FocusManager.instance.highlightStrategy =
-          FocusHighlightStrategy.alwaysTraditional;
-      addTearDown(
-        () => FocusManager.instance.highlightStrategy =
-            FocusHighlightStrategy.automatic,
+    testMac('selecting with the keyboard in one list lets go of the other', (
+      tester,
+    ) async {
+      await start(tester, desktop, recent: [track('r1')]);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.tap(rowTitled('Song demo1'));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await _settle(tester);
+      await tester.tap(rowTitled('Song r1'), buttons: kSecondaryButton);
+      await _settle(tester);
+      expect(
+        [
+          for (final row in tester.widgetList<TrackRow>(find.byType(TrackRow)))
+            if (row.selected) row.track.title,
+        ],
+        ['Song r1'],
       );
-      Iterable<int?> focused() => tester
-          .widgetList<TrackRow>(find.byType(TrackRow))
-          .where((row) => row.focused)
-          .map((row) => row.rank);
-      for (var i = 0; i < 10 && focused().isEmpty; i++) {
-        await press(LogicalKeyboardKey.tab);
-      }
-      // 名次是 null 的是最近播放那一列。
-      expect(focused(), [null]);
-      await press(LogicalKeyboardKey.arrowDown);
-      expect(focused(), [1]);
-      await press(LogicalKeyboardKey.arrowDown);
-      expect(focused(), [2]);
-      await press(LogicalKeyboardKey.arrowUp);
-      await press(LogicalKeyboardKey.arrowUp);
-      expect(focused(), [null]);
     });
 
     testMac('a song selected in both places is added once', (tester) async {
@@ -1155,26 +1385,28 @@ void main() {
 
     for (final reduced in [false, true]) {
       testMac(
-        'the first song heard makes room${reduced ? ' by fading '
-                  '(reduced motion)' : ' step by step'}',
+        'the first song heard ${reduced ? 'fades in (reduced motion)' : 'makes room step by step'}',
         (tester) async {
           await start(tester, desktop, reduceMotion: reduced);
-          double chart() => tester.getTopLeft(find.text('Demo 排行榜')).dy;
-          final before = chart();
           hear(tester, track('r1'));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 140));
-          final midway = chart();
           if (reduced) {
             expect(
               opacityAbove(tester, find.text('Song r1')),
               inExclusiveRange(0, 1),
             );
+          } else {
+            final box = find.ancestor(
+              of: find.byType(RecentSection),
+              matching: find.byKey(const Key('expanding-rows-size')),
+            );
+            final midway = tester.getSize(box).height;
+            await _settle(tester);
+            expect(midway, inExclusiveRange(0, tester.getSize(box).height));
           }
           await _settle(tester);
           expect(title, findsOneWidget);
-          expect(chart(), greaterThan(before));
-          if (!reduced) expect(midway, inExclusiveRange(before, chart()));
         },
       );
     }
@@ -1182,7 +1414,7 @@ void main() {
     testMac('a song heard again moves to the front with a cross-fade', (
       tester,
     ) async {
-      await start(tester, desktop, recent: eight.take(3).toList());
+      await start(tester, desktop, recent: twelve.take(3).toList());
       hear(tester, track('r3'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 140));
@@ -1193,7 +1425,7 @@ void main() {
       await _settle(tester);
       expect(recentRows(), findsNWidgets(3));
       Offset at(int n) => tester.getTopLeft(rowTitled('Song r$n'));
-      expect(at(3).dy, lessThan(at(1).dy));
+      expect(at(3).dx, lessThan(at(1).dx));
     });
   });
 }
@@ -1209,7 +1441,7 @@ class _FakeCharts extends Charts {
   _FakeCharts(this._initial);
 
   final ChartsState _initial;
-  final refreshes = <String?>[];
+  final refreshes = <Object?>[];
   int staleChecks = 0;
 
   @override
@@ -1221,7 +1453,8 @@ class _FakeCharts extends Charts {
   Future<void> refreshStale() async => staleChecks++;
 
   @override
-  Future<void> refresh({String? only}) async => refreshes.add(only);
+  Future<void> refresh({ChartRef? only, Set<String>? sources}) async =>
+      refreshes.add(only ?? sources);
 }
 
 class _FakeQueue extends QueueController {

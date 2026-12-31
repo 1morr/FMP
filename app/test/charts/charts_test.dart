@@ -12,6 +12,7 @@ import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/database.dart';
 import 'package:fmp/plugins/plugins.dart';
 
+import '../drift/app_database/generated/schema_v8.dart' as v8;
 import '../support/fake_http.dart';
 import '../support/fjs.dart';
 
@@ -48,20 +49,33 @@ void main() {
     logDir.deleteSync(recursive: true);
   });
 
-  String manifest(String id, {bool charts = true}) => jsonEncode({
+  String manifest(
+    String id, {
+    bool charts = true,
+    List<String> ids = const ['top'],
+  }) => jsonEncode({
     'id': id,
     'name': id.toUpperCase(),
     'version': '1.0.0',
     'capabilities': [if (charts) 'charts' else 'search'],
     'domains': ['api.example.com'],
-    if (charts) 'chartTitle': {'en': '$id chart'},
+    if (charts)
+      'charts': [
+        for (final chart in ids)
+          {
+            'id': chart,
+            'title': {'en': '$id $chart'},
+          },
+      ],
   });
 
   /// 向 `https://api.example.com/<id>` 要榜；503 是連不上，429 是限流。
   String plugin(String id) =>
       '''
-    export async function charts({ limit }) {
-      const res = await host.http.request({ url: 'https://api.example.com/$id' });
+    export async function charts({ chartId, limit }) {
+      if (limit !== 100) throw new Error('limit ' + limit);
+      const path = '$id' + (chartId === 'top' ? '' : '-' + chartId);
+      const res = await host.http.request({ url: 'https://api.example.com/' + path });
       if (res.status === 503) throw new PluginError('network', 'offline');
       if (res.status === 429) throw new PluginError('rate_limited', 'busy');
       return JSON.parse(res.body);
@@ -91,11 +105,15 @@ void main() {
     AppDatabase? db,
     bool withDatabase = true,
     List<String> without = const [],
+    Map<String, List<String>> charts = const {},
   }) {
     final host = PluginHost(
       bundles: [
         for (final id in ids)
-          PluginBundle(manifest: manifest(id), code: plugin(id)),
+          PluginBundle(
+            manifest: manifest(id, ids: charts[id] ?? const ['top']),
+            code: plugin(id),
+          ),
         for (final id in without)
           PluginBundle(manifest: manifest(id, charts: false), code: ''),
       ],
@@ -123,22 +141,80 @@ void main() {
   }
 
   List<String>? titles(ChartsState state, [int source = 0]) => [
-    for (final t in state.sources[source].chart?.tracks ?? const []) t.title,
+    for (final t in state.charts[source].chart?.tracks ?? const []) t.title,
   ];
 
-  test('the first time fetches the top 10 of every source that declares '
+  test('the first time fetches the top 100 of every source that declares '
       'charts, in plugin order, and saves them', () async {
     final state = await show(open(['one', 'two'], without: ['plain']));
 
-    expect(state.sources.map((s) => s.manifest.id), ['one', 'two']);
+    expect(state.charts.map((s) => s.manifest.id), ['one', 'two']);
     expect(titles(state, 0), [
       'one #1 (fetch 1)',
       'one #2 (fetch 1)',
       'one #3 (fetch 1)',
     ]);
-    expect(state.sources[0].chart!.fetchedAt, now);
-    expect(state.sources[1].error, isNull);
+    expect(state.charts[0].chart!.fetchedAt, now);
+    expect(state.charts[1].error, isNull);
     expect(fetches, {'one': 1, 'two': 1});
+  });
+
+  test('a source can have several charts: the first of every source comes '
+      'before the second of any, and each is fetched on its own', () async {
+    respond['two-new'] = () => const FakeResponse(503);
+    final c = open(
+      ['one', 'two'],
+      charts: {
+        'one': ['top'],
+        'two': ['top', 'new'],
+      },
+    );
+    final state = await show(c);
+
+    expect(
+      [for (final s in state.charts) '${s.ref.pluginId}/${s.ref.chartId}'],
+      ['one/top', 'two/top', 'two/new'],
+    );
+    expect(state.charts[1].chart, isNotNull);
+    expect(state.charts[2].error, isA<NetworkError>());
+    // 另一個音源好好的：不是沒有網路，是它連不上；只看它的榜時也一樣。
+    List<String> down(ChartsState s) => [for (final m in s.unreachable) m.id];
+    expect(down(state), ['two']);
+    expect(state.offline, isFalse);
+    expect(down(state.only('two')), ['two']);
+    expect(state.only('two').offline, isFalse);
+    expect(state.only('one').charts.single.manifest.id, 'one');
+    expect(down(state.only('one')), isEmpty);
+
+    // 只有沒抓到的那張重抓，抓到的還新。
+    respond.remove('two-new');
+    await c.read(chartsProvider.notifier).refreshStale();
+    expect(fetches, {'one': 1, 'two': 1, 'two-new': 2});
+    expect(down(c.read(chartsProvider)), isEmpty);
+
+    // 只重抓一個音源的。
+    await c.read(chartsProvider.notifier).refresh(sources: {'two'});
+    expect(fetches, {'one': 1, 'two': 2, 'two-new': 3});
+
+    // 每個音源都有連不到的才是沒有網路。
+    respond['one'] = respond['two'] = () => const FakeResponse(503);
+    await c.read(chartsProvider.notifier).refresh();
+    expect(c.read(chartsProvider).offline, isTrue);
+    expect(c.read(chartsProvider).only('one').offline, isTrue);
+  });
+
+  test('a fresh chart whose refresh failed offline is fetched again once '
+      'asked', () async {
+    final c = open(['one']);
+    await show(c);
+    respond['one'] = () => const FakeResponse(503);
+    await c.read(chartsProvider.notifier).refresh();
+    expect(c.read(chartsProvider).offline, isTrue);
+
+    respond.remove('one');
+    await c.read(chartsProvider.notifier).refreshStale();
+    expect(c.read(chartsProvider).offline, isFalse);
+    expect(fetches['one'], 3);
   });
 
   test(
@@ -165,17 +241,60 @@ void main() {
     // 抓的途中畫面已經有上次的榜。
     await Future.doWhile(() async {
       await Future<void>.delayed(Duration.zero);
-      return c.read(chartsProvider).sources.single.chart == null;
+      return c.read(chartsProvider).charts.single.chart == null;
     });
-    final during = c.read(chartsProvider).sources.single;
+    final during = c.read(chartsProvider).charts.single;
     expect(during.chart!.tracks.first.title, 'one #1 (fetch 1)');
     expect(during.loading, isTrue);
 
     await refreshed;
-    final after = c.read(chartsProvider).sources.single;
+    final after = c.read(chartsProvider).charts.single;
     expect(after.chart!.tracks.first.title, 'one #1 (fetch 2)');
     expect(after.chart!.fetchedAt, now);
     expect(after.loading, isFalse);
+  });
+
+  test('a chart saved by the version before is fetched again at once; offline '
+      'it stays and keeps its time', () async {
+    final file = File('${logDir.path}/old.sqlite');
+    final fetchedAt = now.subtract(const Duration(minutes: 10));
+    final old = v8.DatabaseAtV8(NativeDatabase(file));
+    await old.customStatement(
+      "INSERT INTO chart_snapshots VALUES ('netease', "
+      '${fetchedAt.millisecondsSinceEpoch})',
+    );
+    for (var i = 0; i < 20; i++) {
+      await old.customStatement(
+        'INSERT INTO chart_entries (rank, plugin_id, track_id, title, author) '
+        "VALUES ($i, 'netease', '$i', 'old $i', 'A')",
+      );
+    }
+    await old.close();
+    final db = AppDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+    ProviderContainer reopen() => open(
+      ['netease'],
+      db: db,
+      charts: {
+        'netease': ['hot'],
+      },
+    );
+
+    respond['netease-hot'] = () => const FakeResponse(503);
+    final offline = (await show(reopen())).charts.single;
+    expect(fetches['netease-hot'], 1);
+    expect(offline.chart!.tracks, hasLength(20));
+    expect(offline.chart!.fetchedAt, fetchedAt);
+    expect(offline.error, isA<NetworkError>());
+
+    respond.clear();
+    final online = (await show(reopen())).charts.single;
+    expect(fetches['netease-hot'], 2);
+    expect(online.chart!.tracks.first.title, 'netease-hot #1 (fetch 2)');
+    expect(online.chart!.fetchedAt, now);
+
+    await show(reopen());
+    expect(fetches['netease-hot'], 2);
   });
 
   test('staying on the home page past the hour fetches again the next time '
@@ -209,7 +328,7 @@ void main() {
     now = now.add(const Duration(hours: 3));
     respond['one'] = () => const FakeResponse(503);
 
-    final source = (await show(open(['one']))).sources.single;
+    final source = (await show(open(['one']))).charts.single;
 
     expect(source.chart!.tracks.first.title, 'one #1 (fetch 1)');
     expect(source.chart!.fetchedAt, fetchedAt);
@@ -222,17 +341,34 @@ void main() {
     respond['busy'] = () => const FakeResponse(429);
     final c = open(['one', 'busy']);
     final state = await show(c);
-    expect(state.sources[1].chart, isNull);
-    expect(state.sources[1].error, isA<RateLimited>());
-    expect(state.neverLoadedOffline, isFalse);
+    expect(state.charts[1].chart, isNull);
+    expect(state.charts[1].error, isA<RateLimited>());
+    expect(state.offline, isFalse);
 
     respond.remove('busy');
-    await c.read(chartsProvider.notifier).refresh(only: 'busy');
+    await c
+        .read(chartsProvider.notifier)
+        .refresh(only: (pluginId: 'busy', chartId: 'top'));
 
-    final retried = c.read(chartsProvider).sources[1];
+    final retried = c.read(chartsProvider).charts[1];
     expect(retried.error, isNull);
     expect(retried.chart!.tracks, hasLength(3));
     expect(fetches, {'one': 1, 'busy': 2});
+  });
+
+  test('every chart of a source is saved, and none is mixed up', () async {
+    const charts = {
+      'two': ['top', 'new'],
+    };
+    await show(open(['one', 'two'], charts: charts));
+    now = now.add(const Duration(minutes: 5));
+    final state = await show(open(['one', 'two'], charts: charts));
+
+    expect(fetches['two-new'], 1);
+    expect(
+      [for (var i = 0; i < 3; i++) titles(state, i)!.first],
+      ['one #1 (fetch 1)', 'two #1 (fetch 1)', 'two-new #1 (fetch 1)'],
+    );
   });
 
   test('retrying a source without a chart clears its failure while it '
@@ -240,28 +376,21 @@ void main() {
     respond['one'] = () => const FakeResponse(429);
     final c = open(['one']);
     await show(c);
-    expect(c.read(chartsProvider).sources.single.error, isA<RateLimited>());
+    expect(c.read(chartsProvider).charts.single.error, isA<RateLimited>());
 
     respond.remove('one');
     hold['one'] = Completer();
-    final retry = c.read(chartsProvider.notifier).refresh(only: 'one');
+    final retry = c
+        .read(chartsProvider.notifier)
+        .refresh(only: (pluginId: 'one', chartId: 'top'));
     await Future<void>.delayed(Duration.zero);
-    final during = c.read(chartsProvider).sources.single;
+    final during = c.read(chartsProvider).charts.single;
     expect(during.loading, isTrue);
     expect(during.error, isNull);
 
     hold['one']!.complete();
     await retry;
-    expect(c.read(chartsProvider).sources.single.chart, isNotNull);
-  });
-
-  test('never loaded and offline everywhere is one combined failure', () async {
-    respond['one'] = () => const FakeResponse(503);
-    respond['two'] = () => const FakeResponse(503);
-
-    final state = await show(open(['one', 'two']));
-
-    expect(state.neverLoadedOffline, isTrue);
+    expect(c.read(chartsProvider).charts.single.chart, isNotNull);
   });
 
   test('asked while the plugins are still loading, it fetches once they '
@@ -289,7 +418,7 @@ void main() {
     loaded.complete(host);
     await Future.doWhile(() async {
       await Future<void>.delayed(const Duration(milliseconds: 10));
-      return c.read(chartsProvider).sources.firstOrNull?.chart == null;
+      return c.read(chartsProvider).charts.firstOrNull?.chart == null;
     }).timeout(const Duration(seconds: 5));
 
     expect(fetches['one'], 1);
@@ -298,7 +427,7 @@ void main() {
   test('without a database the chart lives only in memory', () async {
     final c = open(['one'], withDatabase: false);
     final state = await show(c);
-    expect(state.sources.single.chart!.tracks, hasLength(3));
+    expect(state.charts.single.chart!.tracks, hasLength(3));
 
     await show(open(['one']));
     expect(fetches['one'], 2);

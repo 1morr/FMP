@@ -205,29 +205,34 @@
   },
   "home": {
     "recent": "Recently played",
-    "showMore": "Show $from–$to",
-    "showLess": "Show less",
+    "charts": "Charts",
+    "today": "Today's hits",
+    "newSongs": "$n new",
+    "allSources": "All sources",
+    "sources": "Source",
     "offline": "No connection",
-    "notUpdated": "Couldn't update the $source chart",
+    "unreachable": "Can't reach $sources",
+    "sourceJoin": ", ",
     "age": {
+      "now": "Updated just now",
       "minutes(plural, param=n)": {
-        "one": "This chart is from $n minute ago",
-        "other": "This chart is from $n minutes ago"
+        "one": "Updated $n minute ago",
+        "other": "Updated $n minutes ago"
       },
       "hours(plural, param=n)": {
-        "one": "This chart is from $n hour ago",
-        "other": "This chart is from $n hours ago"
+        "one": "Updated $n hour ago",
+        "other": "Updated $n hours ago"
       },
       "days(plural, param=n)": {
-        "one": "This chart is from $n day ago",
-        "other": "This chart is from $n days ago"
+        "one": "Updated $n day ago",
+        "other": "Updated $n days ago"
       }
     },
+    "refresh": "Refresh, $age",
     "error": {
       "title": "Couldn't load the $source chart",
       "failed": "This source can't give its chart right now.",
-      "offlineTitle": "No connection, so the charts can't load",
-      "offlineBody": "Connect and tap Retry. The queue still works."
+      "nothingPlayable": "Nothing on this chart can be played right now."
     }
   },
   "settings": {

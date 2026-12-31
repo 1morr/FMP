@@ -27,7 +27,7 @@ final sourceAccessProvider = Provider<SourceAccess>(
   ),
 );
 
-/// 推薦與讀歌單共用的入口：一個音源說太頻繁，兩邊都停。只記在記憶體。
+/// 推薦、讀歌單與排行榜共用的入口：一個音源說太頻繁，全部都停。只記在記憶體。
 class SourceAccess {
   SourceAccess(this._now, this._log);
 
@@ -49,8 +49,11 @@ class SourceAccess {
     }
     try {
       final result = await request();
-      // 自動的那次可能是被限流之前就送出去的，不能算它好了。
-      if (byUser) _pausedUntil.remove(pluginId);
+      // 自動的那次可能是被限流之前就送出去的，不能算它好了；同時送出的另一個這時
+      // 才被限流的話，也還要停。
+      if (byUser && identical(_pausedUntil[pluginId], until)) {
+        _pausedUntil.remove(pluginId);
+      }
       return result;
     } on AppError catch (error) {
       // 要求驗證、整個擋掉也是音源不要再收到請求了。
@@ -62,7 +65,7 @@ class SourceAccess {
       rethrow;
     } catch (error, stackTrace) {
       _log.error(
-        'Asking $pluginId for playlists failed',
+        'Asking $pluginId failed',
         error: error,
         stackTrace: stackTrace,
       );

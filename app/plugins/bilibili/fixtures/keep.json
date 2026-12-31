@@ -56,6 +56,14 @@
     "data.list.duration",
     "data.list.videos",
     "data.list.pic",
-    "data.list.stat.view"
+    "data.list.stat.view",
+    "data.list.creation_bvid",
+    "data.list.creation_title",
+    "data.list.creation_nickname",
+    "data.list.creation_duration",
+    "data.list.creation_cover",
+    "data.list.creation_play",
+    "data.list.2026.ID",
+    "data.list.2026.priod"
   ]
 }

@@ -1,6 +1,6 @@
 // Bilibili 插件。插件能力：search（brief 事實 F20、F26、F27）、resolveStream
 // （事實 F1、F4、F5、F6、F21、F24、F29）、listParts（事實 F1、F21、F27）、
-// trackInfo（事實 F1）、charts（事實 F28）。
+// trackInfo（事實 F1）、charts（事實 F28、F46）。
 //
 // 曲目 id 照 B 站影片頁網址的慣例（`/video/<bvid>?p=<分 P>`）：`<bvid>` 是
 // 第一個分 P，`<bvid>?p=<n>` 是第 n 個分 P，n ≥ 2（GLOSSARY.md：每個分 P
@@ -19,6 +19,11 @@ const VIEW_URL = 'https://api.bilibili.com/x/web-interface/wbi/view';
  * WBI，一次回 100 筆（事實 F28）。
  */
 const RANKING_URL = 'https://api.bilibili.com/x/web-interface/ranking/v2?rid=1003&type=all';
+/** 每週的音樂熱榜：先問有哪幾期，再問最新一期的內容，一期 20 首（事實 F46）。 */
+const WEEKLY_PERIODS_URL =
+  'https://api.bilibili.com/x/copyright-music-publicity/toplist/all_period?list_type=1';
+const WEEKLY_LIST_URL =
+  'https://api.bilibili.com/x/copyright-music-publicity/toplist/music_list';
 /** 批次查影片資訊，搜尋結果的分 P 數從這裡來（brief 事實 F27）。 */
 const INFOS_URL = 'https://api.bilibili.com/x/v3/fav/resource/infos';
 /** infos 的 `resources` 裡 `:2` 是資源類型「影片」。 */
@@ -207,10 +212,40 @@ function count(value: unknown): number | undefined {
     : undefined;
 }
 
-export async function charts({ limit }: ChartsRequest): Promise<ChartsResponse> {
+export async function charts({ chartId, limit }: ChartsRequest): Promise<ChartsResponse> {
+  if (chartId === 'weekly-hot') return { tracks: (await weeklyHot()).slice(0, limit) };
   const data = (await apiGet(RANKING_URL)) as { list?: unknown } | undefined;
   const list = Array.isArray(data?.list) ? data.list : [];
   return { tracks: list.slice(0, limit).map(rankedTrack) };
+}
+
+/** 最新一期的音樂熱榜，每首歌播音源挑的那支影片。 */
+async function weeklyHot(): Promise<PluginTrack[]> {
+  const periods = (await apiGet(WEEKLY_PERIODS_URL)) as { list?: unknown } | undefined;
+  const latest = Object.values(periods?.list ?? {})
+    .flatMap((year) => (Array.isArray(year) ? (year as { ID?: unknown; priod?: unknown }[]) : []))
+    .filter((p) => count(p?.ID) !== undefined && count(p?.priod) !== undefined)
+    .reduce<{ ID?: unknown; priod?: unknown } | undefined>(
+      (best, p) => (best && Number(best.priod) >= Number(p.priod) ? best : p),
+      undefined,
+    );
+  if (latest === undefined) {
+    throw new PluginError('parse_failure', 'the weekly chart lists no period');
+  }
+  const data = (await apiGet(`${WEEKLY_LIST_URL}?list_id=${String(latest.ID)}`)) as
+    | { list?: unknown }
+    | undefined;
+  return (Array.isArray(data?.list) ? data.list : []).map((item) => {
+    const song = (item ?? {}) as Record<string, unknown>;
+    return rankedTrack({
+      bvid: song.creation_bvid,
+      title: song.creation_title,
+      owner: { name: song.creation_nickname },
+      duration: song.creation_duration,
+      pic: song.creation_cover,
+      stat: { view: song.creation_play },
+    });
+  });
 }
 
 interface RankingItem {
@@ -218,7 +253,7 @@ interface RankingItem {
   title: unknown;
   owner?: { name?: unknown };
   duration: unknown;
-  videos: unknown;
+  videos?: unknown;
   pic: unknown;
   stat?: { view?: unknown };
 }

@@ -18,8 +18,8 @@ final playHistoryProvider = NotifierProvider<PlayHistory, List<Track>>(
 /// 播放紀錄（決定 0136）。只有 [Playback] 叫 [record]：每次開始播、真的出聲時
 /// 一次。狀態先更新再寫入；寫不進去只記 log，不影響播放。
 class PlayHistory extends Notifier<List<Track>> {
-  /// 首頁最多用到幾首：四欄、每欄 2 首（根目錄 `DESIGN.md` 第 11 節）。
-  static const length = 8;
+  /// 首頁最多列 9 首，多讀的是給只看一個音源時用的。
+  static const length = 60;
 
   /// 寫入依序進行。
   Future<void> _last = Future.value();

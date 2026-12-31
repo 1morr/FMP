@@ -32,7 +32,7 @@ ADR 0038 定了音源用 JS 插件實作、介面依插件宣告的插件能力�
 | `search` | 搜尋曲目；可帶排序，排序鍵由宿主定（綜合、最多播放、最新發布），manifest 宣告支援哪幾種 | M0；排序 M1 |
 | `resolveStream` | 解析串流；M2 加上列出可用音質與哪些需要會員 | M0；音質 M2 |
 | `listParts` | 列出一支影片的分 P | M1 |
-| `charts` | 排行榜：一張榜、前 N 名，不需登入 | M1（bilibili）、M1.5 |
+| `charts` | 排行榜：可以有好幾張，每張前 N 名，不需登入 | M1（bilibili）、M1.5 |
 | `trackInfo` | 曲目資訊：專輯、發佈日期、播放數、點讚數、評論數、簡介；給不了的欄位不顯示 | M1 |
 | `login` | QR、WebView 登入與登出，manifest 宣告支援哪幾種方式 | M2 |
 | `membership` | 帳號的會員狀態：等級、到期日 | M2 |
@@ -170,6 +170,8 @@ interface TrackInfoResponse {
 - youtube（票 080）：不給評論數，只拿得到約略值；發佈時間只有日期，取 UTC 中午。
 
 ### `charts`（M1 票 18）
+
+（2026-12-31 票 086 改：一個插件可以有好幾張榜。manifest 的 `chartTitle` 換成 `charts: [{"id": "hot", "title": {"en": …, "zh-TW": …}}]`，宣告 `charts` 能力時必填，第一張是主要的；`id` 存進資料庫，發佈後不改。要榜時多給 `chartId`，宿主傳 100；曲目可以帶 `access`。Dart 端是 `Plugin.charts(chartId, limit:)` 與 `PluginManifest.charts`。榜：B 站 `music`、`weekly-hot`（每週，20 首），網易雲 `hot`、`rising`、`new`，YouTube `videos`。契約測試的 `input` 是 `{"chartId": "hot", "limit": 10}`。下面是原本一個插件一張榜時寫的，其餘照舊。）
 
 新插件能力 `charts`，manifest 多一個 `chartTitle`：
 

@@ -13,6 +13,7 @@ import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/playback/queue_saver.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/ui/common/track_row.dart';
+import 'package:fmp/ui/home/chart_shelf.dart';
 import 'package:fmp/ui/shell/queue_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -26,10 +27,10 @@ void main() {
     duration: const Duration(minutes: 3),
   );
 
-  // 面板寬 348 時，欄數的分界剛好在升一級時會來回的地方。
+  // 面板寬 378 時，一排放三張榜卡的分界剛好在升一級時會來回的地方。
   for (final (panel, from, to) in [
     ('default', 1440, 2560),
-    ('348', 1600, 1720),
+    ('378', 1600, 1720),
   ]) {
     testWidgets('dragging the window slowly never changes the layout back, '
         'queue panel $panel', (tester) async {
@@ -39,14 +40,20 @@ void main() {
         ..devicePixelRatio = 1
         ..physicalSize = Size(from.toDouble(), 1300);
       final manifest = PluginManifest.parse(
-        jsonEncode(const {
+        jsonEncode({
           'id': 'demo',
           'name': 'Demo Source',
           'version': '1.0.0',
           'apiVersion': 1,
           'capabilities': ['charts'],
           'domains': ['example.com'],
-          'chartTitle': {'zh-TW': '榜', 'zh-CN': '榜', 'en': 'Chart'},
+          'charts': [
+            for (var i = 0; i < 10; i++)
+              {
+                'id': 'c$i',
+                'title': {'en': 'Chart $i'},
+              },
+          ],
         }),
       );
       await tester.pumpWidget(
@@ -58,14 +65,16 @@ void main() {
             chartsProvider.overrideWith(
               () => _FixedCharts(
                 ChartsState(
-                  sources: [
-                    SourceChart(
-                      manifest: manifest,
-                      chart: Chart(
-                        tracks: [for (var i = 0; i < 20; i++) track('c$i')],
-                        fetchedAt: DateTime.now(),
+                  charts: [
+                    for (final declaration in manifest.charts)
+                      SourceChart(
+                        manifest: manifest,
+                        declaration: declaration,
+                        chart: Chart(
+                          tracks: [for (var i = 0; i < 20; i++) track('c$i')],
+                          fetchedAt: DateTime.now(),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -104,20 +113,33 @@ void main() {
           tester.getSize(find.byType(QueuePanel)).width.round(),
           width,
         );
-        for (final (name, id) in [('chart', 'c'), ('recent', 'r')]) {
-          final lefts = {
-            for (final row in find.byType(TrackRow).evaluate())
-              if ((row.widget as TrackRow).track.ref.trackId.startsWith(id))
-                (row.renderObject! as RenderBox)
-                    .localToGlobal(Offset.zero)
-                    .dx
-                    .round(),
-          };
-          note(name, lefts.length, width);
-        }
+        // 榜卡：整張看得到的有幾張。
+        final right = tester.getRect(find.byType(ChartShelf)).right - 24;
+        note(
+          'chart',
+          [
+            for (final card in find.byType(ChartCard).evaluate())
+              if ((card.renderObject! as RenderBox)
+                      .localToGlobal(card.size!.topRight(Offset.zero))
+                      .dx <=
+                  right + .01)
+                card,
+          ].length,
+          width,
+        );
+        final lefts = {
+          for (final row in find.byType(TrackRow).evaluate())
+            if ((row.widget as TrackRow).track.ref.trackId.startsWith('r'))
+              (row.renderObject! as RenderBox)
+                  .localToGlobal(Offset.zero)
+                  .dx
+                  .round(),
+        };
+        note('recent', lefts.length, width);
       }
       for (final MapEntry(key: what, value: changes) in seen.entries) {
-        if (what != 'panel' || panel == 'default') {
+        // 內容最寬時最近播放還不到四欄；面板的寬只有預設的會變。
+        if (what == 'chart' || what == 'panel' && panel == 'default') {
           expect(changes.length, greaterThan(1), reason: '$what never changed');
         }
         final values = [for (final c in changes) c.split('@').first];

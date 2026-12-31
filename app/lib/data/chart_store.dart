@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/data/database.dart';
+import 'package:fmp/data/track_columns.dart';
 import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/track.dart';
 
@@ -12,76 +13,72 @@ final chartStoreProvider = Provider<ChartStore?>(
   },
 );
 
-/// 每個音源最後一份排行榜存進資料庫（ARCHITECTURE〈快取〉）。
+/// 每張榜最後一份存進資料庫（ARCHITECTURE〈快取〉）。
 class ChartStore {
   ChartStore(this._database);
 
   final AppDatabase _database;
 
-  /// 存著的每一份榜，插件 id 對榜。
-  Future<Map<String, Chart>> load() async {
+  /// 聽得到的歌記的字；和以前的版本沒記的（null）分開，才認得出該重抓的舊榜。
+  static const _playable = 'playable';
+
+  /// 存著的每一份榜。
+  Future<Map<ChartRef, Chart>> load() async {
     final snapshots = await _database.select(_database.chartSnapshots).get();
-    final rows = await (_database.select(
-      _database.chartEntries,
-    )..orderBy([(e) => OrderingTerm.asc(e.rank)])).get();
+    final rows = await _database
+        .customSelect('SELECT * FROM chart_entries ORDER BY rank')
+        .get();
+    final tracks = <ChartRef, List<Track>>{};
+    final outdated = <ChartRef>{};
+    for (final row in rows) {
+      final ref = (
+        pluginId: row.read<String>('plugin_id'),
+        chartId: row.read<String>('chart_id'),
+      );
+      final access = optionalText(row.data['access']);
+      if (access == null) outdated.add(ref);
+      (tracks[ref] ??= []).add(
+        trackFromColumns(row, access: TrackAccess.named(access)),
+      );
+    }
     return {
-      for (final snapshot in snapshots)
-        snapshot.pluginId: Chart(
-          fetchedAt: DateTime.fromMillisecondsSinceEpoch(snapshot.fetchedAt),
-          tracks: [
-            for (final row in rows)
-              if (row.pluginId == snapshot.pluginId) _track(row),
-          ],
+      for (final ChartSnapshotRow(:pluginId, :chartId, :fetchedAt) in snapshots)
+        (pluginId: pluginId, chartId: chartId): Chart(
+          fetchedAt: DateTime.fromMillisecondsSinceEpoch(fetchedAt),
+          tracks: tracks[(pluginId: pluginId, chartId: chartId)] ?? const [],
+          outdated: outdated.contains((pluginId: pluginId, chartId: chartId)),
         ),
     };
   }
 
-  /// 把 [pluginId] 的榜換成 [chart]，同一個交易裡刪掉舊的。
-  Future<void> save(String pluginId, Chart chart) =>
-      _database.transaction(() async {
-        await (_database.delete(
-          _database.chartEntries,
-        )..where((e) => e.pluginId.equals(pluginId))).go();
-        await _database
-            .into(_database.chartSnapshots)
-            .insertOnConflictUpdate(
-              ChartSnapshotsCompanion.insert(
-                pluginId: pluginId,
-                fetchedAt: chart.fetchedAt.millisecondsSinceEpoch,
-              ),
-            );
-        await _database.batch(
-          (batch) => batch.insertAll(_database.chartEntries, [
-            for (final (rank, track) in chart.tracks.indexed)
-              ChartEntriesCompanion.insert(
-                pluginId: pluginId,
-                rank: rank,
-                trackId: track.ref.trackId,
-                title: track.title,
-                author: track.author,
-                durationMs: Value(track.duration?.inMilliseconds),
-                coverUrl: Value(track.coverUrl),
-                coverLargeUrl: Value(track.coverLargeUrl),
-                playCount: Value(track.playCount),
-                partCount: Value(track.partCount),
-                url: Value(track.url),
-              ),
-          ]),
-        );
-      });
-
-  static Track _track(ChartEntryRow row) => Track(
-    ref: TrackRef(pluginId: row.pluginId, trackId: row.trackId),
-    title: row.title,
-    author: row.author,
-    duration: switch (row.durationMs) {
-      final ms? => Duration(milliseconds: ms),
-      null => null,
+  /// 把 [ref] 那張換成 [chart]，同一個交易裡刪掉舊的。
+  Future<void> save(ChartRef ref, Chart chart) => _database.transaction(
+    () async {
+      await (_database.delete(_database.chartEntries)..where(
+            (e) =>
+                e.pluginId.equals(ref.pluginId) & e.chartId.equals(ref.chartId),
+          ))
+          .go();
+      await _database
+          .into(_database.chartSnapshots)
+          .insertOnConflictUpdate(
+            ChartSnapshotsCompanion.insert(
+              pluginId: ref.pluginId,
+              chartId: ref.chartId,
+              fetchedAt: chart.fetchedAt.millisecondsSinceEpoch,
+            ),
+          );
+      await _database.batch(
+        (batch) => batch.insertAll(_database.chartEntries, [
+          for (final (rank, track) in chart.tracks.indexed)
+            RawValuesInsertable<ChartEntryRow>({
+              ...trackColumnValues(track),
+              'chart_id': Variable(ref.chartId),
+              'access': Variable(track.access?.name ?? _playable),
+              'rank': Variable(rank),
+            }),
+        ]),
+      );
     },
-    coverUrl: row.coverUrl,
-    coverLargeUrl: row.coverLargeUrl,
-    playCount: row.playCount,
-    partCount: row.partCount,
-    url: row.url,
   );
 }

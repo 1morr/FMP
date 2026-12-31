@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/theme/theme.dart';
@@ -10,11 +8,10 @@ import 'package:fmp/ui/common/cover_shelf.dart' show SectionTitle;
 import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/track_list.dart';
 import 'package:fmp/ui/common/track_row.dart';
-import 'package:fmp/ui/home/chart_section.dart';
 import 'package:fmp/ui/home/home_list.dart';
 
-/// 首頁的「最近播放」（根目錄 `DESIGN.md` 第 11 節）：和榜一樣分欄、先直後橫，
-/// 三欄以上每欄 2 首，否則 3 首。順序變了交叉淡出。
+/// 首頁的「最近播放」（決定 0170）：由左到右、由上到下，最新的在最前面。順序變了
+/// 交叉淡出。
 class RecentSection extends StatelessWidget {
   const RecentSection({
     super.key,
@@ -29,36 +26,61 @@ class RecentSection extends StatelessWidget {
   final ValueChanged<int> onColumns;
   final HomeList list;
 
-  static int rowsIn(int columns) => columns >= 3 ? 2 : 3;
+  /// 列底比封面往外多出來的，封面才和標題對齊；這一段比頁面的內容左右各多出這麼多。
+  static const rowInset = FmpSpace.s2;
+
+  static int columnsIn(double width, {required bool touch}) => touch
+      ? 1
+      : width >= 1500
+      ? 4
+      : width > 720
+      ? 3
+      : 2;
 
   /// 分成 [columns] 欄時列出幾首。
-  static int shownCount(int columns) => columns * rowsIn(columns);
+  static int shownCount(int columns) => switch (columns) {
+    1 => 6,
+    3 => 9,
+    _ => 8,
+  };
 
   @override
   Widget build(BuildContext context) {
-    final touch = FormFactor.of(context).density == Density.touch;
+    final touch = FormFactor.of(context).widthClass == WidthClass.narrow;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: ChartSection.rowInset,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: rowInset),
           child: SectionTitle(context.t.home.recent),
         ),
-        const SizedBox(height: FmpSpace.s2),
+        const SizedBox(height: FmpSpace.s3),
         PreservedSwitcher(
           child: LayoutBuilder(
             key: ValueKey([for (final t in tracks) t.ref.logId].join('\n')),
             builder: (context, box) {
-              final columns = ChartSection.columnsIn(
-                box.maxWidth - InterfaceScale.slackOf(context),
+              final columns = columnsIn(
+                box.maxWidth - 2 * rowInset - InterfaceScale.slackOf(context),
+                touch: touch,
               );
               onColumns(columns);
-              final shown = math.min(tracks.length, shownCount(columns));
-              return ChartSection.split(columns, rowsIn(columns), [
-                for (final track in tracks.take(shown)) _row(track, touch),
-              ]);
+              final shown = tracks.take(shownCount(columns)).toList();
+              return Column(
+                children: [
+                  for (var from = 0; from < shown.length; from += columns)
+                    Row(
+                      spacing: FmpSpace.s4,
+                      children: [
+                        for (var i = from; i < from + columns; i++)
+                          Expanded(
+                            child: i < shown.length
+                                ? _row(context, shown[i])
+                                : const SizedBox.shrink(),
+                          ),
+                      ],
+                    ),
+                ],
+              );
             },
           ),
         ),
@@ -66,7 +88,8 @@ class RecentSection extends StatelessWidget {
     );
   }
 
-  Widget _row(Track track, bool touch) {
+  Widget _row(BuildContext context, Track track) {
+    final touch = FormFactor.of(context).density == Density.touch;
     final HomeRow id = (chart: null, track: track.ref);
     return TrackListRow(
       key: ValueKey(('recent', track.ref)),
@@ -75,7 +98,7 @@ class RecentSection extends StatelessWidget {
       builder: (context, state) => TrackRow(
         track: track,
         height: touch ? TrackRow.touchHeight : TrackRow.height66,
-        inset: ChartSection.rowInset,
+        inset: rowInset,
         selected: state.selected,
         focused: state.focused,
         selectedRow: state.selectedRow,

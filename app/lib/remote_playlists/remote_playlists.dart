@@ -6,4 +6,7 @@ export 'src/play_remote_playlist.dart';
 export 'src/recommended_playlists.dart';
 export 'src/remote_playlist_reader.dart';
 export 'src/source_access.dart'
-    show playlistPageGapProvider, remotePlaylistsClockProvider;
+    show
+        playlistPageGapProvider,
+        remotePlaylistsClockProvider,
+        sourceAccessProvider;
