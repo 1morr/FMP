@@ -16,6 +16,7 @@ import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/library/list_plays.dart';
 import 'package:fmp/library/playlist_sort.dart';
+import 'package:fmp/playback/network_check.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
@@ -47,6 +48,7 @@ void main() {
   late _FakeReader reader;
   late _FakeRecommendations recommendations;
   late List<String> played;
+  late _FakeNetwork network;
   late List<String> temporary;
 
   setUp(() async {
@@ -62,7 +64,7 @@ void main() {
               'name': id.toUpperCase(),
               'version': '1.0.0',
               'capabilities': ['recommendedPlaylists', 'readPlaylist'],
-              'domains': ['api.example.com'],
+              'domains': ['api.$id.example.com'],
             }),
             code: '',
           ),
@@ -70,6 +72,7 @@ void main() {
       log: log,
     );
     played = [];
+    network = _FakeNetwork();
     temporary = [];
   });
   tearDown(() async {
@@ -148,6 +151,7 @@ void main() {
         overrides: [
           logProvider.overrideWithValue(log),
           pluginHostProvider.overrideWith((_) => host),
+          networkCheckProvider.overrideWithValue(network),
           chartsProvider.overrideWith(_NoCharts.new),
           recommendationsProvider.overrideWith(() => recommendations),
           remotePlaylistProvider.overrideWith2(
@@ -853,6 +857,20 @@ void main() {
       });
     }
 
+    for (final (online, text) in [(true, '連不上 ONE'), (false, '沒有網路')]) {
+      testMac('no answer from its source, the others '
+          '${online ? 'answer' : 'do not either'}: $text', (tester) async {
+        network.up = {if (online) 'api.two.example.com'};
+        await start(
+          tester,
+          desktop,
+          state: const RemotePlaylistState(error: NetworkError()),
+        );
+        await open(tester);
+        expect(find.text(text), findsOneWidget);
+      });
+    }
+
     testMac('no network with a saved one: the songs stay, one line says so', (
       tester,
     ) async {
@@ -981,6 +999,14 @@ double opacityAbove(WidgetTester tester, Finder finder) => tester
       find.ancestor(of: finder, matching: find.byType(FadeTransition)),
     )
     .fold(1.0, (value, fade) => value * fade.opacity.value);
+
+/// 連得到的只有 [up] 裡的主機。
+class _FakeNetwork extends NetworkCheck {
+  Set<String> up = {};
+
+  @override
+  Future<bool> reaches(String host) async => up.contains(host);
+}
 
 class _NoCharts extends Charts {
   @override
