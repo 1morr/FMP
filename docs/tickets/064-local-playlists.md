@@ -1,6 +1,8 @@
 ---
-status: doing
-reviewed: 9a7b7d90
+status: done
+worker: Claude Code, Opus 5.6
+reviewer: Claude Code, Opus 5.6
+reviewed: 109540a8
 phase: 5
 feature: 歌單
 needs: [063, 086, 087]
@@ -59,7 +61,7 @@ risk: 改了已經存下的資料庫的形狀，退回程式碼時舊版打不�
 - `docs/ROADMAP.md` 的音樂庫與遠端歌單階段：匯入平台歌單之後才做，表的形狀要放得下。
 
 ## Notes
-- 2026-12-31 第一段（資料、備份、還原）合併了；第二段還沒做：音樂庫、側欄、歌單頁可編輯、加入歌單、歌單內搜尋與篩選、首頁捷徑。
+- 分兩段合併：第一段是資料、備份、還原，第二段是畫面，都在 2026-12-31。
 - 樣子照決定 0172 定案的樣稿（在 repo 外，任務書給路徑）。
 - 「新 3 首」等匯入平台歌單做好才有，這張不做。
 - 不做：匯入平台歌單、遠端寫入。音源篩選在只有一個音源的歌單不出現。
@@ -72,6 +74,9 @@ risk: 改了已經存下的資料庫的形狀，退回程式碼時舊版打不�
 ## Review
 - 第一段（資料）打回 `30e08266`（claude-opus-5-6，專試丟資料）：兩個 App 同時還原會變成空的；退回舊版時好的備份會被刪光。
 - 第一段核准 `9a7b7d90`（claude-opus-5-6，另一位）：都修好了；不擋的記進 ISSUES 85 到 87。
+- 第二段（畫面）核准 `73a5f266`（claude-opus-5-6）：不擋的四條合併前先修。
+- 第二段核准 `109540a8`（claude-opus-5-6，另一位）：四條都修好，和隨心聽、榜併在一起實跑過，沒有新的問題。
 
 ## Evidence
 - 第一段：[`docs/evidence/064/README.md`](../evidence/064/README.md)，設計在 `design.md`。完整閘門（`--skip-windows`）與性能在 `9a7b7d90`：macOS、iOS、Android 各 11 個整合測試全過，性能九項全過（`gate.txt`、`perf.txt`）。Windows 沒驗。
+- 第二段：同一份 README 的第二段與〈併入隨心聽與榜之後〉。在 `109540a8` 上：三個平台的整合測試在 [`gate-3.txt`](../evidence/064/gate-3.txt)，macOS 性能十項全過（首頁播放 CPU 9.7%）。Windows 沒驗。

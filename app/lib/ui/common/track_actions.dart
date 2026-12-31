@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/app/glass/glass.dart';
@@ -16,17 +18,24 @@ import 'package:fmp/search/parts.dart';
 import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/ui/common/glass_menu.dart';
 import 'package:fmp/ui/common/source_mark.dart';
+import 'package:fmp/ui/playlist/playlist_picker.dart';
 import 'package:fmp/ui/toast/toast.dart';
 import 'package:fmp/ui/track_info/track_info.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:fmp/ui/common/motion.dart';
 
 /// 一首曲目的「更多」能做的事（`docs/design/search.html`〈更多與多選〉）。
-/// 還沒有的功能（加入歌單、匹配歌詞）不出現。
+/// 還沒有的功能（匹配歌詞）不出現。
 enum TrackAction {
   play,
   playNext,
   addToQueue,
+
+  /// 挑一張自己的歌單（[PlaylistPicker]）。
+  addToPlaylist,
+
+  /// 手機的歌單頁：開始選好幾首。
+  select,
 
   /// 打開曲目資訊（播放頁的 ⋮）。
   trackInfo,
@@ -35,6 +44,9 @@ enum TrackAction {
 
   /// 把佇列裡正在播的那首移掉（右側面板與播放頁的 ⋮）。
   removeFromQueue,
+
+  /// 從正在看的歌單移掉。
+  removeFromPlaylist,
 }
 
 /// [track] 的動作：曲目有網址才有複製連結與在瀏覽器開啟（ADR 0039）。
@@ -42,15 +54,17 @@ List<TrackAction> trackActionsFor(Track track) => [
   TrackAction.play,
   TrackAction.playNext,
   TrackAction.addToQueue,
+  TrackAction.addToPlaylist,
   if (track.url != null) ...[TrackAction.copyLink, TrackAction.openInBrowser],
 ];
 
 /// 打開 [tracks] 的「更多」，選了就做；多首時（照畫面由上到下）標頭寫選了幾首，只有
-/// 佇列的兩個動作，沒有歌時什麼都不做。手機（窄、觸控）從底部升起 sheet，
+/// 佇列的兩個動作與加入歌單，沒有歌時什麼都不做。手機（窄、觸控）從底部升起 sheet，
 /// 平板是從按鈕長出的選單，桌面是右鍵選單（設計稿〈待確認〉20、31）。[at]
 /// 是選單的錨點（全域座標）。多 P 影片的摘要寫明動作套用到全部分 P。
 /// [actions] 換掉預設的那幾項（[trackActionsFor]），例如播放頁不放佇列的
-/// 動作。[queueEntryId] 是 [TrackAction.removeFromQueue] 要移掉的那個位置。
+/// 動作。[queueEntryId] 是 [TrackAction.removeFromQueue] 要移掉的那個位置。在自己的
+/// 歌單裡給 [onRemove]，多一項「從歌單移除」；[onSelect] 是手機的「選取」。
 Future<void> showTrackActions(
   BuildContext context,
   WidgetRef ref,
@@ -58,6 +72,8 @@ Future<void> showTrackActions(
   required Offset at,
   List<TrackAction>? actions,
   int? queueEntryId,
+  VoidCallback? onRemove,
+  VoidCallback? onSelect,
 }) async {
   if (tracks.isEmpty) return;
   final form = FormFactor.of(context);
@@ -70,16 +86,28 @@ Future<void> showTrackActions(
       context: context,
       at: at,
       header: SelectionSummary(count: tracks.length),
-      entries: _menuEntries(context, const [
-        TrackAction.playNext,
-        TrackAction.addToQueue,
-      ], form.density == Density.pointer),
+      entries: _menuEntries(
+        context,
+        [
+          TrackAction.playNext,
+          TrackAction.addToQueue,
+          TrackAction.addToPlaylist,
+          if (onRemove != null) TrackAction.removeFromPlaylist,
+        ],
+        tracks,
+        pointer: form.density == Density.pointer,
+      ),
     );
+    if (chosen == TrackAction.removeFromPlaylist) return onRemove!();
     if (chosen != null) await run(chosen, tracks);
     return;
   }
   final track = tracks.single;
-  actions ??= trackActionsFor(track);
+  actions = [
+    ...actions ?? trackActionsFor(track),
+    if (onSelect != null) TrackAction.select,
+    if (onRemove != null) TrackAction.removeFromPlaylist,
+  ];
   final note =
       hasParts(track, ref.read(pluginManifestProvider(track.ref.pluginId)))
       ? context.t.search.parts.appliesToAll(count: track.partCount!)
@@ -96,10 +124,24 @@ Future<void> showTrackActions(
         touch: form.density == Density.touch,
         note: note,
       ),
-      entries: _menuEntries(context, actions, form.density == Density.pointer),
+      entries: _menuEntries(
+        context,
+        actions,
+        tracks,
+        pointer: form.density == Density.pointer,
+      ),
     );
   }
-  if (chosen != null) await run(chosen, [track]);
+  switch (chosen) {
+    case null:
+      break;
+    case TrackAction.removeFromPlaylist:
+      onRemove!();
+    case TrackAction.select:
+      onSelect!();
+    default:
+      await run(chosen, [track]);
+  }
 }
 
 /// 點一首歌（決定 0141），每一頁都走這裡：是目前這首就暫停或繼續，不然就播。
@@ -135,6 +177,7 @@ Future<void> showCurrentTrackMenu(
     at: box.localToGlobal(box.size.bottomRight(Offset.zero)),
     actions: [
       TrackAction.trackInfo,
+      TrackAction.addToPlaylist,
       if (track.url != null) ...[
         TrackAction.copyLink,
         TrackAction.openInBrowser,
@@ -145,47 +188,43 @@ Future<void> showCurrentTrackMenu(
   );
 }
 
-/// 做 [action]。多選時 [tracks] 依畫面上的順序。
-typedef TrackActionRunner = Future<void> Function(
+/// 對選到的歌做一件事（[run]），做了就 [clear] 選取。「加入歌單」要再挑一張，取消時
+/// 選取還在；其他的按了就清掉。
+Future<void> runOnSelection(
+  TrackAction action,
+  Future<bool> Function() run, {
+  required VoidCallback clear,
+}) async {
+  final picks = action == TrackAction.addToPlaylist;
+  if (!picks) clear();
+  if (await run() && picks) clear();
+}
+
+/// 做 [action]，回傳做了沒有。多選時 [tracks] 依畫面上的順序。
+typedef TrackActionRunner = Future<bool> Function(
   TrackAction action,
   List<Track> tracks,
 );
 
 /// 綁好 [ref] 的 [TrackActionRunner]：選單與多選的動作列都用它。多 P 影片
 /// 先列出分 P：播放是整組臨時播放，佇列的動作拆成每個分 P。列不出來就提示
-/// 原因：播放退回只播這首（它就是第一個分 P），佇列的動作不做。
+/// 原因：播放退回只播這首（它就是第一個分 P），佇列的動作不做。加入歌單也拆成分 P。
+/// [from] 是按下的那顆按鈕（全域座標），「加入歌單」從它上面長出來。
 TrackActionRunner trackActionRunner(
   BuildContext context,
   WidgetRef ref, {
   int? queueEntryId,
+  Rect? from,
 }) {
   final t = context.t;
   final container = ProviderScope.containerOf(context, listen: false);
   final queue = ref.read(queueProvider.notifier);
   final toasts = ref.read(toastProvider.notifier);
   final links = ref.read(webLinksProvider);
+  // 選單收起時按下它的那一列可能已經不在了。
+  final root = Navigator.of(context, rootNavigator: true);
 
-  /// 多 P 影片換成它的全部分 P，其他照原樣、順序不變；列不出來就提示原因、
-  /// 回 null。
-  Future<List<Track>?> expand(List<Track> tracks) async {
-    final all = <Track>[];
-    for (final track in tracks) {
-      final manifest = container.read(
-        pluginManifestProvider(track.ref.pluginId),
-      );
-      if (!hasParts(track, manifest)) {
-        all.add(track);
-        continue;
-      }
-      try {
-        all.addAll(await readParts(container, track));
-      } on AppError catch (error) {
-        toasts.show(partsFailedToast(t, track, error, manifest?.name ?? ''));
-        return null;
-      }
-    }
-    return all;
-  }
+  final expand = partsExpander(context, container);
 
   return (action, tracks) async {
     switch (action) {
@@ -197,9 +236,25 @@ TrackActionRunner trackActionRunner(
           await queue.playGroupTemporarily(group);
         }
       case TrackAction.playNext:
-        if (await expand(tracks) case final all?) await queue.playNext(all);
+        final all = await expand(tracks);
+        if (all == null) return false;
+        await queue.playNext(all);
       case TrackAction.addToQueue:
-        if (await expand(tracks) case final all?) await queue.add(all);
+        final all = await expand(tracks);
+        if (all == null) return false;
+        await queue.add(all);
+      case TrackAction.addToPlaylist:
+        return root.mounted &&
+            await showPlaylistPicker(
+              root.context,
+              container,
+              tracks,
+              from: from,
+              expand: expand,
+            );
+      case TrackAction.select || TrackAction.removeFromPlaylist:
+        // 由打開選單的那一頁做（[showTrackActions]）。
+        return false;
       case TrackAction.trackInfo:
         if (context.mounted) await showTrackInfo(context, tracks.first);
       case TrackAction.copyLink:
@@ -212,8 +267,48 @@ TrackActionRunner trackActionRunner(
       case TrackAction.openInBrowser:
         if (!await links.open(Uri.parse(tracks.first.url!))) {
           toasts.show(ToastMessage(t.search.actions.openFailed));
+          return false;
         }
     }
+    return true;
+  };
+}
+
+/// 選單裡「加入歌單」旁邊展開的那一塊。窄的視窗放不下，是 null：點了改從底部升起
+/// （[showPlaylistPicker]）。
+GlassSubmenu? playlistSubmenu(BuildContext context, List<Track> tracks) {
+  if (FormFactor.of(context).widthClass == WidthClass.narrow) return null;
+  final container = ProviderScope.containerOf(context, listen: false);
+  final run = partsExpander(context, container);
+  return playlistPickerPanel(container, tracks, expand: run);
+}
+
+/// 多 P 影片換成它的全部分 P，其他照原樣、順序不變；列不出來就提示原因、回 null。
+Future<List<Track>?> Function(List<Track> tracks) partsExpander(
+  BuildContext context,
+  ProviderContainer container,
+) {
+  final t = context.t;
+  return (tracks) async {
+    final all = <Track>[];
+    for (final track in tracks) {
+      final manifest = container.read(
+        pluginManifestProvider(track.ref.pluginId),
+      );
+      if (!hasParts(track, manifest)) {
+        all.add(track);
+        continue;
+      }
+      try {
+        all.addAll(await readParts(container, track));
+      } on AppError catch (error) {
+        container
+            .read(toastProvider.notifier)
+            .show(partsFailedToast(t, track, error, manifest?.name ?? ''));
+        return null;
+      }
+    }
+    return all;
   };
 }
 
@@ -221,6 +316,9 @@ String _label(Translations t, TrackAction action) => switch (action) {
   TrackAction.play => t.search.actions.play,
   TrackAction.playNext => t.queue.actions.playNext,
   TrackAction.addToQueue => t.queue.actions.addToQueue,
+  TrackAction.addToPlaylist => t.playlist.addTo.title,
+  TrackAction.select => t.playlist.select,
+  TrackAction.removeFromPlaylist => t.playlist.remove,
   TrackAction.trackInfo => t.trackInfo.title,
   TrackAction.copyLink => t.search.actions.copyLink,
   TrackAction.openInBrowser => t.search.actions.openInBrowser,
@@ -231,6 +329,9 @@ FmpIcons _icon(TrackAction action) => switch (action) {
   TrackAction.play => FmpIcons.play,
   TrackAction.playNext => FmpIcons.nextUp,
   TrackAction.addToQueue => FmpIcons.queue,
+  TrackAction.addToPlaylist => FmpIcons.plus,
+  TrackAction.select => FmpIcons.select,
+  TrackAction.removeFromPlaylist => FmpIcons.trash,
   TrackAction.trackInfo => FmpIcons.info,
   TrackAction.copyLink => FmpIcons.link,
   TrackAction.openInBrowser => FmpIcons.external,
@@ -242,17 +343,23 @@ FmpIcons _icon(TrackAction action) => switch (action) {
 List<GlassMenuEntry<TrackAction>> _menuEntries(
   BuildContext context,
   List<TrackAction> actions,
-  bool pointer,
-) {
+  List<Track> tracks, {
+  required bool pointer,
+}) {
   final t = context.t;
   GlassMenuItem<TrackAction> item(TrackAction a) => GlassMenuItem(
     value: a,
-    label: _label(t, a),
+    label: a == TrackAction.removeFromPlaylist && tracks.length > 1
+        ? t.playlist.removeCount(count: tracks.length)
+        : _label(t, a),
     icon: _icon(a),
+    submenu: a == TrackAction.addToPlaylist
+        ? playlistSubmenu(context, tracks)
+        : null,
     shortcut: pointer && a == TrackAction.play
         ? WindowChrome.enterKeyLabel
         : null,
-    destructive: a == TrackAction.removeFromQueue,
+    destructive: _destructive(a),
   );
   final (:main, :links, :last) = _grouped(actions);
   return [
@@ -265,11 +372,15 @@ List<GlassMenuEntry<TrackAction>> _menuEntries(
   ];
 }
 
-/// 中間隔線的三組：主要的、連結的兩項、從佇列移除。
+bool _destructive(TrackAction action) =>
+    action == TrackAction.removeFromQueue ||
+    action == TrackAction.removeFromPlaylist;
+
+/// 中間隔線的三組：主要的、連結的兩項、從佇列或歌單移除。
 ({List<TrackAction> main, List<TrackAction> links, List<TrackAction> last})
 _grouped(List<TrackAction> actions) {
   const links = {TrackAction.copyLink, TrackAction.openInBrowser};
-  const last = {TrackAction.removeFromQueue};
+  const last = {TrackAction.removeFromQueue, TrackAction.removeFromPlaylist};
   return (
     main: [
       for (final a in actions)
@@ -437,7 +548,7 @@ class _TrackSheet extends StatelessWidget {
       icon: _icon(a),
       label: _label(t, a),
       hint: hint(a),
-      destructive: a == TrackAction.removeFromQueue,
+      destructive: _destructive(a),
       onTap: () => Navigator.of(context).pop(a),
     );
     final separator = Container(

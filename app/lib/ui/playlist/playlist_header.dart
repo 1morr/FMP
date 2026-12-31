@@ -112,10 +112,14 @@ class PlaylistButton extends StatelessWidget {
     required this.onTap,
     this.primary = false,
     this.loading = false,
+    this.compact = false,
   });
 
   final String label;
   final FmpIcons icon;
+
+  /// 放不下時只留圖示，字變成說明。
+  final bool compact;
 
   /// null 是停用（38% 透明、點不了）。
   final VoidCallback? onTap;
@@ -127,6 +131,14 @@ class PlaylistButton extends StatelessWidget {
     final colors = context.fmpColors;
     final touch = FormFactor.of(context).density == Density.touch;
     final ink = primary ? colors.accentInk : colors.label;
+    if (compact && !primary && onTap != null) {
+      return PlaylistRoundButton(
+        icon: icon,
+        tooltip: label,
+        loading: loading,
+        onTap: (_) => onTap!(),
+      );
+    }
     return ShellButton(
       onTap: onTap,
       focusRadius: 999,
@@ -180,10 +192,18 @@ class PlaylistRoundButton extends StatelessWidget {
     required this.tooltip,
     required this.onTap,
     this.loading = false,
+    this.onPage = false,
     this.size,
   });
 
-  static double sizeOf({required bool touch}) => touch ? 44 : 36;
+  static double sizeOf({required bool touch, bool onPage = false}) => touch
+      ? 44
+      : onPage
+      ? 34
+      : 36;
+
+  /// 不在有色的標頭上，在頁面的底上（音樂庫）。
+  final bool onPage;
 
   /// null 是 [sizeOf]。
   final double? size;
@@ -209,11 +229,13 @@ class PlaylistRoundButton extends StatelessWidget {
         pressScale: FmpMotion.iconPressScale,
         builder: (context, hovered) => AnimatedContainer(
           duration: FmpMotion.fast,
-          width: size ?? sizeOf(touch: touch),
-          height: size ?? sizeOf(touch: touch),
+          width: size ?? sizeOf(touch: touch, onPage: onPage),
+          height: size ?? sizeOf(touch: touch, onPage: onPage),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: _onField(context, hovered: hovered),
+            color: onPage
+                ? (hovered ? context.fmpColors.fill2 : context.fmpColors.fill)
+                : _onField(context, hovered: hovered),
             shape: BoxShape.circle,
           ),
           child: loading
@@ -236,6 +258,9 @@ class PlaylistFindField extends StatefulWidget {
     this.wide = false,
     this.focusNode,
     this.onLeave,
+    this.onOpen,
+    this.onPage = false,
+    this.openWidth = PlaylistFindField.fieldWidth,
   });
 
   final TextEditingController controller;
@@ -247,7 +272,16 @@ class PlaylistFindField extends StatefulWidget {
   /// [wide] 時按了 Esc：由外面收掉、決定焦點去哪。
   final VoidCallback? onLeave;
 
-  static const openWidth = 180.0;
+  /// 展開成欄位或收回去了；標頭窄時旁邊的按鈕讓位。
+  final ValueChanged<bool>? onOpen;
+
+  static const fieldWidth = 180.0;
+
+  /// 展開之後多寬。
+  final double openWidth;
+
+  /// 同 [PlaylistRoundButton.onPage]。
+  final bool onPage;
 
   @override
   State<PlaylistFindField> createState() => _PlaylistFindFieldState();
@@ -283,12 +317,27 @@ class _PlaylistFindFieldState extends State<PlaylistFindField> {
     super.dispose();
   }
 
-  void _changed() => setState(() {
-    if (!_focus.hasFocus) _opened = false;
-  });
+  bool _told = false;
+
+  void _changed() {
+    setState(() {
+      if (!_focus.hasFocus) _opened = false;
+    });
+    _tell();
+  }
+
+  bool get _isOpen =>
+      _opened || _focus.hasFocus || widget.controller.text.isNotEmpty;
+
+  void _tell() {
+    if (_told == _isOpen) return;
+    _told = _isOpen;
+    widget.onOpen?.call(_told);
+  }
 
   void _open() {
     setState(() => _opened = true);
+    _tell();
     _focus.requestFocus();
   }
 
@@ -306,12 +355,11 @@ class _PlaylistFindFieldState extends State<PlaylistFindField> {
   Widget build(BuildContext context) {
     final colors = context.fmpColors;
     final touch = FormFactor.of(context).density == Density.touch;
-    final size = PlaylistRoundButton.sizeOf(touch: touch);
-    final open =
-        widget.wide ||
-        _opened ||
-        _focus.hasFocus ||
-        widget.controller.text.isNotEmpty;
+    final size = PlaylistRoundButton.sizeOf(
+      touch: touch,
+      onPage: widget.onPage,
+    );
+    final open = widget.wide || _isOpen;
     final field = TextField(
       controller: widget.controller,
       focusNode: _focus,
@@ -340,13 +388,13 @@ class _PlaylistFindFieldState extends State<PlaylistFindField> {
       width: widget.wide
           ? null
           : open
-          ? PlaylistFindField.openWidth
+          ? widget.openWidth
           : size,
       height: size,
       // 收著時不裁，焦點外框在圓鈕外面。
       clipBehavior: open ? Clip.antiAlias : Clip.none,
       decoration: BoxDecoration(
-        color: widget.wide ? colors.fill : _onField(context),
+        color: widget.wide || widget.onPage ? colors.fill : _onField(context),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Stack(

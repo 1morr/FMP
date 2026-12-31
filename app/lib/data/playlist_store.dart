@@ -7,13 +7,15 @@ import 'package:fmp/data/track_columns.dart';
 import 'package:fmp/domain/playlist.dart';
 import 'package:fmp/domain/track.dart';
 
-/// 保存歌單的地方；沒有資料庫時是 null，不保存。
-final playlistStoreProvider = Provider<PlaylistStore?>(
-  (ref) => switch (ref.watch(appDatabaseProvider)) {
-    final database? => PlaylistStore(database),
-    null => null,
-  },
-);
+/// 保存歌單的地方；沒有資料庫時放在記憶體裡，照樣能用，關掉就沒有了。
+final playlistStoreProvider = Provider<PlaylistStore>((ref) {
+  if (ref.watch(appDatabaseProvider) case final database?) {
+    return PlaylistStore(database);
+  }
+  final memory = AppDatabase.inMemory();
+  ref.onDispose(memory.close);
+  return PlaylistStore(memory);
+});
 
 /// 要動的歌單已經刪掉了。
 class PlaylistGone implements Exception {
@@ -43,7 +45,9 @@ class PlaylistStore {
   Future<List<LocalPlaylist>> all() async {
     final rows = await _database.customSelect('''
 SELECT p.id, p.name, p.created_at, p.used_at, first.cover_url, first.cover_large_url,
-  (SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id = p.id) AS tracks
+  (SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id = p.id) AS tracks,
+  (SELECT GROUP_CONCAT(DISTINCT plugin_id) FROM playlist_tracks
+    WHERE playlist_id = p.id) AS sources
 FROM playlists p LEFT JOIN playlist_tracks first ON first.rowid = (
   SELECT rowid FROM playlist_tracks WHERE playlist_id = p.id
   ORDER BY sort_key, rowid LIMIT 1)
@@ -60,6 +64,7 @@ ORDER BY p.sort_key, p.id''').get();
           usedAt: DateTime.fromMillisecondsSinceEpoch(row.read<int>('used_at')),
           coverUrl: optionalText(row.data['cover_url']),
           coverLargeUrl: optionalText(row.data['cover_large_url']),
+          sources: {...?optionalText(row.data['sources'])?.split(',')},
         ),
     ];
   }

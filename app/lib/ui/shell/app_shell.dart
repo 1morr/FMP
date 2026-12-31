@@ -8,13 +8,17 @@ import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/router.dart';
 import 'package:fmp/app/theme/appearance.dart';
 import 'package:fmp/app/theme/theme.dart';
+import 'package:fmp/domain/playlist.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/platform/window_chrome.dart';
 import 'package:fmp/platform/window_drag.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/ui/common/inert.dart';
+import 'package:fmp/ui/common/selection_action_bar.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
 import 'package:fmp/ui/search/search_query.dart';
+import 'package:fmp/ui/library/library_page.dart';
+import 'package:fmp/ui/playlist/playlist_routes.dart';
 import 'package:fmp/ui/shell/caption_buttons.dart';
 import 'package:fmp/ui/shell/destination.dart';
 import 'package:fmp/ui/shell/nav_rail.dart';
@@ -130,6 +134,15 @@ class _AppShellState extends ConsumerState<AppShell>
   }
 
   Destination get _current => Destination.of(widget.location);
+
+  /// 正開著的自己的歌單：側欄亮的是它，不是音樂庫。
+  LocalPlaylistRef? get _playlist => localPlaylistAt(widget.location);
+
+  /// 細欄的「＋」：到音樂庫，在第一格打名字。
+  void _createInLibrary() {
+    ref.read(createPlaylistRequestProvider.notifier).request();
+    _select(Destination.library);
+  }
 
   static Destination _tabOrHome(Destination d) =>
       d == Destination.search ? Destination.home : d;
@@ -423,15 +436,25 @@ class _AppShellState extends ConsumerState<AppShell>
     required double bottom,
     required bool touch,
   }) => Positioned.fill(
-    child: ToastLayer(
-      showQueue: _showQueue,
-      bottom: _hasTrack
-          ? bottom + TransportBar.heightOf(touch: touch) + _toastGap
-          : bottom + 8,
-      left: left,
-      right: right,
-      stretch: false,
-      touch: touch,
+    // 選取列在同一個位置，它在時提示讓到上面。
+    child: AnimatedPadding(
+      duration: FmpMotion.mid,
+      curve: FmpMotion.outCurve,
+      padding: EdgeInsets.only(
+        bottom: ref.watch(selectionBarShownProvider)
+            ? SelectionActionBar.height + FmpSpace.s4
+            : 0,
+      ),
+      child: ToastLayer(
+        showQueue: _showQueue,
+        bottom: _hasTrack
+            ? bottom + TransportBar.heightOf(touch: touch) + _toastGap
+            : bottom + 8,
+        left: left,
+        right: right,
+        stretch: false,
+        touch: touch,
+      ),
     ),
   );
 
@@ -440,7 +463,9 @@ class _AppShellState extends ConsumerState<AppShell>
   /// 旁邊開始。內容的內距
   /// 跟著加，頁面看到的左緣不變。
   double _underSide(double beside, bool touch) =>
-      !touch && _current == Destination.home ? beside : 0;
+      !touch && (_current == Destination.home || _playlist != null)
+      ? beside
+      : 0;
 
   Widget _medium(BuildContext context, bool touch) {
     return AnimatedBuilder(
@@ -506,8 +531,10 @@ class _AppShellState extends ConsumerState<AppShell>
               width: NavRail.width,
               child: NavRail(
                 current: _current,
+                playlist: _playlist,
                 touch: touch,
                 onSelect: _select,
+                onCreate: _createInLibrary,
               ),
             ),
             ..._transport(
@@ -636,6 +663,7 @@ class _AppShellState extends ConsumerState<AppShell>
               width: SideBar.width,
               child: SideBar(
                 current: _current,
+                playlist: _playlist,
                 touch: touch,
                 onSelect: _select,
                 onSearch: _focusSearch,

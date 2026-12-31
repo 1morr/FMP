@@ -11,6 +11,7 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/database.dart';
 import 'package:fmp/data/settings_store.dart';
+import 'package:fmp/library/playlists.dart';
 import 'package:fmp/platform/app_data_directory.dart';
 import 'package:fmp/platform/audio_backend.dart';
 import 'package:fmp/platform/audio_session.dart';
@@ -73,6 +74,7 @@ Future<void> runFmp({
         savedQueueProvider.overrideWithValue(storage.saved),
         savedSettingsProvider.overrideWithValue(storage.settings),
         savedPlayHistoryProvider.overrideWithValue(storage.recent),
+        savedPlaylistsProvider.overrideWithValue(storage.playlists),
         storageNoticeProvider.overrideWithValue(storage.notice),
         backgroundTimeProvider.overrideWithValue(createBackgroundTime()),
         mediaControlsProvider.overrideWithValue(mediaControls),

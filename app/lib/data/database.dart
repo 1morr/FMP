@@ -69,6 +69,9 @@ class AppDatabase extends _$AppDatabase {
   /// 開在 [file] 上；SQLite 跑在背景 isolate，不卡 UI。
   AppDatabase.open(File file) : this(NativeDatabase.createInBackground(file));
 
+  /// 只在記憶體裡，關掉就沒有了。
+  AppDatabase.inMemory() : this(NativeDatabase.memory());
+
   /// 把整個資料庫複製成 [file]（SQLite 的 `VACUUM INTO`：開著也能做出一致
   /// 的副本）。[file] 已存在時丟例外，不覆寫。
   Future<void> copyTo(File file) =>

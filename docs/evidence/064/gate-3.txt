@@ -1,0 +1,42 @@
+完整閘門（--skip-windows），commit 109540a8，2026-12-31。
+第一次跑到 iPhone 第 8 個檔時，gate_run.py 因為磁碟低於 12 GB 停掉整次；已經過的不重跑，
+清出空間後在同一個 commit 用同樣的指令補完其餘的檔。沒有一次整份跑完。
+
+第一次（19:44 到 20:24）：
+ok 快速閘門（3052 項測試）、密鑰掃描、依賴漏洞、macOS／iOS／Android 建置、macOS 原生測試
+ok integration_test macos
+ok integration_test macos
+ok integration_test macos
+ok integration_test macos
+ok integration_test macos
+ok integration_test macos
+ok integration_test macos
+ok integration_test macos
+ok integration_test macos
+ok integration_test macos
+ok integration_test macos
+ok integration_test ios
+ok integration_test ios
+ok integration_test ios
+ok integration_test ios
+ok integration_test ios
+ok integration_test ios
+ok integration_test ios
+
+補跑（20:30 到 20:46）：
+ok ios search_and_play_test.dart 69s
+ok ios stream_duration_test.dart 35s
+ok ios stream_refresh_test.dart 23s
+ok ios youtube_stream_test.dart 28s
+ok android after_the_end_test.dart 68s
+ok android app_test.dart 21s
+ok android network_loss_acceptance_test.dart 402s
+ok android parts_test.dart 92s
+ok android preload_test.dart 70s
+ok android queue_test.dart 36s
+ok android search_and_play_test.dart 22s
+ok android stream_duration_test.dart 36s
+ok android stream_refresh_test.dart 21s
+ok android youtube_stream_test.dart 27s
+ok android playback_acceptance_test.dart 173s
+ok plugin bundles：三個插件重建後和提交的一樣

@@ -388,10 +388,18 @@ class _HomePageState extends ConsumerState<HomePage> {
             : SelectionActionBar(
                 key: const ValueKey('selection bar'),
                 count: count,
-                onAction: (action) {
+                onAction: (action, from) {
                   final tracks = _tracksOf(_selected);
-                  _clearSelection();
-                  unawaited(trackActionRunner(context, ref)(action, tracks));
+                  final run = trackActionRunner(context, ref, from: from);
+                  unawaited(
+                    runOnSelection(
+                      action,
+                      () => run(action, tracks),
+                      clear: () {
+                        if (mounted) _clearSelection();
+                      },
+                    ),
+                  );
                 },
                 onClear: _clearSelection,
               ),

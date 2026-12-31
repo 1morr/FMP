@@ -11,6 +11,9 @@ import 'package:material_ui/material_ui.dart';
 /// 清單的一列現在的樣子（給 `TrackRow`）。
 typedef TrackListRowState = ({
   bool selected,
+
+  /// 選了好幾列，這是其中一列。
+  bool checked,
   bool focused,
   SelectedRow? selectedRow,
 });
@@ -114,6 +117,7 @@ class TrackListController<K extends Object> extends ChangeNotifier {
     final here = key == anchor;
     return (
       selected: contains(key),
+      checked: count > 1 && contains(key),
       focused: here && _keyboard.value,
       selectedRow: here ? selectedRow : null,
     );
@@ -131,6 +135,12 @@ class TrackListController<K extends Object> extends ChangeNotifier {
     _selection.only(key);
     notifyListeners();
     unawaited(selectedRow.reveal());
+  }
+
+  /// 觸控選好幾首時點一列：加減它，不動焦點。
+  void toggle(K key) {
+    _selection.click(key, _order, toggle: true, range: false);
+    notifyListeners();
   }
 
   void clear() {
@@ -218,12 +228,19 @@ class TrackList<K extends Object> extends StatefulWidget {
     required this.controller,
     required this.child,
     this.onAction,
+    this.removable = false,
   });
 
   final TrackListController<K> controller;
 
   /// 對選到的每一列（照畫面由上到下）做一件事；null 是這張清單沒有動作列。
-  final void Function(TrackAction action, List<K> keys)? onAction;
+  /// from 是動作列上那顆按鈕的位置（全域座標），回傳做了沒有：「加入歌單」取消時選取
+  /// 還留著。
+  final Future<bool> Function(TrackAction action, List<K> keys, Rect from)?
+  onAction;
+
+  /// 動作列有「移除」。
+  final bool removable;
   final Widget child;
 
   @override
@@ -257,6 +274,7 @@ class _TrackListState<K extends Object> extends State<TrackList<K>> {
                         : SelectionActionBar(
                             key: const ValueKey('selection bar'),
                             count: widget.controller.count,
+                            removable: widget.removable,
                             onAction: _act,
                             onClear: widget.controller.clear,
                           ),
@@ -267,10 +285,18 @@ class _TrackListState<K extends Object> extends State<TrackList<K>> {
           ),
   );
 
-  void _act(TrackAction action) {
-    final keys = widget.controller.selected;
-    widget.controller.clear();
-    widget.onAction!(action, keys);
+  void _act(TrackAction action, Rect from) {
+    final controller = widget.controller;
+    final keys = controller.selected;
+    unawaited(
+      runOnSelection(
+        action,
+        () => widget.onAction!(action, keys, from),
+        clear: () {
+          if (mounted) controller.clear();
+        },
+      ),
+    );
   }
 }
 

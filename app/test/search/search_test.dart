@@ -164,6 +164,11 @@ void main() {
     ]);
     await c.read(searchProvider.notifier).search('  夜 ');
     expect(await c.read(searchHistoryProvider.future), ['夜']);
+    // 「加歌」裡的搜尋不算。
+    c.listen(addSongsSearchProvider, (_, _) {});
+    await c.read(addSongsSearchProvider.notifier).search('海');
+    expect(c.read(addSongsSearchProvider)!.query, '海');
+    expect(await c.read(searchHistoryProvider.future), ['夜']);
   });
 
   test('nothing found only when every source succeeded with no tracks', () {

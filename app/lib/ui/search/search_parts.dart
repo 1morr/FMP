@@ -567,40 +567,59 @@ class _SortButton extends ConsumerWidget {
 /// 手機的浮動動作列（`.srh-act`）：取代 dock 與迷你播放器，每個動作是圖示
 /// 加小字。
 class PhoneSelectionBar extends StatelessWidget {
-  const PhoneSelectionBar({super.key, required this.onAction});
+  const PhoneSelectionBar({
+    super.key,
+    required this.onAction,
+    this.enabled = true,
+    this.removable = false,
+  });
 
-  final ValueChanged<TrackAction> onAction;
+  /// 按了哪一個，與那顆按鈕的位置（全域座標）。
+  final void Function(TrackAction action, Rect from) onAction;
+
+  /// 一首都沒選時按不了。
+  final bool enabled;
+
+  /// 自己的歌單：多一顆「移除」。
+  final bool removable;
 
   @override
   Widget build(BuildContext context) {
     final t = context.t;
     final colors = context.fmpColors;
     Widget action(FmpIcons icon, String label, TrackAction value) => Expanded(
-      child: ShellButton(
-        onTap: () => onAction(value),
-        label: label,
-        focusRadius: 28,
-        builder: (context, pressed) => Container(
-          height: 56,
-          decoration: BoxDecoration(
-            color: pressed ? colors.glassPress : null,
-            borderRadius: BorderRadius.circular(28),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              FmpIcon(icon, size: 23, color: colors.glassInk),
-              const SizedBox(height: 3),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0,
-                  color: colors.glassInk,
-                ),
+      child: Builder(
+        builder: (context) => ShellButton(
+          onTap: enabled ? () => onAction(value, globalRectOf(context)) : null,
+          label: label,
+          focusRadius: 28,
+          builder: (context, pressed) => Container(
+            height: 56,
+            decoration: BoxDecoration(
+              color: pressed ? colors.glassPress : null,
+              borderRadius: BorderRadius.circular(28),
+            ),
+            child: Opacity(
+              opacity: enabled ? 1 : .4,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  FmpIcon(icon, size: 23, color: colors.glassInk),
+                  const SizedBox(height: 3),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0,
+                      color: colors.glassInk,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -623,6 +642,17 @@ class PhoneSelectionBar extends StatelessWidget {
                 t.queue.actions.addToQueue,
                 TrackAction.addToQueue,
               ),
+              action(
+                FmpIcons.plus,
+                t.playlist.addTo.title,
+                TrackAction.addToPlaylist,
+              ),
+              if (removable)
+                action(
+                  FmpIcons.trash,
+                  t.playlist.removeShort,
+                  TrackAction.removeFromPlaylist,
+                ),
             ],
           ),
         ),

@@ -36,6 +36,7 @@ void main() {
     'player_playing': 'player page, playing',
     'long_track': '3-hour track',
     'queue_scroll': 'scrolling a queue',
+    'playlist_scroll': 'scrolling a playlist',
     'player_paused': 'player page, paused',
     'home_paused': 'home, paused',
     'away': 'another app in front',

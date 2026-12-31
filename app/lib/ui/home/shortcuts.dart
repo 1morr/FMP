@@ -5,8 +5,10 @@ import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/charts/charts.dart';
 import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/played_list.dart';
+import 'package:fmp/domain/playlist.dart';
 import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/library/list_plays.dart';
+import 'package:fmp/library/playlists.dart';
 import 'package:fmp/mix/mix.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/platform/interface_scale.dart';
@@ -18,6 +20,7 @@ import 'package:fmp/ui/common/now_state.dart';
 import 'package:fmp/ui/home/chart_play.dart';
 import 'package:fmp/ui/home/mix_card.dart';
 import 'package:fmp/ui/home/shortcut_grid.dart';
+import 'package:fmp/ui/playlist/edit_playlist.dart';
 import 'package:fmp/ui/playlist/play_playlist.dart';
 import 'package:fmp/ui/playlist/playlist_routes.dart';
 
@@ -55,16 +58,28 @@ class PlaylistShortcut extends Shortcut {
   RemotePlaylistRef get id => playlist.ref;
 }
 
+/// 自己的歌單；名稱與封面是現在的，不是播的時候記下的。
+class LocalShortcut extends Shortcut {
+  const LocalShortcut(this.playlist);
+
+  final LocalPlaylist playlist;
+
+  @override
+  LocalPlaylistRef get id => playlist.ref;
+}
+
 /// 首頁的捷徑（決定 0170）：第一格是「今日熱門」，再來是常播的（[played] 已經照次數
 /// 排好），不夠 [ShortcutGrid.most] 格用榜和推薦歌單輪流補。
 ///
 /// [charts] 與 [recommended] 只有現在看的那個音源（[source]，null 是全部）的。
-/// 榜或音源的插件不在了、榜在這個地區不提供的不放。
+/// 榜或音源的插件不在了、榜在這個地區不提供的不放。自己的歌單（[mine]）裡有那個音源的
+/// 歌才放。
 List<Shortcut> shortcutsOf({
   required String? source,
   required ChartsState charts,
   required List<RemotePlaylist> recommended,
   required List<PlayedList> played,
+  required List<LocalPlaylist> mine,
   required bool Function(String pluginId) installed,
 }) {
   final shortcuts = <Object, Shortcut>{};
@@ -83,6 +98,12 @@ List<Shortcut> shortcutsOf({
       case final ChartRef ref:
         if (charts.find(ref) case final chart? when !chart.notHere) {
           add(ChartShortcut(chart, chartCoverOf(chart)?.coverUrl ?? coverUrl));
+        }
+      case final LocalPlaylistRef ref:
+        if (mine.where((p) => p.ref == ref).firstOrNull case final playlist?
+            when playlist.trackCount > 0 &&
+                (source == null || playlist.sources.contains(source))) {
+          add(LocalShortcut(playlist));
         }
       case final RemotePlaylistRef ref:
         if (installed(ref.pluginId) &&
@@ -184,6 +205,7 @@ class _HomeTopState extends ConsumerState<HomeTop> {
             charts: charts,
             recommended: recommended,
             played: played,
+            mine: ref.watch(playlistsProvider) ?? const [],
             installed: (id) => ref.watch(pluginManifestProvider(id)) != null,
           );
     final mix = ref.watch(mixCardProvider(widget.source));
@@ -271,6 +293,10 @@ class _HomeTopState extends ConsumerState<HomeTop> {
         fullChartTitleOf(context, chart),
         coverUrl,
       ),
+      LocalShortcut(:final playlist) => (
+        playlist.name,
+        playlist.coverUrl ?? playlist.coverLargeUrl,
+      ),
       PlaylistShortcut(:final playlist) => (
         playlist.title,
         playlist.coverUrl ?? playlist.coverLargeUrl,
@@ -284,6 +310,11 @@ class _HomeTopState extends ConsumerState<HomeTop> {
       onOpen: () => switch (shortcut) {
         TodayShortcut() => openTodayHot(context),
         ChartShortcut(:final id) => openChart(context, id, coverTag: tag),
+        LocalShortcut(:final id) => openLocalPlaylist(
+          context,
+          id,
+          coverTag: tag,
+        ),
         PlaylistShortcut(:final playlist) => openRemotePlaylist(
           context,
           playlist.ref,
@@ -294,6 +325,7 @@ class _HomeTopState extends ConsumerState<HomeTop> {
       onPlay: () => switch (shortcut) {
         TodayShortcut(:final id) => playOrPauseTodayHot(context, ref, id),
         ChartShortcut(:final chart) => playOrPauseChart(context, ref, chart),
+        LocalShortcut(:final id) => playOrPauseLocal(ref, id),
         PlaylistShortcut(:final playlist) => playOrPausePlaylist(ref, playlist),
       },
     );

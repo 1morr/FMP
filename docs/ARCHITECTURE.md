@@ -28,12 +28,14 @@ flowchart TB
   YT["lrclib 插件（規劃中）"]
   DATA["data 資料庫（drift / SQLite）"]
   PLAT["platform 平台能力、系統媒體控制"]
-  LIB["library 歌單、accounts 帳號、lyrics 歌詞（規劃中）"]
+  LIB["library 自己的歌單、排序、播放次數"]
+  LATER["accounts 帳號、lyrics 歌詞（規劃中）"]
   AUDIO["音訊後端（just_audio / media_kit）"]
   NET["宿主網路（dio，網域白名單）"]
   UI --> SEARCH & CHARTS & REMOTE & MIX & PLAY & PLAT
   MIX --> CHARTS & REMOTE & PLAY & DATA
-  UI -.-> LIB
+  UI --> LIB --> DATA
+  UI -.-> LATER
   SEARCH --> HOST
   CHARTS --> HOST & DATA & PLAY & REMOTE
   REMOTE --> HOST & DATA & PLAY
@@ -55,6 +57,7 @@ flowchart TB
 | `app/lib/search/`、`charts/` | 跨插件搜尋與分頁；排行榜、「今日熱門」與整份播一張榜（`play_chart.dart`），網路恢復或切回 App 時重抓（`charts_upkeep.dart`） | Riverpod notifier | 沒比過 |
 | `app/lib/remote_playlists/` | 推薦歌單、一頁一頁讀公開歌單、整份播，被限流時停 | Riverpod notifier | [播不了的歌先標出來](decisions/0173-songs-the-source-will-not-play.md) |
 | `app/lib/mix/` | 隨心聽：從手上的歌隨機挑（`mix_pool.dart`，純 Dart）、排進佇列、快播完就補、重開後接得上（`mix.dart`）；App 開著就一直在，不跟著首頁 | 加權分組後打亂，Riverpod notifier | [隨心聽怎麼挑歌](decisions/0177-how-the-mix-picks-songs.md) |
+| `app/lib/library/` | 自己的歌單：建立、加歌、排序、移除與復原；音樂庫的排序與樣子；整份播的次數。沒有資料庫時照樣能用，只留到 App 關掉 | Riverpod notifier | [歌單怎麼存](decisions/0174-how-playlists-are-stored.md) |
 | `app/lib/data/` | 佇列、臨時播放、設定、搜尋紀錄、播放紀錄、歌單（`playlist_store.dart`）、榜與遠端歌單的快取；每天備份、壞掉時還原（`database_backup.dart`） | drift（SQLite） | 沒比過 |
 | `app/lib/platform/` | 平台差異、系統媒體控制、檔案位置 | audio_service；Windows 用自己的 C++ 接 SMTC | [macOS 用 audio_service](decisions/0057-macos-audio-service.md) |
 
@@ -78,12 +81,12 @@ app/
     charts/     跨插件排行榜與它的快取（何時重抓）
     remote_playlists/  遠端歌單：推薦、讀取與快取；之後匯入歌單接這裡
     mix/        隨心聽：挑歌、補歌、重開接回
-    library/    每張歌單各記一份排序、每張歌單與榜整份播過幾次（`list_plays.dart`，首頁捷徑照它排）；本地歌單、匯入歌單、刷新、遠端寫入（規劃中）
+    library/    每張歌單各記一份排序、每張歌單與榜整份播過幾次（`list_plays.dart`，首頁捷徑照它排）；自己的歌單（`playlists.dart`，每個動作先寫資料庫再重讀，拖動與移除先改畫面）、音樂庫的排序與樣子（`library_view.dart`）；匯入歌單、刷新、遠端寫入（規劃中）
     accounts/   帳號、登入、會員狀態
     lyrics/     歌詞匹配與顯示用的資料
     data/       drift 資料庫
     platform/   平台能力
-    ui/<頁面>/  畫面與 view model
+    ui/<頁面>/  畫面與 view model：音樂庫在 `library/`，自己的歌單與「加入歌單」在 `playlist/`，側欄的歌單在 `shell/playlist_nav.dart`
   plugins/      官方插件原始碼：bilibili、youtube、netease、lrclib（TypeScript）
                 每個插件一個目錄：manifest.json、src/index.ts、dist/plugin.js
                 （esbuild 產物，提交）、fixtures/（契約測試的案例與 keep.json，〈測試策略〉）；
@@ -148,7 +151,7 @@ app/
 - 沒有網路：停在原地等，不算這首播不了（決定 0155、0163）。有聲音時由本機轉送等並從斷的位元組接著要，手上的播完後由播放層等（`waitingForNetwork`），從停下的位置重開；判斷在 `playback/network_check.dart`。
 - 佇列與臨時播放：佇列在自己的表；臨時播放放在設定表（鍵值）的 `playback.temporaryPlay`、`playback.temporaryPlayPositionMs`，插隊的歌在原順序的位置放在 `playback.queueResumeBefore`，和佇列同一個交易寫入。讀不懂臨時播放的那幾筆時只丟掉它們。`QueueSaver` 分開記「想要存成什麼」和「確定寫成功的」，一次寫入失敗時下一次照後者算差異；進度每 5 秒存一次，App 正常結束前，佇列、音量與播放紀錄排著的寫入一起等，最多 2 秒。
 - 隨心聽：設定表的 `playback.mix`，記只看哪個音源、放了佇列裡哪些位置；和佇列不是同一個交易，位置的編號不重複用，對不上就當一般的佇列。
-- 歌單：兩張表，`playlists` 與 `playlist_tracks`；同一首在一張歌單裡只有一列。順序是整數鍵，搬動只寫搬的那幾列。首數與封面用查的（[決定 0174](decisions/0174-how-playlists-are-stored.md)）。
+- 歌單：兩張表，`playlists` 與 `playlist_tracks`；同一首在一張歌單裡只有一列。順序是整數鍵，搬動只寫搬的那幾列。首數與封面用查的（[決定 0174](decisions/0174-how-playlists-are-stored.md)）。設定表另記 `library.sort`、`library.layout`、`library.layout.phone`（手機寬）；每張歌單的排序記在 `local/<id>`，刪歌單時一起清掉。
 - 備份：資料目錄的 `backups/`，有改動的日子一份、升級前一份，留 7 份，不含抓得回來的快取。啟動時檢查整個檔，壞了或不見了就用最近一份能用的還原，壞檔留最近 2 份。還原、升級、備份共用一把跨行程的鎖，在 `fmp.sqlite.lock`。新的快取表要加進 `DatabaseBackups` 的 `_caches`，不然會進備份。流程圖在 `docs/evidence/064/design.md`（[決定 0167](decisions/0167-playlist-backups.md)）。
 - 播放紀錄：每次開始播、第一次出聲時一列（決定 0136），最多 10,000 列，寫入的同一個交易裡刪掉舊的；讀的時候同一首只取最近的一列。暫停再繼續、緩衝、重開、等網路、失敗後重試是同一次；播完重播、單曲循環每圈、重開 App 後接著播是新的一次。啟動時 `openStorage` 先檢查整個資料庫檔（壞了就還原），再讀回最近 8 首，讀不回來當成沒有；寫不進去只記 log。
 - 排行榜：每張榜最後一份 100 首存 drift，帶抓取時間與每首現在為什麼無法播放。這個地區不提供的榜（插件丟 `unavailable_region`）記在設定表的 `charts.notHere`：首頁與捷徑不放，6 小時內不再問，重開 App 問一次（[決定 0175](decisions/0175-charts-without-youtube-music.md)）。首頁先顯示快取，超過 1 小時才在背景重抓；下拉、重試、整張榜上的重新整理強制重抓；沒有網路時照樣顯示。連不到而抓不到時，看得到有榜的頁面就每 5 秒看一次音源連不連得到；別的音源連得到時間隔加倍，最長 10 分鐘，使用者重試或切回 App 歸零。App 在背景、頁面被蓋住時不看，回來重抓一次。schema 9 之前存的榜（`chart_entries.access` 是空的）不管多新都重抓。

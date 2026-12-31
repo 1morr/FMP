@@ -24,6 +24,7 @@ import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/database.dart';
 import 'package:fmp/data/settings_store.dart';
 import 'package:fmp/domain/track.dart';
+import 'package:fmp/library/playlists.dart';
 import 'package:fmp/platform/app_data_directory.dart';
 import 'package:fmp/platform/audio_backend.dart';
 import 'package:fmp/platform/audio_session.dart';
@@ -42,6 +43,8 @@ import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/motion.dart' show Spinner;
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/player/player_background.dart';
+import 'package:fmp/ui/playlist/playlist_routes.dart';
+import 'package:fmp/ui/playlist/playlist_view.dart';
 import 'package:fmp/ui/queue/up_next.dart';
 import 'package:fmp/ui/shell/destination.dart';
 import 'package:go_router/go_router.dart';
@@ -259,7 +262,10 @@ class _Run {
       }
     }
     if (_wants('window_resize')) await _windowResize();
-    if (_wants('scroll')) await _queueScroll();
+    if (_wants('scroll')) {
+      await _queueScroll();
+      await _playlistScroll();
+    }
     if (_wants('memory')) await _changeSongs();
   }
 
@@ -583,6 +589,21 @@ class _Run {
     await _measure('queue_scroll', () => _scroll(4000, list));
     _resize(_size.$1, _size.$2);
     await _wait(800);
+  }
+
+  /// 自己的歌單 1,000 首（票 064）。
+  Future<void> _playlistScroll() async {
+    final playlists = _container.read(playlistsProvider.notifier);
+    final mine = await playlists.create('1,000 首');
+    await playlists.add(mine, [for (var i = 0; i < 1000; i++) _track(i)]);
+    openLocalPlaylist(_find((w) => w is HomePage)!, mine);
+    await _wait(1500);
+    final list = _find((w) => w is PlaylistView);
+    if (list == null) throw StateError('the playlist is not on screen');
+    await _scroll(1000, list);
+    await _measure('playlist_scroll', () => _scroll(4000, list));
+    _router.pop();
+    await _wait(1000);
   }
 
   /// 連換歌：每次都要換到佇列的下一首並出聲，才換再下一首；有一首沒有就停下。前

@@ -677,6 +677,7 @@ void main() {
       const mine = RemotePlaylistRef(pluginId: 'demo', playlistId: 'a');
       List<Object> ids({String? only}) => [
         for (final s in shortcutsOf(
+          mine: const [],
           source: only,
           charts: ChartsState(
             charts: [

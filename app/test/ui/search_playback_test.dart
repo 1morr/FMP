@@ -172,7 +172,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('無法開啟資料庫，這次的佇列與進度不會保存'), findsOneWidget);
+    expect(find.text('無法開啟資料庫，這次的佇列、進度與歌單不會保存'), findsOneWidget);
 
     await openSearch(tester);
     await tester.enterText(find.byType(TextField), 'q');
