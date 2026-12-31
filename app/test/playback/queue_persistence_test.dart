@@ -78,6 +78,7 @@ void main() {
         queueRandomProvider.overrideWithValue(Random(1)),
         appDatabaseProvider.overrideWithValue(database),
         savedQueueProvider.overrideWithValue(saved),
+        savedSettingsProvider.overrideWithValue(storage.settings),
         savedPlayHistoryProvider.overrideWithValue(storage.recent),
       ],
       retry: (_, _) => null,
@@ -302,6 +303,26 @@ void main() {
     await restart();
     expect(container.read(temporaryPlayProvider), isNull);
     expect(playback()?.track, track('a'));
+  });
+
+  test('after a restart the ✓ still takes out the one the ＋ added, not the '
+      "queue's own copy", () async {
+    await queue().add([track('a'), track('b')]);
+    await queue().playTemporarily(track('b'));
+    await settle();
+    await queue().remove(1);
+    await queue().toggleKept(track('b'));
+    expect(ids(current()), ['a', 'b']);
+    await restart();
+
+    final b = track('b');
+    expect(container.read(keepingProvider(b.ref)).kept, isTrue);
+    await queue().toggleKept(b);
+    expect(ids(current()), ['a']);
+    await queue().add([b]);
+    await restart();
+
+    expect(container.read(keepingProvider(b.ref)), (queued: true, kept: false));
   });
 
   test('a group of parts comes back at the same part and position, and goes on '

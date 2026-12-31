@@ -35,6 +35,9 @@ class PlayerDensity {
   double get controlsHeight => touch ? 76 : 62;
   double get button => touch ? 58 : 48;
   double get bigButton => touch ? 76 : 62;
+
+  /// 控制列最窄多寬：五顆排在一起。
+  double get controlsWidth => 4 * button + bigButton;
   double get icon => touch ? 35 : 29;
   double get bigIcon => touch ? 48 : 41;
   double get modeIcon => touch ? 24 : 21;

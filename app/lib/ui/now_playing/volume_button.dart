@@ -14,8 +14,8 @@ import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 音量的浮層對齊的那一塊（播放列、播放頁裡和進度條同寬的那一列）：浮層的右緣
-/// 對齊它的右緣，浮在它上面。喇叭鈕要在它裡面。
+/// 音量的浮層對齊的那一塊（播放列）：浮層的右緣對齊它的右緣，浮在它上面。喇叭鈕
+/// 要在它裡面。
 class VolumeEdge extends SingleChildRenderObjectWidget {
   const VolumeEdge({super.key, required super.child});
 
@@ -34,11 +34,45 @@ class _RenderVolumeEdge extends RenderProxyBox {
   }
 }
 
-/// 桌面的喇叭鈕（決定 0149）：滑鼠移上去或鍵盤選到時上方浮出滑桿，
-/// 點一下靜音、再點回到原本的音量；滾輪、鍵盤的 ↑／↓ 也能調。拖動中移出去不會
-/// 收掉。播放列與播放頁都用它。
+/// 播放頁裡喇叭那一列：最左邊是 [leading]，喇叭在最右邊，滑桿在兩者之間往左展開
+/// （決定 0178）。滑桿的位置一直留著，[leading] 再長也不會用到，打開時什麼都不動。
+class VolumeRow extends StatelessWidget {
+  const VolumeRow({super.key, required this.leading});
+
+  final Widget leading;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => Row(
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: math.max(
+              0,
+              box.maxWidth -
+                  VolumeButton.size -
+                  VolumeButton._shortest -
+                  2 * VolumeButton.gap,
+            ),
+          ),
+          child: leading,
+        ),
+        const Expanded(child: VolumeButton._inline()),
+      ],
+    ),
+  );
+}
+
+/// 桌面的喇叭鈕（決定 0149）：滑鼠移上去或鍵盤選到時出現滑桿，點一下靜音、再點回到
+/// 原本的音量；滾輪、鍵盤的 ↑／↓ 也能調。拖動中移出去不會收掉。滑桿在播放列上浮在
+/// 上方，在播放頁（[VolumeRow]）往左展開。
 class VolumeButton extends ConsumerStatefulWidget {
-  const VolumeButton({super.key});
+  const VolumeButton({super.key}) : _beside = false;
+
+  const VolumeButton._inline() : _beside = true;
+
+  /// 滑桿在喇叭左邊，不浮起來。
+  final bool _beside;
 
   /// 看得到的圓底，也是點擊區。
   static const size = 32.0;
@@ -47,7 +81,11 @@ class VolumeButton extends ConsumerStatefulWidget {
   static const panel = Size(144, 36);
   static const _ends = FmpSpace.s4;
 
-  /// 浮層離 [VolumeEdge] 的上緣，與離視窗邊緣至少多遠。
+  /// 滑桿多長；播放頁的左欄很窄時縮短，最短 [_shortest]。
+  static final _length = panel.width - 2 * _ends;
+  static const _shortest = 56.0;
+
+  /// 浮層離 [VolumeEdge] 的上緣，與離視窗邊緣至少多遠；播放頁裡是滑桿離兩邊多遠。
   static const gap = FmpSpace.s2;
 
   @override
@@ -114,11 +152,11 @@ class _VolumeButtonState extends ConsumerState<VolumeButton>
     if (!mounted || open == _open) return;
     setState(() => _open = open);
     if (open) {
-      _portal.show();
+      if (!widget._beside) _portal.show();
       _motion.forward();
     } else {
       _motion.reverse().whenCompleteOrCancel(() {
-        if (mounted && !_open) _portal.hide();
+        if (mounted && !_open && !widget._beside) _portal.hide();
       });
     }
   }
@@ -174,6 +212,50 @@ class _VolumeButtonState extends ConsumerState<VolumeButton>
     },
   );
 
+  /// 出現時走完最後一小段到定位；減少動態效果時不移動。
+  Widget _arriving(Offset from, Widget child) => AnimatedBuilder(
+    animation: _motion,
+    builder: (context, child) => Transform.translate(
+      offset: FmpMotion.reduced(context)
+          ? Offset.zero
+          : from * (1 - FmpMotion.outCurve.transform(_motion.value)),
+      child: child,
+    ),
+    child: child,
+  );
+
+  Widget _besideButton(Widget button) => Row(
+    mainAxisAlignment: MainAxisAlignment.end,
+    children: [
+      Flexible(
+        child: AnimatedBuilder(
+          animation: _motion,
+          builder: (context, slider) =>
+              _motion.isDismissed ? const SizedBox.shrink() : slider!,
+          child: Padding(
+            padding: const EdgeInsets.only(left: VolumeButton.gap),
+            child: IgnorePointer(
+              ignoring: !_open,
+              // 滑桿到喇叭之間的空隙也算在感應範圍裡，滑鼠往左移不會斷。
+              child: _reach(
+                Container(
+                  width: VolumeButton._length + VolumeButton.gap,
+                  height: VolumeButton.size,
+                  padding: const EdgeInsets.only(right: VolumeButton.gap),
+                  child: _arriving(
+                    const Offset(6, 0),
+                    FadeTransition(opacity: _motion, child: _slider()),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      _reach(button),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final t = context.t.nowPlaying;
@@ -225,6 +307,7 @@ class _VolumeButtonState extends ConsumerState<VolumeButton>
         ),
       ),
     );
+    if (widget._beside) return _besideButton(button);
     return OverlayPortal.overlayChildLayoutBuilder(
       controller: _portal,
       overlayChildBuilder: (context, info) {
@@ -252,19 +335,9 @@ class _VolumeButtonState extends ConsumerState<VolumeButton>
             child: _reach(
               Align(
                 alignment: Alignment.topCenter,
-                child: AnimatedBuilder(
-                  animation: _motion,
-                  builder: (context, child) => Transform.translate(
-                    offset: Offset(
-                      0,
-                      FmpMotion.reduced(context)
-                          ? 0
-                          : (1 - FmpMotion.outCurve.transform(_motion.value)) *
-                                6,
-                    ),
-                    child: child,
-                  ),
-                  child: GlassFade(
+                child: _arriving(
+                  const Offset(0, 6),
+                  GlassFade(
                     opacity: _motion,
                     child: Glass(
                       variant: GlassVariant.thick,

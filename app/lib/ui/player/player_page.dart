@@ -248,55 +248,23 @@ class PlayerTopButtons {
       : null;
 }
 
-/// 頂列右端的「佇列」開關：清玻璃膠囊裡一段，開著時字變粗、有底色，再點
-/// 一次收起。歌詞那段等歌詞做好才加。
+/// 頂列右端的「佇列」開關：和旁邊一樣大的圓鈕，圖示同播放列的佇列鈕，開著時有
+/// 底色（決定 0178）。歌詞做好後在旁邊加一顆。
 class _QueueToggle extends ConsumerWidget {
   const _QueueToggle({required this.touch});
 
   final bool touch;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.t;
-    final colors = context.fmpColors;
-    final on = ref.watch(playerQueueShownProvider);
-    final (height, padding, font) = touch
-        ? (38.0, 16.0, 15.0)
-        : (28.0, 14.0, 13.0);
-    return Glass(
-      variant: GlassVariant.clear,
-      child: Padding(
-        padding: const EdgeInsets.all(3),
-        child: Semantics(
-          toggled: on,
-          child: ShellButton(
-            key: const Key('player-queue-toggle'),
-            onTap: ref.read(playerQueueShownProvider.notifier).toggle,
-            focusRadius: 999,
-            builder: (context, hovered) => AnimatedContainer(
-              duration: FmpMotion.fast,
-              height: height,
-              padding: EdgeInsets.symmetric(horizontal: padding),
-              decoration: BoxDecoration(
-                color: on || hovered ? colors.glassPress : null,
-                borderRadius: BorderRadius.circular(height / 2),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                t.player.queue,
-                style: TextStyle(
-                  fontSize: font,
-                  fontWeight: on ? FontWeight.w700 : FontWeight.w500,
-                  letterSpacing: 0,
-                  color: on ? colors.glassInk : colors.glassInk2,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => GlassIconButton(
+    key: const Key('player-queue-toggle'),
+    icon: FmpIcons.queue,
+    tooltip: context.t.shell.panel.queue,
+    touch: touch,
+    variant: GlassVariant.clear,
+    on: ref.watch(playerQueueShownProvider),
+    onTap: ref.read(playerQueueShownProvider.notifier).toggle,
+  );
 }
 
 /// 播放頁的大封面：正方形、圓角 14、浮起的陰影，邊長是 [maxSize] 和放得下的
@@ -473,6 +441,8 @@ class _Columns extends ConsumerWidget {
             ),
           ),
         Positioned(
+          // 右欄收起時頂列還是同一條，鍵盤焦點才留得住。
+          key: const Key('player-top-bar'),
           left: 0,
           right: 0,
           top: barTop,
@@ -534,7 +504,11 @@ class _NowColumn extends StatelessWidget {
       return SizedBox(
         width: math.min(
           math.max(340, maxCover) + 2 * _outset,
-          box.maxWidth - 32,
+          // 左右各留 16；最窄的兩欄少留一點，控制列才放得下。
+          math.max(
+            box.maxWidth - 32,
+            math.min(box.maxWidth, density.controlsWidth),
+          ),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -554,20 +528,10 @@ class _NowColumn extends StatelessWidget {
               ),
             ),
             inset(
-              VolumeEdge(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: SignatureCapsule(density: density),
-                      ),
-                    ),
-                    // 手機與平板用機身的按鍵（決定 0149）。
-                    if (!touch) const VolumeButton(),
-                  ],
-                ),
-              ),
+              // 手機與平板用機身的按鍵（決定 0149）。
+              touch
+                  ? SignatureCapsule(density: density)
+                  : VolumeRow(leading: SignatureCapsule(density: density)),
             ),
             SizedBox(height: touch ? 4 : gap(11)),
             inset(PlayerProgress(density: density)),

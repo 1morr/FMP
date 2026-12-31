@@ -5,14 +5,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/platform/traffic_lights.dart';
 import 'package:fmp/app/app.dart';
-import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
+import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/appearance.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/domain/queue.dart';
@@ -208,6 +209,12 @@ void main() {
       }
     });
   }
+
+  /// 玻璃圓鈕 [button] 自己的語意節點（外面包著滑鼠提示，要從裡面找）。
+  SemanticsNode semanticsIn(WidgetTester tester, Finder button) =>
+      tester.getSemantics(
+        find.descendant(of: button, matching: find.byType(FmpIcon)),
+      );
 
   final queueInPlayer = find.descendant(
     of: find.byType(PlayerPage),
@@ -548,6 +555,58 @@ void main() {
       );
     }
 
+    playerTest(
+      '＋ becomes a ✓ that takes it out again, by name too',
+      (tester) async {
+        await openPlayer(tester, desktop: true);
+        queue.real = true;
+        final keep = find.byKey(const Key('keep-track')).last;
+        for (final (label, icon) in [
+          ('加入佇列', FmpIcons.plus),
+          ('從佇列移除', FmpIcons.check),
+          ('加入佇列', FmpIcons.plus),
+        ]) {
+          expect(
+            semanticsIn(tester, keep),
+            isSemantics(label: label, isButton: true, isEnabled: true),
+          );
+          expect(
+            tester
+                .widget<FmpIcon>(
+                  find.descendant(of: keep, matching: find.byType(FmpIcon)),
+                )
+                .icon,
+            icon,
+          );
+          await tester.tap(keep);
+          await tester.pump();
+        }
+      },
+      size: desktop,
+      platform: TargetPlatform.macOS,
+      initialQueue: from,
+      initial: playing(other),
+      temporary: TemporaryPlay.start([other]),
+      semantics: true,
+    );
+
+    playerTest(
+      'a copy the queue already had is a ✓ that cannot be pressed',
+      (tester) async {
+        await openPlayer(tester, desktop: true);
+        expect(
+          semanticsIn(tester, find.byKey(const Key('keep-track')).last),
+          isSemantics(label: '已在佇列裡', isEnabled: false, hasEnabledState: true),
+        );
+      },
+      size: desktop,
+      platform: TargetPlatform.macOS,
+      initialQueue: from,
+      initial: playing(song(9)),
+      temporary: TemporaryPlay.start([song(9)]),
+      semantics: true,
+    );
+
     playerTest('a track of the queue has no ＋', (tester) async {
       await openPlayer(tester);
       expect(find.byType(KeepButton), findsNothing);
@@ -592,6 +651,111 @@ void main() {
       platform: TargetPlatform.macOS,
     );
   });
+
+  for (final (name, size, platform, side) in [
+    ('desktop', desktop, TargetPlatform.macOS, 34.0),
+    ('tablet', const Size(1180, 820), TargetPlatform.iOS, 44.0),
+  ]) {
+    playerTest(
+      '$name: the queue button is an icon as large as its neighbours, and a '
+      'screen reader hears its name and state',
+      (tester) async {
+        await openPlayer(tester, desktop: true);
+        final toggle = find.byKey(const Key('player-queue-toggle'));
+        expect(tester.getSize(toggle), Size.square(side));
+        expect(
+          tester.getSize(find.byKey(const Key('player-more'))),
+          Size.square(side),
+        );
+        expect(
+          tester
+              .widget<FmpIcon>(
+                find.descendant(of: toggle, matching: find.byType(FmpIcon)),
+              )
+              .icon,
+          FmpIcons.queue,
+        );
+        expect(
+          find.descendant(of: toggle, matching: find.byType(Text)),
+          findsNothing,
+        );
+        expect(find.byTooltip('佇列'), findsWidgets);
+        for (final on in [true, false]) {
+          expect(
+            semanticsIn(tester, toggle),
+            isSemantics(
+              label: '佇列',
+              isButton: true,
+              hasToggledState: true,
+              isToggled: on,
+              hasTapAction: true,
+            ),
+          );
+          await tester.tap(toggle);
+          await settle(tester);
+        }
+        expect(queueInPlayer, findsOneWidget);
+      },
+      size: size,
+      platform: platform,
+      semantics: true,
+    );
+  }
+
+  playerTest(
+    'the keyboard reaches the queue button, draws its ring and turns it off',
+    (tester) async {
+      await openPlayer(tester, desktop: true);
+      final toggle = find.byKey(const Key('player-queue-toggle'));
+      FocusRing ring() => tester.widget<FocusRing>(
+        find.descendant(of: toggle, matching: find.byType(FocusRing)),
+      );
+      for (var i = 0; i < 80 && !ring().visible; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(ring().visible, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(queueInPlayer, findsNothing);
+      expect(ring().visible, isTrue);
+    },
+    size: desktop,
+    platform: TargetPlatform.macOS,
+  );
+
+  for (final width in [600.0, 720.0]) {
+    playerTest(
+      'at $width wide the volume slider covers neither the title, the source '
+      'nor the progress bar',
+      (tester) async {
+        await openPlayer(tester, desktop: true);
+        final source = find.byKey(const Key('player-signature'));
+        final before = tester.getRect(source);
+        final pointer = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await pointer.addPointer(location: Offset.zero);
+        await pointer.moveTo(
+          tester.getCenter(find.byKey(const Key('volume-button')).last),
+        );
+        await settle(tester);
+        final slider = tester.getRect(find.byKey(const Key('volume-slider')));
+        for (final other in [
+          before,
+          tester.getRect(find.byType(PlayerTitle)),
+          barRect(tester),
+        ]) {
+          expect(slider.overlaps(other), isFalse, reason: '$other $slider');
+        }
+        expect(tester.getRect(source), before);
+        await pointer.removePointer();
+        await settle(tester);
+      },
+      size: Size(width, 560),
+      platform: TargetPlatform.macOS,
+    );
+  }
 
   group('layout', () {
     const long = '很長的標題要折成兩行才放得下，再長就要截斷，後面的字看不到也沒關係，完整標題在曲目資訊裡看得到';
@@ -735,10 +899,6 @@ void main() {
                 matching: find.text('Artist 6'),
               ),
               find.text('1:36'),
-              find.descendant(
-                of: find.byKey(const Key('player-queue-toggle')),
-                matching: find.text('佇列'),
-              ),
               find.text('Demo Source'),
               find.descendant(
                 of: queueInPlayer,
@@ -1150,14 +1310,7 @@ void main() {
           tester.getRect(find.byKey(const Key('player-collapse'))).left;
       double right() =>
           desktop.width -
-          tester
-              .getRect(
-                find.ancestor(
-                  of: find.byKey(const Key('player-queue-toggle')),
-                  matching: find.byType(Glass),
-                ),
-              )
-              .right;
+          tester.getRect(find.byKey(const Key('player-queue-toggle'))).right;
 
       await openPlayer(tester, desktop: true);
       expect(left(), 96);
@@ -1341,6 +1494,9 @@ class _FakeQueue extends QueueController {
   final Queue _initial;
   final calls = <String>[];
 
+  /// 加入真的改佇列。
+  bool real = false;
+
   @override
   Queue build() => _initial;
 
@@ -1351,8 +1507,10 @@ class _FakeQueue extends QueueController {
   Future<void> previous() async => calls.add('previous');
 
   @override
-  Future<void> add(List<Track> tracks) async =>
-      calls.add('add ${tracks.single.ref.trackId}');
+  Future<void> add(List<Track> tracks) async {
+    calls.add('add ${tracks.single.ref.trackId}');
+    if (real) await super.add(tracks);
+  }
 
   @override
   Future<void> playAt(int index) async => calls.add('playAt $index');

@@ -193,7 +193,6 @@
     "open": "打開播放頁",
     "collapse": "收起",
     "collapseShortcut": "收起（$key）",
-    "queue": "佇列",
     "nothingNext": "沒有接下來的歌",
     "progress": "播放進度",
     "source": "音源：$name",

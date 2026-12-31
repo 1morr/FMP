@@ -193,7 +193,6 @@
     "open": "Open player",
     "collapse": "Close",
     "collapseShortcut": "Close ($key)",
-    "queue": "Queue",
     "nothingNext": "Nothing up next",
     "progress": "Playback position",
     "source": "Source: $name",

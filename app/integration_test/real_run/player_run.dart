@@ -83,7 +83,7 @@ void main() {
       await tester.tap(toggle);
       await run.step('queue-off', within: find.byType(PlayerPage));
       await tester.tap(toggle);
-      await run.waitFor(find.text(t.player.queue));
+      await run.waitFor(find.text(t.queue.upNext));
       await run.step('queue-on', within: find.byType(PlayerPage));
     }
   });
