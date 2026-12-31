@@ -120,7 +120,7 @@ class TrackRow extends ConsumerStatefulWidget {
   /// 列寬到多少作者才自己一欄。
   final double authorColumnFrom;
 
-  /// 現在聽不到的（[Track.access]）在作者後面標原因；音源不給聽的，歌名也用次要字色。
+  /// 現在無法播放的（[Track.access]）在作者後面標原因；音源不給聽的，歌名也用次要字色。
   final bool showAccess;
 
   @override
@@ -265,7 +265,12 @@ class _TrackRowState extends ConsumerState<TrackRow> {
         ],
         if (locked != null) ...[
           const SizedBox(width: FmpSpace.s2),
-          AccessBadge(locked),
+          AccessBadge(
+            locked,
+            source:
+                ref.watch(pluginManifestProvider(track.ref.pluginId))?.name ??
+                '',
+          ),
         ],
       ],
     );

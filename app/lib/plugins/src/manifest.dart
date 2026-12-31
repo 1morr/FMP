@@ -43,7 +43,12 @@ enum SearchSort {
 ///   "capabilities": ["search"],
 ///   "searchSorts": ["relevance", "viewCount", "date"],
 ///   "charts": [
-///     {"id": "music", "title": {"en": "Music chart", "zh-TW": "音樂區排行榜"}}
+///     {
+///       "id": "music",
+///       "title": {"en": "Music chart", "zh-TW": "音樂區排行榜"},
+///       "description": {"en": "Updated daily", "zh-TW": "每天更新"},
+///       "service": "Example Music"
+///     }
 ///   ],
 ///   "needsLogin": ["recommendedPlaylists"],
 ///   "domains": ["api.example.com", "*.example.com"],
@@ -227,18 +232,34 @@ final _id = RegExp(r'^[a-z0-9_-]+$');
 
 /// 插件宣告的一張榜。
 class ChartDeclaration {
-  const ChartDeclaration({required this.id, required this._titles});
+  const ChartDeclaration({
+    required this.id,
+    required this._titles,
+    this._descriptions = const {},
+    this.service,
+  });
 
   /// 在這個插件裡認這張榜，也是插件能力 `charts` 收到的 `chartId`。存進資料庫，
   /// 發佈後不改。
   final String id;
 
+  /// 這張榜來自音源的哪個服務，例如「YouTube Music」；那個服務在這個地區不提供時寫給
+  /// 使用者看。沒宣告是 null，就用插件的 `name`。
+  final String? service;
+
   /// 語言標籤（BCP 47，例如 `zh-TW`）對榜名，一定有 `en`。
   final Map<String, String> _titles;
+
+  /// 同 [_titles]，沒宣告是空的。
+  final Map<String, String> _descriptions;
 
   /// 榜名，照 [languageTag] 挑，沒有這個語言就用 `en`（照 Chrome 擴充的
   /// `default_locale` 退回，ADR 0039）。
   String title(String languageTag) => _titles[languageTag] ?? _titles['en']!;
+
+  /// 這張榜是什麼、多久更新、幾首，一句話，語言照 [title] 挑；沒宣告是 null。
+  String? description(String languageTag) =>
+      _descriptions[languageTag] ?? _descriptions['en'];
 }
 
 /// `charts`：至少一張，id 不重複。
@@ -250,7 +271,19 @@ List<ChartDeclaration> _parseCharts(Object? json) {
     for (final chart in json)
       if (chart case {'id': final String id, 'title': final Object title}
           when _id.hasMatch(id))
-        ChartDeclaration(id: id, titles: _parseChartTitles(title))
+        ChartDeclaration(
+          id: id,
+          titles: _parseTexts(title, 'title'),
+          descriptions: switch (chart['description']) {
+            null => const {},
+            final Object description => _parseTexts(description, 'description'),
+          },
+          service: switch (chart['service']) {
+            null => null,
+            final String service when service.trim().isNotEmpty => service,
+            _ => throw const FormatException('a chart "service" must be text'),
+          },
+        )
       else
         throw const FormatException('a manifest chart needs "id" and "title"'),
   ];
@@ -260,22 +293,22 @@ List<ChartDeclaration> _parseCharts(Object? json) {
   return List.unmodifiable(charts);
 }
 
-/// 榜名：語言標籤對不是空的字，要有 `en`。
-Map<String, String> _parseChartTitles(Object json) {
+/// 榜名或說明（[name]）：語言標籤對不是空的字，要有 `en`。
+Map<String, String> _parseTexts(Object json, String name) {
   if (json is! Map<String, dynamic>) {
-    throw const FormatException('a chart "title" must be an object');
+    throw FormatException('a chart "$name" must be an object');
   }
-  final titles = <String, String>{};
+  final texts = <String, String>{};
   for (final MapEntry(:key, :value) in json.entries) {
     if (value is! String || value.trim().isEmpty) {
-      throw FormatException('chart "title" for "$key" must be text');
+      throw FormatException('chart "$name" for "$key" must be text');
     }
-    titles[key] = value;
+    texts[key] = value;
   }
-  if (!titles.containsKey('en')) {
-    throw const FormatException('a chart "title" needs "en"');
+  if (!texts.containsKey('en')) {
+    throw FormatException('a chart "$name" needs "en"');
   }
-  return Map.unmodifiable(titles);
+  return Map.unmodifiable(texts);
 }
 
 /// 音源標識（`docs/design/DESIGN.md`〈音源標識〉）：插件在 manifest 宣告，宿主只負責

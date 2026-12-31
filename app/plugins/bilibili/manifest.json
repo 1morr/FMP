@@ -7,11 +7,21 @@
   "charts": [
     {
       "id": "music",
-      "title": { "en": "Music chart", "zh-TW": "音樂區排行榜", "zh-CN": "音乐区排行榜" }
+      "title": { "en": "Music chart", "zh-TW": "音樂區排行榜", "zh-CN": "音乐区排行榜" },
+      "description": {
+        "en": "The hottest music videos lately, always updating, 100 videos",
+        "zh-TW": "音樂區近期最熱的影片，隨時更新，100 支",
+        "zh-CN": "音乐区近期最热的视频，随时更新，100 个"
+      }
     },
     {
       "id": "weekly-hot",
-      "title": { "en": "Weekly hot songs", "zh-TW": "音樂熱榜", "zh-CN": "音乐热榜" }
+      "title": { "en": "Weekly hot songs", "zh-TW": "音樂熱榜", "zh-CN": "音乐热榜" },
+      "description": {
+        "en": "The week’s hottest songs on the site, a new issue every week, 20 songs",
+        "zh-TW": "一週內站內最熱的歌，每週一期，20 首",
+        "zh-CN": "一周内站内最热的歌，每周一期，20 首"
+      }
     }
   ],
   "domains": ["api.bilibili.com"],

@@ -14,6 +14,10 @@ type PluginErrorCode =
   | 'source_blocked'
   /** 這首不能播，音源沒說原因或說的認不得；說得出原因的用下面幾個。 */
   | 'unavailable'
+  /**
+   * 這首在這個地區不能播。`charts` 丟它是這張榜（manifest 的 `service`）在這個網路位置不
+   * 提供：宿主不顯示這張榜、說明原因，隔很久才再問。
+   */
   | 'unavailable_region'
   | 'unavailable_copyright'
   | 'unavailable_membership_required'
@@ -240,7 +244,8 @@ interface TrackInfoResponse {
 
 /**
  * 插件能力 charts：這個插件的一張排行榜（GLOSSARY.md〈排行榜〉，ADR 0039），
- * 不需登入。有哪些榜、叫什麼在 manifest 的 `charts`。
+ * 不需登入。有哪些榜、叫什麼在 manifest 的 `charts`。這個地區不提供的榜丟
+ * PluginError('unavailable_region')。
  */
 interface ChartsRequest {
   /** 哪一張：manifest 的 `charts` 裡的 `id`。 */

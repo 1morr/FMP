@@ -19,6 +19,10 @@ import 'package:fmp/ui/toast/toast.dart';
 String chartTitleOf(BuildContext context, SourceChart chart) =>
     chart.declaration.title(context.t.$meta.locale.languageTag);
 
+/// 這張榜是什麼的一句話，照 App 的語言；插件沒宣告是 null。
+String? chartDescriptionOf(BuildContext context, SourceChart chart) =>
+    chart.declaration.description(context.t.$meta.locale.languageTag);
+
 /// 前面加上音源名的榜名：旁邊沒有音源符號時用。
 String fullChartTitleOf(BuildContext context, SourceChart chart) {
   final source = sourceNameOf(chart.manifest);
@@ -43,6 +47,17 @@ String? unreachableText(Translations t, ChartsState charts) =>
     : t.home.unreachable(
         sources: charts.unreachable.map(sourceNameOf).join(t.home.sourceJoin),
       );
+
+/// 這個地區不提供的榜，一句話；都有提供是 null。再試也一樣，旁邊不放「重試」。
+String? notHereText(Translations t, ChartsState charts) {
+  final services = {
+    for (final c in charts.charts)
+      if (c.notHere) c.declaration.service ?? c.manifest.name,
+  };
+  return services.isEmpty
+      ? null
+      : t.home.notHere(services: services.join(t.home.sourceJoin));
+}
 
 /// [unreachableText] 旁邊的「重試」：只重抓連不到的音源；回傳是哪些，null 是全部。
 Set<String>? retryUnreachable(WidgetRef ref, ChartsState charts) {
@@ -147,6 +162,8 @@ String chartErrorReason(
   String? source,
 }) => switch (error) {
   NetworkError() => unreachableText(t, charts) ?? t.home.offline,
+  Unavailable(reason: UnavailableReason.region) =>
+    notHereText(t, charts) ?? t.home.error.failed,
   RateLimited() when source != null => searchErrorReason(t, error, source),
   Unavailable() => t.home.error.nothingPlayable,
   _ => t.home.error.failed,

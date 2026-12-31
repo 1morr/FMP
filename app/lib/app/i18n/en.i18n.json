@@ -215,6 +215,7 @@
     "sources": "Source",
     "offline": "No connection",
     "unreachable": "Can't reach $sources",
+    "notHere": "$services isn't available in this region",
     "sourceJoin": ", ",
     "age": {
       "now": "Updated just now",
@@ -290,21 +291,21 @@
     "countJoin": ", ",
     "membership": "$n need membership",
     "purchase": "$n must be bought",
-    "missing": "$n unavailable",
-    "cannotPlay": "$n can’t be played now",
+    "missing": "$n can't be played",
+    "cannotPlay": "$n can't be played now",
     "allLocked": "all need membership or purchase",
     "mostlyMembership": "none can be played now, most need membership",
-    "allUnavailable": "the source offers none of them now",
+    "allUnavailable": "none can be played now, may need sign-in or lack the rights",
     "empty": "This playlist has no songs.",
     "nothingPlayable": "Every song in this playlist needs membership or purchase.",
-    "nothingOffered": "The source isn’t offering any song in this playlist right now.",
+    "nothingOffered": "$source doesn't offer this playlist for playback. It may need sign-in or lack the rights.",
     "access": {
       "membership": "Members",
       "purchase": "Paid",
       "membershipLabel": "Needs membership",
       "purchaseLabel": "Needs purchase",
-      "unavailable": "Unavailable",
-      "unavailableLabel": "The source isn’t offering this song right now"
+      "unavailable": "Can't be played",
+      "unavailableReason": "$source doesn't offer playback. It may need sign-in or lack the rights"
     }
   }
 }

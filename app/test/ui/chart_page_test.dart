@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -62,6 +63,9 @@ void main() {
             {
               'id': chart,
               'title': {'en': '$id $chart'},
+              if (id == 'demo' && chart == 'hot') 'service': 'Demo Music',
+              if (id == 'demo')
+                'description': {'en': '$chart songs', 'zh-TW': '$chart 說明'},
             },
         ],
         'domains': ['api.example.com'],
@@ -103,7 +107,12 @@ void main() {
       ),
   ];
 
-  SourceChart source(ChartRef ref, {List<Track>? tracks, AppError? error}) {
+  SourceChart source(
+    ChartRef ref, {
+    List<Track>? tracks,
+    AppError? error,
+    bool notHere = false,
+  }) {
     final manifest = host.plugins
         .firstWhere((p) => p.manifest.id == ref.pluginId)
         .manifest;
@@ -111,6 +120,7 @@ void main() {
       manifest: manifest,
       declaration: manifest.charts.firstWhere((c) => c.id == ref.chartId),
       error: error,
+      notHere: notHere,
       chart: tracks == null
           ? null
           : Chart(
@@ -280,6 +290,33 @@ void main() {
       expect(find.byType(PlaylistView), findsNothing);
     });
 
+    testMac('what the chart is stands under its title, not on the card, and '
+        'fades to the next one', (tester) async {
+      await start(tester, desktop);
+      expect(find.text('hot 說明'), findsNothing);
+      await tester.tap(onCard('demo hot'));
+      await _settle(tester);
+      final title = tester.getRect(onPage(find.text('demo demo hot')).first);
+      final said = tester.getRect(find.text('hot 說明'));
+      final count = tester.getRect(find.text('100 首'));
+      expect(said.left, title.left);
+      expect(said.top, greaterThanOrEqualTo(title.bottom));
+      expect(count.top, greaterThanOrEqualTo(said.bottom));
+
+      await tester.tap(find.widgetWithText(FilterChipButton, 'demo new'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      // 途中兩句疊著，一淡出一淡入。
+      expect(find.text('hot 說明'), findsOneWidget);
+      expect(find.text('new 說明'), findsOneWidget);
+      await _settle(tester);
+      expect(find.text('hot 說明'), findsNothing);
+      // 沒宣告說明的就沒有這一行。
+      await tester.tap(find.widgetWithText(FilterChipButton, 'other hot'));
+      await _settle(tester);
+      expect(find.textContaining('說明'), findsNothing);
+    });
+
     testMac('play all replaces the queue without the songs that cannot be '
         'heard, counts once, and then pauses', (tester) async {
       await start(
@@ -317,6 +354,72 @@ void main() {
       await _settle(tester);
       expect(find.text('重新整理，5 分鐘前更新'), findsOneWidget);
     });
+
+    testMac('a chart that is not offered here is not on home; the source and '
+        'its page say so, without a retry', (tester) async {
+      await start(
+        tester,
+        desktop,
+        all: [
+          source(
+            hot,
+            error: const Unavailable(UnavailableReason.region),
+            notHere: true,
+          ),
+          source(fresh, tracks: hundred(fresh)),
+          source(other, tracks: hundred(other)),
+        ],
+        played: [
+          PlayedList(list: hot, title: 'demo hot', plays: 9, lastPlayedAt: now),
+        ],
+      );
+      final said = find.text('Demo Music 在這個地區不提供');
+      expect(onCard('demo hot'), findsNothing);
+      expect(onCard('demo new'), findsOneWidget);
+      expect(tiles(tester).where((t) => t == 'demo demo hot'), isEmpty);
+      // 看全部音源時不說。
+      expect(said, findsNothing);
+
+      await tester.tap(find.widgetWithText(FilterChipButton, 'demo'));
+      await _settle(tester);
+      expect(said, findsOneWidget);
+      expect(find.text('重試'), findsNothing);
+      expect(onCard('demo new'), findsOneWidget);
+
+      await tester.tap(onCard('demo new'));
+      await _settle(tester);
+      await tester.tap(find.widgetWithText(FilterChipButton, 'demo hot'));
+      await _settle(tester);
+      expect(onPage(said), findsOneWidget);
+      expect(onPage(find.text('重試')), findsNothing);
+      expect(onPage(find.text('播放全部')), findsNothing);
+      // 換回有的那張，歌照常出來。
+      await tester.tap(find.widgetWithText(FilterChipButton, 'demo new'));
+      await _settle(tester);
+      expect(onPage(find.text('demo new #1')), findsOneWidget);
+    });
+
+    testWidgets('on a phone the whole sentence is there', (tester) async {
+      await start(
+        tester,
+        phone,
+        all: [
+          source(
+            hot,
+            error: const Unavailable(UnavailableReason.region),
+            notHere: true,
+          ),
+          source(fresh, tracks: hundred(fresh)),
+          source(other, tracks: hundred(other)),
+        ],
+      );
+      await tester.tap(find.widgetWithText(FilterChipButton, 'demo').first);
+      await _settle(tester);
+      final said = tester.renderObject<RenderParagraph>(
+        find.text('Demo Music 在這個地區不提供'),
+      );
+      expect(said.didExceedMaxLines, isFalse);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testMac('offline it keeps the songs and says so once', (tester) async {
       await start(

@@ -1,0 +1,10 @@
+dart run tool/perf.dart，macOS，00fda76d。量的時候電腦很忙（load 40 以上）。
+ok   3-hour track: frames per second: 1.0 (1.0–1.0, n=1), under 2
+ok   300 songs in a row: memory growth: 1.5 MB (Dart 0.6, malloc 0.8, graphics 0), limit 30 MB; physical memory 10.9 MB, limit 55 MB
+ok   another app in front: frames per second: 0 (0–0, n=1), limit 0
+ok   home, paused: CPU: 0.0% (0.0–0.3, n=5), limit 12%
+ok   home, playing: CPU: 8.2% (7.0–11.1, n=5), limit 12%
+ok   home, playing: frames per second: 13.3 (12.6–16.0, n=5), limit 30
+ok   player page, paused: CPU: 10.2% (9.2–10.7, n=5), limit 12%
+ok   player page, playing: CPU: 9.9% (7.0–11.1, n=5), limit 18%
+ok   scrolling a queue of 1,200: frames over 16.7 ms: 0 (0–0, n=1), limit 0

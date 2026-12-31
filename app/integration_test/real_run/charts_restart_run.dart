@@ -26,7 +26,7 @@ void main() {
     );
     await run.waitFor(find.byType(ChartCard));
     await run.wait(const Duration(seconds: 2));
-    expect(find.byType(ChartCard), findsOneWidget);
+    expect(find.byType(ChartCard), findsNWidgets(2));
     await run.step('youtube-only');
     await tester.tap(find.widgetWithText(FilterChipButton, t.search.all).first);
     await run.wait(const Duration(seconds: 1));
