@@ -56,9 +56,10 @@ void main() {
     );
     String titleOf(SourceChart c) =>
         c.declaration.title(t.$meta.locale.languageTag);
-    final said = find.text(
-      t.home.notHere(services: videos.declaration.service!),
-    );
+    final why = t.home.notHere(services: videos.declaration.service!);
+    final said = find.text(why);
+    // 螢幕矮時首頁的那句在畫面外，要捲過去。
+    final saidBelow = find.text(why, skipOffstage: false);
     final page = find.byType(PlaylistView);
     Finder onPage(Finder f) => find.descendant(of: page, matching: f);
     Future<void> chip(String label) async {
@@ -82,20 +83,21 @@ void main() {
       findsNothing,
     );
     expect(find.textContaining(titleOf(videos)), findsNothing);
-    expect(said, findsNothing);
+    expect(saidBelow, findsNothing);
     await run.step('home');
 
     await tester.tap(find.widgetWithText(FilterChipButton, 'YouTube').first);
     await run.wait(const Duration(seconds: 1));
-    expect(said, findsOneWidget);
-    expect(find.text(t.search.error.retry), findsNothing);
+    expect(saidBelow, findsOneWidget);
+    expect(find.text(t.search.error.retry, skipOffstage: false), findsNothing);
     // 隨心聽照樣有歌：別張榜與官方頻道的歌單。
     final mix = container.read(mixCardProvider(videos.ref.pluginId))!.tracks;
     expect(mix, isNotEmpty);
     expect(mix.every((s) => s.ref.pluginId == videos.ref.pluginId), isTrue);
     expect(find.byType(MixCardView), findsOneWidget);
-    await Scrollable.ensureVisible(tester.element(said), alignment: .4);
+    await Scrollable.ensureVisible(tester.element(saidBelow), alignment: .4);
     await run.wait(const Duration(milliseconds: 500));
+    expect(said, findsOneWidget);
     await run.step('home-youtube');
 
     // 整張榜：說明在標題下；換到不提供的那張，寫為什麼。
