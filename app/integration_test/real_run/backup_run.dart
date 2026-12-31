@@ -64,7 +64,7 @@ void main() {
         log,
         now: () => yesterday,
       ).backUpIfDue();
-      await _fill(database, history: 0, cached: 200000);
+      await _fill(database, history: 0, cached: 242000);
       await _measure('full cache', file);
       await database.close();
       await log.close();
@@ -108,7 +108,7 @@ void main() {
 
     await tester.runAsync(() async {
       final database = container.read(appDatabaseProvider)!;
-      await _fill(database, history: 0, cached: 200000);
+      await _fill(database, history: 0, cached: 242000);
       // 開 App 時的那次備份改成昨天的，像 App 開過夜。
       final backups = DatabaseBackups(databaseBackupDirectory(file));
       final latest = backups.list().first;

@@ -222,6 +222,46 @@ void main() {
       expect(text, isNot(contains('SecretTitle')));
     });
 
+    test('damage only in the songs, which starting does not read, is found '
+        'all the same', () async {
+      final storage = await launch();
+      final store = PlaylistStore(storage.database!);
+      final playlist = await store.create('long', now);
+      await store.add(playlist, [
+        for (var i = 0; i < 500; i++)
+          Track(
+            ref: TrackRef(pluginId: 'p', trackId: '$i'),
+            title: 'SecretTitle',
+            author: 'A',
+          ),
+      ], now);
+      await upkeep(storage.database!).backUpIfDue();
+      await storage.database!.close();
+
+      // 只弄壞存歌的那幾頁。
+      final bytes = file().readAsBytesSync();
+      final size = bytes[16] << 8 | bytes[17];
+      var broken = 0;
+      for (var at = size; at < bytes.length; at += size) {
+        final page = bytes.sublist(at, at + size);
+        if (!String.fromCharCodes(page).contains('SecretTitle')) continue;
+        bytes.fillRange(at, at + size, 0xAB);
+        broken++;
+      }
+      expect(broken, greaterThan(3));
+      file().writeAsBytesSync(bytes);
+      // 照原本的開法看不出來。
+      final unaware = AppDatabase.open(file());
+      expect(await unaware.storedSchemaVersion(), AppDatabase.version);
+      expect(await SettingsStore(unaware).load(), isEmpty);
+      await unaware.close();
+
+      final restored = await launch();
+      addTearDown(restored.database!.close);
+      expect(restored.notice, isA<DatabaseRestored>());
+      expect(await playlists(restored.database!), ['long:500']);
+    });
+
     test('a backup that is broken too is skipped for the one before', () async {
       now = DateTime(2026, 12, 29, 9);
       await dayWith('a');

@@ -1,0 +1,28 @@
+# ios 模擬器，dart run tool/real_run.dart -d ios --fake integration_test/real_run/backup_run.dart，commit a0621382
+[measure] start check, typical (6.3 MB): [11, 3, 3, 3, 3] ms
+[measure] start check, full cache (100.6 MB): [41, 41, 41, 41, 41] ms
+2026-12-31T04:07:41.149007Z ERROR The database file is corrupt
+2026-12-31T04:07:41.163441Z WARNING Moved the unusable database to fmp.sqlite.unreadable-20261231T040741Z (100642816 bytes)
+2026-12-31T04:07:41.172011Z WARNING Restored the database from fmp-000001-20261230T040740Z.sqlite (3919872 bytes)
+2026-12-31T04:07:41.765839Z INFO Backed up the database to fmp-000002-20261231T040741Z.sqlite (3919872 bytes)
+[measure] read 1,000 songs: 3 ms
+[measure] move one song: 3 ms
+2026-12-31T04:07:50.286075Z INFO Backed up the database to fmp-000003-20261231T040750Z.sqlite (3919872 bytes)
+[measure] without a backup: longest main isolate gap 7 ms, played 2001 ms
+[measure] backup while playing (100.8 MB): 215 ms, longest main isolate gap 6 ms, played 2400 ms, made 3.9 MB
+00:13 +1: All tests passed!
+
+# android 模擬器，dart run tool/real_run.dart -d android --fake integration_test/real_run/backup_run.dart，commit a0621382
+[measure] start check, typical (6.3 MB): [19, 42, 8, 26, 11] ms
+[measure] start check, full cache (100.6 MB): [50, 52, 48, 47, 50] ms
+2026-12-31T04:06:32.415597Z ERROR The database file is corrupt
+2026-12-31T04:06:32.426279Z WARNING Moved the unusable database to fmp.sqlite.unreadable-20261231T040632Z (100642816 bytes)
+2026-12-31T04:06:32.444717Z WARNING Restored the database from fmp-000001-20261230T040630Z.sqlite (3919872 bytes)
+2026-12-31T04:06:34.897678Z INFO Backed up the database to fmp-000002-20261231T040632Z.sqlite (3919872 bytes)
+[measure] read 1,000 songs: 24 ms
+[measure] move one song: 89 ms
+2026-12-31T04:06:45.290363Z INFO Backed up the database to fmp-000003-20261231T040644Z.sqlite (3919872 bytes)
+[measure] without a backup: longest main isolate gap 15 ms, played 1999 ms
+[measure] backup while playing (100.8 MB): 343 ms, longest main isolate gap 8 ms, played 2200 ms, made 3.9 MB
+00:18 +1: All tests passed!
+
