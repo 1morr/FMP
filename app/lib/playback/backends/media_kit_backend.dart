@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/domain/audio_stream.dart';
 import 'package:fmp/playback/audio_backend.dart';
@@ -28,16 +29,17 @@ class MediaKitBackend implements AudioBackend {
   MediaKitBackend({
     this.loadTimeout = const Duration(seconds: 20),
     this.onMpvOptions,
+    @visibleForTesting mk.PlatformPlayer? native,
   }) {
-    mk.MediaKit.ensureInitialized();
-    _player = mk.Player();
+    if (native == null) mk.MediaKit.ensureInitialized();
+    _player = mk.Player(platformPlayer: native);
     _options = _setMpvOptions();
     final stream = _player.stream;
     _subscriptions = [
       // 事實 K4：先看 buffering 再看 playing。
       stream.buffering.listen((_) => _states.update(_withStatus)),
       stream.playing.listen((playing) {
-        if (_movingOn) return;
+        if (_movingOn || _goingOn) return;
         _states.update((s) => _withStatus(s.copyWith(playing: playing)));
       }),
       stream.completed.listen((_) => _states.update(_withStatus)),
@@ -90,6 +92,12 @@ class MediaKitBackend implements AudioBackend {
   /// 載入完成之後才把 mpv 的狀態當真；之前 mpv 報的是上一條或還沒開好。
   bool _opened = false;
 
+  /// 最後一次是按播放（不是暫停）；播完時 mpv 自己的暫停不算。
+  bool _wantsToPlay = false;
+
+  /// 播完後拖回去、正要接著播（[seek]）：這期間 mpv 還報著它自己的暫停。
+  bool _goingOn = false;
+
   bool _disposed = false;
 
   final _items = BackendItems();
@@ -120,7 +128,7 @@ class MediaKitBackend implements AudioBackend {
   bool get _movingOn => _player.state.completed && _items.preloaded != null;
 
   AudioBackendState _withStatus(AudioBackendState s) {
-    if (!_opened || _movingOn) return s;
+    if (!_opened || _movingOn || _goingOn) return s;
     final mpv = _player.state;
     return s.copyWith(
       status: mpv.completed
@@ -162,6 +170,7 @@ class MediaKitBackend implements AudioBackend {
         unawaited(_completeWhenOpen(loaded, stream, index: index));
       } else {
         _items.clear();
+        _wantsToPlay = false;
         await _player.open(mk.Media(stream.url.toString()), play: false);
         unawaited(_completeWhenOpen(loaded, stream, index: 0));
       }
@@ -277,14 +286,38 @@ class MediaKitBackend implements AudioBackend {
   }
 
   @override
-  Future<void> play() => _player.play();
+  Future<void> play() {
+    _wantsToPlay = true;
+    return _player.play();
+  }
 
   @override
-  Future<void> pause() => _player.pause();
+  Future<void> pause() {
+    _wantsToPlay = false;
+    return _player.pause();
+  }
 
+  /// 播完時 mpv 自己暫停（`keep-open-pause` 預設 yes，mpv 0.36 options.rst），
+  /// 拖回去也不放開；沒有人按過暫停就接著播。
   @override
   Future<void> seek(Duration position) async {
-    await _player.seek(position);
+    if (!_wantsToPlay || !_player.state.completed) {
+      await _player.seek(position);
+      return _states.seekedTo(position);
+    }
+    final generation = _generation;
+    _goingOn = true;
+    try {
+      await _player.seek(position);
+      // 這期間按了暫停或換了一首，就不播。
+      if (_wantsToPlay && generation == _generation) await _player.play();
+    } finally {
+      _goingOn = false;
+    }
+    if (generation != _generation) return;
+    _states.update(
+      (s) => _withStatus(s.copyWith(playing: _player.state.playing)),
+    );
     _states.seekedTo(position);
   }
 
