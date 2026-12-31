@@ -230,7 +230,9 @@ void main() {
     }
     if (chip != null) {
       final at = find.widgetWithText(FilterChipButton, chip).last;
-      if (size.width == 390) await tester.ensureVisible(at);
+      if (size.width == 390) {
+        await Scrollable.ensureVisible(tester.element(at), alignment: .5);
+      }
       await tester.pump();
       await tester.tap(at);
       for (final list in tester.stateList<ScrollableState>(
@@ -336,7 +338,8 @@ void main() {
   }, variant: mac);
   for (final (name, locale, open, chip) in [
     ('english', AppLocale.en, 'Music chart', 'New this week'),
-    ('simplified', AppLocale.zhCn, '音乐区排行榜', '新歌榜'),
+    ('traditional', AppLocale.zhTw, '音樂區排行榜', '本週新歌'),
+    ('simplified', AppLocale.zhCn, '音乐区排行榜', '本周新歌'),
   ]) {
     testWidgets(name, (tester) async {
       await shoot(

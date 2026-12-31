@@ -26,9 +26,9 @@
       "id": "new-this-week",
       "title": { "en": "New this week", "zh-TW": "本週新歌", "zh-CN": "本周新歌" },
       "description": {
-        "en": "New songs picked by editors, not a ranking, updated weekly, about 20 songs",
-        "zh-TW": "編輯挑的新歌，不是排名，每週更新，約 20 首",
-        "zh-CN": "编辑挑的新歌，不是排名，每周更新，约 20 首"
+        "en": "The week's hottest videos from YouTube's official channel, updated weekly, about 20 songs",
+        "zh-TW": "YouTube 官方頻道整理的本週熱門影片，每週更新，約 20 首",
+        "zh-CN": "YouTube 官方频道整理的本周热门视频，每周更新，约 20 首"
       }
     }
   ],

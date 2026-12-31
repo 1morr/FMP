@@ -269,7 +269,9 @@ async function videoChart() {
 }
 function notOffered(page) {
   return (sectionsOf(page.contents?.singleColumnBrowseResultsRenderer) ?? []).flatMap((s) => s?.itemSectionRenderer?.contents ?? []).some(
-    ({ messageRenderer: said }) => said?.icon?.iconType === "MUSIC_UNAVAILABLE" || /\bavailable in your (country|region)\b/i.test(textOf(said?.text) ?? "")
+    (item) => item?.messageRenderer?.icon?.iconType === "MUSIC_UNAVAILABLE" || /\bavailable in your (country|region)\b/i.test(
+      textOf(item?.messageRenderer?.text) ?? ""
+    )
   );
 }
 async function recommendedPlaylists({
@@ -307,7 +309,9 @@ async function channelPlaylists() {
     if (typeof id !== "string" || !id.startsWith(OFFICIAL) || !PLAYLIST_ID.test(id) || typeof title !== "string" || title.trim() === "" || playlists.has(id)) {
       continue;
     }
-    const covers = (lockup?.contentImage?.collectionThumbnailViewModel?.primaryThumbnail?.thumbnailViewModel?.image?.sources ?? []).map((s) => s?.url).filter((url) => typeof url === "string").filter((url) => /^https?:\/\/[^/]/.test(url));
+    const sources = lockup?.contentImage?.collectionThumbnailViewModel?.primaryThumbnail?.thumbnailViewModel?.image?.sources ?? [];
+    if (!Array.isArray(sources)) continue;
+    const covers = sources.map((s) => s?.url).filter((url) => typeof url === "string").filter((url) => /^https?:\/\/[^/]/.test(url));
     playlists.set(id, {
       id,
       title: title.trim(),

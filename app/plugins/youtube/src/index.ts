@@ -322,7 +322,7 @@ interface WatchSection {
   videoSecondaryInfoRenderer?: { attributedDescription?: { content?: unknown } };
 }
 
-/** YouTube 官方 Music 頻道每週換一次的公開播放清單，歌是編輯挑的（事實 F48）。 */
+/** YouTube 官方 Music 頻道整理的本週熱門影片，公開播放清單（事實 F48）。 */
 const NEW_THIS_WEEK = 'OLPPnm121Qlcoo7kKykmswKG0IepmDUVpag';
 
 export async function charts({ chartId, limit }: ChartsRequest): Promise<ChartsResponse> {
@@ -361,9 +361,11 @@ function notOffered(page: ChartsPage): boolean {
   return (sectionsOf(page.contents?.singleColumnBrowseResultsRenderer) ?? [])
     .flatMap((s) => s?.itemSectionRenderer?.contents ?? [])
     .some(
-      ({ messageRenderer: said }) =>
-        said?.icon?.iconType === 'MUSIC_UNAVAILABLE' ||
-        /\bavailable in your (country|region)\b/i.test(textOf(said?.text) ?? ''),
+      (item) =>
+        item?.messageRenderer?.icon?.iconType === 'MUSIC_UNAVAILABLE' ||
+        /\bavailable in your (country|region)\b/i.test(
+          textOf(item?.messageRenderer?.text) ?? '',
+        ),
     );
 }
 
@@ -424,10 +426,12 @@ async function channelPlaylists(): Promise<PluginPlaylist[]> {
       continue;
     }
     // 由小到大 180、640、1200；大封面用 640 的就夠。網址少了參數就打不開。
-    const covers = (
+    const sources =
       lockup?.contentImage?.collectionThumbnailViewModel?.primaryThumbnail?.thumbnailViewModel
-        ?.image?.sources ?? []
-    )
+        ?.image?.sources ?? [];
+    // 這一張壞了只少它，不拖累其他的。
+    if (!Array.isArray(sources)) continue;
+    const covers = sources
       .map((s) => s?.url)
       .filter((url) => typeof url === 'string')
       .filter((url) => /^https?:\/\/[^/]/.test(url));
