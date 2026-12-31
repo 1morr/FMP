@@ -65,6 +65,25 @@ class TrackRow extends ConsumerStatefulWidget {
 
   static double coverOf({required bool touch}) => touch ? 48 : 40;
 
+  /// 曲名一行加作者那一行要多高。
+  static double leastHeightOf(BuildContext context, {required bool touch}) =>
+      _heightOf(context, titleLines: 1, touch: touch);
+
+  static double _heightOf(
+    BuildContext context, {
+    required int titleLines,
+    required bool touch,
+  }) {
+    final scaler = MediaQuery.textScalerOf(context);
+    // 排版時每一行的高進位到整數。
+    double line(double font, double height) =>
+        (scaler.scale(font) * height / font - .01).ceilToDouble();
+    final (title, author) = touch
+        ? (line(15.5, 20), line(13, 17))
+        : (line(13, 17), line(12, 16));
+    return titleLines * title + FmpSpace.half + author;
+  }
+
   /// 排行榜名次那一欄的寬。
   static const rankWidth = 28.0;
 
@@ -159,9 +178,8 @@ class _TrackRowState extends ConsumerState<TrackRow> {
         ? null
         : ref.watch(nowStateFor(widget.track.ref));
     final hover = widget.hoverColor ?? colors.cellHover;
-    final row = AnimatedContainer(
+    final decorated = AnimatedContainer(
       duration: FmpMotion.fast,
-      height: widget.height,
       padding: EdgeInsets.only(
         left: widget.inset,
         right: touch ? 0 : widget.inset,
@@ -179,6 +197,8 @@ class _TrackRowState extends ConsumerState<TrackRow> {
         ),
       ),
     );
+    // 高度不放進會動的那一層：系統的字變大時要馬上跟上。
+    final row = SizedBox(height: widget.height, child: decorated);
     if (touch) {
       return ShellButton(
         onTap: () => unawaited(_play()),
@@ -310,14 +330,8 @@ class _TrackRowState extends ConsumerState<TrackRow> {
   }
 
   /// 列高固定，系統的字放得很大時兩行曲名放不下，退成一行。
-  bool _twoLinesFit(BuildContext context, {required bool touch}) {
-    double scaled(double size) => MediaQuery.textScalerOf(context).scale(size);
-    final (title, author) = touch ? (20 / 15.5, 17 / 13) : (17 / 13, 16 / 12);
-    return 2 * title * scaled(touch ? 15.5 : 13) +
-            FmpSpace.half +
-            author * scaled(touch ? 13 : 12) <=
-        widget.height;
-  }
+  bool _twoLinesFit(BuildContext context, {required bool touch}) =>
+      TrackRow._heightOf(context, titleLines: 2, touch: touch) <= widget.height;
 
   /// 封面；滑過、目前這首蓋一層暗與符號。
   Widget _cover(BuildContext context, NowState? now, {required bool touch}) {

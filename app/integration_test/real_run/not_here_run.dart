@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/charts/charts.dart';
+import 'package:fmp/mix/mix.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/remote_playlists/remote_playlists.dart';
 import 'package:fmp/ui/common/filter_chip_button.dart';
 import 'package:fmp/ui/home/chart_shelf.dart';
+import 'package:fmp/ui/home/mix_card.dart';
 import 'package:fmp/ui/playlist/playlist_view.dart';
 import 'package:fmp/ui/playlist/recommended_section.dart';
 import 'package:integration_test/integration_test.dart';
@@ -87,6 +89,11 @@ void main() {
     await run.wait(const Duration(seconds: 1));
     expect(said, findsOneWidget);
     expect(find.text(t.search.error.retry), findsNothing);
+    // 隨心聽照樣有歌：別張榜與官方頻道的歌單。
+    final mix = container.read(mixCardProvider(videos.ref.pluginId))!.tracks;
+    expect(mix, isNotEmpty);
+    expect(mix.every((s) => s.ref.pluginId == videos.ref.pluginId), isTrue);
+    expect(find.byType(MixCardView), findsOneWidget);
     await Scrollable.ensureVisible(tester.element(said), alignment: .4);
     await run.wait(const Duration(milliseconds: 500));
     await run.step('home-youtube');

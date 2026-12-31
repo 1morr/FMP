@@ -26,6 +26,9 @@ abstract final class FmpMotion {
   static const spring = Duration(milliseconds: 520);
   static const springCurve = Cubic(.32, 1.28, .52, 1);
 
+  /// 隨心聽換一首時封面移動（時長 [spring]），回彈比 [springCurve] 小。
+  static const stackCurve = Cubic(.32, 1.1, .52, 1);
+
   /// hover、顏色（[fast]）與明暗翻轉（[mid]）。
   static const fast = Duration(milliseconds: 160);
   static const mid = Duration(milliseconds: 280);

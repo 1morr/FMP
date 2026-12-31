@@ -6,11 +6,30 @@ import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/library/list_plays.dart';
+import 'package:fmp/playback/network_check.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/remote_playlists/remote_playlists.dart';
+import 'package:fmp/ui/home/chart_play.dart' show sourceNameOf;
 import 'package:fmp/ui/playlist/play_playlist.dart';
 import 'package:fmp/ui/playlist/playlist_routes.dart';
 import 'package:fmp/ui/playlist/playlist_view.dart';
+
+/// 別的音源（不算 `pluginId`）有沒有連得到的：讀不到歌單時，分清是只有這個音源連不
+/// 上，還是整個沒有網路。只在寫著連不上的時候看一次，重試後再看。
+final otherSourcesUpProvider = FutureProvider.autoDispose.family<bool, String>((
+  ref,
+  pluginId,
+) async {
+  final host = await ref.read(pluginHostProvider.future);
+  for (final plugin in host.plugins) {
+    if (plugin.manifest.id == pluginId) continue;
+    if (plugin.manifest.apiHost case final api?) {
+      if (!ref.mounted) return false;
+      if (await ref.read(networkCheckProvider).reaches(api)) return true;
+    }
+  }
+  return false;
+});
 
 /// 音源上的一張公開歌單。打開只讀第一頁，快捲到底再讀；找歌與排序才一路讀完。
 /// 從推薦歌單點進來時，名稱與封面先用推薦給的，封面之後也不換（決定 0172）。
@@ -67,8 +86,14 @@ class _RemotePlaylistDetailPageState
     final recommended = _recommended;
     final cover = recommended?.coverUrl == null ? read : recommended;
     final error = state.error;
-    final source =
-        ref.watch(pluginManifestProvider(widget.playlist.pluginId))?.name ?? '';
+    final manifest = ref.watch(
+      pluginManifestProvider(widget.playlist.pluginId),
+    );
+    final source = manifest?.name ?? '';
+    final onlyThisSource =
+        error is NetworkError &&
+        (ref.watch(otherSourcesUpProvider(widget.playlist.pluginId)).value ??
+            false);
     final playlist =
         read ?? recommended ?? RemotePlaylist(ref: widget.playlist, title: '');
     return PlaylistView(
@@ -91,7 +116,12 @@ class _RemotePlaylistDetailPageState
       playable: !nothingPlayable(state),
       problem: error == null
           ? null
-          : (text: _problem(t, state, error, source), onRetry: _retry),
+          : (
+              text: onlyThisSource && manifest != null
+                  ? t.home.unreachable(sources: sourceNameOf(manifest))
+                  : _problem(t, state, error, source),
+              onRetry: _retry,
+            ),
       note: state.stoppedEarly
           ? t.playlist.capped(count: state.tracks.length)
           : null,

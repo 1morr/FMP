@@ -3,13 +3,16 @@ import 'dart:math';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fmp/charts/charts.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/play_history_store.dart';
 import 'package:fmp/data/queue_store.dart';
+import 'package:fmp/data/settings_store.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/temporary_play.dart';
 import 'package:fmp/domain/track.dart';
+import 'package:fmp/mix/mix.dart';
 import 'package:fmp/playback/audio_backend.dart';
 import 'package:fmp/playback/network_check.dart';
 import 'package:fmp/playback/playback.dart';
@@ -17,6 +20,7 @@ import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/playback/queue_saver.dart';
 import 'package:fmp/plugins/plugins.dart';
 
+import '../../support/fake_charts.dart';
 import 'fakes.dart';
 
 /// 不管在哪個階段做什麼都要成立的事。
@@ -73,6 +77,7 @@ class World {
   final outside = Outside();
   late final FakeHost host;
   late FakeStore store;
+  final settings = FakeSettingsStore();
   late FakePlayer player;
   late FakeBackgroundTime background;
   late ProviderContainer _container;
@@ -123,6 +128,9 @@ class World {
   TemporaryPlay? get temporary => _container.read(temporaryPlayProvider);
   Playback get playback => _container.read(playbackProvider.notifier);
   QueueController get controller => _container.read(queueProvider.notifier);
+  MixController get mix => _container.read(mixProvider.notifier);
+  Object? get playingSource => _container.read(playingSourceProvider);
+  QueueSource? get queueSource => _container.read(queueSourceProvider);
   Object? get startingSource => _container.read(startingSourceProvider);
   PlaybackFailure? get failure => _container.read(playbackFailureProvider);
   PlaybackStatus? get status => state?.status;
@@ -148,9 +156,35 @@ class World {
         queueStoreProvider.overrideWithValue(store),
         playHistoryStoreProvider.overrideWithValue(FakeHistoryStore()),
         queueRandomProvider.overrideWithValue(Random(7)),
+        settingsStoreProvider.overrideWithValue(settings),
+        savedSettingsProvider.overrideWithValue({...settings.saved}),
+        mixRandomProvider.overrideWithValue(Random(7)),
+        mixClockProvider.overrideWithValue(_now),
+        chartsProvider.overrideWith(
+          () => FakeCharts(
+            ChartsState(
+              charts: [
+                for (final plugin in host.plugins)
+                  chartOf(plugin.manifest, [
+                    for (var i = 1; i <= 8; i++)
+                      Track(
+                        ref: TrackRef(
+                          pluginId: plugin.manifest.id,
+                          trackId: '${plugin.manifest.id}-m$i',
+                        ),
+                        title: '${plugin.manifest.id}-m$i',
+                        author: 'A',
+                      ),
+                  ], at: _now()),
+              ],
+            ),
+          ),
+        ),
       ],
       retry: (_, _) => null,
     );
+    // 和 App 一樣，隨心聽一直開著。
+    _container.listen(mixProvider, (_, _) {});
     _container.listen(queueProvider, (_, _) => _onPlayingChanged());
     _container.listen(temporaryPlayProvider, (_, _) => _onPlayingChanged());
     _container.listen(playbackFailureProvider, (_, f) => _onFailure(f!));

@@ -32,6 +32,8 @@ import 'package:fmp/ui/playlist/playlist_routes.dart';
 import 'package:fmp/ui/playlist/playlist_view.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_mix.dart';
+
 /// 整張榜、今日熱門與首頁捷徑（決定 0170）。榜由測試直接給，佇列是真的，播放是假的。
 void main() {
   const phone = Size(390, 844);
@@ -152,6 +154,7 @@ void main() {
         overrides: [
           logProvider.overrideWithValue(log),
           pluginHostProvider.overrideWith((_) => host),
+          ...withoutMix,
           chartsProvider.overrideWith(() => charts),
           chartsClockProvider.overrideWithValue(() => now),
           listPlaysClockProvider.overrideWithValue(() => now),

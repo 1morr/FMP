@@ -210,6 +210,11 @@
     "recent": "最近播放",
     "charts": "排行榜",
     "today": "今日热门",
+    "mix": {
+      "title": "随心听",
+      "play": "播放随心听",
+      "skip": "换一首"
+    },
     "newSongs": "新 $n 首",
     "allSources": "全部音源",
     "sources": "音源",

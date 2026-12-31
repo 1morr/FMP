@@ -526,19 +526,19 @@ integration_test 的介面大小永遠是 100%。最大化動畫前的 `resizing
 「斷網比緩衝短：聲音不斷」在 Android 上也抓不到太晚重試：改成 60 秒才重試照樣過，macOS 抓得到。
 
 ## 76: 介面選英文時，首頁榜卡的榜名只剩「Music…」
-- status: open
+- status: fixed
 - from: agent
 
 看不見的「多久前更新」佔著寬度，B 站和 YouTube 兩張看起來一樣。位置：`app/lib/ui/home/chart_shelf.dart` 的 `_title`。
 
 ## 77: 只有 YouTube 連不上時，打開它的歌單寫「沒有網路」
-- status: open
+- status: fixed
 - from: agent
 
 首頁已經會寫是哪個音源，歌單頁還沒改。
 
 ## 78: 手機上的長字放不下：兩個音源同時連不上的那句話會截斷；字放到很大時榜卡的歌名超出一點
-- status: open
+- status: fixed
 - from: agent
 
 前者寫成「連不上 YouTube、網…」。後者是系統字放到 1.9 倍時，兩行歌名超出列高 8。
@@ -620,3 +620,15 @@ integration_test 的介面大小永遠是 100%。最大化動畫前的 `resizing
 - from: agent
 
 只用鍵盤，或在手機上，看不到原因；螢幕閱讀器讀得到。整張都不能播時，標頭會寫。
+
+## 91: 手機的系統字放到很大時，迷你播放器與底部導覽的字超出
+- status: open
+- from: agent
+
+放到 1.9 倍時迷你播放器第二行超出 12；2.4 倍以上時底部導覽的字也超出。票 088 之前就這樣。
+
+## 92: log 換檔的測試偶爾會紅
+- status: open
+- from: agent
+
+`test/core/log_test.dart` 的「a file that grows past the limit while running is rotated」，2026-12-31 整批跑時紅過一次（三個 log 檔都是空的），單獨重跑沒有重現，原因沒查。

@@ -9,10 +9,13 @@ import 'src/steps.dart';
 
 /// 實跑一個情境（docs/development.md〈實跑驅動〉）。在 `app/` 裡跑：
 ///
-///     dart run tool/real_run.dart -d <macos|ios|android|windows> [--out <目錄>] [--fake] [--exclusive] <情境檔>
+///     dart run tool/real_run.dart -d <macos|ios|android|windows> [--udid <udid>] [--out <目錄>] [--fake] [--exclusive] <情境檔>
 ///
 /// `--fake`：音源換成本機的假 B 站（`integration_test/real_run/fake_bilibili.dart`），
 /// 不聯網、不出聲；其他都是真的。
+///
+/// `--udid`：`-d ios` 時用哪一台模擬器，沒開就開；不給是第一台開著的。別的項目也開著
+/// 模擬器時用它，才不會跑到那一台上。
 ///
 /// `--exclusive`：Mac 上的三種裝置都拿著，別的 worktree 不能同時用。計時、或怕別台
 /// 出聲干擾的情境用。
@@ -39,12 +42,12 @@ Future<void> main(List<String> args) async {
   if (parsed == null) {
     stderr.writeln(
       'usage: dart run tool/real_run.dart -d <macos|ios|android|windows> '
-      '[--out <dir>] [--fake] [--exclusive] '
+      '[--udid <simulator>] [--out <dir>] [--fake] [--exclusive] '
       'integration_test/real_run/<scenario>_run.dart',
     );
     exit(64);
   }
-  final (:platform, :file, :out, :fake, :exclusive) = parsed;
+  final (:platform, :file, :out, :udid, :fake, :exclusive) = parsed;
   final dir = Directory('${out ?? '${app.path}/build/real_run'}/$platform');
   if (dir.existsSync()) dir.deleteSync(recursive: true);
   dir.createSync(recursive: true);
@@ -62,7 +65,7 @@ Future<void> main(List<String> args) async {
   try {
     code = platform == 'windows'
         ? await _windows(app, file, dir, fake: fake)
-        : await _local(app, platform, file, dir, fake: fake);
+        : await _local(app, platform, file, dir, udid: udid, fake: fake);
   } finally {
     await devices.release();
   }
@@ -87,10 +90,18 @@ Future<void> main(List<String> args) async {
 
 const _platforms = {'macos', 'ios', 'android', 'windows'};
 
-({String platform, String file, String? out, bool fake, bool exclusive})?
+({
+  String platform,
+  String file,
+  String? out,
+  String? udid,
+  bool fake,
+  bool exclusive,
+})?
 _parse(List<String> args) {
   String? platform;
   String? out;
+  String? udid;
   String? file;
   var fake = false;
   var exclusive = false;
@@ -100,6 +111,8 @@ _parse(List<String> args) {
         platform = args[++i];
       case '--out' when i + 1 < args.length:
         out = args[++i];
+      case '--udid' when i + 1 < args.length:
+        udid = args[++i];
       case '--fake':
         fake = true;
       case '--exclusive':
@@ -110,7 +123,10 @@ _parse(List<String> args) {
         return null;
     }
   }
-  if (platform == null || !_platforms.contains(platform) || file == null) {
+  if (platform == null ||
+      !_platforms.contains(platform) ||
+      file == null ||
+      udid != null && platform != 'ios') {
     return null;
   }
   if (!file.startsWith('integration_test/real_run/') ||
@@ -124,6 +140,7 @@ _parse(List<String> args) {
     platform: platform,
     file: file,
     out: out,
+    udid: udid,
     fake: fake,
     exclusive: exclusive,
   );
@@ -141,7 +158,7 @@ typedef _Target = ({
   bool reversePort,
 });
 
-Future<_Target> _target(Directory app, String platform) async {
+Future<_Target> _target(Directory app, String platform, String? wanted) async {
   switch (platform) {
     case 'macos':
       return (
@@ -151,7 +168,9 @@ Future<_Target> _target(Directory app, String platform) async {
         reversePort: false,
       );
     case 'ios':
-      final udid = await ensureBootedIPhone(_shell, app, stdout);
+      final udid = wanted == null
+          ? await ensureBootedIPhone(_shell, app, stdout)
+          : await bootIPhone(_shell, app, wanted);
       return (
         device: udid,
         capture: (File file, int _) =>
@@ -187,9 +206,10 @@ Future<int> _local(
   String platform,
   String file,
   Directory dir, {
+  required String? udid,
   required bool fake,
 }) async {
-  final target = await _target(app, platform);
+  final target = await _target(app, platform, udid);
   final server = await RealRunCaptureServer.start(
     out: dir,
     capture: target.capture,

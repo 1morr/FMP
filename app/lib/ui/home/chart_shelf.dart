@@ -110,13 +110,26 @@ class ChartShelf extends StatelessWidget {
   }
 }
 
-/// 標題右邊的一句話，例如「沒有網路」，淡入淡出；太長時截斷。再試有用的才有
-/// 「重試」。
+/// 標題右邊的一句話，例如「沒有網路」，淡入淡出；一行放不下時換行，再放不下才截斷。
+/// 再試有用的才有「重試」。
 class _Note extends StatelessWidget {
   const _Note({required this.text, this.onRetry});
 
   final String? text;
   final VoidCallback? onRetry;
+
+  static TextStyle _style(BuildContext context) => context.fmpText.sub.copyWith(
+    letterSpacing: 0,
+    color: context.fmpColors.label2,
+  );
+
+  /// 標題那一列的高度放得下幾行，最多兩行。
+  static int _linesIn(BuildContext context, double height) {
+    final style = _style(context);
+    final line = MediaQuery.textScalerOf(context)
+        .scale(style.fontSize! * (style.height ?? 1.3));
+    return 2 * line <= height ? 2 : 1;
+  }
 
   @override
   Widget build(BuildContext context) => PreservedSwitcher(
@@ -129,15 +142,13 @@ class _Note extends StatelessWidget {
             spacing: FmpSpace.s3,
             children: [
               Flexible(
-                child: Text(
-                  text!,
-                  // 沒有按鈕擠在旁邊時，手機上寫得下整句。
-                  maxLines: onRetry == null ? 2 : 1,
-                  textAlign: TextAlign.end,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.fmpText.sub.copyWith(
-                    letterSpacing: 0,
-                    color: context.fmpColors.label2,
+                child: LayoutBuilder(
+                  builder: (context, box) => Text(
+                    text!,
+                    maxLines: _linesIn(context, box.maxHeight),
+                    textAlign: TextAlign.end,
+                    overflow: TextOverflow.ellipsis,
+                    style: _style(context),
                   ),
                 ),
               ),
@@ -177,7 +188,12 @@ class ChartCard extends ConsumerStatefulWidget {
   static const _header = 32.0;
   static const _playSize = 32.0;
 
-  static double _rowHeight({required bool touch}) => touch ? 64 : 56;
+  /// 每一列一樣高；系統的字放得很大時跟著變高，歌名一行和作者才放得下。
+  static double _rowHeight(BuildContext context, {required bool touch}) =>
+      math.max(touch ? 64 : 56, TrackRow.leastHeightOf(context, touch: touch));
+
+  static double _headerHeight(BuildContext context) =>
+      math.max(_header, MediaQuery.textScalerOf(context).scale(20));
 
   @override
   ConsumerState<ChartCard> createState() => _ChartCardState();
@@ -202,7 +218,7 @@ class _ChartCardState extends ConsumerState<ChartCard> {
     final source = widget.source;
     final chart = source?.chart;
     final error = source?.error;
-    final row = ChartCard._rowHeight(touch: touch);
+    final row = ChartCard._rowHeight(context, touch: touch);
     final Widget body;
     if (chart != null) {
       body = Column(
@@ -248,7 +264,7 @@ class _ChartCardState extends ConsumerState<ChartCard> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                height: FmpSpace.s4 + ChartCard._header,
+                height: FmpSpace.s4 + ChartCard._headerHeight(context),
                 child: source == null ? null : _title(source),
               ),
               const SizedBox(height: FmpSpace.s1),
@@ -273,6 +289,7 @@ class _ChartCardState extends ConsumerState<ChartCard> {
     final colors = context.fmpColors;
     final chart = source.chart;
     final failed = source.error != null && source.error is! NetworkError;
+    final showAge = failed || _aimed;
     final now = ref.watch(sourceStateProvider(source.ref));
     final title = Row(
       spacing: FmpSpace.s2,
@@ -295,20 +312,28 @@ class _ChartCardState extends ConsumerState<ChartCard> {
             ),
           ),
         ),
+        // 看不到時不佔寬度，榜名才寫得完整。
         if (chart != null)
-          PreservedFade(
-            opacity: failed || _aimed ? 1 : 0,
-            duration: FmpMotion.fast,
-            child: Text(
-              chartAgeText(
-                context.t,
-                ref.watch(chartsClockProvider)().difference(chart.fetchedAt),
-              ),
-              maxLines: 1,
-              style: context.fmpText.sub.copyWith(
-                fontSize: 12,
-                letterSpacing: 0,
-                color: colors.label2,
+          AnimatedAlign(
+            alignment: Alignment.centerLeft,
+            widthFactor: showAge ? 1 : 0,
+            duration: FmpMotion.reduced(context)
+                ? Duration.zero
+                : FmpMotion.fast,
+            child: PreservedFade(
+              opacity: showAge ? 1 : 0,
+              duration: FmpMotion.fast,
+              child: Text(
+                chartAgeText(
+                  context.t,
+                  ref.watch(chartsClockProvider)().difference(chart.fetchedAt),
+                ),
+                maxLines: 1,
+                style: context.fmpText.sub.copyWith(
+                  fontSize: 12,
+                  letterSpacing: 0,
+                  color: colors.label2,
+                ),
               ),
             ),
           ),

@@ -8,6 +8,7 @@ import 'package:fmp/app/i18n/plural_rules.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/theme/appearance.dart';
 import 'package:fmp/app/theme/theme.dart';
+import 'package:fmp/mix/mix.dart';
 import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/platform/phone_sized_window.dart';
@@ -74,6 +75,8 @@ class _FmpAppState extends ConsumerState<FmpApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     // App 開著就讓系統媒體控制接著播放（沒有媒體控制時是 null）。
     ref.watch(mediaControlsBindingProvider);
+    // 不在首頁時，隨心聽也要接著補歌。
+    ref.listen(mixProvider, (_, _) {});
     ref.watch(databaseUpkeepScheduleProvider);
     final density = Density.ofWindow(MediaQuery.sizeOf(context).width);
     return MaterialApp.router(

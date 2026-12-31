@@ -1,0 +1,79 @@
+# 完整閘門 --skip-windows，d03f5202，2026-12-31：exit 1，44 分鐘；沒過的 15 項補跑後都過（見最後一段）
+
+沒過的不是程式的問題：iOS 挑到別張票開著的模擬器，兩邊互相蓋掉安裝；Android 沒有模擬器開著。
+
+ok   i18n (slang)
+ok   codegen (build_runner)
+ok   format
+ok   analyze
+ok   test
+ok   schema snapshot (drift)
+ok   doc gate
+ok   doc gate tests
+ok   secret scan (gitleaks)
+ok   dependency audit (osv-scanner)
+ok   build macos
+ok   build macos native tests
+ok   build ios
+ok   build android
+ok   lock macos
+ok   native tests macos
+ok   integration_test macos: integration_test/after_the_end_test.dart
+ok   integration_test macos: integration_test/app_test.dart
+ok   integration_test macos: integration_test/network_loss_acceptance_test.dart
+ok   integration_test macos: integration_test/parts_test.dart
+ok   integration_test macos: integration_test/playback_acceptance_test.dart
+ok   integration_test macos: integration_test/preload_test.dart
+ok   integration_test macos: integration_test/queue_test.dart
+ok   integration_test macos: integration_test/search_and_play_test.dart
+ok   integration_test macos: integration_test/stream_duration_test.dart
+ok   integration_test macos: integration_test/stream_refresh_test.dart
+ok   integration_test macos: integration_test/youtube_stream_test.dart
+ok   unlock macos
+ok   lock ios
+ok   integration_test ios: integration_test/after_the_end_test.dart
+ok   integration_test ios: integration_test/app_test.dart
+FAIL integration_test ios: integration_test/network_loss_acceptance_test.dart
+ok   integration_test ios: integration_test/parts_test.dart
+FAIL integration_test ios: integration_test/playback_acceptance_test.dart
+ok   integration_test ios: integration_test/preload_test.dart
+FAIL integration_test ios: integration_test/queue_test.dart
+ok   integration_test ios: integration_test/search_and_play_test.dart
+ok   integration_test ios: integration_test/stream_duration_test.dart
+ok   integration_test ios: integration_test/stream_refresh_test.dart
+FAIL integration_test ios: integration_test/youtube_stream_test.dart
+ok   unlock ios
+ok   lock android
+FAIL integration_test android: integration_test/after_the_end_test.dart
+FAIL integration_test android: integration_test/app_test.dart
+FAIL integration_test android: integration_test/network_loss_acceptance_test.dart
+FAIL integration_test android: integration_test/parts_test.dart
+FAIL integration_test android: integration_test/preload_test.dart
+FAIL integration_test android: integration_test/queue_test.dart
+FAIL integration_test android: integration_test/search_and_play_test.dart
+FAIL integration_test android: integration_test/stream_duration_test.dart
+FAIL integration_test android: integration_test/stream_refresh_test.dart
+FAIL integration_test android: integration_test/youtube_stream_test.dart
+ok   unlock android
+ok   lock android alone
+FAIL integration_test android: integration_test/playback_acceptance_test.dart
+ok   unlock android alone
+ok   plugin bundles (esbuild)
+
+# 補跑沒過的，同一個 commit，同樣的參數與裝置鎖；iOS 指定自己開的 iPhone 17e，Android 是 Medium_Phone_API_37.0
+
+ok   integration_test ios: integration_test/network_loss_acceptance_test.dart  7:07
+ok   integration_test ios: integration_test/playback_acceptance_test.dart  3:04
+ok   integration_test ios: integration_test/queue_test.dart  0:35
+ok   integration_test ios: integration_test/youtube_stream_test.dart  0:33
+ok   integration_test android: integration_test/after_the_end_test.dart  1:11
+ok   integration_test android: integration_test/app_test.dart  0:22
+ok   integration_test android: integration_test/network_loss_acceptance_test.dart  6:34
+ok   integration_test android: integration_test/parts_test.dart  0:41
+ok   integration_test android: integration_test/preload_test.dart  0:59
+ok   integration_test android: integration_test/queue_test.dart  0:48
+ok   integration_test android: integration_test/search_and_play_test.dart  0:25
+ok   integration_test android: integration_test/stream_duration_test.dart  1:30
+ok   integration_test android: integration_test/stream_refresh_test.dart  0:28
+ok   integration_test android: integration_test/youtube_stream_test.dart  0:30
+ok   integration_test android: integration_test/playback_acceptance_test.dart  3:05

@@ -210,6 +210,11 @@
     "recent": "Recently played",
     "charts": "Charts",
     "today": "Today's hits",
+    "mix": {
+      "title": "Play something",
+      "play": "Play something",
+      "skip": "Another song"
+    },
     "newSongs": "$n new",
     "allSources": "All sources",
     "sources": "Source",
@@ -218,21 +223,21 @@
     "notHere": "$services isn't available in this region",
     "sourceJoin": ", ",
     "age": {
-      "now": "Updated just now",
+      "now": "Just now",
       "minutes(plural, param=n)": {
-        "one": "Updated $n minute ago",
-        "other": "Updated $n minutes ago"
+        "one": "$n min ago",
+        "other": "$n min ago"
       },
       "hours(plural, param=n)": {
-        "one": "Updated $n hour ago",
-        "other": "Updated $n hours ago"
+        "one": "$n hr ago",
+        "other": "$n hr ago"
       },
       "days(plural, param=n)": {
-        "one": "Updated $n day ago",
-        "other": "Updated $n days ago"
+        "one": "$n day ago",
+        "other": "$n days ago"
       }
     },
-    "refresh": "Refresh, $age",
+    "refresh": "Refresh, last updated: $age",
     "error": {
       "title": "Couldn't load the $source chart",
       "failed": "This source can't give its chart right now.",
