@@ -43,7 +43,10 @@
   "toast": {
     "retry": "Retry",
     "databaseUnavailable": "Couldn't open the database. The queue and progress won't be saved this time.",
+    "databaseFromNewerApp": "The database was saved by a newer version of FMP, so nothing will be saved this time. Please update FMP.",
     "queueUnreadable": "Couldn't restore the last queue. A copy has been kept.",
+    "databaseRestored": "The database was damaged. Restored the backup from ${date}.",
+    "databaseReset": "The database was damaged and no backup could be used, so everything starts empty. The damaged file has been kept.",
     "waitingForNetwork": "No network. Playback goes on when it is back.",
     "playback": {
       "network": "Can’t connect to “${title}”, so it can’t play.",

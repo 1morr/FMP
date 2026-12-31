@@ -3,7 +3,8 @@ import 'package:drift/drift.dart';
 /// 每張歌單、榜被整份播過幾次，首頁的捷徑照它排（決定 0170）。一份一列。
 @DataClassName('ListPlayRow')
 class ListPlays extends Table {
-  /// 是哪一種：`chart` 或 `playlist`（音源上的歌單）。
+  /// 是哪一種：`chart`、`playlist`（音源上的歌單）或 `local`（自己的歌單，[pluginId]
+  /// 是空字串）。
   TextColumn get kind => text()();
   TextColumn get pluginId => text()();
 

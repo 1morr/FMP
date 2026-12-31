@@ -52,7 +52,7 @@ flowchart TB
 | `app/plugins/` | 每個音源怎麼搜尋、解析、取榜 | TypeScript、esbuild | [插件能力清單](decisions/0039-plugin-capability-list.md) |
 | `app/lib/search/`、`charts/` | 跨插件搜尋與分頁；排行榜、「今日熱門」與整份播一張榜（`play_chart.dart`），網路恢復或切回 App 時重抓（`charts_upkeep.dart`） | Riverpod notifier | 沒比過 |
 | `app/lib/remote_playlists/` | 推薦歌單、一頁一頁讀公開歌單、整份播，被限流時停 | Riverpod notifier | [播不了的歌先標出來](decisions/0173-songs-the-source-will-not-play.md) |
-| `app/lib/data/` | 佇列、臨時播放、設定、搜尋紀錄、播放紀錄、榜與遠端歌單的快取 | drift（SQLite） | 沒比過 |
+| `app/lib/data/` | 佇列、臨時播放、設定、搜尋紀錄、播放紀錄、歌單（`playlist_store.dart`）、榜與遠端歌單的快取；每天備份、壞掉時還原（`database_backup.dart`） | drift（SQLite） | 沒比過 |
 | `app/lib/platform/` | 平台差異、系統媒體控制、檔案位置 | audio_service；Windows 用自己的 C++ 接 SMTC | [macOS 用 audio_service](decisions/0057-macos-audio-service.md) |
 
 ## 執行形態
@@ -116,7 +116,7 @@ app/
 | 元件與主題 | material_ui 1.11.0（帶進 cupertino_ui 1.1.6） | 取代 Flutter 內建、3.50 起 deprecated 的 Material（事實 T1）；設計系統的 token 是它的 `ThemeExtension`，在 `app/theme/` |
 | 路由 | go_router 18.1.4 | flutter.dev 官方維護，舊版用過；外殼用 `ShellRoute` |
 | 圖示 | path_parsing 1.1.0 | flutter.dev 官方、純 Dart，只解析 SVG 路徑字串；設計稿的線條圖示照原路徑畫（`app/icons/`），不加整套 SVG 渲染 |
-| 資料庫與設定 | drift 2.35.4（帶進 sqlite3 3.9.1）；drift_dev 2.35.3、build_runner 2.17.1（dev） | schema 快照與升級測試（〈測試策略〉）；設定也存這裡，不用 shared_preferences。sqlite3 3.x 用 build hook 自帶 SQLite，不用 `sqlite3_flutter_libs`（brief 事實 K14）；沒用 `drift_flutter`，檔案位置由 `platform/` 給 |
+| 資料庫與設定 | drift 2.35.4、sqlite3 3.9.1；drift_dev 2.35.3、build_runner 2.17.1（dev） | schema 快照與升級測試（〈測試策略〉）；設定也存這裡，不用 shared_preferences。sqlite3 3.x 用 build hook 自帶 SQLite，不用 `sqlite3_flutter_libs`（brief 事實 K14）；沒用 `drift_flutter`，檔案位置由 `platform/` 給；直接用 sqlite3 的只有 `data/`：開 drift 之前檢查檔案、做備份 |
 | HTTP | dio 5.11.1 | 插件請求都經宿主網路層（`plugins/src/host_network.dart`：網域白名單、log 與遮蔽；POST 不自動重送；轉址換主機時只留五個一般 header，決定 0165；依音源限流與重試還沒做，〈風險與回寫點〉），只有 `plugins/` 能 import（依賴規則）；測試換掉 `HttpClientAdapter` |
 | 音訊 | just_audio 0.10.6（Android、iOS、macOS；帶進 audio_session 0.2.4）、media_kit 1.2.6 與 media_kit_libs_windows_audio 1.0.9（Windows） | brief §6、事實 K1；介面在 `playback/audio_backend.dart`，兩個實作在 `playback/backends/`，依平台挑在 `platform/audio_backend.dart`。just_audio 自己的 header proxy 關掉（事實 K25），header 由本機轉送帶；media_kit 的錯誤只在 mpv 的 log（事實 K26） |
 | 媒體控制 | audio_service 0.18.19（Android、iOS、macOS）；Windows 用 runner 裡自己的 C++（`windows/runner/media_controls.cpp`，經 `fmp/media` 頻道），封面由 App 轉成 PNG 交給它（事實 W14） | macOS 已實測（事實 M10、K18）；Windows 不在 audio_service 的平台內（事實 R4），smtc_windows 和 fjs 的 flutter_rust_bridge 版本衝突（事實 W7） |
@@ -143,7 +143,9 @@ app/
 - 串流網址：只在記憶體，不進資料庫，重啟後重新解析。知道有效期的記最近 32 首，離過期超過 2 分鐘就直接用；同一首同時只問一次。播放中快過期或被拒絕（403），由本機轉送換一個新的、從同一個位元組接著要：因為壞掉的每分鐘最多換一次，一條串流最多 10 次。插件可以把換來的那條標成最後一次機會（`blockedIfRefused`），一分鐘內它又被拒絕（401、403、410）就算整個音源被擋：停在那首並提示，不跳下一首；這種網址不留在快取。插件給了備用網址時先換備用的，試過一輪才要新的。
 - 沒有網路：停在原地等，不算這首播不了（決定 0155、0163）。有聲音時由本機轉送等並從斷的位元組接著要，手上的播完後由播放層等（`waitingForNetwork`），從停下的位置重開；判斷在 `playback/network_check.dart`。
 - 佇列與臨時播放：佇列在自己的表；臨時播放放在設定表（鍵值）的 `playback.temporaryPlay`、`playback.temporaryPlayPositionMs`，插隊的歌在原順序的位置放在 `playback.queueResumeBefore`，和佇列同一個交易寫入。讀不懂臨時播放的那幾筆時只丟掉它們。`QueueSaver` 分開記「想要存成什麼」和「確定寫成功的」，一次寫入失敗時下一次照後者算差異；進度每 5 秒存一次，App 正常結束前，佇列、音量與播放紀錄排著的寫入一起等，最多 2 秒。
-- 播放紀錄：每次開始播、第一次出聲時一列（決定 0136），最多 10,000 列，寫入的同一個交易裡刪掉舊的；讀的時候同一首只取最近的一列。暫停再繼續、緩衝、重開、等網路、失敗後重試是同一次；播完重播、單曲循環每圈、重開 App 後接著播是新的一次。啟動時由 `openStorage` 讀回最近 8 首，讀不回來當成沒有；寫不進去只記 log。
+- 歌單：兩張表，`playlists` 與 `playlist_tracks`；同一首在一張歌單裡只有一列。順序是整數鍵，搬動只寫搬的那幾列。首數與封面用查的（[決定 0174](decisions/0174-how-playlists-are-stored.md)）。
+- 備份：資料目錄的 `backups/`，有改動的日子一份、升級前一份，留 7 份，不含抓得回來的快取。啟動時檢查整個檔，壞了或不見了就用最近一份能用的還原，壞檔留最近 2 份。還原、升級、備份共用一把跨行程的鎖，在 `fmp.sqlite.lock`。新的快取表要加進 `DatabaseBackups` 的 `_caches`，不然會進備份。流程圖在 `docs/evidence/064/design.md`（[決定 0167](decisions/0167-playlist-backups.md)）。
+- 播放紀錄：每次開始播、第一次出聲時一列（決定 0136），最多 10,000 列，寫入的同一個交易裡刪掉舊的；讀的時候同一首只取最近的一列。暫停再繼續、緩衝、重開、等網路、失敗後重試是同一次；播完重播、單曲循環每圈、重開 App 後接著播是新的一次。啟動時 `openStorage` 先檢查整個資料庫檔（壞了就還原），再讀回最近 8 首，讀不回來當成沒有；寫不進去只記 log。
 - 排行榜：每張榜最後一份 100 首存 drift，帶抓取時間與每首現在為什麼聽不到。首頁先顯示快取，超過 1 小時才在背景重抓；下拉、重試、整張榜上的重新整理強制重抓；沒有網路時照樣顯示。連不到而抓不到時，看得到有榜的頁面就每 5 秒看一次音源連不連得到；別的音源連得到時間隔加倍，最長 10 分鐘，使用者重試或切回 App 歸零。App 在背景、頁面被蓋住時不看，回來重抓一次。schema 9 之前存的榜（`chart_entries.access` 是空的）不管多新都重抓。
 - 遠端歌單：推薦歌單每個音源的最後一批，與整張讀完的歌單最近打開的 20 張，都存 drift、24 小時過期；過期先顯示舊的，再背景重讀。讀不懂或曲目少了當成沒有。被限流、要求驗證或擋掉的音源 30 分鐘不自動請求，歌單和榜共用一份紀錄（`sourceAccessProvider`），只記在記憶體，使用者重試不受限。一張最多讀 10,000 首、200 頁，到了就停、標成不完整，照樣存，24 小時內不再重讀。「聽不到」跟著讀的當下的身分走，做登入時要讓存著的過期。
 - 圖片：`cached_network_image` 的磁碟快取，上限 1000 個檔、30 天沒用就刪（套件只能限檔數；以 B 站原圖平均約 450 KB 換算約 500 MB，清單用的縮圖小得多）。封面網址由插件給，請求不經宿主網路層，還沒有網域檢查。
@@ -163,7 +165,7 @@ app/
 - 插件宿主與插件的單元測試在 Mac 上跑真的 fjs 引擎（`loadFjsForTests()`，brief 事實 K19），網路換成 `test/support/fake_http.dart`。widget 測試裡會呼叫引擎的動作要在 `tester.runAsync` 裡發起，等結果時交替真實等待與 `pump`（事實 K19）。
 - 每個里程碑的主要流程有一條 `integration_test`，四個平台都跑。M0 的是 `integration_test/search_and_play_test.dart`（搜尋、點一首、播放、暫停、繼續），跑的是這個平台真的音訊後端。串流網址指向 `test/support/local_audio_server.dart`：只聽 127.0.0.1 的假 CDN，回產生出來的無聲 WAV、支援 Range，少了 Referer 或瀏覽器的 User-Agent 就回 403（brief 事實 F22），播得起來就證明 header 帶到了。
 - 原生程式碼裡 Dart 看不到的行為（例如 macOS 紅綠燈的位置、選單列的「佇列」不搶按鍵）用該平台的原生測試，跑在 App 裡讀真的視窗：macOS 是 `app/macos/RunnerTests`（XCTest），完整閘門跑 `xcodebuild test`。
-- drift 的 schema：每個版本的快照在 `app/drift_schemas/app_database/`，升級測試在 `app/test/drift/app_database/`。改 schema 時：改表、`schemaVersion` 加一、在 `app/` 跑 `dart run drift_dev make-migrations`（產生新快照、`generated/` 的各版本資料庫、`lib/data/database.steps.dart`），在 `AppDatabase.migration` 用 `stepByStep` 寫這一步；`migration_test.dart` 自動涵蓋每一對版本，改到既有欄位時照檔頭加資料完整性測試。閘門的 `schema snapshot (drift)` 比對目前的 schema 與最新快照，`migration_test.dart` 比對 `schemaVersion` 與最新快照的版本，忘了任一步都會紅。要整首存下曲目的表用 `TrackColumns`（`data/track_columns.dart`），選填欄位用 `optionalInt`、`optionalText` 讀，壞了只當成不知道。整段升級連同版本號是一個交易。`*.g.dart` 不進 git，閘門的 `codegen (build_runner)` 先產生。
+- drift 的 schema：每個版本的快照在 `app/drift_schemas/app_database/`，升級測試在 `app/test/drift/app_database/`。改 schema 時：改表、`AppDatabase.version` 加一、在 `app/` 跑 `dart run drift_dev make-migrations`（產生新快照、`generated/` 的各版本資料庫、`lib/data/database.steps.dart`），在 `AppDatabase.migration` 用 `stepByStep` 寫這一步；`migration_test.dart` 自動涵蓋每一對版本，改到既有欄位時照檔頭加資料完整性測試。閘門的 `schema snapshot (drift)` 比對目前的 schema 與最新快照，`migration_test.dart` 比對 `schemaVersion` 與最新快照的版本，忘了任一步都會紅。要整首存下曲目的表用 `TrackColumns`（`data/track_columns.dart`），選填欄位用 `optionalInt`、`optionalText` 讀，壞了只當成不知道。整段升級連同版本號是一個交易。`*.g.dart` 不進 git，閘門的 `codegen (build_runner)` 先產生。
 - 聯網冒煙測試：每個音源每種插件能力最多一條，手動執行，不擋合併；用真實帳號時照 `AGENTS.md` 的最少操作規則。
 
 ## 待決

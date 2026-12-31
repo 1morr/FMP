@@ -57,7 +57,7 @@ void main() {
     await log.close();
 
     expect(storage.database, isNull);
-    expect(storage.notice, StorageNotice.databaseUnavailable);
+    expect(storage.notice, isA<DatabaseUnavailable>());
     expect(logText(), contains('ERROR Opening the database failed'));
     expect(Directory(databaseFile().path).existsSync(), isTrue);
     expect(
@@ -76,7 +76,7 @@ void main() {
     final database = storage.database!;
     addTearDown(database.close);
 
-    expect(storage.notice, StorageNotice.queueUnreadable);
+    expect(storage.notice, isA<DatabaseReset>());
     expect(storage.saved, isNull);
     const backup = 'fmp.sqlite.unreadable-20261118T093015Z';
     expect(
@@ -99,7 +99,7 @@ void main() {
     addTearDown(storage.database!.close);
     await log.close();
 
-    expect(storage.notice, StorageNotice.queueUnreadable);
+    expect(storage.notice, isA<DatabaseReset>());
     expect(first.readAsStringSync(), 'earlier copy');
     expect(
       File('${first.path}-2').readAsStringSync(),
@@ -122,7 +122,7 @@ void main() {
     await log.close();
 
     expect(storage.database, isNull);
-    expect(storage.notice, StorageNotice.databaseUnavailable);
+    expect(storage.notice, isA<DatabaseUnavailable>());
     expect(logText(), contains('ERROR Keeping a copy of the unreadable queue'));
     await Process.run('chmod', ['755', dir.path]);
     final reopened = AppDatabase.open(databaseFile());
@@ -145,7 +145,7 @@ void main() {
 
     final failed = await openStorage(databaseFile(), log, now: () => now);
     expect(failed.database, isNull);
-    expect(failed.notice, StorageNotice.databaseUnavailable);
+    expect(failed.notice, isA<DatabaseUnavailable>());
     expect(databaseFile().readAsBytesSync(), before);
 
     final again = v6.DatabaseAtV6(NativeDatabase(databaseFile()));
@@ -174,7 +174,7 @@ void main() {
     final storage = await openStorage(databaseFile(), log, now: () => now);
     await log.close();
     expect(storage.database, isNull);
-    expect(storage.notice, StorageNotice.databaseUnavailable);
+    expect(storage.notice, isA<DatabaseFromNewerApp>());
     expect(databaseFile().readAsBytesSync(), before);
   });
 

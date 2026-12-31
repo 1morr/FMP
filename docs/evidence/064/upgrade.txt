@@ -1,0 +1,14 @@
+# 升級演練：upgrade_rehearse.dart 的輸出，commit 7c5f68ef
+
+00:00 +0: schema 9 to 10 on a made-up database
+before: version 9, 4337664 bytes
+opened in 99 ms, every row of 12 tables unchanged, version 10
+backup before the upgrade: version 9, 2510848 bytes
+damaged and restored: queue, settings and history as before, caches empty, version 10
+2026-12-31T04:49:54.605803Z INFO Backed up the database before upgrading from version 9: fmp-000001-20261231T044954Z.sqlite (2510848 bytes)
+2026-12-31T04:49:54.635219Z INFO Database opened, schema version 10
+2026-12-31T04:49:54.743008Z ERROR The database file is corrupt
+2026-12-31T04:49:54.752223Z WARNING Moved the unusable database to fmp.sqlite.unreadable-20261231T044954Z (4337664 bytes)
+2026-12-31T04:49:54.761812Z INFO Database opened, schema version 10
+2026-12-31T04:49:54.784302Z WARNING Restored the database from fmp-000001-20261231T044954Z.sqlite (2510848 bytes)
+00:00 +1: All tests passed!

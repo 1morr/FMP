@@ -9,7 +9,7 @@ class PlayedList {
     this.plays = 1,
   });
 
-  /// 是哪一份：`ChartRef` 或 `RemotePlaylistRef`，也是它在佇列裡的身分。
+  /// 是哪一份：`ChartRef`、`RemotePlaylistRef` 或 `LocalPlaylistRef`，也是它在佇列裡的身分。
   final Object list;
 
   /// 最後一次播時的名稱與封面。

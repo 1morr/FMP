@@ -43,7 +43,10 @@
   "toast": {
     "retry": "重試",
     "databaseUnavailable": "無法開啟資料庫，這次的佇列與進度不會保存",
+    "databaseFromNewerApp": "資料庫是較新版本的 FMP 存的，這次的改動不會保存。請更新 FMP",
     "queueUnreadable": "上次的佇列讀不回來，已另存一份",
+    "databaseRestored": "資料庫壞了，已用 ${date} 的備份還原",
+    "databaseReset": "資料庫壞了，也沒有能用的備份，已從空的開始。壞掉的檔還留著",
     "waitingForNetwork": "沒有網路，恢復後會接著播。",
     "playback": {
       "network": "連不上「${title}」的音源，無法播放。",

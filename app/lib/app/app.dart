@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:fmp/app/audio_backend_lifecycle.dart';
+import 'package:fmp/app/database_upkeep.dart';
 import 'package:fmp/app/i18n/language.dart';
 import 'package:fmp/app/i18n/plural_rules.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
@@ -76,6 +77,7 @@ class _FmpAppState extends ConsumerState<FmpApp> with WidgetsBindingObserver {
     ref.watch(mediaControlsBindingProvider);
     // 不在首頁時，隨心聽也要接著補歌。
     ref.listen(mixProvider, (_, _) {});
+    ref.watch(databaseUpkeepScheduleProvider);
     final density = Density.ofWindow(MediaQuery.sizeOf(context).width);
     return MaterialApp.router(
       routerConfig: _router,

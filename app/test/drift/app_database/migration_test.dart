@@ -13,6 +13,7 @@ import 'generated/schema_v6.dart' as v6;
 import 'generated/schema_v7.dart' as v7;
 import 'generated/schema_v8.dart' as v8;
 import 'generated/schema_v9.dart' as v9;
+import 'generated/schema_v10.dart' as v10;
 
 /// 升級測試。改 schema 的流程照 architecture〈測試策略〉；`generated/` 是
 /// `dart run drift_dev make-migrations` 依 `drift_schemas/` 的快照產生的
@@ -336,6 +337,48 @@ void main() {
           );
         },
       );
+    });
+
+    // v10 多了使用者的歌單：其他每一張表的列都照舊，新的兩張是空的。
+    test('from 9 to 10', () async {
+      Future<Map<String, List<Map<String, Object?>>>> everything(
+        GeneratedDatabase db,
+        Iterable<String> tables,
+      ) async => {
+        for (final table in tables)
+          table: [
+            for (final row
+                in await db.customSelect('SELECT * FROM $table').get())
+              row.data,
+          ],
+      };
+      final schema = await verifier.schemaAt(9);
+      final old = v9.DatabaseAtV9(schema.newConnection());
+      final tables = [for (final t in old.allTables) t.actualTableName];
+      for (final table in old.allTables) {
+        // 每一欄都放一個認得出來的值。
+        final columns = table.$columns;
+        for (final n in [0, 1]) {
+          await old.customStatement(
+            'INSERT INTO ${table.actualTableName} '
+            '(${columns.map((c) => c.name).join(', ')}) VALUES '
+            '(${columns.map((c) => c.type == DriftSqlType.int ? n : "'${c.name} $n'").join(', ')})',
+          );
+        }
+      }
+      final before = await everything(old, tables);
+      expect(before, hasLength(12));
+      await old.close();
+
+      final db = AppDatabase(schema.newConnection());
+      await verifier.migrateAndValidate(db, 10);
+      await db.close();
+
+      final now = v10.DatabaseAtV10(schema.newConnection());
+      addTearDown(now.close);
+      expect(await everything(now, tables), before);
+      expect(await now.select(now.playlists).get(), isEmpty);
+      expect(await now.select(now.playlistTracks).get(), isEmpty);
     });
   });
 }
