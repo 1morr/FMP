@@ -18,7 +18,7 @@ App 的程式在 `fe613b5f`，之後的 commit 只動實跑的假音源與這個
 | 播放的每個階段 × 每個操作，加上「隨心聽」與「換一首」 | [combinations.txt](combinations.txt) | 47,000 種都過 |
 | 鍵盤、點擊區、對比、很大的字、減少動態效果 | `mix_card_test` | 過 |
 
-窄視窗（720 寬）在播與重開後停著的樣子在 `narrow.jpg`。故意改壞挑歌、補歌與重開的程式九處，對應的測試都紅。效能九項都在門檻內（`perf.txt`）。完整閘門（`--skip-windows`）在 `gate.txt`。
+窄視窗（720 寬）在播與重開後停著的樣子在 `narrow.jpg`。故意改壞挑歌、補歌與重開的程式九處，對應的測試都紅。效能九項都在門檻內（`perf.txt`）。完整閘門（`--skip-windows`）在 `gate.txt`：整份跑的那次是紅的（iOS 挑到別張票的模擬器、Android 沒開模擬器），沒過的 15 項在同一個 commit 補跑都過，沒有一次整份全綠。
 
 ## 自己決定的
 
@@ -38,7 +38,7 @@ App 的程式在 `fe613b5f`，之後的 commit 只動實跑的假音源與這個
 
 ## 沒驗的
 
-- Windows、Android 上實際操作大卡；Android 只有閘門的建置與自動測試。
+- Windows、Android 上實際操作大卡；Android 只有閘門的建置與 integration_test。
 - 登入之後的真的音源；真的音源只播了兩首，補歌與重開只用假音源驗。
 - 真的斷網時的大卡，只有自動測試。
 
