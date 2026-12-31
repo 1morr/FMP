@@ -64,6 +64,8 @@ void main() {
               'id': chart,
               'title': {'en': '$id $chart'},
               if (id == 'demo' && chart == 'hot') 'service': 'Demo Music',
+              if (id == 'demo')
+                'description': {'en': '$chart songs', 'zh-TW': '$chart 說明'},
             },
         ],
         'domains': ['api.example.com'],
@@ -286,6 +288,33 @@ void main() {
       await tester.tap(find.byTooltip('返回'));
       await _settle(tester);
       expect(find.byType(PlaylistView), findsNothing);
+    });
+
+    testMac('what the chart is stands under its title, not on the card, and '
+        'fades to the next one', (tester) async {
+      await start(tester, desktop);
+      expect(find.text('hot 說明'), findsNothing);
+      await tester.tap(onCard('demo hot'));
+      await _settle(tester);
+      final title = tester.getRect(onPage(find.text('demo demo hot')).first);
+      final said = tester.getRect(find.text('hot 說明'));
+      final count = tester.getRect(find.text('100 首'));
+      expect(said.left, title.left);
+      expect(said.top, greaterThanOrEqualTo(title.bottom));
+      expect(count.top, greaterThanOrEqualTo(said.bottom));
+
+      await tester.tap(find.widgetWithText(FilterChipButton, 'demo new'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      // 途中兩句疊著，一淡出一淡入。
+      expect(find.text('hot 說明'), findsOneWidget);
+      expect(find.text('new 說明'), findsOneWidget);
+      await _settle(tester);
+      expect(find.text('hot 說明'), findsNothing);
+      // 沒宣告說明的就沒有這一行。
+      await tester.tap(find.widgetWithText(FilterChipButton, 'other hot'));
+      await _settle(tester);
+      expect(find.textContaining('說明'), findsNothing);
     });
 
     testMac('play all replaces the queue without the songs that cannot be '

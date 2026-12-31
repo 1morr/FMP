@@ -19,6 +19,10 @@ import 'package:fmp/ui/toast/toast.dart';
 String chartTitleOf(BuildContext context, SourceChart chart) =>
     chart.declaration.title(context.t.$meta.locale.languageTag);
 
+/// 這張榜是什麼的一句話，照 App 的語言；插件沒宣告是 null。
+String? chartDescriptionOf(BuildContext context, SourceChart chart) =>
+    chart.declaration.description(context.t.$meta.locale.languageTag);
+
 /// 前面加上音源名的榜名：旁邊沒有音源符號時用。
 String fullChartTitleOf(BuildContext context, SourceChart chart) {
   final source = sourceNameOf(chart.manifest);

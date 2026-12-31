@@ -50,6 +50,7 @@ class PlaylistView extends ConsumerStatefulWidget {
     this.coverUrl,
     this.coverPreviewUrl,
     this.pluginId,
+    this.description,
     this.count,
     this.loading = false,
     this.complete = true,
@@ -80,6 +81,9 @@ class PlaylistView extends ConsumerStatefulWidget {
 
   /// 整張來自同一個音源時的符號。
   final String? pluginId;
+
+  /// 標題下面的一句說明；整張榜用。
+  final String? description;
 
   /// 「98 首，3 首聽不到」；還不知道是 null。
   final String? count;
@@ -467,6 +471,7 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _title(context),
+                  _description(context),
                   _count(context),
                   const SizedBox(height: FmpSpace.s4),
                   if (widget.tracks.isNotEmpty || widget.loading)
@@ -519,6 +524,7 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
         Center(child: _cover(160)),
         const SizedBox(height: FmpSpace.s4),
         _title(context, centered: true),
+        _description(context, centered: true),
         _count(context, centered: true),
         const SizedBox(height: FmpSpace.s4),
         if (widget.tracks.isNotEmpty || widget.loading)
@@ -559,6 +565,7 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
           _cover(320),
           const SizedBox(height: FmpSpace.s6),
           _title(context),
+          _description(context),
           _count(context),
           const SizedBox(height: FmpSpace.s4),
           if (widget.tracks.isNotEmpty || widget.loading)
@@ -610,6 +617,30 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
       child: widget.onRename == null
           ? title
           : GestureDetector(onTap: widget.onRename, child: title),
+    );
+  }
+
+  Widget _description(BuildContext context, {bool centered = false}) {
+    final description = widget.description;
+    if (description == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: FmpSpace.s2),
+      child: PreservedSwitcher(
+        alignment: centered ? Alignment.topCenter : Alignment.topLeft,
+        child: Text(
+          description,
+          key: ValueKey(description),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: centered ? TextAlign.center : null,
+          style: TextStyle(
+            fontSize: 13,
+            height: 17 / 13,
+            letterSpacing: 0,
+            color: context.fmpColors.label,
+          ),
+        ),
+      ),
     );
   }
 

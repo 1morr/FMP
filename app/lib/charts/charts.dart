@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fmp/core/errors/app_error.dart';
@@ -116,7 +115,7 @@ class ChartsNotHere extends SavedSetting<Set<ChartRef>> {
   }
 }
 
-/// 所有的榜：各音源的第一張依插件的順序排在前面，再來是各音源的第二張。
+/// 所有的榜：依插件的順序，同一個音源的排在一起，照它宣告的順序。
 class ChartsState {
   const ChartsState({this.starting = false, this.charts = const []})
     : _all = null;
@@ -159,6 +158,18 @@ class ChartsState {
       );
     }
     return mixedChart(bySource.values);
+  }
+
+  /// 各音源輪流各一張：先是每個音源的第一張，再來是第二張。
+  List<SourceChart> get interleaved {
+    final bySource = <String, List<SourceChart>>{};
+    for (final chart in charts) {
+      (bySource[chart.manifest.id] ??= []).add(chart);
+    }
+    return [
+      for (var i = 0; i < charts.length; i++)
+        for (final own in bySource.values) ?own.elementAtOrNull(i),
+    ];
   }
 
   /// 只留 [pluginId] 這個音源的；null 是全部。
@@ -209,24 +220,21 @@ class Charts extends Notifier<ChartsState> {
       // 插件載入不了（log 由宿主那邊寫）時沒有音源，整區不出現。
       return ChartsState(starting: !hostValue.hasError);
     }
-    final manifests = [for (final plugin in host.plugins) plugin.manifest];
-    final most = manifests.map((m) => m.charts.length).fold(0, math.max);
     final notHere = ref.read(chartsNotHereProvider);
     _restored = _restore(generation);
     return ChartsState(
       charts: [
-        for (var i = 0; i < most; i++)
-          for (final manifest in manifests)
-            if (i < manifest.charts.length)
-              SourceChart(
-                manifest: manifest,
-                declaration: manifest.charts[i],
-                loading: true,
-                notHere: notHere.contains((
-                  pluginId: manifest.id,
-                  chartId: manifest.charts[i].id,
-                )),
-              ),
+        for (final Plugin(:manifest) in host.plugins)
+          for (final chart in manifest.charts)
+            SourceChart(
+              manifest: manifest,
+              declaration: chart,
+              loading: true,
+              notHere: notHere.contains((
+                pluginId: manifest.id,
+                chartId: chart.id,
+              )),
+            ),
       ],
     );
   }

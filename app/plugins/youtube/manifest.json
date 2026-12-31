@@ -15,11 +15,21 @@
     {
       "id": "videos",
       "title": { "en": "Music video chart", "zh-TW": "音樂影片排行榜", "zh-CN": "音乐视频排行榜" },
+      "description": {
+        "en": "The most viewed music videos, updated daily, 100 songs",
+        "zh-TW": "觀看次數最多的音樂影片，每天更新，100 首",
+        "zh-CN": "观看次数最多的音乐视频，每天更新，100 首"
+      },
       "service": "YouTube Music"
     },
     {
       "id": "new-this-week",
-      "title": { "en": "New this week", "zh-TW": "本週新歌", "zh-CN": "本周新歌" }
+      "title": { "en": "New this week", "zh-TW": "本週新歌", "zh-CN": "本周新歌" },
+      "description": {
+        "en": "New songs picked by editors, not a ranking, updated weekly, about 20 songs",
+        "zh-TW": "編輯挑的新歌，不是排名，每週更新，約 20 首",
+        "zh-CN": "编辑挑的新歌，不是排名，每周更新，约 20 首"
+      }
     }
   ],
   "domains": ["www.youtube.com", "music.youtube.com"],

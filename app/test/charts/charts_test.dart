@@ -163,11 +163,11 @@ void main() {
     expect(fetches, {'one': 1, 'two': 1});
   });
 
-  test('a source can have several charts: the first of every source comes '
-      'before the second of any, and each is fetched on its own', () async {
+  test('a source can have several charts: they stay together, in plugin '
+      'order, and each is fetched on its own', () async {
     respond['two-new'] = () => const FakeResponse(503);
     final c = open(
-      ['one', 'two'],
+      ['two', 'one'],
       charts: {
         'one': ['top'],
         'two': ['top', 'new'],
@@ -177,10 +177,14 @@ void main() {
 
     expect(
       [for (final s in state.charts) '${s.ref.pluginId}/${s.ref.chartId}'],
-      ['one/top', 'two/top', 'two/new'],
+      ['two/top', 'two/new', 'one/top'],
     );
-    expect(state.charts[1].chart, isNotNull);
-    expect(state.charts[2].error, isA<NetworkError>());
+    expect(
+      [for (final s in state.interleaved) s.ref.pluginId],
+      ['two', 'one', 'two'],
+    );
+    expect(state.charts[0].chart, isNotNull);
+    expect(state.charts[1].error, isA<NetworkError>());
     // 另一個音源好好的：不是沒有網路，是它連不上；只看它的榜時也一樣。
     List<String> down(ChartsState s) => [for (final m in s.unreachable) m.id];
     expect(down(state), ['two']);

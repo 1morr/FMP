@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -39,6 +40,23 @@ void main() {
         bundles[i].code,
         File('plugins/$id/dist/plugin.js').readAsStringSync(),
       );
+    }
+  });
+
+  test('every bundled chart says what it is in the three languages', () {
+    for (final id in pluginIds()) {
+      final manifest = jsonDecode(
+        File('plugins/$id/manifest.json').readAsStringSync(),
+      );
+      for (final chart in (manifest as Map)['charts'] as List? ?? const []) {
+        for (final field in ['title', 'description']) {
+          expect(
+            ((chart as Map)[field] as Map?)?.keys,
+            unorderedEquals(['en', 'zh-TW', 'zh-CN']),
+            reason: '$id/${chart['id']} $field',
+          );
+        }
+      }
     }
   });
 

@@ -97,7 +97,7 @@ List<Shortcut> shortcutsOf({
     }
   }
   final fetched = [
-    for (final chart in charts.charts)
+    for (final chart in charts.interleaved)
       if (chart.chart != null) chart,
   ];
   for (var i = 0; i < ShortcutGrid.most; i++) {

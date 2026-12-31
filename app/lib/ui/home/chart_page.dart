@@ -68,6 +68,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
           ? widget.from!.coverTag!
           : PlaylistCoverTag(_chart),
       title: source == null ? '' : fullChartTitleOf(context, source),
+      description: source == null ? null : chartDescriptionOf(context, source),
       coverUrl: cover?.coverLargeUrl ?? cover?.coverUrl,
       coverPreviewUrl: cover?.coverUrl,
       pluginId: _chart.pluginId,

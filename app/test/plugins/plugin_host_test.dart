@@ -601,7 +601,12 @@ void main() {
     final chartsManifest = manifest(
       capabilities: ['charts'],
       charts: [
-        {'id': 'hits', 'title': title, 'service': 'Demo Music'},
+        {
+          'id': 'hits',
+          'title': title,
+          'description': {'en': 'Daily', 'zh-TW': '每天更新'},
+          'service': 'Demo Music',
+        },
         {
           'id': 'fresh',
           'title': {'en': 'Fresh'},
@@ -714,6 +719,9 @@ void main() {
         expect(hits.title('ja'), 'Hits');
         expect(hits.service, 'Demo Music');
         expect(m.charts.last.service, isNull);
+        expect(hits.description('zh-TW'), '每天更新');
+        expect(hits.description('zh-CN'), 'Daily');
+        expect(m.charts.last.description('en'), isNull);
       });
 
       test('a plugin without the capability has no charts', () {
@@ -742,6 +750,12 @@ void main() {
           chart({'en': 1}),
         ],
         'a title that is not an object': [chart('Hits')],
+        'a description without en': [
+          {
+            ...chart(title),
+            'description': {'zh-TW': '每天更新'},
+          },
+        ],
         'an empty service': [
           {...chart(title), 'service': ' '},
         ],
