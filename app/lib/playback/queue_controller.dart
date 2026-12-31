@@ -104,9 +104,12 @@ class QueueFill {
 
   /// 接著讀到的，排在這一份的最後一首後面。[last] 時排在整個佇列最後：一直會再補的
   /// （隨心聽），才不會把使用者自己加的歌一直往後推。
-  void add(List<Track> tracks, {bool last = false}) {
+  ///
+  /// [keepPlayed] 是走過的只留最近幾首，佇列才不會一直長：更早的裡面，這一份放的
+  /// 同時拿掉，使用者自己加的留著；null 是都留著。
+  void add(List<Track> tracks, {bool last = false, int? keepPlayed}) {
     if (live && _started && tracks.isNotEmpty) {
-      _queue._addToFill(tracks, last: last);
+      _queue._addToFill(tracks, last: last, keepPlayed: keepPlayed);
     }
   }
 
@@ -370,22 +373,32 @@ class QueueController extends Notifier<Queue> {
     unawaited(_playback.playFromStart(queue.current!.track, item: _item));
   }
 
-  void _addToFill(List<Track> tracks, {required bool last}) {
+  void _addToFill(
+    List<Track> tracks, {
+    required bool last,
+    required int? keepPlayed,
+  }) {
     final source = _source!;
     final before = state.nextEntryId;
-    final queue = state.fill(
+    var queue = state.fill(
       tracks,
       siblings: last
           ? {for (final entry in state.entries) entry.id}
           : source.entries,
       random: _random,
     );
-    _setSource(
-      QueueSource(source.id, {
-        ...source.entries,
-        for (var id = before; id < queue.nextEntryId; id++) id,
-      }),
-    );
+    final ids = {
+      ...source.entries,
+      for (var id = before; id < queue.nextEntryId; id++) id,
+    };
+    if (keepPlayed != null) {
+      // 都在目前那首前面，拿掉不會換掉它。
+      for (var i = queue.currentIndex! - keepPlayed - 1; i >= 0; i--) {
+        if (ids.contains(queue.entries[i].id)) queue = queue.remove(i);
+      }
+      ids.retainAll({for (final entry in queue.entries) entry.id});
+    }
+    _setSource(QueueSource(source.id, ids));
     state = queue;
     _continueAwaited();
   }

@@ -8,6 +8,9 @@ import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/play_history_store.dart';
 import 'package:fmp/data/queue_store.dart';
+import 'package:fmp/data/remote_playlist_store.dart';
+import 'package:fmp/data/database.dart';
+import 'package:drift/native.dart';
 import 'package:fmp/data/settings_store.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/remote_playlist.dart';
@@ -17,6 +20,7 @@ import 'package:fmp/mix/mix_pool.dart';
 import 'package:fmp/playback/audio_backend.dart';
 import 'package:fmp/playback/network_check.dart';
 import 'package:fmp/playback/playback.dart';
+import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/playback/queue_saver.dart';
 import 'package:fmp/plugins/plugins.dart';
@@ -29,7 +33,7 @@ import '../support/fake_network.dart';
 
 /// 隨心聽接上佇列與播放：按播放、換一首、補歌、重開。音源、音訊後端與存檔都是假的。
 void main() {
-  final now = DateTime(2026, 12, 31, 12);
+  var now = DateTime(2026, 12, 31, 12);
   late FakeHost host;
   late FakeAudioBackend backend;
   late FakeCharts charts;
@@ -64,25 +68,29 @@ void main() {
     ],
   );
 
-  ProviderContainer open({SavedQueue? saved}) => ProviderContainer(
-    overrides: [
-      logProvider.overrideWithValue(SilentLog()),
-      pluginHostProvider.overrideWith((_) => host),
-      networkCheckProvider.overrideWithValue(FakeNetwork()),
-      audioBackendProvider.overrideWithValue(backend),
-      queueRandomProvider.overrideWithValue(Random(1)),
-      mixRandomProvider.overrideWithValue(Random(5)),
-      mixClockProvider.overrideWithValue(() => now),
-      chartsProvider.overrideWith(() => charts),
-      recommendationsProvider.overrideWith(() => recommendations),
-      playlistPagesProvider.overrideWith((ref) => pages = _Pages(ref, pages)),
-      playHistoryStoreProvider.overrideWithValue(_History(heard)),
-      settingsStoreProvider.overrideWithValue(settings),
-      savedSettingsProvider.overrideWithValue({...settings.saved}),
-      savedQueueProvider.overrideWithValue(saved),
-    ],
-    retry: (_, _) => null,
-  );
+  ProviderContainer open({SavedQueue? saved, RemotePlaylistStore? playlists}) =>
+      ProviderContainer(
+        overrides: [
+          logProvider.overrideWithValue(SilentLog()),
+          pluginHostProvider.overrideWith((_) => host),
+          networkCheckProvider.overrideWithValue(FakeNetwork()),
+          audioBackendProvider.overrideWithValue(backend),
+          queueRandomProvider.overrideWithValue(Random(1)),
+          mixRandomProvider.overrideWithValue(Random(5)),
+          mixClockProvider.overrideWithValue(() => now),
+          chartsProvider.overrideWith(() => charts),
+          recommendationsProvider.overrideWith(() => recommendations),
+          playlistPagesProvider.overrideWith(
+            (ref) => pages = _Pages(ref, pages),
+          ),
+          playHistoryStoreProvider.overrideWithValue(_History(heard)),
+          settingsStoreProvider.overrideWithValue(settings),
+          remotePlaylistStoreProvider.overrideWithValue(playlists),
+          savedSettingsProvider.overrideWithValue({...settings.saved}),
+          savedQueueProvider.overrideWithValue(saved),
+        ],
+        retry: (_, _) => null,
+      );
 
   setUp(() {
     host = FakeHost(Outside(), () => now, (_) {});
@@ -563,6 +571,184 @@ void main() {
         expect(q().entries, hasLength(3));
       });
     }
+  });
+
+  test('listening on for weeks: the queue stays short, half of the songs are '
+      'ones heard before', () async {
+    // 兩個音源的榜各 100 首，每天換 10 首；每天聽 30 首，一直是同一個佇列。
+    ChartsState day(int d) => chartsOf({
+      for (final id in ['tube', 'bili'])
+        id: [
+          for (var i = 0; i < 100; i++) song('$id${d * 10 + i}', source: id),
+        ],
+    });
+    charts.show(day(0));
+    heard = [
+      for (final (i, track) in songs('h', 200).indexed)
+        (track: track, at: now.subtract(Duration(days: 3, hours: i))),
+    ];
+    container.dispose();
+    container = open();
+    await showHome();
+    mix().playOrPause(null);
+    await settle();
+    final everHeard = {for (final h in heard) h.track.ref};
+    TrackRef? last;
+    for (var d = 0; d < 20; d++) {
+      charts.show(day(d));
+      var before = 0;
+      for (var i = 0; i < 30; i++) {
+        final track = q().current!.track;
+        expect(track.ref, isNot(last));
+        last = track.ref;
+        if (!everHeard.add(track.ref)) before++;
+        container.read(playHistoryProvider.notifier).record(track);
+        now = now.add(const Duration(minutes: 4));
+        unawaited(queue().next());
+        await settle();
+        expect(
+          q().entries.length,
+          lessThanOrEqualTo(mixKeepPlayed + mixBatch + mixLowWater + 1),
+          reason: 'day $d',
+        );
+      }
+      expect(before, inInclusiveRange(8, 22), reason: 'day $d');
+      now = now.add(const Duration(hours: 22));
+    }
+    // 存的也不會一直長。
+    expect(container.read(savedMixProvider)!.entries, {
+      for (final entry in q().entries) entry.id,
+    });
+  });
+
+  group('songs played long ago leave the queue', () {
+    Future<void> hear(int count) async {
+      for (var i = 0; i < count; i++) {
+        unawaited(queue().next());
+        await settle();
+      }
+    }
+
+    setUp(() => charts.show(chartsOf({'tube': songs('c', 300)})));
+
+    test('the user\'s own stay, and so do the last ones, in order', () async {
+      await showHome();
+      mix().playOrPause(null);
+      await queue().playNext([song('mine')]);
+      final passed = <QueueEntry>[];
+      for (var i = 0; i < 120; i++) {
+        passed.add(q().current!);
+        await hear(1);
+      }
+      final left = q().entries.take(q().currentIndex!).toList();
+      expect(left.first.track.title, 'mine');
+      expect(left.length, inInclusiveRange(mixKeepPlayed, 80));
+      expect(left.skip(1), passed.skip(passed.length - left.length + 1));
+    });
+
+    test('what plays goes on, and previous goes back one', () async {
+      await showHome();
+      mix().playOrPause(null);
+      var before = q();
+      while (true) {
+        before = q();
+        await hear(1);
+        if (q().entries.first != before.entries.first) break;
+      }
+      await sounds();
+      expect(q().current, before.entries[before.currentIndex! + 1]);
+      expect(playing(), q().current!.track.title);
+      expect(q().currentIndex, mixKeepPlayed);
+      unawaited(queue().previous());
+      await sounds();
+      expect(q().current, before.current);
+      expect(playing(), before.current!.track.title);
+    });
+
+    test('opened again it goes on from the same song', () async {
+      await showHome();
+      mix().playOrPause(null);
+      await hear(100);
+      await sounds();
+      final saved = SavedQueue(q(), Duration.zero);
+      final ids = q().entries.map((e) => e.id).toSet();
+      final current = q().current;
+      container.dispose();
+      backend = FakeAudioBackend();
+      charts = FakeCharts(chartsOf({'tube': songs('c', 300)}));
+      recommendations = _Recommendations(host);
+      container = open(saved: saved);
+      await showHome();
+      expect(container.read(queueSourceProvider)!.entries, ids);
+      expect(q().current, current);
+      mix().playOrPause(null);
+      await sounds();
+      expect(q().current, current);
+      await hear(100);
+      expect(q().entries.length, lessThanOrEqualTo(mixKeepPlayed + 26));
+    });
+
+    test('shuffled: the same limit, and back in order nothing is lost '
+        'or twice', () async {
+      await showHome();
+      mix().playOrPause(null);
+      await hear(30);
+      queue().toggleShuffle();
+      await hear(150);
+      expect(q().entries.length, lessThanOrEqualTo(mixKeepPlayed + 26));
+      final current = q().current;
+      final ids = q().entries.map((e) => e.id).toSet();
+      queue().toggleShuffle();
+      expect(q().current, current);
+      expect(q().entries.map((e) => e.id).toSet(), ids);
+      expect(q().entries, hasLength(ids.length));
+      await hear(60);
+      expect(ahead(), greaterThanOrEqualTo(mixLowWater));
+      expect(q().entries.length, lessThanOrEqualTo(mixKeepPlayed + 26));
+    });
+  });
+
+  test('songs a saved playlist says cannot be heard are not picked, heard '
+      'before or on a chart', () async {
+    final database = AppDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    final store = RemotePlaylistStore(database);
+    await store.save(
+      RemotePlaylistContents(
+        playlist: const RemotePlaylist(
+          ref: RemotePlaylistRef(pluginId: 'tube', playlistId: 'l'),
+          title: 'L',
+        ),
+        tracks: [
+          song('open'),
+          song('locked', access: TrackAccess.membership),
+          song('charted', access: TrackAccess.membership),
+        ],
+        unavailableCount: 0,
+        stoppedEarly: false,
+        fetchedAt: now,
+      ),
+      now,
+    );
+    heard = [
+      (track: song('locked'), at: now.subtract(const Duration(days: 9))),
+    ];
+    charts.show(
+      chartsOf({
+        'tube': [song('charted')],
+      }),
+    );
+    container.dispose();
+    container = open(playlists: store);
+    await showHome();
+    for (
+      var i = 0;
+      i < 50 && container.read(mixCardProvider(null)) == null;
+      i++
+    ) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(card(), ['open']);
   });
 
   test('what was heard before is used too', () async {

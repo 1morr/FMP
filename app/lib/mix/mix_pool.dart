@@ -13,6 +13,9 @@ const mixBatch = 20;
 /// 後面剩這麼少就再補一批。
 const mixLowWater = 5;
 
+/// 佇列裡走過的只留最近這幾首，更早的在補歌時拿掉；使用者自己加的不拿。
+const mixKeepPlayed = 50;
+
 /// 最近聽的這幾首、這段時間內聽過的先不挑。
 const mixAvoidLatest = 30;
 const mixAvoidWithin = Duration(hours: 24);

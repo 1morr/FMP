@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/mix/mix.dart';
+import 'package:fmp/mix/mix_pool.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/ui/common/filter_chip_button.dart';
@@ -11,7 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'driver.dart';
 
 /// 接著 `mix_run.dart --fake` 的資料重開（票 088）：大卡還是停下的那首，不自己出聲；
-/// 按播放接著播，之後照樣補歌。
+/// 按播放接著播，之後照樣補歌；走過很久的從佇列拿掉，佇列不會一直長。
 ///
 ///     dart run tool/real_run.dart -d macos --fake integration_test/real_run/mix_restart_run.dart
 void main() {
@@ -52,5 +53,35 @@ void main() {
     );
     expect(after.entries.length, greaterThan(before));
     await run.step('goes-on');
+    for (var i = 0; i < 60; i++) {
+      await container.read(queueProvider.notifier).next();
+      await run.wait(const Duration(milliseconds: 100));
+      final now = container.read(queueProvider);
+      expect(
+        now.entries.length,
+        lessThanOrEqualTo(mixKeepPlayed + mixBatch + mixLowWater + 1),
+      );
+    }
+    await run.waitForStatus(PlaybackStatus.playing);
+    final long = container.read(queueProvider);
+    final song = long.current!;
+    // ignore: avoid_print -- 量到的留在實跑的輸出裡。
+    print(
+      '[mix] 60 songs later: ${long.entries.length} queued, '
+      '${long.currentIndex} played, '
+      '${long.entries.length - 1 - long.currentIndex!} to come',
+    );
+    await run.step('long');
+    await container.read(queueProvider.notifier).previous();
+    await run.waitForStatus(PlaybackStatus.playing);
+    expect(
+      container.read(playbackProvider)!.track,
+      long.entries[long.currentIndex! - 1].track,
+    );
+    await container.read(queueProvider.notifier).next();
+    await run.waitForStatus(PlaybackStatus.playing);
+    expect(container.read(queueProvider).current, song);
+    // ignore: avoid_print -- 量到的留在實跑的輸出裡。
+    print('[mix] previous and next: one song back, and here again');
   });
 }

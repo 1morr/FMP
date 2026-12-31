@@ -121,6 +121,9 @@ class MixController extends Notifier<MixState> {
 
   /// 各音源存著的歌單裡的歌，與這次讀到的；還沒讀回來是 null。
   Map<String, List<Track>>? _stored;
+
+  /// 存著的歌單標了聽不到的。
+  var _locked = const <TrackRef>{};
   final _read = <RemotePlaylistRef, List<Track>>{};
 
   /// 讀過（讀不到也算）的推薦歌單，不再讀。
@@ -246,15 +249,15 @@ class MixController extends Notifier<MixState> {
     final stored = _stored ?? const {};
     bool wanted(String pluginId) => source == null || pluginId == source;
     final now = ref.read(mixClockProvider)();
-    // 佇列裡走過的也算剛聽過：很快按掉的還沒出聲，不在播放紀錄裡。
+    // 佇列裡剛走過的也算剛聽過：很快按掉的還沒出聲，不在播放紀錄裡。更早的看紀錄。
     final queue = ref.read(queueProvider);
+    final current = queue.currentIndex ?? 0;
     final passed = _active == null
         ? const <QueueEntry>[]
-        : queue.entries.take(queue.currentIndex ?? 0);
+        : queue.entries.sublist(max(0, current - mixKeepPlayed), current);
     return MixPool(
       heard: [
-        for (final entry in passed.toList().reversed)
-          (track: entry.track, at: now),
+        for (final entry in passed.reversed) (track: entry.track, at: now),
         ...?_heard,
       ],
       charts: [for (final chart in charts.charts) ...?chart.chart?.tracks],
@@ -267,6 +270,7 @@ class MixController extends Notifier<MixState> {
       allowed: (track) =>
           wanted(track.ref.pluginId) &&
           !_broken.contains(track.ref) &&
+          !_locked.contains(track.ref) &&
           ref.read(pluginManifestProvider(track.ref.pluginId)) != null,
       now: now,
     );
@@ -308,7 +312,9 @@ class MixController extends Notifier<MixState> {
       queued: queued,
       skipped: _skipped,
     );
-    if (more.isNotEmpty) fill.add(more, last: true);
+    if (more.isNotEmpty) {
+      fill.add(more, last: true, keepPlayed: mixKeepPlayed);
+    }
     // 這一批把手上的推薦歌單用完了：讀一張給下一批。
     if (!pool.hasNewFromPlaylists({...queued, for (final t in more) t.ref})) {
       unawaited(_readPlaylist(source));
@@ -390,11 +396,18 @@ class MixController extends Notifier<MixState> {
             () => playlists.someTracks(id, _mostStored),
           ),
     };
+    final locked = playlists == null
+        ? const <TrackRef>[]
+        : await _orNone(
+            'locked songs of the saved playlists',
+            playlists.lockedTracks,
+          );
     if (!ref.mounted) return;
     _heard = heard;
     _early.reversed.forEach(_addHeard);
     _early.clear();
     _stored = stored;
+    _locked = locked.toSet();
     _checkSoon();
   }
 
