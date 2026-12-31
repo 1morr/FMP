@@ -26,6 +26,7 @@ class LocalPlaylist {
     required this.usedAt,
     this.coverUrl,
     this.coverLargeUrl,
+    this.sources = const {},
   });
 
   final LocalPlaylistRef ref;
@@ -40,6 +41,9 @@ class LocalPlaylist {
   /// 第一首的封面；沒有歌、或那首沒有封面時是 null。
   final String? coverUrl;
   final String? coverLargeUrl;
+
+  /// 裡面的歌來自哪些音源（插件 id）。
+  final Set<String> sources;
 }
 
 /// 把幾首歌加進歌單的結果。

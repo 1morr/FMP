@@ -87,7 +87,7 @@ void main() {
       tester.element(find.byType(Navigator).first),
     );
     await tester.runAsync(() async {
-      final store = container.read(playlistStoreProvider)!;
+      final store = container.read(playlistStoreProvider);
       final [mine] = await store.all();
       expect((mine.name, mine.trackCount), ('自己的歌單', 1000));
       final read = Stopwatch()..start();

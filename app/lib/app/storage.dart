@@ -6,8 +6,10 @@ import 'package:fmp/data/database.dart';
 import 'package:fmp/data/database_backup.dart';
 import 'package:fmp/data/database_lock.dart';
 import 'package:fmp/data/play_history_store.dart';
+import 'package:fmp/data/playlist_store.dart';
 import 'package:fmp/data/queue_store.dart';
 import 'package:fmp/data/settings_store.dart';
+import 'package:fmp/domain/playlist.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/platform/database_file.dart';
 import 'package:fmp/playback/play_history.dart';
@@ -20,6 +22,7 @@ typedef Storage = ({
   SavedQueue? saved,
   Map<String, String> settings,
   List<Track> recent,
+  List<LocalPlaylist>? playlists,
   StorageNotice? notice,
 });
 
@@ -28,6 +31,7 @@ Storage _withoutDatabase(StorageNotice notice) => (
   saved: null,
   settings: const {},
   recent: const [],
+  playlists: null,
   notice: notice,
 );
 
@@ -168,6 +172,7 @@ Future<Storage> _recover(
     saved: storage.saved,
     settings: storage.settings,
     recent: storage.recent,
+    playlists: storage.playlists,
     // 還原成功但連佇列都不能保存時，那件事比較要緊。
     notice: storage.database == null
         ? storage.notice
@@ -260,6 +265,7 @@ Future<Storage> _restore(
 ) async {
   final settings = await _loadSettings(database, log);
   final recent = await _loadRecent(database, log);
+  final playlists = await _loadPlaylists(database, log);
   final store = QueueStore(database);
   try {
     return (
@@ -273,6 +279,7 @@ Future<Storage> _restore(
       ),
       settings: settings,
       recent: recent,
+      playlists: playlists,
       notice: null,
     );
   } catch (error, stackTrace) {
@@ -306,6 +313,7 @@ Future<Storage> _restore(
     saved: null,
     settings: settings,
     recent: recent,
+    playlists: playlists,
     notice: const QueueUnreadable(),
   );
 }
@@ -334,6 +342,22 @@ Future<List<Track>> _loadRecent(AppDatabase database, Log log) async {
       'Restoring the play history failed (${describeDatabaseError(error)})',
     );
     return const [];
+  }
+}
+
+/// 讀不回來時是 null，畫面出來之後再讀一次；資料庫檔壞了就丟出去。
+Future<List<LocalPlaylist>?> _loadPlaylists(
+  AppDatabase database,
+  Log log,
+) async {
+  try {
+    return await PlaylistStore(database).all();
+  } catch (error) {
+    if (isCorruptDatabase(error)) rethrow;
+    log.error(
+      'Restoring the playlists failed (${describeDatabaseError(error)})',
+    );
+    return null;
   }
 }
 
