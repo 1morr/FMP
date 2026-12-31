@@ -1331,12 +1331,14 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
       itemExtentBuilder: (i, _) =>
           i < rows.length ? extent * rows[i].height : null,
       onReorderItem: _moveRow,
-      onReorderStart: (_) => _reordering = true,
-      onReorderEnd: (_) {
-        _reordering = false;
-        WidgetsBinding.instance.addPostFrameCallback((_) => _dropFinished());
-      },
-      proxyDecorator: (child, _, _) => LiftedRow(child: child),
+      proxyDecorator: (child, _, _) => DragWatch(
+        onChanged: (dragging) {
+          _reordering = dragging;
+          if (dragging) return;
+          WidgetsBinding.instance.addPostFrameCallback((_) => _dropFinished());
+        },
+        child: LiftedRow(child: child),
+      ),
       itemBuilder: (context, i) {
         final row = rows[i];
         Widget child = _row(row, extent, touch: touch, drag: drag ? i : null);

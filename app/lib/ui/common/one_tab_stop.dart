@@ -5,6 +5,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
 
+/// 從外面把焦點放到 [OneTabStop] 的某一張上。
+class OneTabStopController {
+  _OneTabStopState? _state;
+
+  /// 焦點在第幾張（或它裡面）；不在這一串是 null。
+  int? get focused {
+    final at = _state?._items.indexWhere((item) => item.hasFocus) ?? -1;
+    return at < 0 ? null : at;
+  }
+
+  /// 那一張離得太遠時先捲過去。
+  void focus(int index) => _state?._focus(index);
+}
+
 /// 一整串卡片只佔一個 Tab 停點：← → 換一張，分成 [columns] 欄時 ↑ ↓ 換一列，Home、
 /// End 到頭尾；再按 Tab 才到那一張自己的按鈕。
 class OneTabStop extends StatefulWidget {
@@ -14,6 +28,7 @@ class OneTabStop extends StatefulWidget {
     required this.builder,
     this.columns,
     this.onFar,
+    this.controller,
   });
 
   final int count;
@@ -23,6 +38,7 @@ class OneTabStop extends StatefulWidget {
 
   /// 要去的那一張離得太遠、還沒建出來：先捲過去，下一格再停在它上面。
   final ValueChanged<int>? onFar;
+  final OneTabStopController? controller;
 
   /// 排好所有的卡片；第 index 張要用 item 包起來。
   final Widget Function(
@@ -44,7 +60,17 @@ class _OneTabStopState extends State<OneTabStop> {
   );
 
   @override
+  void initState() {
+    super.initState();
+    widget.controller?._state = this;
+  }
+
+  @override
   void dispose() {
+    if (widget.controller case final controller?
+        when controller._state == this) {
+      controller._state = null;
+    }
     for (final item in _items) {
       item.dispose();
     }
@@ -75,22 +101,25 @@ class _OneTabStopState extends State<OneTabStop> {
       _ => null,
     };
     if (to == null) return KeyEventResult.ignored;
-    if (to >= 0 && to <= last) {
-      final button = _button(_items[to]);
-      if (button == null && widget.onFar != null) {
-        widget.onFar!(to);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          _button(_items[to])?.requestFocus();
-          scheduleMicrotask(FocusMovedNotification.dispatchFromFocus);
-        });
-        return KeyEventResult.handled;
-      }
-      button?.requestFocus();
-      // 等焦點真的移過去，頁面才知道要捲到哪裡。
-      scheduleMicrotask(FocusMovedNotification.dispatchFromFocus);
-    }
+    _focus(to);
     return KeyEventResult.handled;
+  }
+
+  void _focus(int to) {
+    if (to < 0 || to >= widget.count) return;
+    final button = _button(_items[to]);
+    if (button == null && widget.onFar != null) {
+      widget.onFar!(to);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _button(_items[to])?.requestFocus();
+        scheduleMicrotask(FocusMovedNotification.dispatchFromFocus);
+      });
+      return;
+    }
+    button?.requestFocus();
+    // 等焦點真的移過去，頁面才知道要捲到哪裡。
+    scheduleMicrotask(FocusMovedNotification.dispatchFromFocus);
   }
 
   /// [item] 裡最外面的那顆按鈕，也就是卡片自己。

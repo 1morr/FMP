@@ -43,6 +43,14 @@ class NameField extends StatefulWidget {
   final int maxLines;
   final TextAlign textAlign;
 
+  /// 在 [onDone] 裡問：是不是因為焦點移到別的地方才結束的。是的話別把它搶回來。
+  static bool get leftForAnother {
+    final focus = FocusManager.instance.primaryFocus;
+    return focus is! FocusScopeNode &&
+        focus?.context != null &&
+        focus!.context!.findAncestorStateOfType<NameFieldState>() == null;
+  }
+
   static double heightOf({required bool touch}) => touch ? 36 : 28;
 
   @override

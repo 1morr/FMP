@@ -51,8 +51,14 @@ class PlaylistNav extends ConsumerStatefulWidget {
 class _PlaylistNavState extends ConsumerState<PlaylistNav> {
   final _scroll = ScrollController();
 
-  /// 建好之後焦點停在新的那一張。
-  final _rows = <LocalPlaylistRef, GlobalKey<_NavRowState>>{};
+  final _stops = OneTabStopController();
+
+  /// 裡面是「＋」自己的焦點。
+  final _add = FocusNode(
+    debugLabel: 'new playlist in the side bar',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
 
   bool _creating = false;
   LocalPlaylistRef? _renaming;
@@ -66,6 +72,7 @@ class _PlaylistNavState extends ConsumerState<PlaylistNav> {
   @override
   void dispose() {
     _scroll.dispose();
+    _add.dispose();
     super.dispose();
   }
 
@@ -76,23 +83,41 @@ class _PlaylistNavState extends ConsumerState<PlaylistNav> {
   }
 
   Future<void> _create(String? name) async {
+    final stay = !NameField.leftForAnother;
     final edits = PlaylistEdits.of(context);
     final made = name == null ? null : await edits.create(name);
     if (!mounted) return;
     setState(() => _creating = false);
-    if (made != null) _focus(made);
+    if (!stay) return;
+    if (made != null) return _focus(made);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _add.traversalDescendants.firstOrNull?.requestFocus();
+    });
   }
 
-  void _rename(LocalPlaylist playlist, String? name) {
+  Future<void> _rename(LocalPlaylist playlist, String? name) async {
+    final stay = !NameField.leftForAnother;
     setState(() => _renaming = null);
-    unawaited(PlaylistEdits.of(context).rename(playlist, name));
-    _focus(playlist.ref);
+    await PlaylistEdits.of(context).rename(playlist, name);
+    if (mounted && stay) _focus(playlist.ref);
   }
 
   void _focus(LocalPlaylistRef playlist) {
+    // 照名稱排時會換位置，畫好才知道是第幾張。
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _rows[playlist]?.currentState?.focus();
+      if (!mounted) return;
+      final all = ref.read(sortedPlaylistsProvider) ?? const [];
+      _stops.focus(all.indexWhere((p) => p.ref == playlist));
     });
+  }
+
+  /// 清單變了，焦點跟著原本那一張：[SliverReorderableList] 的列換了位置就會重建。
+  void _follow(List<LocalPlaylist>? before, List<LocalPlaylist>? after) {
+    final at = _stops.focused;
+    if (at == null || _renaming != null) return;
+    final playlist = before?.elementAtOrNull(at)?.ref;
+    if (playlist == null || after?.elementAtOrNull(at)?.ref == playlist) return;
+    _focus(playlist);
   }
 
   void _move(List<LocalPlaylist> all, int from, int to) {
@@ -107,6 +132,7 @@ class _PlaylistNavState extends ConsumerState<PlaylistNav> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<List<LocalPlaylist>?>(sortedPlaylistsProvider, _follow);
     final all = ref.watch(sortedPlaylistsProvider) ?? const <LocalPlaylist>[];
     return PreservedSwitcher(
       fit: StackFit.expand,
@@ -122,19 +148,24 @@ class _PlaylistNavState extends ConsumerState<PlaylistNav> {
   Widget _section(BuildContext context, List<LocalPlaylist> all) {
     final t = context.t.shell.library;
     final rail = widget.rail;
-    final add = PlainIconButton(
-      icon: FmpIcons.plus,
-      tooltip: t.create,
-      size: widget.touch
-          ? 44
-          : rail
-          ? 40
-          : 28,
-      focusable: true,
-      onTap: _startCreating,
+    final add = Focus.withExternalFocusNode(
+      focusNode: _add,
+      includeSemantics: false,
+      child: PlainIconButton(
+        icon: FmpIcons.plus,
+        tooltip: t.create,
+        size: widget.touch
+            ? 44
+            : rail
+            ? 40
+            : 28,
+        focusable: true,
+        onTap: _startCreating,
+      ),
     );
     final own = ref.watch(librarySortProvider) == LibrarySort.own;
     final list = OneTabStop(
+      controller: _stops,
       columns: 1,
       count: all.length,
       onFar: (i) {
@@ -175,7 +206,7 @@ class _PlaylistNavState extends ConsumerState<PlaylistNav> {
                     hint: t.nameHint,
                     initial: playlist.name,
                     onGlass: true,
-                    onDone: (name) => _rename(playlist, name),
+                    onDone: (name) => unawaited(_rename(playlist, name)),
                   ),
                 );
               } else {
@@ -195,7 +226,6 @@ class _PlaylistNavState extends ConsumerState<PlaylistNav> {
                     },
                   },
                   child: _NavRow(
-                    key: _rows[playlist.ref] ??= GlobalKey(),
                     playlist: playlist,
                     selected: playlist.ref == widget.current,
                     rail: rail,
@@ -286,9 +316,8 @@ class _PlaylistNavState extends ConsumerState<PlaylistNav> {
 }
 
 /// 側欄的一張歌單。
-class _NavRow extends ConsumerStatefulWidget {
+class _NavRow extends ConsumerWidget {
   const _NavRow({
-    super.key,
     required this.playlist,
     required this.selected,
     required this.rail,
@@ -301,32 +330,11 @@ class _NavRow extends ConsumerStatefulWidget {
   final void Function(Offset at) onMenu;
 
   @override
-  ConsumerState<_NavRow> createState() => _NavRowState();
-}
-
-class _NavRowState extends ConsumerState<_NavRow> {
-  /// 裡面是 [ShellButton] 自己的焦點。
-  final _inside = FocusNode(
-    debugLabel: 'playlist in the side bar',
-    canRequestFocus: false,
-    skipTraversal: true,
-  );
-
-  void focus() => _inside.traversalDescendants.firstOrNull?.requestFocus();
-
-  @override
-  void dispose() {
-    _inside.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.fmpColors;
-    final playlist = widget.playlist;
     final now = ref.watch(sourceStateProvider(playlist.ref));
-    final size = widget.rail ? 40.0 : 28.0;
-    final radius = widget.rail ? 8.0 : 6.0;
+    final size = rail ? 40.0 : 28.0;
+    final radius = rail ? 8.0 : 6.0;
     final cover = Stack(
       children: [
         SmallPlaylistCover(url: playlist.coverUrl, size: size, radius: radius),
@@ -365,59 +373,55 @@ class _NavRowState extends ConsumerState<_NavRow> {
         ),
       ],
     );
-    return Focus.withExternalFocusNode(
-      focusNode: _inside,
-      includeSemantics: false,
-      child: GestureDetector(
-        excludeFromSemantics: true,
-        onSecondaryTapUp: (details) => widget.onMenu(details.globalPosition),
-        child: ShellButton(
-          onTap: () => openLocalPlaylist(context, playlist.ref),
-          selected: widget.selected,
-          tooltip: playlist.name,
-          label: playlist.name,
-          focusRadius: 8,
-          focusInset: true,
-          builder: (context, hovered) => AnimatedContainer(
-            duration: FmpMotion.fast,
-            alignment: widget.rail ? Alignment.center : null,
-            padding: widget.rail
-                ? null
-                : const EdgeInsets.symmetric(horizontal: FmpSpace.s2),
-            decoration: BoxDecoration(
-              color: widget.selected
-                  ? colors.glassPress
-                  : hovered
-                  ? colors.glassInk.withValues(alpha: .07)
-                  : null,
-              borderRadius: BorderRadius.circular(widget.rail ? 12 : 8),
-            ),
-            child: widget.rail
-                ? cover
-                : Row(
-                    spacing: FmpSpace.s3,
-                    children: [
-                      cover,
-                      Expanded(
-                        child: ExcludeSemantics(
-                          child: Text(
-                            playlist.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              letterSpacing: 0,
-                              fontWeight: widget.selected || now != null
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                              color: colors.glassInk,
-                            ),
+    return GestureDetector(
+      excludeFromSemantics: true,
+      onSecondaryTapUp: (details) => onMenu(details.globalPosition),
+      child: ShellButton(
+        onTap: () => openLocalPlaylist(context, playlist.ref),
+        selected: selected,
+        tooltip: playlist.name,
+        label: playlist.name,
+        focusRadius: 8,
+        focusInset: true,
+        builder: (context, hovered) => AnimatedContainer(
+          duration: FmpMotion.fast,
+          alignment: rail ? Alignment.center : null,
+          padding: rail
+              ? null
+              : const EdgeInsets.symmetric(horizontal: FmpSpace.s2),
+          decoration: BoxDecoration(
+            color: selected
+                ? colors.glassPress
+                : hovered
+                ? colors.glassInk.withValues(alpha: .07)
+                : null,
+            borderRadius: BorderRadius.circular(rail ? 12 : 8),
+          ),
+          child: rail
+              ? cover
+              : Row(
+                  spacing: FmpSpace.s3,
+                  children: [
+                    cover,
+                    Expanded(
+                      child: ExcludeSemantics(
+                        child: Text(
+                          playlist.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            letterSpacing: 0,
+                            fontWeight: selected || now != null
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            color: colors.glassInk,
                           ),
                         ),
                       ),
-                    ],
-                  ),
-          ),
+                    ),
+                  ],
+                ),
         ),
       ),
     );

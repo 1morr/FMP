@@ -55,6 +55,36 @@ class LiftedRow extends StatelessWidget {
   );
 }
 
+/// 包在拖起來的那列外面，它在畫面上的期間就是拖動的期間。框架取消拖動（系統打斷、
+/// 項目數變了）時不叫 `onReorderEnd`，只有這樣才知道每一種結束。
+class DragWatch extends StatefulWidget {
+  const DragWatch({super.key, required this.onChanged, required this.child});
+
+  /// 開始是 true、結束是 false；都在建構途中叫，不能當場 `setState`。
+  final ValueChanged<bool> onChanged;
+  final Widget child;
+
+  @override
+  State<DragWatch> createState() => _DragWatchState();
+}
+
+class _DragWatchState extends State<DragWatch> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onChanged(true);
+  }
+
+  @override
+  void dispose() {
+    widget.onChanged(false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// 觸控按住 380 毫秒拿起來（決定 0172 的樣稿；框架預設 500）。
 class HoldToDragListener extends ReorderableDragStartListener {
   const HoldToDragListener({

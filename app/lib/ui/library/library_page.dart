@@ -62,6 +62,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
   final _query = TextEditingController();
   final _findFocus = FocusNode(debugLabel: 'find playlist');
   final _name = GlobalKey<NameFieldState>();
+  final _stops = OneTabStopController();
 
   /// 換排法或樣子時清單重新淡入。
   late final _arrival = AnimationController(
@@ -110,9 +111,26 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
     });
   }
 
-  void _rename(LocalPlaylist playlist, String? name) {
+  Future<void> _rename(LocalPlaylist playlist, String? name) async {
+    final stay = !NameField.leftForAnother;
     setState(() => _renaming = null);
-    unawaited(PlaylistEdits.of(context).rename(playlist, name));
+    await PlaylistEdits.of(context).rename(playlist, name);
+    if (!mounted || !stay) return;
+    // 照名稱排時會換位置，畫好才知道是第幾張。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final all = ref.read(sortedPlaylistsProvider) ?? const [];
+      _stops.focus(_found(all).indexWhere((p) => p.ref == playlist.ref));
+    });
+  }
+
+  List<LocalPlaylist> _found(List<LocalPlaylist> all) {
+    final query = _query.text.trim().toLowerCase();
+    return [
+      for (final playlist in all)
+        if (query.isEmpty || playlist.name.toLowerCase().contains(query))
+          playlist,
+    ];
   }
 
   void _menu(LocalPlaylist playlist, Offset at) => unawaited(
@@ -236,12 +254,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
     final insets = ShellInsets.of(context);
     final sides = EdgeInsets.only(left: insets.left, right: insets.right);
     final layout = ref.watch(libraryLayoutProvider(phone));
-    final query = _query.text.trim().toLowerCase();
-    final shown = [
-      for (final playlist in all)
-        if (query.isEmpty || playlist.name.toLowerCase().contains(query))
-          playlist,
-    ];
+    final shown = _found(all);
     final tools = SliverPadding(
       padding: sides.copyWith(top: FmpSpace.s4, bottom: FmpSpace.s4),
       sliver: SliverToBoxAdapter(
@@ -303,6 +316,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
                   right: insets.right - FmpSpace.s2,
                 ),
           sliver: OneTabStop(
+            controller: _stops,
             count: shown.length,
             columns: columns,
             onFar: (i) => _scroll.jumpTo(
@@ -397,7 +411,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage>
       : NameField(
           hint: context.t.shell.library.nameHint,
           initial: playlist.name,
-          onDone: (name) => _rename(playlist, name),
+          onDone: (name) => unawaited(_rename(playlist, name)),
         );
 
   Widget _card(BuildContext context, LocalPlaylist playlist, double size) =>

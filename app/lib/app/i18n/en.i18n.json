@@ -329,14 +329,12 @@
     "delete": "Delete playlist",
     "arrange": "Reorder or select",
     "select": "Select",
-    "sortBy": "Sort",
     "remove": "Remove from playlist",
     "removeCount(plural, param=count)": {
       "one": "Remove this song",
       "other": "Remove these $count songs"
     },
     "dragHandle": "Drag to reorder",
-    "source": "Source",
     "done": "Done",
     "removed": "Removed “$title”",
     "removedCount(plural, param=count)": {

@@ -25,6 +25,7 @@ import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/remote_playlists/remote_playlists.dart';
+import 'package:fmp/ui/common/name_field.dart';
 import 'package:fmp/ui/common/cover_shelf.dart';
 import 'package:fmp/ui/common/selection_action_bar.dart';
 import 'package:fmp/ui/common/track_row.dart';
@@ -36,6 +37,7 @@ import 'package:fmp/ui/playlist/playlist_picker.dart';
 import 'package:fmp/ui/playlist/playlist_view.dart';
 import 'package:fmp/ui/shell/nav_rail.dart';
 import 'package:fmp/ui/shell/playlist_nav.dart';
+import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/motion.dart' as motion;
@@ -781,6 +783,218 @@ void main() {
     expect(songsShown(tester), ['Song 1', 'Song 3']);
     await settle(tester);
   }, variant: mac);
+
+  group('a drag that is cut short', () {
+    Future<TestGesture> lift(WidgetTester tester, String title) async {
+      final finger = await tester.startGesture(
+        tester.getCenter(inside(page, title)),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      for (var i = 0; i < 10; i++) {
+        await finger.moveBy(const Offset(0, 9));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      return finger;
+    }
+
+    Future<void> openOnPhone(WidgetTester tester) async {
+      await openLibrary(tester);
+      await tap(tester, inside(library, 'Mix'));
+    }
+
+    const ios = TargetPlatformVariant({TargetPlatform.iOS});
+
+    testWidgets('by a song arriving leaves the playlist draggable', (
+      tester,
+    ) async {
+      final [mix, ...] = await start(tester, phone, lists: three);
+      await openOnPhone(tester);
+      final finger = await lift(tester, 'Song 1');
+      await container.read(playlistsProvider.notifier).add(mix, [song(9)]);
+      await settle(tester);
+      await finger.up();
+      await settle(tester);
+      await (await lift(tester, 'Song 1')).up();
+      await settle(tester);
+      expect(songsShown(tester).take(2), ['Song 2', 'Song 1']);
+    }, variant: ios);
+
+    testWidgets('by the system, then a removal, leaves it draggable', (
+      tester,
+    ) async {
+      final [mix, ...] = await start(tester, phone, lists: three);
+      await openOnPhone(tester);
+      await (await lift(tester, 'Song 1')).cancel();
+      await settle(tester);
+      expect(songsShown(tester), ['Song 1', 'Song 2', 'Song 3']);
+      await container.read(playlistsProvider.notifier).remove(mix, [
+        song(3).ref,
+      ]);
+      await settle(tester);
+      await (await lift(tester, 'Song 1')).up();
+      await settle(tester);
+      expect(songsShown(tester), ['Song 2', 'Song 1']);
+    }, variant: ios);
+
+    testWidgets('in the side bar by a playlist going away', (tester) async {
+      final refs = await start(
+        tester,
+        desktop,
+        lists: {
+          for (final name in ['A', 'B', 'C', 'D']) name: [song(1)],
+        },
+      );
+      Future<TestGesture> liftA() async {
+        final mouse = await tester.startGesture(
+          tester.getCenter(inside(side, 'A')),
+          kind: PointerDeviceKind.mouse,
+        );
+        for (var i = 0; i < 10; i++) {
+          await mouse.moveBy(const Offset(0, 6));
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        return mouse;
+      }
+
+      final mouse = await liftA();
+      await container.read(playlistsProvider.notifier).delete(refs.last);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      await mouse.up();
+      await settle(tester);
+      await (await liftA()).up();
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect([
+        for (final p in container.read(playlistsProvider)!) p.name,
+      ], isNot(['A', 'B', 'C']));
+    }, variant: mac);
+  });
+
+  group('the keyboard is back where it was', () {
+    /// 焦點所在的按鈕有沒有在 [finder] 裡（或就是它）。
+    bool focusIn(WidgetTester tester, Finder finder) {
+      final focus = FocusManager.instance.primaryFocus;
+      if (focus is FocusScopeNode || focus?.context == null) return false;
+      return find
+          .descendant(
+            of: finder,
+            matching: find.byElementPredicate((e) => e == focus!.context),
+          )
+          .evaluate()
+          .isNotEmpty;
+    }
+
+    Future<void> renameTo(WidgetTester tester, Finder where, String? to) async {
+      await rightClick(tester, inside(where, 'Mix').first);
+      await tap(tester, find.text(t.shell.library.rename));
+      if (to == null) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      } else {
+        await tester.enterText(
+          find.descendant(of: where, matching: find.byType(TextField)),
+          to,
+        );
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+      }
+      await settle(tester);
+    }
+
+    for (final layout in LibraryLayout.values) {
+      testWidgets('after renaming in the library (${layout.name})', (
+        tester,
+      ) async {
+        await start(tester, desktop, lists: three);
+        await container.read(libraryLayoutProvider(false).notifier).set(layout);
+        // 照名稱排：改完名那一張會換位置。
+        await container
+            .read(librarySortProvider.notifier)
+            .set(LibrarySort.name);
+        await openLibrary(tester);
+        final grid = find.descendant(
+          of: library,
+          matching: find.byType(SliverGrid),
+        );
+        Finder shown(String name) => find.ancestor(
+          of: inside(library, name),
+          matching: find.byWidgetPredicate(
+            (w) => w.key is ValueKey<LocalPlaylistRef>,
+          ),
+        );
+        expect(grid, findsOneWidget);
+        await renameTo(tester, library, null);
+        expect(focusIn(tester, shown('Mix')), isTrue);
+        await renameTo(tester, library, 'A mix');
+        expect(focusIn(tester, shown('A mix')), isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settle(tester);
+        expect(page, findsOneWidget);
+      }, variant: mac);
+    }
+
+    testWidgets('after Esc on a new one in the side bar', (tester) async {
+      await start(tester, desktop, lists: three);
+      final add = find.descendant(
+        of: side,
+        matching: find.byTooltip(t.shell.library.create),
+      );
+      await tap(tester, add);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(container.read(playlistsProvider), hasLength(3));
+      expect(focusIn(tester, add), isTrue);
+    }, variant: mac);
+
+    testWidgets('after rows move in the side bar', (tester) async {
+      final [_, long, _] = await start(tester, desktop, lists: three);
+      await renameTo(tester, side, null);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      for (var i = 0; i < 2; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await settle(tester);
+      }
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      expect(container.read(playlistsProvider)!.last.name, 'Mix');
+      await container.read(playlistsProvider.notifier).delete(long);
+      await settle(tester);
+      expect(
+        focusIn(
+          tester,
+          find.ancestor(
+            of: inside(side, 'Mix'),
+            matching: find.byType(ShellButton),
+          ),
+        ),
+        isTrue,
+      );
+    }, variant: mac);
+
+    for (final (name, where) in [('library', library), ('side bar', side)]) {
+      testWidgets('but Tab out of the field moves on ($name)', (tester) async {
+        await start(tester, desktop, lists: three);
+        await openLibrary(tester);
+        await rightClick(tester, inside(where, 'Mix'));
+        await tap(tester, find.text(t.shell.library.rename));
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await settle(tester);
+        expect(find.byType(NameField), findsNothing);
+        expect(
+          FocusManager.instance.primaryFocus,
+          isNot(isA<FocusScopeNode>()),
+        );
+        expect(
+          focusIn(
+            tester,
+            find.ancestor(
+              of: inside(where, 'Mix'),
+              matching: find.byType(ShellButton),
+            ),
+          ),
+          isFalse,
+        );
+      }, variant: mac);
+    }
+  });
 
   group('add songs', () {
     Future<void> open(WidgetTester tester, {AppError? fails}) async {

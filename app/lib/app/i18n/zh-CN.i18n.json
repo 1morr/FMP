@@ -329,14 +329,12 @@
     "delete": "删除歌单",
     "arrange": "排顺序、选取",
     "select": "选取",
-    "sortBy": "排序",
     "remove": "从歌单移除",
     "removeCount(plural, param=count)": {
       "one": "移除这 $count 首",
       "other": "移除这 $count 首"
     },
     "dragHandle": "拖动调整顺序",
-    "source": "音源",
     "done": "完成",
     "removed": "已移除「$title」",
     "removedCount(plural, param=count)": {

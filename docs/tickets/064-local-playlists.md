@@ -1,5 +1,7 @@
 ---
-status: doing
+status: review
+worker: Claude Code, Opus 5.6
+reviewer: Claude Code, Opus 5.6
 reviewed: 9a7b7d90
 phase: 5
 feature: 歌單
@@ -72,6 +74,7 @@ risk: 改了已經存下的資料庫的形狀，退回程式碼時舊版打不�
 ## Review
 - 第一段（資料）打回 `30e08266`（claude-opus-5-6，專試丟資料）：兩個 App 同時還原會變成空的；退回舊版時好的備份會被刪光。
 - 第一段核准 `9a7b7d90`（claude-opus-5-6，另一位）：都修好了；不擋的記進 ISSUES 85 到 87。
+- 第二段（畫面）核准 `73a5f266`（claude-opus-5-6）：不擋的四條合併前先修。
 
 ## Evidence
 - 第一段：[`docs/evidence/064/README.md`](../evidence/064/README.md)，設計在 `design.md`。完整閘門（`--skip-windows`）與性能在 `9a7b7d90`：macOS、iOS、Android 各 11 個整合測試全過，性能九項全過（`gate.txt`、`perf.txt`）。Windows 沒驗。
