@@ -304,14 +304,16 @@ macOS 的可用高度小於 560（視窗最小高度）才會遇到，例如 128
 硬碟出錯這類情況才會遇到：文字不是合法的 UTF-8 時，整批讀取就失敗，App 會說這次的佇列與進度不會保存。原檔不會被動到。歌名、封面這些原有的欄位也一樣。要改成那一格當成沒有，其他照讀。票 063 的資料審查發現。
 
 ## 45: Android 上「斷網時先播完準備好的下一首」的測試時過時不過
-- status: open
+- status: fixed
 - from: agent
 
 八次裡約三次超過 5 秒。假 CDN 恢復時只快給 90,000 位元組，播放器先從開頭讀就用完了，之後很慢。要改 `app/integration_test/acceptance/world.dart` 的 `reconnect()`，並確認別的例子沒有因此太容易過。App 沒有錯；真的網路很慢時，從歌的中間恢復也可能超過 5 秒。數字在 `docs/evidence/078/README.md`。
 
 票 080 又遇到一次。同一個檔的「斷網（refused）30 秒」也在完整閘門紅過一次，之後 5 次都過，原因沒抓到（`docs/evidence/080/final.txt`）。票 063 單獨跑五次紅兩次，確認是同一個原因：假 CDN 的額度被提前用完（`docs/evidence/063/gate.txt`）。
 
-票 087 的完整閘門又紅在「斷網（refused）30 秒」，單獨重跑五次紅一次（`docs/evidence/087/gate.txt`）。這條的原因沒有證實，正在查是 App 還是假伺服器。
+票 087 的完整閘門又紅在「斷網（refused）30 秒」，單獨重跑五次紅一次（`docs/evidence/087/gate.txt`）。這條也是假 CDN：網路回來後，播放器先開一條連線、只讀一點就跳轉另開一條，前一條已經用掉額度。
+
+修法：網路回來後，被丟掉的連線把沒讀完的額度還回去，只改測試。Android 上那兩條各連跑 10 次、整檔 3 次全過（`docs/evidence/issue-45/`）。
 
 ## 46: 要會員的網易雲歌曲，在搜尋結果和榜上看不出來
 - status: open
@@ -511,3 +513,11 @@ integration_test 的介面大小永遠是 100%。最大化動畫前的 `resizing
 - from: agent
 
 視窗 2560 寬時，左欄放不下展開的欄位，找歌和排序一起換行，剛按的圓鈕不在原來的位置。位置：`playlist_view.dart` 的 `_sideHeader`。
+
+## 75: 斷網測試抓不到「重連時白白多抓、浪費流量」
+- status: open
+- from: agent
+
+第 45 條修好後，假 CDN 每次都把被丟掉的連線全額還回去，次數不限。把本機轉送改成每段多抓再丟掉，舊的假 CDN 會紅三條，新的全過。可以改成網路每次恢復只還一次，還沒試（`app/integration_test/acceptance/world.dart` 的 `giveBack`）。
+
+「斷網比緩衝短：聲音不斷」在 Android 上也抓不到太晚重試：改成 60 秒才重試照樣過，macOS 抓得到。

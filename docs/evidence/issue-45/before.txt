@@ -1,0 +1,135 @@
+# 修前（ba1f8ee9 加 trace.patch），Android 模擬器。左邊是網路回來後幾毫秒。CDN 每給 4,096 位元組記一行的，只留第一行與最後一行；沒有編號對得上的 CDN 行是同一次執行裡前面情境留下的連線，額度各算各的。
+
+## 紅：第 3 輪第 4 次
+    0 NET    back
+  526 APP    loading #0 0:00:21.674000
+  527 APP    loading #0 0:00:21.674000
+  547 PLAYER #20 asks from 0
+  550 RELAY  the player asks GET from 0
+  550 RELAY  asks the CDN for 0-8388607
+  553 CDN    #2 BV1ab411c7a1 opens 0-409983, tokens 90000
+  559 RELAY  #8 starts answering the player
+  559 RELAY  #8 handed the player 89088
+  561 PLAYER #20 has read 8, up to 8
+  563 PLAYER #20 has read 4128, up to 4128
+  567 PLAYER #20 has read 8259, up to 8259
+  567 PLAYER #20 has read 12377, up to 12377
+  569 PLAYER #20 has read 16518, up to 16518
+  570 PLAYER #20 has read 20631, up to 20631
+  571 PLAYER #20 has read 24954, up to 24954
+  572 PLAYER #20 has read 29070, up to 29070
+  580 PLAYER seek to 21674 ms, buffered to 4885 ms
+  601 CDN    #2 sent 90112, up to 90112, tokens 23
+  601 RELAY  #8 handed the player 90112
+  684 PLAYER #20 closed after reading 32564, up to 32564
+  684 PLAYER #21 asks from 46624
+  687 RELAY  the player asks GET from 46624
+  687 RELAY  asks the CDN for 46624-8435231
+  690 CDN    #3 BV1ab411c7a1 opens 46624-409983, tokens 278
+  941 RELAY  #8 handed the player 91136, the player has left
+ 1975 RELAY  #9 starts answering the player
+ 1975 RELAY  #9 handed the player 1024
+ 1975 PLAYER #21 has read 8, up to 46632
+ 2315 RELAY  #9 handed the player 2048
+ 2660 RELAY  #9 handed the player 3072
+ 3002 CDN    #3 sent 4096, up to 50720, tokens 55
+ 3002 RELAY  #9 handed the player 4096
+ 3327 RELAY  #9 handed the player 5120
+ 3327 PLAYER #21 has read 4133, up to 50757
+ 3669 RELAY  #9 handed the player 6144
+ 4014 RELAY  #9 handed the player 7168
+ 4359 CDN    #3 sent 8192, up to 54816, tokens 33
+ 4360 RELAY  #9 handed the player 8192
+ 4703 RELAY  #9 handed the player 9216
+ 4703 PLAYER #21 has read 8241, up to 54865
+ 5039 PLAYER #21 closed after reading 9216, up to 55840
+ 5052 APP    idle #null 0:00:00.000000
+
+## 紅：第 4 輪第 4 次
+    0 NET    back
+  512 APP    loading #0 0:00:21.674000
+  515 APP    loading #0 0:00:21.674000
+  542 PLAYER #20 asks from 0
+  545 RELAY  the player asks GET from 0
+  545 RELAY  asks the CDN for 0-8388607
+  547 CDN    #2 BV1ab411c7a1 opens 0-409983, tokens 90000
+  552 RELAY  #8 starts answering the player
+  552 RELAY  #8 handed the player 89088
+  554 PLAYER #20 has read 8, up to 8
+  555 PLAYER #20 has read 4128, up to 4128
+  558 PLAYER #20 has read 8259, up to 8259
+  559 PLAYER #20 has read 12377, up to 12377
+  560 PLAYER #20 has read 16518, up to 16518
+  561 PLAYER #20 has read 20631, up to 20631
+  566 PLAYER #20 has read 24954, up to 24954
+  568 PLAYER seek to 21674 ms, buffered to 2709 ms
+  595 CDN    #2 sent 90112, up to 90112, tokens 23
+  595 RELAY  #8 handed the player 90112
+  670 PLAYER #20 closed after reading 24954, up to 24954
+  671 PLAYER #21 asks from 46624
+  674 RELAY  the player asks GET from 46624
+  674 RELAY  asks the CDN for 46624-8435231
+  677 CDN    #3 BV1ab411c7a1 opens 46624-409983, tokens 215
+  944 RELAY  #9 starts answering the player
+  944 RELAY  #9 handed the player 1024
+  945 PLAYER #21 has read 8, up to 46632
+ 1284 RELAY  #8 handed the player 91136, the player has left
+ 1624 RELAY  #9 handed the player 2048
+ 2309 RELAY  #9 handed the player 3072
+ 2994 CDN    #3 sent 4096, up to 50720, tokens 52
+ 2994 RELAY  #9 handed the player 4096
+ 3320 RELAY  #9 handed the player 5120
+ 3320 PLAYER #21 has read 4133, up to 50757
+ 3664 RELAY  #9 handed the player 6144
+ 4003 RELAY  #9 handed the player 7168
+ 4361 CDN    #3 sent 8192, up to 54816, tokens 57
+ 4362 RELAY  #9 handed the player 8192
+ 4703 RELAY  #9 handed the player 9216
+ 4703 PLAYER #21 has read 8241, up to 54865
+ 5051 RELAY  #9 handed the player 10240
+ 5057 PLAYER #21 closed after reading 9220, up to 55844
+ 5079 APP    idle #null 0:00:00.000000
+
+## 過：第 1 輪第 2 次（播放器先讀過了要跳的地方，沒有另開連線）
+    0 NET    back
+  528 APP    loading #0 0:00:21.674000
+  530 APP    loading #0 0:00:21.674000
+  558 PLAYER #10 asks from 0
+  560 RELAY  the player asks GET from 0
+  560 RELAY  asks the CDN for 0-8388607
+  563 CDN    #2 BV1ab411c7a1 opens 0-409983, tokens 90000
+  568 RELAY  #4 starts answering the player
+  569 RELAY  #4 handed the player 89088
+  571 PLAYER #10 has read 8, up to 8
+  571 PLAYER #10 has read 4128, up to 4128
+  575 PLAYER #10 has read 8259, up to 8259
+  577 PLAYER #10 has read 12377, up to 12377
+  580 PLAYER #10 has read 16518, up to 16518
+  580 PLAYER #10 has read 20631, up to 20631
+  581 PLAYER #10 has read 24954, up to 24954
+  581 PLAYER #10 has read 29070, up to 29070
+  582 PLAYER #10 has read 33173, up to 33173
+  582 PLAYER #10 has read 37277, up to 37277
+  582 PLAYER #10 has read 41401, up to 41401
+  583 PLAYER #10 has read 45518, up to 45518
+  583 PLAYER #10 has read 49634, up to 49634
+  585 PLAYER #10 has read 53764, up to 53764
+  585 PLAYER #10 has read 57881, up to 57881
+  586 PLAYER #10 has read 61982, up to 61982
+  586 PLAYER #10 has read 66093, up to 66093
+  586 PLAYER #10 has read 70374, up to 70374
+  587 PLAYER #10 has read 74490, up to 74490
+  587 PLAYER #10 has read 78593, up to 78593
+  587 PLAYER #10 has read 82697, up to 82697
+  588 PLAYER #10 has read 86821, up to 86821
+  604 PLAYER seek to 21674 ms, buffered to 20949 ms
+  611 CDN    #2 sent 90112, up to 90112, tokens 23
+  611 RELAY  #4 handed the player 90112
+  620 APP    loading #0 0:00:21.674000
+  620 APP    playing #0 0:00:21.674000
+  621 APP    playing #0 0:00:21.674101
+  651 APP    playing #0 0:00:21.675164
+  718 APP    playing #0 0:00:21.686217
+  919 APP    playing #0 0:00:21.887542
+  950 RELAY  #4 handed the player 91136
+  950 PLAYER #10 has read 90938, up to 90938
