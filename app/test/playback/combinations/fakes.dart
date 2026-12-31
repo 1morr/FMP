@@ -6,6 +6,7 @@ import 'package:fmp/core/log/log.dart';
 import 'package:fmp/core/redaction/redaction_rules.dart';
 import 'package:fmp/data/play_history_store.dart';
 import 'package:fmp/data/queue_store.dart';
+import 'package:fmp/data/settings_store.dart';
 import 'package:fmp/domain/audio_stream.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/temporary_play.dart';
@@ -662,12 +663,25 @@ class FakeStore implements QueueStore {
   Future<void> clear() async {}
 }
 
+class FakeSettingsStore implements SettingsStore {
+  final saved = <String, String>{};
+
+  @override
+  Future<Map<String, String>> load() async => saved;
+
+  @override
+  Future<void> write(String key, String value) async => saved[key] = value;
+}
+
 class FakeHistoryStore implements PlayHistoryStore {
   @override
   int get keep => 10000;
 
   @override
   Future<List<Track>> recent(int limit) async => const [];
+
+  @override
+  Future<List<({Track track, DateTime at})>> heard(int limit) async => const [];
 
   @override
   Future<void> record(Track track, DateTime at) =>

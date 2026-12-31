@@ -17,24 +17,30 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// 鍵盤：六格是一個 Tab 停點，方向鍵換一格，再按 Tab 到那一格的播放鈕。
 class ShortcutGrid extends StatelessWidget {
-  const ShortcutGrid({super.key, required this.tiles});
+  const ShortcutGrid({super.key, required this.tiles, this.layout});
 
   static const most = 6;
   static const _wideFrom = 1100.0;
 
   final List<Widget> tiles;
 
+  /// 排在隨心聽旁邊時幾欄、格子要不要高一點（wide）；null 是自己佔整個寬度。
+  final ({int columns, bool wide})? layout;
+
+  /// 內容寬 [width]（扣掉分級放大多出來的）時格子高一點。
+  static bool wideAt(double width) => width >= _wideFrom;
+
   @override
   Widget build(BuildContext context) {
     final phone = FormFactor.of(context).widthClass == WidthClass.narrow;
-    final columns = phone ? 2 : 3;
+    final columns = layout?.columns ?? (phone ? 2 : 3);
     final gap = phone ? FmpSpace.s2 : FmpSpace.s3;
     final shown = tiles.take(most).toList();
     return LayoutBuilder(
       builder: (context, box) => _TileSize(
         wide:
-            !phone &&
-            box.maxWidth - InterfaceScale.slackOf(context) >= _wideFrom,
+            layout?.wide ??
+            !phone && wideAt(box.maxWidth - InterfaceScale.slackOf(context)),
         child: OneTabStop(
           count: shown.length,
           columns: columns,

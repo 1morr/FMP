@@ -7,8 +7,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/app.dart';
+import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/home_source.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
+import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/charts/charts.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
@@ -17,11 +19,12 @@ import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/temporary_play.dart';
 import 'package:fmp/domain/track.dart';
+import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
-import 'package:fmp/app/glass/glass.dart';
+import 'package:fmp/ui/common/filter_chip_button.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/selection_action_bar.dart';
@@ -30,14 +33,12 @@ import 'package:fmp/ui/home/chart_shelf.dart';
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/home/home_source.dart';
 import 'package:fmp/ui/home/recent_section.dart';
-import 'package:fmp/ui/common/filter_chip_button.dart';
-import 'package:fmp/app/theme/theme.dart';
-import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/ui/queue/up_next.dart';
 import 'package:fmp/ui/shell/destination.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/a11y.dart';
+import '../support/fake_mix.dart';
 import '../support/focus.dart';
 import '../support/motion.dart' as motion;
 import '../support/reselect.dart';
@@ -166,6 +167,7 @@ void main() {
       buildRoot(
         overrides: [
           pluginHostProvider.overrideWith((_) => host),
+          ...withoutMix,
           chartsProvider.overrideWith(() => charts),
           chartsClockProvider.overrideWithValue(() => now),
           savedPlayHistoryProvider.overrideWithValue(recent),

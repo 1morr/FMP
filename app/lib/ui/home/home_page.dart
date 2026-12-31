@@ -28,7 +28,7 @@ import 'package:fmp/ui/playlist/recommended_section.dart';
 import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 首頁：App 打開在這裡（決定 0170）。由上到下是標題與切換音源、捷徑、推薦歌單、
+/// 首頁：App 打開在這裡（決定 0170）。由上到下是標題與切換音源、隨心聽與捷徑、推薦歌單、
 /// 排行榜、最近播放；沒有內容的整段不出現。
 ///
 /// 每次出現時沒有榜或榜超過 1 小時的在背景重抓（ARCHITECTURE〈快取〉），網路恢復與
@@ -230,7 +230,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       children: [
         _heading(sources, source, sides, phone: phone),
         const SizedBox(height: FmpSpace.s6),
-        ShortcutSection(
+        HomeTop(
           source: source,
           charts: charts,
           padding: sides + const EdgeInsets.only(bottom: FmpSpace.s8),

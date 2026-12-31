@@ -178,9 +178,8 @@ class _TrackRowState extends ConsumerState<TrackRow> {
         ? null
         : ref.watch(nowStateFor(widget.track.ref));
     final hover = widget.hoverColor ?? colors.cellHover;
-    final row = AnimatedContainer(
+    final decorated = AnimatedContainer(
       duration: FmpMotion.fast,
-      height: widget.height,
       padding: EdgeInsets.only(
         left: widget.inset,
         right: touch ? 0 : widget.inset,
@@ -198,6 +197,8 @@ class _TrackRowState extends ConsumerState<TrackRow> {
         ),
       ),
     );
+    // 高度不放進會動的那一層：系統的字變大時要馬上跟上。
+    final row = SizedBox(height: widget.height, child: decorated);
     if (touch) {
       return ShellButton(
         onTap: () => unawaited(_play()),

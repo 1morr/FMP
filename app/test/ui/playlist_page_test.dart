@@ -33,6 +33,7 @@ import 'package:fmp/ui/playlist/playlist_view.dart';
 import 'package:fmp/ui/playlist/recommended_page.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_mix.dart';
 import '../support/motion.dart' as motion;
 
 /// 推薦歌單那一排、看全部與歌單頁（決定 0170、0172）。讀歌單與播放換成假的，它們
@@ -152,6 +153,7 @@ void main() {
           logProvider.overrideWithValue(log),
           pluginHostProvider.overrideWith((_) => host),
           networkCheckProvider.overrideWithValue(network),
+          ...withoutMix,
           chartsProvider.overrideWith(_NoCharts.new),
           recommendationsProvider.overrideWith(() => recommendations),
           remotePlaylistProvider.overrideWith2(

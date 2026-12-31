@@ -7,12 +7,16 @@ import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/played_list.dart';
 import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/library/list_plays.dart';
+import 'package:fmp/mix/mix.dart';
+import 'package:fmp/platform/form_factor.dart';
+import 'package:fmp/platform/interface_scale.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/remote_playlists/remote_playlists.dart';
 import 'package:fmp/ui/common/cover_hero.dart';
 import 'package:fmp/ui/common/motion.dart';
 import 'package:fmp/ui/common/now_state.dart';
 import 'package:fmp/ui/home/chart_play.dart';
+import 'package:fmp/ui/home/mix_card.dart';
 import 'package:fmp/ui/home/shortcut_grid.dart';
 import 'package:fmp/ui/playlist/play_playlist.dart';
 import 'package:fmp/ui/playlist/playlist_routes.dart';
@@ -111,9 +115,11 @@ List<Shortcut> shortcutsOf({
   return shortcuts.values.toList();
 }
 
-/// 首頁最上面的捷徑。榜與推薦歌單都還沒讀回來時先佔好位置；什麼都沒有時整塊不出現。
-class ShortcutSection extends ConsumerStatefulWidget {
-  const ShortcutSection({
+/// 首頁最上面：隨心聽的大卡與捷徑。寬的並排，內容寬 [_stackedTo] 以下與手機是大卡在上、
+/// 捷徑在下；沒有歌可以挑時大卡不出現，捷徑佔滿。還在讀的先佔好位置，什麼都沒有時整塊
+/// 不出現。
+class HomeTop extends ConsumerStatefulWidget {
+  const HomeTop({
     super.key,
     required this.source,
     required this.charts,
@@ -126,14 +132,30 @@ class ShortcutSection extends ConsumerStatefulWidget {
   final ChartsState charts;
   final EdgeInsets padding;
 
+  static const _stackedTo = 720.0;
+
   @override
-  ConsumerState<ShortcutSection> createState() => _ShortcutSectionState();
+  ConsumerState<HomeTop> createState() => _HomeTopState();
 }
 
-class _ShortcutSectionState extends ConsumerState<ShortcutSection> {
+class _HomeTopState extends ConsumerState<HomeTop> {
   /// 首頁打開時的次數：看著首頁播一張時，格子不會在手底下換位置。音源說不在了的
   /// （[ListPlays.forget]）照樣拿掉。
   List<PlayedList>? _played;
+
+  @override
+  void initState() {
+    super.initState();
+    _showMix();
+  }
+
+  @override
+  void didUpdateWidget(HomeTop old) {
+    super.didUpdateWidget(old);
+    if (old.source != widget.source) _showMix();
+  }
+
+  void _showMix() => ref.read(mixProvider.notifier).show(widget.source);
 
   @override
   Widget build(BuildContext context) {
@@ -164,24 +186,78 @@ class _ShortcutSectionState extends ConsumerState<ShortcutSection> {
             played: played,
             installed: (id) => ref.watch(pluginManifestProvider(id)) != null,
           );
-    if (!waiting && shortcuts.isEmpty) return const SizedBox.shrink();
+    final mix = ref.watch(mixCardProvider(widget.source));
+    final hasMix = mix == null || mix.tracks.isNotEmpty;
+    final hasShortcuts = waiting || shortcuts.isNotEmpty;
+    if (!hasMix && !hasShortcuts) return const SizedBox.shrink();
+    ShortcutGrid grid(({int columns, bool wide})? layout) => ShortcutGrid(
+      layout: layout,
+      tiles: [
+        if (waiting)
+          for (var i = 0; i < ShortcutGrid.most; i++)
+            const PreservedSwitcher(child: _Waiting())
+        else
+          for (final shortcut in shortcuts)
+            PreservedSwitcher(
+              child: KeyedSubtree(
+                key: ValueKey(shortcut.id),
+                child: _tile(shortcut),
+              ),
+            ),
+      ],
+    );
     return Padding(
       padding: widget.padding,
-      child: ShortcutGrid(
-        tiles: [
-          if (waiting)
-            for (var i = 0; i < ShortcutGrid.most; i++)
-              const PreservedSwitcher(child: _Waiting())
-          else
-            for (final shortcut in shortcuts)
-              PreservedSwitcher(
-                child: KeyedSubtree(
-                  key: ValueKey(shortcut.id),
-                  child: _tile(shortcut),
-                ),
-              ),
-        ],
+      child: PreservedSwitcher(
+        child: KeyedSubtree(
+          key: ValueKey((hasMix, hasShortcuts)),
+          child: hasMix
+              ? _withMix(
+                  MixCardView(source: widget.source, card: mix),
+                  hasShortcuts ? grid : null,
+                  few: !waiting && shortcuts.length < 4,
+                )
+              : grid(null),
+        ),
       ),
+    );
+  }
+
+  /// 大卡和捷徑怎麼排；[few] 是不到四格，並排時只排一欄。
+  Widget _withMix(
+    Widget card,
+    Widget Function(({int columns, bool wide})? layout)? grid, {
+    required bool few,
+  }) {
+    if (grid == null) return card;
+    final phone = FormFactor.of(context).widthClass == WidthClass.narrow;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final width = box.maxWidth - InterfaceScale.slackOf(context);
+        if (phone || width <= HomeTop._stackedTo) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: FmpSpace.s4,
+            children: [card, grid(null)],
+          );
+        }
+        final wide = ShortcutGrid.wideAt(width);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: FmpSpace.s4,
+          children: [
+            Expanded(flex: wide ? 100 : 104, child: card),
+            Expanded(
+              flex: wide ? 150 : 100,
+              child: grid(
+                few
+                    ? (columns: 1, wide: false)
+                    : (columns: wide ? 3 : 2, wide: wide),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 

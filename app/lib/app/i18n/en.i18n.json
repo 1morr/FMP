@@ -207,6 +207,11 @@
     "recent": "Recently played",
     "charts": "Charts",
     "today": "Today's hits",
+    "mix": {
+      "title": "Play something",
+      "play": "Play something",
+      "skip": "Another song"
+    },
     "newSongs": "$n new",
     "allSources": "All sources",
     "sources": "Source",

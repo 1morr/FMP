@@ -118,6 +118,20 @@ class RemotePlaylistStore {
     );
   });
 
+  /// 存著的歌單裡 [pluginId] 的歌，隨機 [limit] 首，現在聽不到的不算。
+  Future<List<Track>> someTracks(String pluginId, int limit) async => [
+    for (final row
+        in await _database
+            .customSelect(
+              'SELECT * FROM cached_playlist_tracks '
+              'WHERE plugin_id = ? AND access IS NULL '
+              'ORDER BY random() LIMIT ?',
+              variables: [Variable(pluginId), Variable(limit)],
+            )
+            .get())
+      trackFromColumns(row),
+  ];
+
   /// 存 [contents]，換掉舊的那份，並丟掉最近 [keep] 張以外的。
   Future<void> save(RemotePlaylistContents contents, DateTime openedAt) =>
       _database.transaction(() async {

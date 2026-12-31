@@ -102,9 +102,12 @@ class QueueFill {
     return true;
   }
 
-  /// 接著讀到的。
-  void add(List<Track> tracks) {
-    if (live && _started && tracks.isNotEmpty) _queue._addToFill(tracks);
+  /// 接著讀到的，排在這一份的最後一首後面。[last] 時排在整個佇列最後：一直會再補的
+  /// （隨心聽），才不會把使用者自己加的歌一直往後推。
+  void add(List<Track> tracks, {bool last = false}) {
+    if (live && _started && tracks.isNotEmpty) {
+      _queue._addToFill(tracks, last: last);
+    }
   }
 
   /// 不會再有了。
@@ -326,6 +329,18 @@ class QueueController extends Notifier<Queue> {
     return fill;
   }
 
+  /// 重開 App 後接回上次的 [id]：佇列裡 [entries] 那些位置是它放的，之後可以再
+  /// [QueueFill.add]。一個都不在了，或已經有別的一份，就是一般的佇列，回 null。
+  QueueFill? resumeSource(Object id, Set<int> entries) {
+    final ids = {
+      for (final entry in state.entries)
+        if (entries.contains(entry.id)) entry.id,
+    };
+    if (ids.isEmpty || _source != null || _starting != null) return null;
+    _setSource(QueueSource(id, ids));
+    return _fill = QueueFill._(this, id).._started = true;
+  }
+
   bool _isLive(QueueFill fill) =>
       ref.mounted && (_fill == fill || _starting == fill);
 
@@ -355,10 +370,16 @@ class QueueController extends Notifier<Queue> {
     unawaited(_playback.playFromStart(queue.current!.track, item: _item));
   }
 
-  void _addToFill(List<Track> tracks) {
+  void _addToFill(List<Track> tracks, {required bool last}) {
     final source = _source!;
     final before = state.nextEntryId;
-    final queue = state.fill(tracks, siblings: source.entries, random: _random);
+    final queue = state.fill(
+      tracks,
+      siblings: last
+          ? {for (final entry in state.entries) entry.id}
+          : source.entries,
+      random: _random,
+    );
     _setSource(
       QueueSource(source.id, {
         ...source.entries,
