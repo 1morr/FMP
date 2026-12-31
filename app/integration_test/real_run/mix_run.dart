@@ -142,6 +142,24 @@ void main() {
     expect(container.read(queueProvider).entries, hasLength(all.length));
     say('another song, then back to the mix without a new queue');
 
+    // 自己加 12 首、聽到它們：大卡還在，再按就回到隨心聽。
+    final chart = container.read(chartsProvider).charts.first.chart!;
+    final end = container.read(queueProvider).entries.length;
+    await container
+        .read(queueProvider.notifier)
+        .add(chart.tracks.take(12).toList());
+    await container.read(queueProvider.notifier).playAt(end + 1);
+    await run.waitForStatus(PlaybackStatus.playing);
+    await run.wait(const Duration(seconds: 1));
+    expect(container.read(playingSourceProvider), isNull);
+    expect(card(), isNotEmpty);
+    expect(play, findsOneWidget);
+    await run.step('own-songs');
+    await tester.tap(play);
+    await run.waitForStatus(PlaybackStatus.playing);
+    expect(container.read(playingSourceProvider), const Mix(null));
+    say('own songs: the card stays, and play goes on with the mix');
+
     // 只看 YouTube：大卡只有它的歌，正在播的不停。
     final before = now()!.track;
     final chip = find.widgetWithText(FilterChipButton, 'YouTube').first;

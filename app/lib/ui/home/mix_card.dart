@@ -149,21 +149,26 @@ class _MixCardViewState extends ConsumerState<MixCardView> {
                   phone: phone,
                 ),
               ),
-              const Spacer(),
-              Row(
-                spacing: FmpSpace.s3,
-                children: [
-                  _PlayButton(source: widget.source),
-                  if (_card!.canSkip)
-                    PlaylistRoundButton(
-                      icon: FmpIcons.refresh,
-                      size: phone ? null : 40,
-                      tooltip: context.t.home.mix.skip,
-                      onTap: (_) =>
-                          ref.read(mixProvider.notifier).skip(widget.source),
-                    ),
-                ],
-              ),
+            ],
+          ),
+        ),
+        // 不受字的右邊界限制：卡片最窄時按鈕比字那一欄寬幾個像素。
+        Positioned(
+          left: FmpSpace.s4,
+          bottom: FmpSpace.s4,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: FmpSpace.s3,
+            children: [
+              _PlayButton(source: widget.source),
+              if (_card!.canSkip)
+                PlaylistRoundButton(
+                  icon: FmpIcons.refresh,
+                  size: phone ? null : 40,
+                  tooltip: context.t.home.mix.skip,
+                  onTap: (_) =>
+                      ref.read(mixProvider.notifier).skip(widget.source),
+                ),
             ],
           ),
         ),

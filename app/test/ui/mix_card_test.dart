@@ -257,6 +257,22 @@ void main() {
     expect(order, ['card', 'card', 'shortcuts']);
   });
 
+  testMac('from one above the other to side by side: the buttons fit at '
+      'every width', (tester) async {
+    await start(tester, const Size(850, 800));
+    final stacked = <bool>{};
+    for (var width = 850; width <= 870; width++) {
+      tester.view.physicalSize = Size(width.toDouble(), 800);
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: '$width');
+      stacked.add(
+        tester.getRect(find.byType(ShortcutGrid)).top >
+            tester.getRect(card).bottom,
+      );
+    }
+    expect(stacked, {true, false});
+  });
+
   testMac('playing opens the panel and the card moves above the shortcuts: '
       'the focus stays, Tab goes on to another song', (tester) async {
     await start(tester, desktop);

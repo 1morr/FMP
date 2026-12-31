@@ -40,3 +40,15 @@
 [mix] opened again at 6s of the same song; 20 songs later 40 became 60 queued, 12 to come
 [mix] 60 songs later: 76 queued, 63 played, 12 to come
 [mix] previous and next: one song back, and here again
+
+# 第三輪（合併前再修的兩個），macOS，假音源，兩段同上；重開後多的 12 首是使用者自己加的，不清
+[mix] playing the song on the card; 20 queued from 3 sources, 0 locked
+[mix] skipped: the next song sounds
+[mix] played to the end: the next song followed
+[mix] 25 songs later: 40 queued, 40 different, 12 still to come
+[mix] another song, then back to the mix without a new queue
+[mix] own songs: the card stays, and play goes on with the mix
+[mix] left at youtube/fake0000056, 19 to come
+[mix] opened again at 6s of the same song; 20 songs later 72 became 76 queued, 19 to come
+[mix] 60 songs later: 88 queued, 68 played, 19 to come
+[mix] previous and next: one song back, and here again

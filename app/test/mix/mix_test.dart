@@ -326,6 +326,69 @@ void main() {
       expect(q().entries, hasLength(greaterThan(mixBatch + 2)));
     });
 
+    group('while the user\'s own songs play the card stays', () {
+      /// 之後每一次更新，大卡都不是「沒有歌」的樣子。
+      List<int> watchCard() {
+        final empty = <int>[];
+        var changes = 0;
+        container.listen(mixCardProvider(null), (_, card) {
+          changes++;
+          if (card != null && card.tracks.isEmpty) empty.add(changes);
+        });
+        return empty;
+      }
+
+      bool mixAhead() {
+        final source = container.read(queueSourceProvider)!;
+        return q().entries
+            .skip(q().currentIndex! + 1)
+            .any((e) => source.entries.contains(e.id));
+      }
+
+      test('playing on through them', () async {
+        await showHome();
+        mix().playOrPause(null);
+        await queue().add(songs('mine', 12));
+        final empty = watchCard();
+        for (var i = 0; i < mixBatch + 12; i++) {
+          unawaited(queue().next());
+          await settle();
+          expect(card(), isNotEmpty, reason: 'song $i');
+          expect(mixAhead(), isTrue, reason: 'song $i');
+        }
+        expect(empty, isEmpty);
+      });
+
+      test('jumping to one of them', () async {
+        await showHome();
+        mix().playOrPause(null);
+        await queue().add(songs('mine', 12));
+        final empty = watchCard();
+        unawaited(queue().playAt(mixBatch + 2));
+        await settle();
+        expect(playing(), 'mine2');
+        expect(card(), isNotEmpty);
+        expect(empty, isEmpty);
+        final shown = card().first;
+        mix().playOrPause(null);
+        expect(playing(), shown);
+      });
+
+      test('when they are all there is to pick', () async {
+        final few = songs('c', 4);
+        charts.show(chartsOf({'tube': few}));
+        await showHome();
+        mix().playOrPause(null);
+        final empty = watchCard();
+        await queue().add([...few, ...few]);
+        unawaited(queue().playAt(q().entries.length - 8));
+        await settle();
+        expect(card(), isNotEmpty);
+        expect(mixAhead(), isTrue);
+        expect(empty, isEmpty);
+      });
+    });
+
     test('after another song it comes back, and play goes on where it was, '
         'without a new queue', () async {
       await showHome();

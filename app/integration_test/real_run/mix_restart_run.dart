@@ -56,9 +56,9 @@ void main() {
     for (var i = 0; i < 60; i++) {
       await container.read(queueProvider.notifier).next();
       await run.wait(const Duration(milliseconds: 100));
-      final now = container.read(queueProvider);
+      // 使用者自己加的一直留著，只數隨心聽放的。
       expect(
-        now.entries.length,
+        container.read(queueSourceProvider)!.entries.length,
         lessThanOrEqualTo(mixKeepPlayed + mixBatch + mixLowWater + 1),
       );
     }

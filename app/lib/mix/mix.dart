@@ -60,6 +60,8 @@ final mixCardProvider = Provider.family<MixCard?, String?>((ref, source) {
   if (active) {
     final queue = ref.watch(queueProvider);
     final from = _nextOf(queue, ref.watch(queueSourceProvider)!);
+    // 後面都是使用者自己加的，馬上就會補；真的沒有歌可以挑才是空的。
+    if (from == null && state.sizes[source] != 0) return null;
     tracks = from == null
         ? const []
         : _distinct([
@@ -290,7 +292,7 @@ class MixController extends Notifier<MixState> {
     });
   }
 
-  /// 佇列後面剩不多了就補一批。
+  /// 佇列後面剩不多了，或目前那首之後沒有隨心聽的（都是使用者自己加的）就補一批。
   void _fillUp() {
     final fill = _fill;
     final active = _active;
@@ -302,16 +304,17 @@ class MixController extends Notifier<MixState> {
     final pool = _pool(source);
     _setPreview(source, null, size: pool.size);
     final ahead = queue.entries.length - 1 - current;
-    if (ahead >= pool.lowWater(_skipped)) return;
+    final upcoming = queue.entries.skip(current + 1);
+    final hasNext = upcoming.any((e) => active.entries.contains(e.id));
+    if (hasNext && ahead >= pool.lowWater(_skipped)) return;
     final queued = {
       for (final entry in queue.entries.skip(current)) entry.track.ref,
     };
-    final more = pool.pick(
-      mixBatch,
-      random: _random,
-      queued: queued,
-      skipped: _skipped,
-    );
+    List<Track> pick(Set<TrackRef> queued) =>
+        pool.pick(mixBatch, random: _random, queued: queued, skipped: _skipped);
+    var more = pick(queued);
+    // 可以挑的使用者都自己排了：重複也要有得接。
+    if (more.isEmpty && !hasNext) more = pick({queue.current!.track.ref});
     if (more.isNotEmpty) {
       fill.add(more, last: true, keepPlayed: mixKeepPlayed);
     }
