@@ -92,6 +92,9 @@ class FakeBilibili extends HttpOverrides {
   /// 所有音源的 API 都連不上；已經載過的封面不受影響。
   static bool offline = false;
 
+  /// false 是 YouTube Music 不提供服務的地方；一般的 YouTube 照常。
+  static bool youtubeMusic = true;
+
   Future<void> _handle(HttpRequest request) async {
     final url = request.uri;
     final response = request.response;
@@ -279,6 +282,87 @@ class FakeBilibili extends HttpOverrides {
             'primaryContents': {
               'sectionListRenderer': {'contents': results(0, 'page 2')},
             },
+          },
+        },
+      },
+      'browse'
+          when !youtubeMusic && '${body['browseId']}'.startsWith('FEmusic') =>
+        tab('singleColumnBrowseResultsRenderer', [
+          {
+            'itemSectionRenderer': {
+              'contents': [
+                {
+                  'messageRenderer': {
+                    'text': text(
+                      "YouTube Music isn't available in your country, but you "
+                      'can try the YouTube app instead',
+                    ),
+                    'icon': {'iconType': 'MUSIC_UNAVAILABLE'},
+                  },
+                },
+              ],
+            },
+          },
+        ]),
+      // 官方 Music 頻道：列官方歌單。
+      'browse' when '${body['browseId']}'.startsWith('UC') => {
+        'contents': {
+          'twoColumnBrowseResultsRenderer': {
+            'tabs': [
+              {
+                'tabRenderer': {
+                  'content': {
+                    'richGridRenderer': {
+                      'contents': [
+                        {
+                          'richSectionRenderer': {
+                            'content': {
+                              'richShelfRenderer': {
+                                'contents': [
+                                  for (var i = 0; i < 8; i++)
+                                    {
+                                      'richItemRenderer': {
+                                        'content': {
+                                          'lockupViewModel': {
+                                            'contentId': 'RDCLAKfake$i',
+                                            'metadata': {
+                                              'lockupMetadataViewModel': {
+                                                'title': {
+                                                  'content': '官方假的歌單 $i',
+                                                },
+                                              },
+                                            },
+                                            'contentImage': {
+                                              'collectionThumbnailViewModel': {
+                                                'primaryThumbnail': {
+                                                  'thumbnailViewModel': {
+                                                    'image': {
+                                                      'sources': [
+                                                        {
+                                                          'url':
+                                                              'https://i.ytimg.com/vi/official$i/m.jpg',
+                                                        },
+                                                      ],
+                                                    },
+                                                  },
+                                                },
+                                              },
+                                            },
+                                          },
+                                        },
+                                      },
+                                    },
+                                ],
+                              },
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            ],
           },
         },
       },

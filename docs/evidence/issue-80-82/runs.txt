@@ -1,0 +1,36 @@
+真的 App、假的音源（--fake），2026-12-31，程式碼是 00fda76d（實跑情境在下一個 commit）
+
+== macOS_not_here_run
+[not here] (chartId: videos, pluginId: youtube); the others: [bilibili/music, bilibili/weekly-hot, youtube/new-this-week, netease/hot, netease/rising, netease/new]
+00:26 +1: All tests passed!
+
+== iPhone_not_here_run
+[not here] (chartId: videos, pluginId: youtube); the others: [bilibili/music, bilibili/weekly-hot, youtube/new-this-week, netease/hot, netease/rising, netease/new]
+00:26 +1: All tests passed!
+
+== macOS_charts_run
+[charts] bilibili/music: 100 songs, 100 playable, 0 without a cover
+[charts] bilibili/weekly-hot: 20 songs, 20 playable, 0 without a cover
+[charts] youtube/videos: 20 songs, 20 playable, 0 without a cover
+[charts] youtube/new-this-week: 20 songs, 20 playable, 0 without a cover
+[charts] netease/hot: 100 songs, 87 playable, 0 without a cover
+[charts] netease/rising: 100 songs, 87 playable, 0 without a cover
+[charts] netease/new: 100 songs, 87 playable, 0 without a cover
+[charts] today: 100 queued from 3 sources
+00:44 +1: All tests passed!
+
+== macOS_charts_restart_run
+[charts] 7 saved charts, (100, 20, 20, 20, 100, 100, 100) songs, fetched 30s ago
+00:07 +1: All tests passed!
+
+== macOS_charts_network_run
+[network] retry asked {music.youtube.com, www.youtube.com}
+[network] home, 12 s: 1 connections to YouTube
+[network] under recommended, 12 s: 0 connections to YouTube
+[network] back from recommended, 3 s: 2 connections to YouTube
+[network] under player, 12 s: 0 connections to YouTube
+[network] back from player, 3 s: 2 connections to YouTube
+[network] in the background (hidden), 15 s: 0 connections to YouTube
+[network] back in front, 4 s: 2 connections to YouTube
+[network] shortcuts: [今日熱門, B站音樂區排行榜, YouTube 假的歌單 0, YouTube 音樂影片排行榜, YouTube 假的歌單 1, 網易雲熱歌榜]
+01:39 +1: All tests passed!
