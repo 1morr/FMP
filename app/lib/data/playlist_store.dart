@@ -22,10 +22,13 @@ class PlaylistGone implements Exception {
 
 /// 移除的曲目，連同原本的位置；交給 [PlaylistStore.putBack] 復原。
 class RemovedTracks {
-  const RemovedTracks._(this.playlist, this._rows);
+  const RemovedTracks._(this.playlist, this._order, this._rows);
 
   final LocalPlaylistRef playlist;
-  final List<Map<String, Object?>> _rows;
+
+  /// 移除之前整張的順序。
+  final List<TrackRef> _order;
+  final Map<TrackRef, Map<String, Object?>> _rows;
 
   int get length => _rows.length;
 }
@@ -39,7 +42,7 @@ class PlaylistStore {
   /// 所有歌單，照自己排的順序。
   Future<List<LocalPlaylist>> all() async {
     final rows = await _database.customSelect('''
-SELECT p.id, p.name, p.used_at, first.cover_url, first.cover_large_url,
+SELECT p.id, p.name, p.created_at, p.used_at, first.cover_url, first.cover_large_url,
   (SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id = p.id) AS tracks
 FROM playlists p LEFT JOIN playlist_tracks first ON first.rowid = (
   SELECT rowid FROM playlist_tracks WHERE playlist_id = p.id
@@ -51,6 +54,9 @@ ORDER BY p.sort_key, p.id''').get();
           ref: LocalPlaylistRef(row.read<int>('id')),
           name: row.read<String>('name'),
           trackCount: row.read<int>('tracks'),
+          createdAt: DateTime.fromMillisecondsSinceEpoch(
+            row.read<int>('created_at'),
+          ),
           usedAt: DateTime.fromMillisecondsSinceEpoch(row.read<int>('used_at')),
           coverUrl: optionalText(row.data['cover_url']),
           coverLargeUrl: optionalText(row.data['cover_large_url']),
@@ -190,13 +196,13 @@ ORDER BY p.sort_key, p.id''').get();
           variables: [Variable(playlist.id)],
         )
         .get();
-    final removed = [
+    final removed = {
       for (final row in rows)
-        if (going.contains(_refOf(row.data))) row.data,
-    ];
+        if (_refOf(row.data) case final ref when going.contains(ref))
+          ref: row.data,
+    };
     await _database.batch((batch) {
-      for (final row in removed) {
-        final ref = _refOf(row);
+      for (final ref in removed.keys) {
         batch.deleteWhere(
           _database.playlistTracks,
           (t) =>
@@ -206,24 +212,102 @@ ORDER BY p.sort_key, p.id''').get();
         );
       }
     });
-    return RemovedTracks._(playlist, removed);
+    return RemovedTracks._(playlist, [
+      for (final row in rows) _refOf(row.data),
+    ], removed);
   });
 
-  /// 復原 [remove]：放回原本的位置。這段時間又加回來的不動；歌單刪掉了就丟
+  /// 復原 [remove]：每一首放回原本在它前面、現在還在的那首後面；前面的都不在了就放到
+  /// 後面那首的前面，兩邊都沒有就照原本的鍵。這段時間又加回來的不動；歌單刪掉了就丟
   /// [PlaylistGone]。
   Future<void> putBack(RemovedTracks removed) =>
       _database.transaction(() async {
         await _mustExist(removed.playlist);
-        await _database.batch(
-          (batch) => batch.insertAll(_database.playlistTracks, [
-            for (final row in removed._rows)
-              RawValuesInsertable<PlaylistTrackRow>({
-                for (final MapEntry(:key, :value) in row.entries)
-                  key: Variable(value),
-              }),
-          ], mode: InsertMode.insertOrIgnore),
-        );
+        final rows = await _rowsOf(removed.playlist);
+        final now = {for (final row in rows) _refOf(row.data)};
+        final before = <TrackRef, List<TrackRef>>{};
+        final after = <TrackRef, List<TrackRef>>{};
+        TrackRef? last;
+        var loose = <TrackRef>[];
+        for (final ref in removed._order) {
+          if (removed._rows.containsKey(ref)) {
+            if (now.contains(ref)) continue;
+            (last == null ? loose : after.putIfAbsent(last, () => [])).add(ref);
+          } else if (now.contains(ref)) {
+            if (last == null) {
+              before[ref] = loose;
+              loose = [];
+            }
+            last = ref;
+          }
+        }
+
+        int keyOf(TrackRef ref) => removed._rows[ref]!['sort_key']! as int;
+        // 整張的新順序；row 是 null 的是要放回來的。
+        final order = <({TrackRef ref, int? row, int key})>[];
+        void back(TrackRef ref) =>
+            order.add((ref: ref, row: null, key: keyOf(ref)));
+        for (final row in rows) {
+          final ref = _refOf(row.data);
+          final key = row.read<int>('sort_key');
+          while (loose.isNotEmpty && keyOf(loose.first) < key) {
+            back(loose.removeAt(0));
+          }
+          before[ref]?.forEach(back);
+          order.add((ref: ref, row: row.read<int>('row'), key: key));
+          after[ref]?.forEach(back);
+        }
+        loose.forEach(back);
+
+        final keys = _fit(order);
+        await _database.batch((batch) {
+          for (final (i, item) in order.indexed) {
+            if (item.row case final row?) {
+              if (keys[i] == item.key) continue;
+              batch.customStatement(
+                'UPDATE playlist_tracks SET sort_key = ? WHERE rowid = ?',
+                [keys[i], row],
+              );
+            } else {
+              batch.insert(
+                _database.playlistTracks,
+                RawValuesInsertable<PlaylistTrackRow>({
+                  for (final MapEntry(:key, :value)
+                      in removed._rows[item.ref]!.entries)
+                    key: Variable(value),
+                  'sort_key': Variable(keys[i]),
+                }),
+              );
+            }
+          }
+        });
       });
+
+  /// [order] 每一項的鍵：原本的鍵還排得進去就不變，不然取前後的中間，塞不下就整張
+  /// 重新編號。
+  static List<int> _fit(List<({TrackRef ref, int? row, int key})> order) {
+    final keys = [for (final item in order) item.key];
+    for (var i = 0; i < order.length; i++) {
+      if (order[i].row != null) continue;
+      var end = i + 1;
+      while (end < order.length && order[end].row == null) {
+        end++;
+      }
+      final low = i == 0 ? null : keys[i - 1];
+      final high = end == order.length ? null : keys[end];
+      final around = [?low, ...keys.sublist(i, end), ?high];
+      final fits = [
+        for (var j = 1; j < around.length; j++) around[j - 1] < around[j],
+      ].every((up) => up);
+      if (!fits) {
+        final between = sortKeysBetween(low, high, end - i);
+        if (between == null) return sortKeysBetween(null, null, order.length)!;
+        keys.setRange(i, end, between);
+      }
+      i = end;
+    }
+    return keys;
+  }
 
   /// 把 [tracks] 依序移到 [after] 的後面；[after] 是 null 是移到最前面。
   Future<void> moveTracks(

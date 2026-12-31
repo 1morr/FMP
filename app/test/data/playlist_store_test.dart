@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -76,7 +77,7 @@ void main() {
     expect((empty.name, empty.trackCount, empty.coverUrl), ('empty', 0, null));
     expect((old.name, old.trackCount), ('old', 2));
     expect(old.coverUrl, 'https://img.example.com/a');
-    expect(old.usedAt, at);
+    expect((old.createdAt, old.usedAt), (at, at));
 
     await store.moveTracks(old.ref, [ref('b')]);
     expect((await store.all()).last.coverUrl, 'https://img.example.com/b');
@@ -117,7 +118,8 @@ void main() {
     final again = await store.add(playlist, tracks('a'), later);
     expect(again.added, isEmpty);
     expect(again.alreadyThere, 1);
-    expect((await store.all()).single.usedAt, later);
+    final [list] = await store.all();
+    expect((list.createdAt, list.usedAt), (at, later));
   });
 
   test('the database itself refuses the same song twice in a playlist, and '
@@ -200,19 +202,129 @@ void main() {
     expect((await store.tracks(playlist)).last.title, 'new');
   });
 
-  test('putting back after another song took the exact place keeps '
-      'both', () async {
-    final playlist = await listOf('abcd');
-    final removed = await store.remove(playlist, refs('b'));
-    // d 移到 a、c 的正中間，就是 b 原本的鍵。
+  test('songs go back beside their old neighbours, whatever happened '
+      'since', () async {
+    // 移到同一個位置：b 原本的鍵現在是 d 的。
+    var playlist = await listOf('abcd');
+    var removed = await store.remove(playlist, refs('b'));
     await store.moveTracks(playlist, refs('d'), after: ref('a'));
     await store.putBack(removed);
-    expect((await keys())['b'], (await keys())['d']);
-    final order = await songs(playlist);
-    expect(order.split('').toSet(), {'a', 'b', 'c', 'd'});
-    // 擠在同一個鍵上也搬得動。
-    await store.moveTracks(playlist, refs('c'), after: ref(order[1]));
-    expect(await songs(playlist), 'a${order[1]}c${order[2]}');
+    expect(await songs(playlist), 'abdc');
+
+    // 後面又加了歌：不會和它們交錯。
+    playlist = await listOf('abc');
+    removed = await store.remove(playlist, refs('bc'));
+    await store.add(playlist, tracks('xy'), at);
+    await store.putBack(removed);
+    expect(await songs(playlist), 'abcxy');
+
+    // 最前面的，前面沒有鄰居。
+    playlist = await listOf('abcd');
+    removed = await store.remove(playlist, refs('ab'));
+    await store.moveTracks(playlist, refs('d'));
+    await store.putBack(removed);
+    expect(await songs(playlist), 'dabc');
+
+    // 分開的好幾首，前面的鄰居也被移除過。
+    playlist = await listOf('abcdef');
+    removed = await store.remove(playlist, refs('bd'));
+    await store.remove(playlist, refs('c'));
+    await store.putBack(removed);
+    expect(await songs(playlist), 'abdef');
+
+    // 原本的歌都不在了。
+    playlist = await listOf('ab');
+    removed = await store.remove(playlist, refs('ab'));
+    await store.add(playlist, tracks('x'), at);
+    await store.putBack(removed);
+    expect((await songs(playlist)).split('').toSet(), {'a', 'b', 'x'});
+  });
+
+  test('a song goes back to its place after the playlist was '
+      'renumbered', () async {
+    const ids = 'abcdefghijklmnopqrstuvwxyz';
+    final playlist = await listOf(ids);
+    await store.remove(playlist, refs('abcde'));
+    final removed = await store.remove(playlist, refs('k'));
+    for (var i = 0; i < 30; i++) {
+      await store.moveTracks(
+        playlist,
+        refs(i.isEven ? 'z' : 'y'),
+        after: ref('f'),
+      );
+    }
+    await store.putBack(removed);
+    expect(await songs(playlist), 'fyzghijklmnopqrstuvwx');
+  });
+
+  test('putting back into a full gap renumbers and keeps the order', () async {
+    final playlist = await listOf('abc');
+    final removed = await store.remove(playlist, refs('b'));
+    await database.customStatement(
+      "UPDATE playlist_tracks SET sort_key = 5 WHERE track_id = 'a'",
+    );
+    await database.customStatement(
+      "UPDATE playlist_tracks SET sort_key = 6 WHERE track_id = 'c'",
+    );
+    await store.putBack(removed);
+    expect(await songs(playlist), 'abc');
+  });
+
+  test('random adds, moves, removes and undos match a plain list', () async {
+    for (final seed in [1, 2, 3]) {
+      final random = Random(seed);
+      final playlist = await store.create('L', at);
+      var model = <String>[];
+      var next = 0;
+      for (var step = 0; step < 200; step++) {
+        final some = [
+          for (final id in model)
+            if (random.nextInt(4) == 0) id,
+        ];
+        switch (random.nextInt(4)) {
+          case 0:
+            final ids = [for (var i = 0; i < 3; i++) '${next++}'];
+            await store.add(playlist, [for (final id in ids) track(id)], at);
+            model.addAll(ids);
+          case 1:
+            some.shuffle(random);
+            final rest = [
+              for (final id in model)
+                if (!some.contains(id)) id,
+            ];
+            final place = random.nextInt(rest.length + 1);
+            await store.moveTracks(playlist, [
+              for (final id in some) ref(id),
+            ], after: place == 0 ? null : ref(rest[place - 1]));
+            model = rest..insertAll(place, some);
+          case 2:
+            await store.remove(playlist, [for (final id in some) ref(id)]);
+            model.removeWhere(some.contains);
+          default:
+            // 移除後馬上復原，什麼都沒變。
+            await store.putBack(
+              await store.remove(playlist, [for (final id in some) ref(id)]),
+            );
+        }
+        expect(
+          [for (final t in await store.tracks(playlist)) t.ref.trackId],
+          model,
+          reason: 'seed $seed, step $step',
+        );
+      }
+    }
+  });
+
+  test('removing and putting back everything of 1,000 songs', () async {
+    final playlist = await store.create('L', at);
+    final many = [for (var i = 0; i < 1000; i++) track('$i')];
+    await store.add(playlist, many, at);
+    final before = await keys();
+    await store.putBack(
+      await store.remove(playlist, [for (final t in many) t.ref]),
+    );
+    expect(await store.tracks(playlist), many);
+    expect(await keys(), before);
   });
 
   test('renaming and moving playlists', () async {

@@ -22,6 +22,7 @@ class LocalPlaylist {
     required this.ref,
     required this.name,
     required this.trackCount,
+    required this.createdAt,
     required this.usedAt,
     this.coverUrl,
     this.coverLargeUrl,
@@ -30,6 +31,8 @@ class LocalPlaylist {
   final LocalPlaylistRef ref;
   final String name;
   final int trackCount;
+
+  final DateTime createdAt;
 
   /// 最近一次建立或加歌。
   final DateTime usedAt;
