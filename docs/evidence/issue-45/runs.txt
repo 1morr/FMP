@@ -1,0 +1,34 @@
+# Android 模擬器，e4f3241b。network_back_ms 是網路回來到出聲；load 是開始與結束時的 1、5、15 分鐘負載（12 核的 Mac，與別的項目共用）
+
+## 那兩條各 10 次（前一個數字是「斷網（refused）30 秒」，後一個是「斷網時先播完準備好的下一首」）
+run 1 exit=0 network_back_ms 1394 network_back_ms 1515 | 01:56 +2: All tests passed!  load 153.34 69.96 32.21 -> 16.85 45.47 28.08
+run 2 exit=0 network_back_ms 620 network_back_ms 1552 | 01:54 +2: All tests passed!  load 16.85 45.47 28.08 -> 2.81 29.94 24.32
+run 3 exit=0 network_back_ms 607 network_back_ms 1587 | 01:54 +2: All tests passed!  load 2.81 29.94 24.32 -> 1.29 19.92 21.11
+run 4 exit=0 network_back_ms 597 network_back_ms 1587 | 01:54 +2: All tests passed!  load 1.29 19.92 21.11 -> 0.80 13.20 18.24
+run 5 exit=0 network_back_ms 616 network_back_ms 1589 | 01:54 +2: All tests passed!  load 0.80 13.20 18.24 -> 1.44 9.30 15.99
+run 6 exit=0 network_back_ms 638 network_back_ms 1604 | 01:54 +2: All tests passed!  load 1.44 9.30 15.99 -> 0.98 6.48 13.93
+run 7 exit=0 network_back_ms 598 network_back_ms 1571 | 01:54 +2: All tests passed!  load 0.98 6.48 13.93 -> 1.08 4.65 12.14
+run 8 exit=0 network_back_ms 657 network_back_ms 1592 | 01:54 +2: All tests passed!  load 1.08 4.65 12.14 -> 1.36 3.72 10.72
+run 9 exit=0 network_back_ms 657 network_back_ms 1600 | 01:54 +2: All tests passed!  load 1.36 3.72 10.72 -> 1.46 2.91 9.43
+run 10 exit=0 network_back_ms 649 network_back_ms 1547 | 01:54 +2: All tests passed!  load 1.46 2.91 9.43 -> 1.02 2.32 8.28
+
+## 整檔 3 次
+run 1 exit=0 network_back_ms 596 network_back_ms 671 network_back_ms 2012 network_back_ms 1552 network_back_ms 569 | 06:13 +11: All tests passed!  load 1.96 1.94 2.20 -> 1.50 1.47 1.88
+run 2 exit=0 network_back_ms 624 network_back_ms 562 network_back_ms 2101 network_back_ms 3030 network_back_ms 559 | 06:14 +11: All tests passed!  load 1.50 1.47 1.88 -> 1.56 1.35 1.65
+run 3 exit=0 network_back_ms 1758 network_back_ms 1394 network_back_ms 2062 network_back_ms 1552 network_back_ms 551 | 06:14 +11: All tests passed!  load 1.56 1.35 1.65 -> 1.68 1.57 1.63
+
+## 修前（ba1f8ee9 加紀錄），每次 5 遍 refused
+run 1 exit=0 network_back_ms 625 network_back_ms 633 network_back_ms 616 network_back_ms 607 network_back_ms 603 | 04:27 +5: All tests passed!  load 119.81 76.14 68.54 -> 2.29 29.81 49.27
+run 2 exit=0 network_back_ms 589 network_back_ms 608 network_back_ms 626 network_back_ms 629 network_back_ms 589 | 04:25 +5: All tests passed!  load 2.29 29.81 49.27 -> 2.71 13.19 36.13
+run 3 exit=1 network_back_ms 617 network_back_ms 582 network_back_ms 604 等不到：接著播 network_back_ms 614 |   app/integration_test/network_loss_acceptance_test.dart: 斷網（refused）30 秒：停在原地等，回來自己接著播  load 2.71 13.19 36.13 -> 1.85 6.40 26.46
+run 4 exit=1 network_back_ms 609 network_back_ms 566 network_back_ms 608 等不到：接著播 network_back_ms 590 |   app/integration_test/network_loss_acceptance_test.dart: 斷網（refused）30 秒：停在原地等，回來自己接著播  load 1.85 6.40 26.46 -> 1.17 3.43 19.39
+
+## 修後（同樣加紀錄），每次 5 遍 refused 加 1 遍預載
+run 1 exit=0 network_back_ms 618 network_back_ms 535 network_back_ms 590 network_back_ms 574 network_back_ms 581 network_back_ms 1537 | 05:27 +6: All tests passed!  load 6.82 18.93 24.14 -> 3.02 8.25 17.22
+run 2 exit=0 network_back_ms 602 network_back_ms 591 network_back_ms 587 network_back_ms 521 network_back_ms 584 network_back_ms 1561 | 05:26 +6: All tests passed!  load 3.02 8.25 17.22 -> 2.00 3.94 12.18
+run 3 exit=0 network_back_ms 1687 network_back_ms 592 network_back_ms 633 network_back_ms 1069 network_back_ms 600 network_back_ms 1541 | 05:28 +6: All tests passed!  load 2.00 3.94 12.18 -> 14.85 18.03 16.08
+run 4 exit=0 network_back_ms 593 network_back_ms 603 network_back_ms 614 network_back_ms 609 network_back_ms 577 network_back_ms 1537 | 05:28 +6: All tests passed!  load 14.85 18.03 16.08 -> 46.34 31.33 21.67
+
+## macOS、iOS 整檔各 1 次，e4f3241b
+ios exit=0 network_back_ms 642 network_back_ms 620 network_back_ms 2038 network_back_ms 1567 network_back_ms 543 | 06:03 +11: All tests passed!  load 3.67 2.06 1.80 -> 1.92 3.68 3.28
+macos exit=0 network_back_ms 628 network_back_ms 616 network_back_ms 2076 network_back_ms 1568 network_back_ms 601 | 06:03 +11: All tests passed!  load 1.92 3.68 3.28 -> 1.70 2.13 2.64

@@ -1,0 +1,200 @@
+diff --git a/app/integration_test/acceptance/world.dart b/app/integration_test/acceptance/world.dart
+index b250fe84..9ec4bdf1 100644
+--- a/app/integration_test/acceptance/world.dart
++++ b/app/integration_test/acceptance/world.dart
+@@ -8,6 +8,7 @@ import 'dart:math' show min;
+ import 'dart:typed_data';
+ 
+ import 'package:flutter_test/flutter_test.dart';
++import 'package:fmp/playback/backends/relay/trace45.dart';
+ import 'package:fmp/playback/network_check.dart';
+ 
+ import '../../test/support/fragmented_mp4.dart';
+@@ -81,6 +82,7 @@ class World implements NetworkCheck {
+     );
+     w._sub = w.slice.states.listen((s) {
+       w.log.add((w.watch.elapsedMilliseconds, s));
++      say45('APP    ${s.status.name} #${s.index} ${s.position}');
+     });
+     return w;
+   }
+@@ -254,6 +256,9 @@ class World implements NetworkCheck {
+     final s = await r.response.detachSocket();
+     _open.add(s);
+     var left = end - start + 1, at = start, sent = 0;
++    final n45 = cdn.length;
++    say45('CDN    #$n45 $id opens $start-$end, tokens ${song._tokens.round()}');
++    var told = 0;
+     final chunk = song.burst != null
+         ? 1024
+         : song.bytesPerSecond == null
+@@ -279,11 +284,16 @@ class World implements NetworkCheck {
+         at += n;
+         left -= n;
+         sent += n;
++        if (sent - told >= 4096) {
++          told = sent;
++          say45('CDN    #$n45 sent $sent, up to $at, tokens ${song._tokens.round()}');
++        }
+         if (song.bytesPerSecond != null && song.burst == null)
+           await Future<void>.delayed(const Duration(milliseconds: 50));
+       }
+     } catch (_) {
+     } finally {
++      say45('CDN    #$n45 ends after $sent, up to $at, tokens ${song._tokens.round()}');
+       if (!stuck) {
+         _open.remove(s);
+         s.destroy();
+@@ -305,12 +315,14 @@ class World implements NetworkCheck {
+ 
+   /// CDN 斷線；[api] 時音源也一起斷（整個沒網路）。
+   void disconnect(Outage how, {bool api = true}) {
++    say45('NET    down (${how.name})');
+     cdnOutage = how;
+     if (api) apiOutage = how;
+   }
+ 
+   /// 網路回來；[Song.burst] 的那首先給得出這麼多，夠播放器從開頭開檔再跳到中間。
+   void reconnect() {
++    say45('NET    back');
+     cdnOutage = apiOutage = null;
+     for (final song in songs.values) {
+       song._tokens = 90000;
+@@ -368,6 +380,11 @@ class World implements NetworkCheck {
+   void play(List<Song> l, [int i = 0]) =>
+       unawaited(slice.playAll([for (final x in l) x.track], index: i));
+   Future<void> close() async {
++    for (final line in trace45) {
++      // ignore: avoid_print
++      print('T45 $line');
++    }
++    trace45.clear();
+     try {
+       await slice.dispose().timeout(const Duration(seconds: 5));
+     } catch (_) {}
+diff --git a/app/integration_test/network_loss_acceptance_test.dart b/app/integration_test/network_loss_acceptance_test.dart
+index 9bdfaf2e..3dcd885e 100644
+--- a/app/integration_test/network_loss_acceptance_test.dart
++++ b/app/integration_test/network_loss_acceptance_test.dart
+@@ -74,6 +74,7 @@ void main() {
+     await w.sounding(index);
+   }
+ 
++  for (var i = 0; i < const int.fromEnvironment('TIMES45', defaultValue: 1); i++)
+   for (final how in Outage.values) {
+     scenario('斷網（${how.name}）30 秒：停在原地等，回來自己接著播', [song('a1'), song('a2')], (
+       w,
+diff --git a/app/lib/playback/backends/relay/stream_relay.dart b/app/lib/playback/backends/relay/stream_relay.dart
+index 04858033..08b6b4af 100644
+--- a/app/lib/playback/backends/relay/stream_relay.dart
++++ b/app/lib/playback/backends/relay/stream_relay.dart
+@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
+ import 'package:fmp/domain/audio_stream.dart';
+ import 'package:fmp/playback/audio_backend.dart';
+ import 'package:fmp/playback/backends/relay/hls_playlist.dart';
++import 'package:fmp/playback/backends/relay/trace45.dart';
+ import 'package:fmp/playback/backends/relay/upstream.dart';
+ 
+ /// 本機的轉送伺服器：播放器連它，它照播放器要的位置向 CDN 要（[Upstream]），
+@@ -266,6 +267,7 @@ class StreamRelay {
+     }
+     final partial = first != null;
+     final from = first ?? 0;
++    say45('RELAY  the player asks ${request.method} from $from');
+     void onHead(UpstreamHead head) {
+       final to = min(last ?? head.length - 1, head.length - 1);
+       if (partial) {
+@@ -314,10 +316,15 @@ class StreamRelay {
+     socket.listen((_) {}, onDone: leave, onError: leave);
+     unawaited(socket.done.then(leave, onError: leave));
+     var held = false;
++    final n = ++trace45Count;
++    var sum = 0;
++    say45('RELAY  #$n starts answering the player');
+     try {
+       do {
+         socket.add(bytes.current);
++        sum += bytes.current.length;
+         await Future.any([socket.flush(), gone.future]);
++        say45('RELAY  #$n handed the player $sum${gone.isCompleted ? ', the player has left' : ''}');
+         if (gone.isCompleted) return;
+       } while (await bytes.moveNext());
+     } on AudioBackendError catch (error) {
+diff --git a/app/lib/playback/backends/relay/upstream.dart b/app/lib/playback/backends/relay/upstream.dart
+index 7ed1eb96..ab127ed5 100644
+--- a/app/lib/playback/backends/relay/upstream.dart
++++ b/app/lib/playback/backends/relay/upstream.dart
+@@ -5,6 +5,7 @@ import 'dart:math';
+ import 'package:fmp/core/errors/app_error.dart';
+ import 'package:fmp/domain/audio_stream.dart';
+ import 'package:fmp/playback/audio_backend.dart';
++import 'package:fmp/playback/backends/relay/trace45.dart';
+ 
+ /// [Upstream] 等多久、試幾次；測試縮短它。
+ class RelayTimings {
+@@ -147,6 +148,7 @@ class Upstream {
+       HttpClientRequest? request;
+       try {
+         final asked = min(end ?? at + mostAtOnce - 1, at + mostAtOnce - 1);
++        say45('RELAY  asks the CDN for $at-$asked');
+         final response = await _get(
+           stream,
+           url,
+diff --git a/lib/playback/backends/relay/trace45.dart b/lib/playback/backends/relay/trace45.dart
+new file mode 100644
+index 00000000..be84abe0
+--- /dev/null
++++ b/lib/playback/backends/relay/trace45.dart
+@@ -0,0 +1,5 @@
++/// Issue 45, temporary.
++final trace45 = <String>[];
++int trace45Count = 0;
++void say45(String line) =>
++    trace45.add('${DateTime.now().millisecondsSinceEpoch} $line');
+--- just_audio-0.10.6/android/src/main/java/com/ryanheise/just_audio/AudioPlayer.java	2026-10-24 20:09:56
++++ build/issue45/just_audio/android/src/main/java/com/ryanheise/just_audio/AudioPlayer.java	2026-12-31 05:50:31
+@@ -726,6 +726,26 @@
+             it.remove();
+         }
+         audioEffectsMap.clear();
++    }
++
++    /** Issue 45, temporary: what ExoPlayer itself has read from the local relay. */
++    private static class Trace45 implements androidx.media3.datasource.TransferListener {
++        private static int count = 0;
++        private final Map<DataSource, long[]> open = new java.util.IdentityHashMap<>();
++        static void say(String line) { android.util.Log.i("T45", System.currentTimeMillis() + " PLAYER " + line); }
++        public void onTransferInitializing(DataSource s, androidx.media3.datasource.DataSpec d, boolean n) {
++            synchronized (this) { open.put(s, new long[] {++count, 0, 0}); say("#" + count + " asks from " + d.position); }
++        }
++        public void onTransferStart(DataSource s, androidx.media3.datasource.DataSpec d, boolean n) {}
++        public synchronized void onBytesTransferred(DataSource s, androidx.media3.datasource.DataSpec d, boolean n, int bytes) {
++            long[] c = open.get(s); if (c == null) return;
++            c[1] += bytes;
++            if (c[1] - c[2] >= 4096 || c[2] == 0) { c[2] = c[1]; say("#" + c[0] + " has read " + c[1] + ", up to " + (d.position + c[1])); }
++        }
++        public synchronized void onTransferEnd(DataSource s, androidx.media3.datasource.DataSpec d, boolean n) {
++            long[] c = open.remove(s); if (c == null) return;
++            say("#" + c[0] + " closed after reading " + c[1] + ", up to " + (d.position + c[1]));
++        }
+     }
+ 
+     private DataSource.Factory buildDataSourceFactory(Map<?, ?> headers) {
+@@ -742,7 +762,8 @@
+         }
+         DefaultHttpDataSource.Factory httpDataSourceFactory = new DefaultHttpDataSource.Factory()
+             .setUserAgent(userAgent)
+-            .setAllowCrossProtocolRedirects(true);
++            .setAllowCrossProtocolRedirects(true)
++            .setTransferListener(new Trace45());
+         if (stringHeaders != null && stringHeaders.size() > 0) {
+             httpDataSourceFactory.setDefaultRequestProperties(stringHeaders);
+         }
+@@ -1038,6 +1059,7 @@
+         seekResult = result;
+         try {
+             int windowIndex = index != null ? index : player.getCurrentMediaItemIndex();
++            Trace45.say("seek to " + position + " ms, buffered to " + player.getBufferedPosition() + " ms");
+             player.seekTo(windowIndex, position);
+         } catch (RuntimeException e) {
+             seekResult = null;
