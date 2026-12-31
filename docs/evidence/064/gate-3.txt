@@ -4,24 +4,24 @@
 
 第一次（19:44 到 20:24）：
 ok 快速閘門（3052 項測試）、密鑰掃描、依賴漏洞、macOS／iOS／Android 建置、macOS 原生測試
-ok integration_test macos
-ok integration_test macos
-ok integration_test macos
-ok integration_test macos
-ok integration_test macos
-ok integration_test macos
-ok integration_test macos
-ok integration_test macos
-ok integration_test macos
-ok integration_test macos
-ok integration_test macos
-ok integration_test ios
-ok integration_test ios
-ok integration_test ios
-ok integration_test ios
-ok integration_test ios
-ok integration_test ios
-ok integration_test ios
+ok macos after_the_end_test.dart
+ok macos app_test.dart
+ok macos network_loss_acceptance_test.dart
+ok macos parts_test.dart
+ok macos playback_acceptance_test.dart
+ok macos preload_test.dart
+ok macos queue_test.dart
+ok macos search_and_play_test.dart
+ok macos stream_duration_test.dart
+ok macos stream_refresh_test.dart
+ok macos youtube_stream_test.dart
+ok ios after_the_end_test.dart
+ok ios app_test.dart
+ok ios network_loss_acceptance_test.dart
+ok ios parts_test.dart
+ok ios playback_acceptance_test.dart
+ok ios preload_test.dart
+ok ios queue_test.dart
 
 補跑（20:30 到 20:46）：
 ok ios search_and_play_test.dart 69s

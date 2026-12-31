@@ -2,21 +2,19 @@
 
 ## Next
 
-「隨心聽」、自己的歌單、YouTube 與排行榜的修正都做完了，各自審過或只剩小地方，還沒合併。先把三個合在一起跑一次完整閘門再合併，擁有者才有新的試用版。停在哪、怎麼接，在下面的 `## Paused`。
-> 接著做停下來的那幾件，做到有新的試用版
+隨心聽、自己的歌單與排行榜的修正都合併了，Mac 試用版是新的。接著在 Windows 測試機驗新字型和播放的修正（ISSUES 83、84），合併後重建 Windows 試用版。
+> Windows 現在可以用，跑測試並重建試用版
 
 ## Waiting on you
 
-（沒有）
+- Windows 測試機什麼時候可以空出約 15 分鐘？ISSUES 83、84 的測試會跳視窗、出聲，要你沒在用才跑。跑完要覆蓋 `C:\fmp-trial`，那時試用版要關著。
 
 ## Paused
 
-2026-12-31 晚上接回來做，正在進行的在各自的分支上：088 併進 `1morr/t064-playlist-screens`，ISSUES 83、84 在 Windows 建置。還沒接回的：
-
-- 83、84 合併時補進 `docs/development.md`：手動跑 `app_test` 也要帶 `-ScratchData fmp-integration-test`。
-- 都合併後重建 Mac 與 Windows 的試用版（Windows 用 `docs/evidence/windows-run/build_trial.sh`，覆蓋前先問擁有者有沒有開著），告訴擁有者。資料庫是新的版本，開過之後更早的試用版打不開。
+- ISSUES 83、84（`1morr/fix-83-84`，`f46919e5`）：Windows debug 版 2026-12-31 19:03 建好了，在 `C:\fmp-wt`。還沒跑測試、還沒審。接回去：擁有者閒置滿 15 分鐘後用 `docs/evidence/windows-run/run_tests.sh` 跑 `app_test`、`after_the_end_test`、`stream_duration_test` 與 `charts_run`（看截圖裡的字型），再請沒參與的 session 審。合併時補進 `docs/development.md`：手動跑 `app_test` 也要帶 `-ScratchData fmp-integration-test`。
+- 83、84 合併後重建 Windows 試用版（`docs/evidence/windows-run/build_trial.sh`），再把 `docs/evidence/windows-to-check.md` 積著的跑完。
 - 之後的順序：ISSUES 88、票 085、081、065、066、067，兩個 Dependabot PR。`1morr/issue-33-late-network` 只有一份舊的 Windows 記錄，沒有程式。
-- 接的時候：這台電腦別的項目也在用，建置、整批測試、實跑一次只跑一個；磁碟低於 15 GB 先停；iPhone 只用自己開的模擬器，用 UDID 指定。推 GitHub 每次都先問，這次還沒推。
+- 這台電腦別的項目也在用，建置、整批測試、實跑一次只跑一個；磁碟低於 15 GB 先停（完整閘門一次會吃掉十幾 GB）；iPhone 只用自己開的模擬器，用 UDID 指定。推 GitHub 每次都先問，這次還沒推。
 
 ## Unverified
 
