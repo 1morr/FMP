@@ -165,6 +165,52 @@ void main() {
     );
     expect(colors.bg, const Color(0xFFFFFFFF));
   });
+
+  // ISSUES 83：漢字、假名與英文由指定的字型畫，不讓系統照語言挑。
+  testWidgets('text on Windows names its fonts, the Chinese one before the '
+      'Korean one', (tester) async {
+    for (final density in Density.values) {
+      final style = await _shownStyle(
+        tester,
+        theme(Brightness.dark, density: density),
+      );
+      expect(style.fontFamily, 'Segoe UI Variable Text');
+      expect(style.fontFamilyFallback, [
+        'Segoe UI',
+        'Microsoft YaHei UI',
+        'Malgun Gothic',
+      ]);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets(
+    'text on the other platforms keeps the font of the system',
+    (tester) async {
+      final style = await _shownStyle(tester, theme(Brightness.dark));
+      final untouched = await _shownStyle(tester, ThemeData());
+      expect(style.fontFamily, untouched.fontFamily);
+      expect(style.fontFamilyFallback, untouched.fontFamilyFallback);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }),
+  );
+}
+
+/// 畫面上的一段字實際用的樣式。
+Future<TextStyle> _shownStyle(WidgetTester tester, ThemeData theme) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      key: UniqueKey(),
+      theme: theme,
+      home: const Material(
+        child: Text('重試', style: TextStyle(fontWeight: FontWeight.w600)),
+      ),
+    ),
+  );
+  return tester.widget<RichText>(find.byType(RichText)).text.style!;
 }
 
 void _expectStyle(

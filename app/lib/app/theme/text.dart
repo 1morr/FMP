@@ -2,8 +2,8 @@ import 'package:fmp/platform/form_factor.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 字級（`docs/design/DESIGN.md`〈字體〉）：觸控用手機那一欄（iOS 文字樣式），
-/// 滑鼠用桌面那一欄。不指定字型，用各平台的系統字；不帶顏色，顏色跟著
-/// `DefaultTextStyle` 或由畫面從 `FmpColors` 給。
+/// 滑鼠用桌面那一欄。字型不在這裡，由 `buildTheme` 照平台給（`UiFont`）；不帶
+/// 顏色，顏色跟著 `DefaultTextStyle` 或由畫面從 `FmpColors` 給。
 @immutable
 class FmpText extends ThemeExtension<FmpText> {
   const FmpText({

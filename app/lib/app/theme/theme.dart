@@ -2,6 +2,7 @@ import 'package:fmp/app/theme/colors.dart';
 import 'package:fmp/app/theme/metrics.dart';
 import 'package:fmp/app/theme/text.dart';
 import 'package:fmp/platform/form_factor.dart';
+import 'package:fmp/platform/ui_font.dart';
 import 'package:material_ui/material_ui.dart';
 
 export 'package:fmp/app/theme/colors.dart';
@@ -17,6 +18,7 @@ ThemeData buildTheme({
 }) {
   final colors = FmpColors.of(brightness);
   final text = FmpText.of(density);
+  final font = UiFont.current;
   final colorScheme = ColorScheme(
     brightness: brightness,
     primary: colors.accentFill,
@@ -36,6 +38,8 @@ ThemeData buildTheme({
   );
   return ThemeData(
     brightness: brightness,
+    fontFamily: font.family,
+    fontFamilyFallback: font.fallback,
     colorScheme: colorScheme,
     scaffoldBackgroundColor: colors.bg,
     // 密度由 platform/ 決定，不讓 Material 依平台自己猜。
