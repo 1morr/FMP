@@ -106,12 +106,26 @@ class ChartShelf extends StatelessWidget {
   }
 }
 
-/// 標題右邊的「沒有網路」或「連不上 …」和「重試」，淡入淡出；太長時截斷。
+/// 標題右邊的「沒有網路」或「連不上 …」和「重試」，淡入淡出；一行放不下時換行，再放
+/// 不下才截斷。
 class _UnreachableNote extends StatelessWidget {
   const _UnreachableNote({required this.text, required this.onRetry});
 
   final String? text;
   final VoidCallback onRetry;
+
+  static TextStyle _style(BuildContext context) => context.fmpText.sub.copyWith(
+    letterSpacing: 0,
+    color: context.fmpColors.label2,
+  );
+
+  /// 標題那一列的高度放得下幾行，最多兩行。
+  static int _linesIn(BuildContext context, double height) {
+    final style = _style(context);
+    final line = MediaQuery.textScalerOf(context)
+        .scale(style.fontSize! * (style.height ?? 1.3));
+    return 2 * line <= height ? 2 : 1;
+  }
 
   @override
   Widget build(BuildContext context) => PreservedSwitcher(
@@ -124,13 +138,12 @@ class _UnreachableNote extends StatelessWidget {
             spacing: FmpSpace.s3,
             children: [
               Flexible(
-                child: Text(
-                  text!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.fmpText.sub.copyWith(
-                    letterSpacing: 0,
-                    color: context.fmpColors.label2,
+                child: LayoutBuilder(
+                  builder: (context, box) => Text(
+                    text!,
+                    maxLines: _linesIn(context, box.maxHeight),
+                    overflow: TextOverflow.ellipsis,
+                    style: _style(context),
                   ),
                 ),
               ),
@@ -169,7 +182,12 @@ class ChartCard extends ConsumerStatefulWidget {
   static const _header = 32.0;
   static const _playSize = 32.0;
 
-  static double _rowHeight({required bool touch}) => touch ? 64 : 56;
+  /// 每一列一樣高；系統的字放得很大時跟著變高，歌名一行和作者才放得下。
+  static double _rowHeight(BuildContext context, {required bool touch}) =>
+      math.max(touch ? 64 : 56, TrackRow.leastHeightOf(context, touch: touch));
+
+  static double _headerHeight(BuildContext context) =>
+      math.max(_header, MediaQuery.textScalerOf(context).scale(20));
 
   @override
   ConsumerState<ChartCard> createState() => _ChartCardState();
@@ -194,7 +212,7 @@ class _ChartCardState extends ConsumerState<ChartCard> {
     final source = widget.source;
     final chart = source?.chart;
     final error = source?.error;
-    final row = ChartCard._rowHeight(touch: touch);
+    final row = ChartCard._rowHeight(context, touch: touch);
     final Widget body;
     if (chart != null) {
       body = Column(
@@ -240,7 +258,7 @@ class _ChartCardState extends ConsumerState<ChartCard> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                height: FmpSpace.s4 + ChartCard._header,
+                height: FmpSpace.s4 + ChartCard._headerHeight(context),
                 child: source == null ? null : _title(source),
               ),
               const SizedBox(height: FmpSpace.s1),

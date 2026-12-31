@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -86,6 +87,7 @@ void main() {
           code: '',
         ),
         PluginBundle(manifest: manifest('other', 'Other'), code: ''),
+        PluginBundle(manifest: manifest('third', 'Third'), code: ''),
       ],
       log: log,
     );
@@ -350,6 +352,42 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('重試').hitTestable(), findsOneWidget);
     });
+
+    testWidgets('two sources that cannot be reached are both named on a '
+        'phone', (tester) async {
+      await start(
+        tester,
+        phone,
+        sources: [
+          ready('demo'),
+          missing('other', error: const NetworkError()),
+          missing('third', error: const NetworkError()),
+        ],
+      );
+      final line = tester.renderObject<RenderParagraph>(
+        find.text('連不上 Other、Third'),
+      );
+      expect(line.didExceedMaxLines, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final scale in [1.9, 2.1]) {
+      testWidgets('the songs on a card fit with text at $scale', (
+        tester,
+      ) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await start(tester, phone);
+        final row = find.byType(TrackRow).first;
+        final texts = find.descendant(of: row, matching: find.byType(Text));
+        for (final text in texts.evaluate()) {
+          final rect = tester.getRect(find.byWidget(text.widget));
+          expect(rect.top, greaterThanOrEqualTo(tester.getRect(row).top));
+          expect(rect.bottom, lessThanOrEqualTo(tester.getRect(row).bottom));
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('a chart that could not update for another reason says how '
         'old it is', (tester) async {
