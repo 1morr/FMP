@@ -4,6 +4,7 @@ import 'package:fmp/data/database.dart';
 import 'package:fmp/data/track_columns.dart';
 import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/played_list.dart';
+import 'package:fmp/domain/playlist.dart';
 import 'package:fmp/domain/remote_playlist.dart';
 
 /// 保存整份播次數的地方；沒有資料庫時是 null，不保存。
@@ -23,34 +24,52 @@ class ListPlayStore {
   static const _chart = 'chart';
   static const _playlist = 'playlist';
 
-  /// 播過的每一份；認不得的種類（較新的版本寫的）略過。
-  Future<List<PlayedList>> load() async {
-    final rows = await _database.select(_database.listPlays).get();
-    return [
-      for (final row in rows)
-        if (switch (row.kind) {
-              _chart => (pluginId: row.pluginId, chartId: row.listId),
-              _playlist => RemotePlaylistRef(
-                pluginId: row.pluginId,
-                playlistId: row.listId,
-              ),
-              _ => null,
-            }
-            case final Object list)
-          PlayedList(
-            list: list,
-            title: row.title,
-            coverUrl: optionalText(row.coverUrl),
-            coverLargeUrl: optionalText(row.coverLargeUrl),
-            plays: row.plays,
-            lastPlayedAt: DateTime.fromMillisecondsSinceEpoch(row.lastPlayedAt),
-          ),
-    ];
+  /// 自己的歌單：沒有插件（空字串），id 是 [LocalPlaylistRef.id]。
+  static const _local = 'local';
+
+  /// 播過的每一份。認不得的種類（較新的版本寫的）略過；讀不懂的列也略過，不能讓其他
+  /// 的跟著不見，有幾列交給 [onUnreadable]。
+  Future<List<PlayedList>> load({void Function(int rows)? onUnreadable}) async {
+    final rows = await _database.customSelect('SELECT * FROM list_plays').get();
+    final all = <PlayedList>[];
+    var unreadable = 0;
+    for (final row in rows) {
+      try {
+        if (_read(row) case final played?) all.add(played);
+      } on Object {
+        unreadable++;
+      }
+    }
+    if (unreadable > 0) onUnreadable?.call(unreadable);
+    return all;
+  }
+
+  static PlayedList? _read(QueryRow row) {
+    final pluginId = row.read<String>('plugin_id');
+    final listId = row.read<String>('list_id');
+    final list = switch (row.read<String>('kind')) {
+      _chart => (pluginId: pluginId, chartId: listId),
+      _playlist => RemotePlaylistRef(pluginId: pluginId, playlistId: listId),
+      _local => LocalPlaylistRef(int.parse(listId)),
+      _ => null,
+    };
+    if (list == null) return null;
+    return PlayedList(
+      list: list,
+      title: row.read<String>('title'),
+      coverUrl: optionalText(row.data['cover_url']),
+      coverLargeUrl: optionalText(row.data['cover_large_url']),
+      plays: row.read<int>('plays'),
+      lastPlayedAt: DateTime.fromMillisecondsSinceEpoch(
+        row.read<int>('last_played_at'),
+      ),
+    );
   }
 
   static (String, String, String) _keyOf(Object list) => switch (list) {
     final ChartRef chart => (_chart, chart.pluginId, chart.chartId),
     final RemotePlaylistRef list => (_playlist, list.pluginId, list.playlistId),
+    final LocalPlaylistRef list => (_local, '', '${list.id}'),
     _ => throw ArgumentError.value(list, 'list'),
   };
 

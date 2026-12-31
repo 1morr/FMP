@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 以下的雲端備份：資料庫的本機備份不上傳（決定 0167），免得超過一個
+     App 的 25 MB 上限、整個停掉。資料夾名稱同 lib/platform/database_file.dart。 -->
+<full-backup-content>
+    <exclude domain="file" path="backups/" />
+</full-backup-content>

@@ -34,7 +34,11 @@ class ListPlays extends Notifier<List<PlayedList>?> {
   Future<void> _load(ListPlayStore store) async {
     var saved = const <PlayedList>[];
     try {
-      saved = await store.load();
+      saved = await store.load(
+        onUnreadable: (rows) => ref
+            .read(logProvider)
+            .warning('Left out $rows unreadable list play rows'),
+      );
     } on Object catch (error) {
       _failed('Loading', error);
     }
@@ -46,7 +50,7 @@ class ListPlays extends Notifier<List<PlayedList>?> {
     _early.clear();
   }
 
-  /// [list]（`ChartRef` 或 `RemotePlaylistRef`）開始整份播。
+  /// [list]（`ChartRef`、`RemotePlaylistRef` 或 `LocalPlaylistRef`）開始整份播。
   void record(
     Object list, {
     required String title,
