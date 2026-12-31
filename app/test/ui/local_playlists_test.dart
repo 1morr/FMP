@@ -8,7 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/app.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/charts/charts.dart';
+import 'package:fmp/app/glass/glass.dart';
+import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
+import 'package:fmp/search/parts.dart';
+import 'package:fmp/search/search.dart';
+import 'package:fmp/ui/playlist/add_songs.dart';
 import 'package:fmp/domain/playlist.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/track.dart';
@@ -21,6 +26,7 @@ import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
 import 'package:fmp/remote_playlists/remote_playlists.dart';
 import 'package:fmp/ui/common/cover_shelf.dart';
+import 'package:fmp/ui/common/selection_action_bar.dart';
 import 'package:fmp/ui/common/track_row.dart';
 import 'package:fmp/ui/common/drag_row.dart';
 import 'package:fmp/ui/common/glass_menu.dart' show headsFor;
@@ -46,6 +52,9 @@ void main() {
   late Log log;
   late PluginHost host;
   late List<String> temporary;
+
+  /// 「加歌」問了音源什麼。
+  late List<String> asked;
   late ProviderContainer container;
 
   setUp(() async {
@@ -60,7 +69,7 @@ void main() {
               'id': id,
               'name': id.toUpperCase(),
               'version': '1.0.0',
-              'capabilities': ['search'],
+              'capabilities': ['search', 'listParts'],
               'domains': ['api.example.com'],
             }),
             code: '',
@@ -69,6 +78,7 @@ void main() {
       log: log,
     );
     temporary = [];
+    asked = [];
   });
   tearDown(() async {
     LocaleSettings.setLocaleSync(AppLocaleUtils.instance.baseLocale);
@@ -84,6 +94,7 @@ void main() {
     Map<String, List<Track>> lists = const {},
     List<Track> heard = const [],
     bool reduceMotion = false,
+    AppError? searchFails,
   }) async {
     tester.view
       ..physicalSize = size
@@ -100,6 +111,22 @@ void main() {
           savedPlayHistoryProvider.overrideWithValue(heard),
           playbackProvider.overrideWith(_SilentPlayback.new),
           queueProvider.overrideWith(() => _FakeQueue(temporary)),
+          addSongsSearchProvider.overrideWith(
+            () => _FakeSearch(host.plugins.first.manifest, searchFails, asked),
+          ),
+          partsProvider.overrideWith(
+            (ref, track) async => [
+              for (var i = 1; i < 4; i++)
+                Track(
+                  ref: TrackRef(
+                    pluginId: track.ref.pluginId,
+                    trackId: '${track.ref.trackId}#$i',
+                  ),
+                  title: '${track.title} P$i',
+                  author: track.author,
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -316,6 +343,18 @@ void main() {
       );
       await settle(tester);
       expect(songsShown(tester), ['Song 2']);
+      // 播的是整張，不是看得到的那一首。
+      List<String> queued() => [
+        for (final entry in container.read(queueProvider).entries)
+          entry.track.title,
+      ];
+      await tap(tester, find.text(t.playlist.playAll));
+      expect(queued(), [
+        for (final i in [1, 2, 3, 4, 5, 6, 7, 8, 12]) 'Song $i',
+      ]);
+      await tap(tester, find.text(t.playlist.shuffle));
+      expect(queued(), hasLength(9));
+      expect(container.read(queueProvider).shuffled, isTrue);
     },
     variant: mac,
   );
@@ -589,7 +628,18 @@ void main() {
       container.read(playlistsProvider.notifier).find(refs.last)!.trackCount,
       2,
     );
-    // 做完就不再選著。
+    // 提示還在時又選了幾首：提示讓到動作列上面。
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.tap(find.text('Song 2'), kind: PointerDeviceKind.mouse);
+    await tester.tap(find.text('Song 3'), kind: PointerDeviceKind.mouse);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await settle(tester);
+    expect(
+      tester.getRect(find.text(t.playlist.undo)).bottom,
+      lessThan(tester.getRect(find.byType(SelectionActionBar)).top),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
     expect(find.text(t.search.selection.selected(count: 2)), findsNothing);
   }, variant: mac);
 
@@ -731,6 +781,73 @@ void main() {
     expect(songsShown(tester), ['Song 1', 'Song 3']);
     await settle(tester);
   }, variant: mac);
+
+  group('add songs', () {
+    Future<void> open(WidgetTester tester, {AppError? fails}) async {
+      await start(
+        tester,
+        desktop,
+        lists: three,
+        heard: [song(21)],
+        searchFails: fails,
+      );
+      await tap(tester, inside(side, 'Empty'));
+      await tap(tester, find.text(t.playlist.add));
+    }
+
+    final results = find.byType(AddSongRow);
+    List<String> found(WidgetTester tester) => [
+      for (final row in tester.widgetList<AddSongRow>(
+        find.descendant(of: find.byType(Glass), matching: results),
+      ))
+        row.track.title,
+    ];
+
+    testWidgets('typing asks the sources once, after a pause', (tester) async {
+      await open(tester);
+      final box = find.descendant(
+        of: find.byType(Glass),
+        matching: find.byType(TextField),
+      );
+      for (final text in ['l', 'lo', 'lofi']) {
+        await tester.enterText(box.last, text);
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(asked, isEmpty);
+      await settle(tester);
+      expect(asked, ['lofi']);
+      expect(found(tester), ['Found 1', 'A video in parts']);
+
+      // 分 P 影片加進去的是每一個分 P，拿掉也是。
+      final empty = container.read(playlistsProvider)!.last.ref;
+      int count() =>
+          container.read(playlistsProvider.notifier).find(empty)!.trackCount;
+      await tap(
+        tester,
+        button(t.playlist.addSongs.add(title: 'A video in parts')).first,
+      );
+      expect(count(), 3);
+      await tap(
+        tester,
+        button(t.playlist.addSongs.takeOut(title: 'A video in parts')).first,
+      );
+      expect(count(), 0);
+    }, variant: mac);
+
+    testWidgets('offline it looks through what was heard and saved', (
+      tester,
+    ) async {
+      await open(tester, fails: const NetworkError());
+      final box = find.descendant(
+        of: find.byType(Glass),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(box.last, 'song 2');
+      await settle(tester);
+      expect(find.text(t.playlist.addSongs.offline), findsOneWidget);
+      expect(found(tester), ['Song 21', 'Song 2']);
+    }, variant: mac);
+  });
 }
 
 Track song(int i, {String source = 'one'}) => Track(
@@ -777,4 +894,43 @@ class _FakeQueue extends QueueController {
   @override
   Future<void> playTemporarily(Track track) async =>
       temporary.add(track.ref.trackId);
+}
+
+class _FakeSearch extends Search {
+  _FakeSearch(this.manifest, this.fails, this.asked);
+
+  final PluginManifest manifest;
+  final AppError? fails;
+  final List<String> asked;
+
+  @override
+  Future<void> search(String query) async {
+    asked.add(query);
+    state = SearchState(
+      query: query,
+      sources: [
+        SourceResults(
+          manifest: manifest,
+          error: fails,
+          isEnd: true,
+          pages: [
+            if (fails == null)
+              [
+                const Track(
+                  ref: TrackRef(pluginId: 'one', trackId: 'f1'),
+                  title: 'Found 1',
+                  author: 'A',
+                ),
+                const Track(
+                  ref: TrackRef(pluginId: 'one', trackId: 'f2'),
+                  title: 'A video in parts',
+                  author: 'A',
+                  partCount: 3,
+                ),
+              ],
+          ],
+        ),
+      ],
+    );
+  }
 }

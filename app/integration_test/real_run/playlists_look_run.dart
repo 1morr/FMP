@@ -107,6 +107,20 @@ void main() {
       await run.step('$at-add-songs');
       await escape();
 
+      if (phone) {
+        await tester.tap(find.byTooltip(t.playlist.more).hitTestable().first);
+        await run.wait(const Duration(seconds: 1));
+        await tester.tap(find.text(t.playlist.arrange));
+        await run.wait(const Duration(milliseconds: 500));
+        for (final i in [14, 15]) {
+          await tester.tap(find.text(_song(i).title).hitTestable().first);
+          await run.wait(const Duration(milliseconds: 200));
+        }
+        await run.step('$at-arrange');
+        await tester.tap(find.bySemanticsLabel(t.playlist.done).first);
+        await run.wait(const Duration(seconds: 1));
+      }
+
       openLocalPlaylist(page(), refs[2]);
       await run.wait(const Duration(seconds: 1));
       await run.step('$at-empty-playlist');

@@ -1049,6 +1049,10 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
 
   Widget _count(BuildContext context, {bool centered = false}) {
     final count = widget.count;
+    // 自己的歌單還沒有歌：不寫首數，也不留那一行。
+    if (count == null && !widget.loading && widget.own != null) {
+      return const SizedBox.shrink();
+    }
     // 數字晚一點才知道時位置先留著，按鈕不會往下跳。
     return Padding(
       padding: const EdgeInsets.only(top: FmpSpace.s2),
@@ -1416,7 +1420,10 @@ class _PlaylistViewState extends ConsumerState<PlaylistView>
             label: t.playlist.dragHandle,
             size: TrackRow.actionSize,
           ),
-        ),
+        )
+      // 有列正在收起來時暫時拖不動：位置留著，旁邊兩顆不會跳。
+      else if (_movable)
+        const SizedBox(width: TrackRow.actionSize),
       Builder(
         builder: (context) => PlainIconButton(
           icon: FmpIcons.more,

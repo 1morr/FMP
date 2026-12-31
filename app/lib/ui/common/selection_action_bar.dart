@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,18 +18,60 @@ import 'package:fmp/ui/shell/shell_page.dart';
 import 'package:fmp/ui/common/hairline.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// 多選動作列現在在畫面上：提示要讓到它上面（外殼）。
+final selectionBarShownProvider = NotifierProvider<SelectionBarShown, bool>(
+  SelectionBarShown.new,
+);
+
+class SelectionBarShown extends Notifier<bool> {
+  final _slots = <Object>{};
+
+  @override
+  bool build() => false;
+
+  void mark(Object slot, {required bool shown}) {
+    shown ? _slots.add(slot) : _slots.remove(slot);
+    if (ref.mounted) state = _slots.isNotEmpty;
+  }
+}
+
 /// 多選動作列（[bar]，null 是沒有）在頁面上的位置，首頁與搜尋共用：在播放列上方
 /// 置中，出現與消失從底部滑上來。
 ///
 /// 播放列右端上方是音量浮層的地方，動作列一律讓開，不管浮層現在開著沒有，兩個先後
 /// 出現才不會跳：置中會碰到就往左移，左邊也不夠（視窗很窄、字又長）就高一層。
-class SelectionBarSlot extends ConsumerWidget {
+class SelectionBarSlot extends ConsumerStatefulWidget {
   const SelectionBarSlot({super.key, required this.bar});
 
   final Widget? bar;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SelectionBarSlot> createState() => _SelectionBarSlotState();
+}
+
+class _SelectionBarSlotState extends ConsumerState<SelectionBarSlot> {
+  late final _shown = ref.read(selectionBarShownProvider.notifier);
+
+  /// 蓋在別的頁底下的不算；畫完這一幀才改，build 途中不能改 provider。
+  void _tell() {
+    final shown =
+        widget.bar != null && (ModalRoute.isCurrentOf(context) ?? true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _shown.mark(this, shown: shown);
+    });
+  }
+
+  @override
+  void dispose() {
+    final shown = _shown;
+    scheduleMicrotask(() => shown.mark(this, shown: false));
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bar = widget.bar;
+    _tell();
     final playing = ref.watch(playbackProvider.select((s) => s != null));
     final touch = FormFactor.of(context).density == Density.touch;
     return CustomSingleChildLayout(
@@ -125,6 +168,8 @@ class SelectionActionBar extends StatelessWidget {
   });
 
   final int count;
+
+  static const height = 44.0;
 
   /// 按了哪一個，與那顆按鈕的位置（全域座標）。
   final void Function(TrackAction action, Rect from) onAction;

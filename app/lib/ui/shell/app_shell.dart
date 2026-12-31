@@ -14,6 +14,7 @@ import 'package:fmp/platform/window_chrome.dart';
 import 'package:fmp/platform/window_drag.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/ui/common/inert.dart';
+import 'package:fmp/ui/common/selection_action_bar.dart';
 import 'package:fmp/ui/now_playing/transport_bar.dart';
 import 'package:fmp/ui/search/search_query.dart';
 import 'package:fmp/ui/library/library_page.dart';
@@ -435,15 +436,25 @@ class _AppShellState extends ConsumerState<AppShell>
     required double bottom,
     required bool touch,
   }) => Positioned.fill(
-    child: ToastLayer(
-      showQueue: _showQueue,
-      bottom: _hasTrack
-          ? bottom + TransportBar.heightOf(touch: touch) + _toastGap
-          : bottom + 8,
-      left: left,
-      right: right,
-      stretch: false,
-      touch: touch,
+    // 選取列在同一個位置，它在時提示讓到上面。
+    child: AnimatedPadding(
+      duration: FmpMotion.mid,
+      curve: FmpMotion.outCurve,
+      padding: EdgeInsets.only(
+        bottom: ref.watch(selectionBarShownProvider)
+            ? SelectionActionBar.height + FmpSpace.s4
+            : 0,
+      ),
+      child: ToastLayer(
+        showQueue: _showQueue,
+        bottom: _hasTrack
+            ? bottom + TransportBar.heightOf(touch: touch) + _toastGap
+            : bottom + 8,
+        left: left,
+        right: right,
+        stretch: false,
+        touch: touch,
+      ),
     ),
   );
 

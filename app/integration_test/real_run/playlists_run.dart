@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/domain/playlist.dart';
+import 'package:fmp/domain/track.dart';
 import 'package:fmp/library/library_view.dart';
 import 'package:fmp/library/playlists.dart';
 import 'package:fmp/playback/playback.dart';
@@ -111,7 +112,9 @@ void main() {
     await openSearch(tester);
     await tester.enterText(find.byType(TextField).first, 'lofi');
     await tester.testTextInput.receiveAction(TextInputAction.search);
-    await run.waitFor(searchResultAt(3));
+    await run.waitFor(
+      find.byWidgetPredicate((w) => w.key is ValueKey<TrackRef>),
+    );
     await run.wait(const Duration(seconds: 1));
     final first = searchResultTrack(tester, 0);
     Future<void> addFirst(String step) async {
@@ -192,7 +195,7 @@ void main() {
       hasLength(named('通勤').trackCount),
     );
     await run.step('playing-all');
-    await tap(find.descendant(of: page, matching: find.byType(TrackRow)).at(2));
+    await tap(find.descendant(of: page, matching: find.byType(TrackRow)).at(1));
     await run.waitForStatus(PlaybackStatus.playing);
     expect(container.read(temporaryPlayProvider), isNotNull);
     await container.read(playbackProvider.notifier).pause();
@@ -236,10 +239,10 @@ void main() {
         );
       } else {
         await tester.tap(
-          find
-              .descendant(of: page, matching: find.byTooltip(t.queue.more))
-              .hitTestable()
-              .at(1),
+          find.descendant(
+            of: row.at(1),
+            matching: find.byTooltip(t.queue.more),
+          ),
         );
       }
       await run.wait(const Duration(seconds: 1));

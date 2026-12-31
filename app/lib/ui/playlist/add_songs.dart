@@ -69,8 +69,11 @@ class _AddSongRowState extends ConsumerState<AddSongRow> {
         ProviderScope.containerOf(context, listen: false),
       );
       final all = await expand([track]);
-      if (all != null) await edits.put(widget.playlist, all, inside: true);
-      _added = all;
+      if (all != null) {
+        // 先記下來：加進去之後靠它認得這一列已經在裡面。
+        if (mounted) setState(() => _added = all);
+        await edits.put(widget.playlist, all, inside: true);
+      }
     }
     _busy = false;
   }
@@ -93,35 +96,39 @@ class _AddSongRowState extends ConsumerState<AddSongRow> {
       showDuration: false,
       authorColumnFrom: double.infinity,
       onMenu: (_) {},
-      trailing: ShellButton(
-        onTap: () => unawaited(_toggle(inside: inside)),
-        label: inside
-            ? t.takeOut(title: track.title)
-            : t.add(title: track.title),
-        selected: inside,
-        focusRadius: 999,
-        pressScale: FmpMotion.iconPressScale,
-        builder: (context, hovered) => AnimatedContainer(
-          duration: FmpMotion.fast,
-          width: size,
-          height: size,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: inside
-                ? colors.accentFill
-                : hovered
-                ? colors.fill2
-                : colors.fill,
-            shape: BoxShape.circle,
-          ),
-          child: PreservedSwitcher(
-            alignment: Alignment.center,
+      trailing: Padding(
+        // 觸控的列右邊沒有內距，圓鈕自己讓開。
+        padding: EdgeInsets.only(right: touch ? FmpSpace.s2 : 0),
+        child: ShellButton(
+          onTap: () => unawaited(_toggle(inside: inside)),
+          label: inside
+              ? t.takeOut(title: track.title)
+              : t.add(title: track.title),
+          selected: inside,
+          focusRadius: 999,
+          pressScale: FmpMotion.iconPressScale,
+          builder: (context, hovered) => AnimatedContainer(
             duration: FmpMotion.fast,
-            child: FmpIcon(
-              inside ? FmpIcons.check : FmpIcons.plus,
-              key: ValueKey(inside),
-              size: 18,
-              color: inside ? colors.accentInk : colors.label,
+            width: size,
+            height: size,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: inside
+                  ? colors.accentFill
+                  : hovered
+                  ? colors.fill2
+                  : colors.fill,
+              shape: BoxShape.circle,
+            ),
+            child: PreservedSwitcher(
+              alignment: Alignment.center,
+              duration: FmpMotion.fast,
+              child: FmpIcon(
+                inside ? FmpIcons.check : FmpIcons.plus,
+                key: ValueKey(inside),
+                size: 18,
+                color: inside ? colors.accentInk : colors.label,
+              ),
             ),
           ),
         ),
