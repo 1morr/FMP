@@ -9,22 +9,13 @@
 
 （沒有）
 
-## Paused`。
-> 接著做停下來的那幾件，做到有新的試用版
-
-## Waiting on you
-
-- Windows 的中文字型用雅黑還是正黑體（ISSUES 83）？雅黑粗細一致，但它是大陸字形，句號、逗號在左下角；正黑體是台灣字形，小字會有的粗有的細（就是截圖上的樣子）。建議先用雅黑：粗細不一每個畫面都看得到。繁體介面想要台灣字形又粗細一致，要把字型包進 App，會變大。
-
 ## Paused
 
-2026-12-31 換對話時停下。四件都在各自的分支上，worktree 留著，沒有還在跑的 worker、實跑或模擬器。都是 Claude Code、Opus 5.6 做和審，審查各用一個沒參與的 session；7 天額度當天傍晚用了約九成，四天多後重置，所以少開平行工作。
+2026-12-31 晚上接回來做，正在進行的在各自的分支上：088 併進 `1morr/t064-playlist-screens`，ISSUES 83、84 在 Windows 建置。還沒接回的：
 
-- [088] 隨心聽（`1morr/t088-play-something`）：審過兩輪，核准 `7051e417`；之後 `33f94aca` 又修了兩處，還沒複審。`a254efd7`（下一項）併進來了，衝突只在 `chart_shelf.dart`。還沒跑：歌單頁與插件測試、播放組合、macOS 的 `mix_run` 與 `not_here_run`。接回去：跑這些，再請人審 `7051e417` 之後的差異。分支上如果看到合併還沒 commit，不要 `git merge --abort`。
-- ISSUES 80 到 82（`1morr/fix-80-82`）：審查核准 `a254efd7`，沒有票，合併 commit 用 `Issue:`。合併時要改的文件在它的 `docs/evidence/issue-80-82/README.md`，事實 F48 在同資料夾；決定 0175 已經寫了。另外記兩條 issue：換網路位置後桌面最多 6 小時才再問；「無法播放」的原因只用鍵盤或在手機上看不到。
-- [064] 自己的歌單的畫面（`1morr/t064-playlist-screens`）：審查核准 `73a5f266`，之後 `5b13c5b8` 修了不擋的四條，還沒複審、也還沒再實跑。佇列（`up_next.dart` 的拖動旗標）可能有同一個「拖動被打斷後就拖不動」的問題，沒試過。接回去：088 審過後把它併進來，衝突在 `shortcuts.dart`、`playlist_header.dart` 與三個語言檔，再複審新的差異。
-- 上面三件合在一起後，在 064 的 worktree 跑一次完整閘門（`docs/evidence/083/gate_run.py`，會自己開模擬器）與 `tool/perf.dart`，過了依 80 到 82、088、064 的順序合併，不用各跑一次。合併要改的文件在各自的 `merge-notes`。
-- ISSUES 83、84（`1morr/fix-83-84`，`f46919e5`）：程式改好了，還沒審，也沒有在 Windows 上開過 App。接回去：在它的 worktree 建置 Windows debug 版，擁有者閒置滿 15 分鐘後用 `docs/evidence/windows-run/run_tests.sh` 跑，看截圖裡的字型，再送審。要補進 `docs/development.md` 的句子：手動跑 `app_test` 也要帶 `-ScratchData fmp-integration-test`。
+- `1morr/fix-80-82`（ISSUES 80 到 82）：審查核准 `a254efd7`，沒有票，合併 commit 用 `Issue:`。合併時要改的文件在它的 `docs/evidence/issue-80-82/README.md`，事實 F48 在同資料夾；決定 0175 已經寫了。另外記兩條 issue：換網路位置後桌面最多 6 小時才再問；「無法播放」的原因只用鍵盤或在手機上看不到。
+- 三件合在一起、審過之後，在 064 的 worktree 跑一次完整閘門（`docs/evidence/083/gate_run.py`，會自己開模擬器）與 `tool/perf.dart`，過了依 80 到 82、088、064 的順序合併，不用各跑一次。088 要複審的是 `7051e417` 之後，064 是 `73a5f266` 之後。合併要改的文件在各自的 `merge-notes`。
+- 83、84 合併時補進 `docs/development.md`：手動跑 `app_test` 也要帶 `-ScratchData fmp-integration-test`。
 - 都合併後重建 Mac 與 Windows 的試用版（Windows 用 `docs/evidence/windows-run/build_trial.sh`，覆蓋前先問擁有者有沒有開著），告訴擁有者。資料庫是新的版本，開過之後更早的試用版打不開。
 - 之後的順序：ISSUES 88、票 085、081、065、066、067，兩個 Dependabot PR。`1morr/issue-33-late-network` 只有一份舊的 Windows 記錄，沒有程式。
 - 接的時候：這台電腦別的項目也在用，建置、整批測試、實跑一次只跑一個；磁碟低於 15 GB 先停；iPhone 只用自己開的模擬器，用 UDID 指定。推 GitHub 每次都先問，這次還沒推。
