@@ -11,6 +11,7 @@
 
 ## Paused
 
+- ISSUES 93 到 95（播放頁的佇列鈕、✓ 再按拿掉、音量滑桿）：擁有者同意了，照[決定 0178](decisions/0178-player-page-buttons-and-volume.md)，在 `1morr/fix-93-95` 做，合併後重建 Mac 試用版。
 - ISSUES 83、84（`1morr/fix-83-84`，`f46919e5`）：Windows debug 版 2026-12-31 19:03 建好了，在 `C:\fmp-wt`。還沒跑測試、還沒審。接回去：擁有者閒置滿 15 分鐘後用 `docs/evidence/windows-run/run_tests.sh` 跑 `app_test`、`after_the_end_test`、`stream_duration_test` 與 `charts_run`（看截圖裡的字型），再請沒參與的 session 審。合併時補進 `docs/development.md`：手動跑 `app_test` 也要帶 `-ScratchData fmp-integration-test`。
 - 83、84 合併後重建 Windows 試用版（擁有者 2026-12-31 說試用版關著、當晚可以覆蓋；`docs/evidence/windows-run/build_trial.sh`），再把 `docs/evidence/windows-to-check.md` 積著的跑完。
 - 之後的順序：ISSUES 88、票 085、081、065、066、067，兩個 Dependabot PR。`1morr/issue-33-late-network` 只有一份舊的 Windows 記錄，沒有程式。
