@@ -247,16 +247,32 @@ async function trackInfo({
     description: typeof description === "string" ? description : void 0
   };
 }
-async function charts({ limit }) {
+var NEW_THIS_WEEK = "OLPPnm121Qlcoo7kKykmswKG0IepmDUVpag";
+async function charts({ chartId, limit }) {
+  const list = await innerTube(WEB, "browse", {
+    browseId: chartId === "new-this-week" ? `VL${NEW_THIS_WEEK}` : await videoChart()
+  });
+  return { tracks: tracksOf(playlistVideos(list).videos, lockupTrack).slice(0, limit) };
+}
+async function videoChart() {
   const page = await innerTube(WEB_REMIX, "browse", {
     browseId: "FEmusic_charts"
   });
+  if (notOffered(page)) {
+    throw new PluginError("unavailable_region", "YouTube Music is not offered here");
+  }
   const browseId = (sectionsOf(page.contents?.singleColumnBrowseResultsRenderer) ?? []).flatMap((s) => s?.musicCarouselShelfRenderer?.contents ?? []).map((c) => c?.musicTwoRowItemRenderer?.navigationEndpoint?.browseEndpoint?.browseId).find((id) => typeof id === "string" && id.startsWith("VLPL"));
   if (browseId === void 0) {
     throw new PluginError("parse_failure", "the charts page links to no playlist");
   }
-  const list = await innerTube(WEB, "browse", { browseId });
-  return { tracks: tracksOf(playlistVideos(list).videos, lockupTrack).slice(0, limit) };
+  return browseId;
+}
+function notOffered(page) {
+  return (sectionsOf(page.contents?.singleColumnBrowseResultsRenderer) ?? []).flatMap((s) => s?.itemSectionRenderer?.contents ?? []).some(
+    (item) => item?.messageRenderer?.icon?.iconType === "MUSIC_UNAVAILABLE" || /\bavailable in your (country|region)\b/i.test(
+      textOf(item?.messageRenderer?.text) ?? ""
+    )
+  );
 }
 async function recommendedPlaylists({
   limit
@@ -264,6 +280,7 @@ async function recommendedPlaylists({
   const page = await innerTube(WEB_REMIX, "browse", {
     browseId: "FEmusic_home"
   });
+  if (notOffered(page)) return { playlists: (await channelPlaylists()).slice(0, limit) };
   const sections = sectionsOf(page.contents?.singleColumnBrowseResultsRenderer);
   if (!Array.isArray(sections)) {
     throw new PluginError("parse_failure", "the home page has no sections");
@@ -278,6 +295,37 @@ async function recommendedPlaylists({
   return { playlists: playlists.slice(0, limit) };
 }
 var OFFICIAL = "RDCLAK";
+var MUSIC_CHANNEL = "UC-9-kyTW8ZkZNDHQJ6FgpwQ";
+async function channelPlaylists() {
+  const page = await innerTube(WEB, "browse", { browseId: MUSIC_CHANNEL });
+  const playlists = /* @__PURE__ */ new Map();
+  const rows = page.contents?.twoColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.richGridRenderer?.contents ?? [];
+  for (const item of rows.flatMap(
+    (row) => row?.richSectionRenderer?.content?.richShelfRenderer?.contents ?? []
+  )) {
+    const lockup = item?.richItemRenderer?.content?.lockupViewModel;
+    const id = lockup?.contentId;
+    const title = lockup?.metadata?.lockupMetadataViewModel?.title?.content;
+    if (typeof id !== "string" || !id.startsWith(OFFICIAL) || !PLAYLIST_ID.test(id) || typeof title !== "string" || title.trim() === "" || playlists.has(id)) {
+      continue;
+    }
+    const sources = lockup?.contentImage?.collectionThumbnailViewModel?.primaryThumbnail?.thumbnailViewModel?.image?.sources ?? [];
+    if (!Array.isArray(sources)) continue;
+    const covers = sources.map((s) => s?.url).filter((url) => typeof url === "string").filter((url) => /^https?:\/\/[^/]/.test(url));
+    playlists.set(id, {
+      id,
+      title: title.trim(),
+      author: "YouTube Music",
+      coverUrl: covers[0],
+      coverLargeUrl: covers[1] ?? covers[0],
+      url: playlistUrl(id)
+    });
+  }
+  if (playlists.size === 0) {
+    throw new PluginError("parse_failure", "no official playlists on the music channel");
+  }
+  return [...playlists.values()];
+}
 function homePlaylist(item) {
   const browseId = item?.navigationEndpoint?.browseEndpoint?.browseId;
   const title = textOf(item?.title)?.trim();

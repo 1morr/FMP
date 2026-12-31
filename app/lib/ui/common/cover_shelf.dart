@@ -14,6 +14,7 @@ import 'package:fmp/ui/common/cover.dart';
 import 'package:fmp/ui/common/cover_hero.dart';
 import 'package:fmp/ui/common/equalizer.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
+import 'package:fmp/ui/common/glass_menu.dart' show globalRectOf;
 import 'package:fmp/ui/common/inert.dart';
 import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/motion.dart';
@@ -21,6 +22,7 @@ import 'package:fmp/ui/common/now_state.dart';
 import 'package:fmp/ui/common/one_tab_stop.dart';
 import 'package:fmp/ui/common/source_mark.dart';
 import 'package:fmp/ui/common/track_actions.dart';
+import 'package:fmp/ui/playlist/playlist_cover.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -359,11 +361,11 @@ class _ShelfState extends ConsumerState<Shelf> {
                         spacing: FmpSpace.s2,
                         children: [
                           if (widget.note case final note?)
-                            // 標題至少留三分之一。
+                            // 標題至少留四分之一。
                             ConstrainedBox(
                               constraints: BoxConstraints(
                                 maxWidth:
-                                    (box.maxWidth - insets.horizontal) * 2 / 3,
+                                    (box.maxWidth - insets.horizontal) * 3 / 4,
                               ),
                               child: note,
                             ),
@@ -472,6 +474,8 @@ class CoverCard extends ConsumerStatefulWidget {
       source = null,
       heroTag = null,
       onOpen = null,
+      onMenu = null,
+      nameField = null,
       onPlay = null;
 
   /// 歌單：點了進去（[onOpen]），只有封面上的播放鈕直接播（[onPlay]）。[source] 是
@@ -483,7 +487,9 @@ class CoverCard extends ConsumerStatefulWidget {
     required this.title,
     required this.detail,
     required VoidCallback this.onOpen,
-    required VoidCallback this.onPlay,
+    required this.onPlay,
+    this.onMenu,
+    this.nameField,
     this.pluginId,
     this.source,
     this.heroTag,
@@ -502,7 +508,15 @@ class CoverCard extends ConsumerStatefulWidget {
   final Object? source;
   final Object? heroTag;
   final VoidCallback? onOpen;
+
+  /// 沒有歌的歌單是 null：沒有播放鈕。
   final VoidCallback? onPlay;
+
+  /// 右鍵，與名稱旁邊的 ⋯（全域座標）。
+  final void Function(Offset at)? onMenu;
+
+  /// 正在就地打名字：代替名稱。
+  final Widget? nameField;
 
   static const radius = 12.0;
 
@@ -535,16 +549,21 @@ class _CoverCardState extends ConsumerState<CoverCard> {
         : card.source == null
         ? null
         : ref.watch(sourceStateProvider(card.source!));
-    Widget cover = Cover(
-      url: card.coverUrl,
-      size: card.size,
-      radius: CoverCard.radius,
-    );
+    Widget cover = track == null && card.coverUrl == null
+        ? SmallPlaylistCover(
+            url: null,
+            size: card.size,
+            radius: CoverCard.radius,
+            glyph: 36,
+          )
+        : Cover(url: card.coverUrl, size: card.size, radius: CoverCard.radius);
     if (card.heroTag case final tag?) cover = CoverHero(tag: tag, child: cover);
     return GestureDetector(
       excludeFromSemantics: true,
       onSecondaryTapUp: track == null
-          ? null
+          ? card.onMenu == null
+                ? null
+                : (details) => card.onMenu!(details.globalPosition)
           : (details) => unawaited(
               showTrackActions(context, ref, [
                 track,
@@ -583,20 +602,27 @@ class _CoverCardState extends ConsumerState<CoverCard> {
                     ],
                   ),
                   const SizedBox(height: FmpSpace.s2),
-                  Text(
-                    card.title,
-                    maxLines: track == null ? 2 : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: touch ? 15 : 13,
-                      height: touch ? 20 / 15 : 18 / 13,
-                      fontWeight: now != null
-                          ? FontWeight.w700
-                          : FontWeight.w500,
-                      letterSpacing: 0,
-                      color: colors.label,
+                  if (card.nameField case final field?)
+                    field
+                  else
+                    _named(
+                      aimed: aimed,
+                      touch: touch,
+                      child: Text(
+                        card.title,
+                        maxLines: track == null ? 2 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: touch ? 15 : 13,
+                          height: touch ? 20 / 15 : 18 / 13,
+                          fontWeight: now != null
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          letterSpacing: 0,
+                          color: colors.label,
+                        ),
+                      ),
                     ),
-                  ),
                   const SizedBox(height: FmpSpace.half),
                   if (card.detail case final detail?)
                     Row(
@@ -628,8 +654,52 @@ class _CoverCardState extends ConsumerState<CoverCard> {
     );
   }
 
+  /// 名稱，有選單時右邊是 ⋯：滑鼠移上去才看得到，觸控一直在。
+  Widget _named({
+    required bool aimed,
+    required bool touch,
+    required Widget child,
+  }) {
+    final menu = widget.onMenu;
+    if (menu == null) return child;
+    final size = touch ? 44.0 : 28.0;
+    final line = MediaQuery.textScalerOf(context).scale(touch ? 20 : 18);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(right: touch ? FmpSpace.s8 : FmpSpace.s6),
+          child: SizedBox(width: double.infinity, child: child),
+        ),
+        Positioned(
+          top: (line - size) / 2,
+          right: touch ? -12 : -6,
+          child: PreservedFade(
+            opacity: aimed || touch ? 1 : 0,
+            duration: FmpMotion.fast,
+            child: ExcludeFocus(
+              excluding: !aimed && !touch,
+              child: Builder(
+                builder: (context) => PlainIconButton(
+                  icon: FmpIcons.more,
+                  tooltip: context.t.shell.library.more,
+                  size: size,
+                  focusable: true,
+                  onTap: () => menu(globalRectOf(context).bottomRight),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   /// 封面右下角：平常沒有，移上去是播放或暫停，正在播是等化器。
   Widget _disc(NowState? now, {required bool aimed, required bool touch}) {
+    if (widget.track == null && widget.onPlay == null) {
+      return const SizedBox.shrink();
+    }
     final shown = aimed || now != null;
     return PreservedFade(
       opacity: shown ? 1 : 0,

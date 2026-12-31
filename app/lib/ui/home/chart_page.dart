@@ -57,7 +57,9 @@ class _ChartPageState extends ConsumerState<ChartPage> {
       tracks: tracks,
       atEnd: tracks.isNotEmpty,
     );
-    final loading = source?.loading ?? all.starting;
+    final notHere = source?.notHere ?? false;
+    // 不提供的榜在背景再問時，畫面照樣是那句話。
+    final loading = !notHere && (source?.loading ?? all.starting);
     final error = source?.error;
     return PlaylistView(
       id: _chart,
@@ -66,6 +68,7 @@ class _ChartPageState extends ConsumerState<ChartPage> {
           ? widget.from!.coverTag!
           : PlaylistCoverTag(_chart),
       title: source == null ? '' : fullChartTitleOf(context, source),
+      description: source == null ? null : chartDescriptionOf(context, source),
       coverUrl: cover?.coverLargeUrl ?? cover?.coverUrl,
       coverPreviewUrl: cover?.coverUrl,
       pluginId: _chart.pluginId,
@@ -75,7 +78,12 @@ class _ChartPageState extends ConsumerState<ChartPage> {
       playable: source != null && !nothingPlayable(contents),
       ranked: true,
       listTools: false,
-      problem: error == null
+      problem: notHere
+          ? (
+              text: notHereText(t, ChartsState(charts: [source!]))!,
+              onRetry: null,
+            )
+          : error == null
           ? source == null && !loading
                 ? (text: t.home.error.failed, onRetry: _refresh)
                 : null
@@ -154,7 +162,11 @@ class _TodayHotPageState extends ConsumerState<TodayHotPage> {
     final tracks = _mix(charts);
     final cover = todayCoverOf(tracks);
     final loading = charts.starting || charts.charts.any((c) => c.loading);
-    final error = charts.charts.map((c) => c.error).nonNulls.firstOrNull;
+    final error = charts.charts
+        .where((c) => !c.notHere)
+        .map((c) => c.error)
+        .nonNulls
+        .firstOrNull;
     return PlaylistView(
       id: today,
       sortKey: '',

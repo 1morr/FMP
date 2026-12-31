@@ -13,14 +13,7 @@ import 'package:material_ui/material_ui.dart';
 Future<void> openSearch(WidgetTester tester) async {
   final label = t.shell.nav.search;
   final orb = find.byTooltip(label);
-  final railItem = find.text(label);
-  await tester.tap(
-    orb.evaluate().isNotEmpty
-        ? orb
-        : railItem.evaluate().isNotEmpty
-        ? railItem.first
-        : find.byType(TextField),
-  );
+  await tester.tap(orb.evaluate().isNotEmpty ? orb : find.byType(TextField));
   // 不用 pumpAndSettle：頁面上可能有不停的動畫（載入中的轉圈）。
   for (var i = 0; i < 20 && find.byType(SearchPage).evaluate().isEmpty; i++) {
     await tester.pump(const Duration(milliseconds: 50));
@@ -73,14 +66,17 @@ Future<void> closeQueue(WidgetTester tester) async {
   await _pumpFor(tester, const Duration(seconds: 1));
 }
 
-/// 從外殼切到導覽的 [destination]，不管現在是哪種寬度：側欄、細欄、手機的
-/// 分頁列都點它的名稱；手機在搜尋頁時分頁列收成返回圓鈕（「回到<進搜尋前的
+/// 從外殼切到導覽的 [destination]，不管現在是哪種寬度：側欄、手機的
+/// 分頁列點它的名稱，細欄點圖示；手機在搜尋頁時分頁列收成返回圓鈕（「回到<進搜尋前的
 /// 分頁>」），先點它回到分頁列。
 Future<void> openDestination(
   WidgetTester tester,
   Destination destination,
 ) async {
-  final tab = find.text(destination.label(t));
+  final label = destination.label(t);
+  // 細欄只有圖示，名稱在滑鼠提示裡。
+  final icon = find.byTooltip(label);
+  final tab = icon.evaluate().isNotEmpty ? icon : find.text(label);
   if (tab.evaluate().isEmpty) {
     final backTo = {
       for (final tab in Destination.tabs) t.shell.nav.backTo(tab: tab.label(t)),

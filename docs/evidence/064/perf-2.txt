@@ -1,0 +1,40 @@
+$ dart run tool/perf.dart   # 6a26a7e3
+Load before: 10.03
+  away            cpu 0.3%  gpu 0.0%  0.0 fps  slow 0  over 8 ms 0 of 0  worst 0.0 ms  p95 build 0.0 raster 0.0  load 9.86
+  back            cpu 6.5%  gpu 2.1%  12.0 fps  slow 0  over 8 ms 0 of 18  worst 3.8 ms  p95 build 0.3 raster 3.8  load 9.15
+  home_playing    cpu 8.7%  gpu 2.4%  13.3 fps  slow 0  over 8 ms 0 of 20  worst 3.7 ms  p95 build 1.8 raster 3.7  load 8.82
+  home_playing    cpu 9.1%  gpu 2.4%  14.0 fps  slow 0  over 8 ms 0 of 21  worst 3.3 ms  p95 build 2.6 raster 3.3  load 8.82
+  home_playing    cpu 8.2%  gpu 2.4%  14.0 fps  slow 0  over 8 ms 0 of 21  worst 3.3 ms  p95 build 0.5 raster 3.2  load 8.82
+  home_playing    cpu 10.0%  gpu 2.4%  14.0 fps  slow 0  over 8 ms 0 of 21  worst 3.8 ms  p95 build 2.8 raster 3.8  load 8.82
+  home_playing    cpu 9.3%  gpu 2.4%  14.0 fps  slow 0  over 8 ms 0 of 21  worst 3.4 ms  p95 build 0.5 raster 3.4  load 8.82
+  player_playing  cpu 10.4%  gpu 2.7%  14.6 fps  slow 0  over 8 ms 0 of 22  worst 4.3 ms  p95 build 0.3 raster 4.2  load 8.23
+  player_playing  cpu 12.4%  gpu 2.7%  12.0 fps  slow 0  over 8 ms 0 of 18  worst 5.0 ms  p95 build 2.3 raster 5.0  load 8.23
+  player_playing  cpu 9.4%  gpu 2.7%  12.0 fps  slow 0  over 8 ms 0 of 18  worst 4.4 ms  p95 build 2.0 raster 4.4  load 8.23
+  player_playing  cpu 10.7%  gpu 2.7%  14.0 fps  slow 0  over 8 ms 0 of 21  worst 4.4 ms  p95 build 1.8 raster 3.8  load 8.23
+  player_playing  cpu 10.2%  gpu 2.7%  12.6 fps  slow 0  over 8 ms 0 of 19  worst 5.3 ms  p95 build 2.1 raster 5.3  load 8.23
+  player_paused   cpu 8.4%  gpu 2.6%  12.0 fps  slow 0  over 8 ms 0 of 18  worst 4.8 ms  p95 build 0.2 raster 4.8  load 7.12
+  player_paused   cpu 9.7%  gpu 2.6%  12.0 fps  slow 0  over 8 ms 0 of 18  worst 4.8 ms  p95 build 0.3 raster 4.8  load 7.12
+  player_paused   cpu 8.1%  gpu 2.6%  12.0 fps  slow 0  over 8 ms 0 of 18  worst 5.0 ms  p95 build 0.3 raster 5.0  load 7.12
+  player_paused   cpu 9.8%  gpu 2.6%  12.0 fps  slow 0  over 8 ms 0 of 18  worst 5.0 ms  p95 build 0.3 raster 5.0  load 7.12
+  player_paused   cpu 9.3%  gpu 2.6%  12.6 fps  slow 0  over 8 ms 0 of 19  worst 4.7 ms  p95 build 0.2 raster 4.7  load 7.12
+  home_paused     cpu 0.2%  gpu 0.0%  0.0 fps  slow 0  over 8 ms 0 of 0  worst 0.0 ms  p95 build 0.0 raster 0.0  load 7.28
+  home_paused     cpu 0.0%  gpu 0.0%  0.0 fps  slow 0  over 8 ms 0 of 0  worst 0.0 ms  p95 build 0.0 raster 0.0  load 7.28
+  home_paused     cpu 0.0%  gpu 0.0%  0.0 fps  slow 0  over 8 ms 0 of 0  worst 0.0 ms  p95 build 0.0 raster 0.0  load 7.28
+  home_paused     cpu 0.0%  gpu 0.0%  0.0 fps  slow 0  over 8 ms 0 of 0  worst 0.0 ms  p95 build 0.0 raster 0.0  load 7.28
+  home_paused     cpu 0.0%  gpu 0.0%  0.0 fps  slow 0  over 8 ms 0 of 0  worst 0.0 ms  p95 build 0.0 raster 0.0  load 7.28
+  long_track      cpu 1.5%  gpu 0.2%  1.0 fps  slow 0  over 8 ms 0 of 5  worst 3.8 ms  p95 build 2.6 raster 3.8  load 7.26
+  queue_scroll    cpu 61.8%  gpu 13.8%  97.0 fps  slow 0  over 8 ms 0 of 388  worst 4.5 ms  p95 build 3.4 raster 3.3  load 6.38
+  playlist_scroll cpu 66.9%  gpu 15.9%  93.5 fps  slow 0  over 8 ms 0 of 375  worst 7.7 ms  p95 build 2.6 raster 3.7  load 6.19
+Load after: 4.98
+
+Window 800×600 @2.0x, 160 Hz
+ok   home, playing: CPU: 9.1% (8.2–10.0, n=5), limit 12%
+ok   home, playing: frames per second: 14.0 (13.3–14.0, n=5), limit 30
+ok   player page, playing: CPU: 10.4% (9.4–12.4, n=5), limit 18%
+ok   player page, paused: CPU: 9.3% (8.1–9.8, n=5), limit 12%
+ok   home, paused: CPU: 0.0% (0.0–0.2, n=5), limit 12%
+ok   another app in front: frames per second: 0 (0–0, n=1), limit 0
+ok   3-hour track: frames per second: 1.0 (1.0–1.0, n=1), under 2
+ok   scrolling a queue of 1,200: frames over 16.7 ms: 0 (0–0, n=1), limit 0
+ok   scrolling a playlist of 1,000: frames over 16.7 ms: 0 (0–0, n=1), limit 0
+ok   300 songs in a row: memory growth: 1.5 MB (Dart 0.5, malloc 0.9, graphics 0), limit 30 MB; physical memory 0.1 MB, limit 55 MB

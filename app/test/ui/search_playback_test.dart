@@ -166,15 +166,13 @@ void main() {
         overrides: [
           pluginHostProvider.overrideWith((_) => host),
           audioBackendProvider.overrideWithValue(backend),
-          storageNoticeProvider.overrideWithValue(
-            StorageNotice.databaseUnavailable,
-          ),
+          storageNoticeProvider.overrideWithValue(const DatabaseUnavailable()),
         ],
       ),
     );
     await tester.pump();
 
-    expect(find.text('無法開啟資料庫，這次的佇列與進度不會保存'), findsOneWidget);
+    expect(find.text('無法開啟資料庫，這次的佇列、進度與歌單不會保存'), findsOneWidget);
 
     await openSearch(tester);
     await tester.enterText(find.byType(TextField), 'q');
@@ -195,9 +193,7 @@ void main() {
         overrides: [
           pluginHostProvider.overrideWith((_) => host),
           audioBackendProvider.overrideWithValue(FakeAudioBackend()),
-          storageNoticeProvider.overrideWithValue(
-            StorageNotice.queueUnreadable,
-          ),
+          storageNoticeProvider.overrideWithValue(const QueueUnreadable()),
         ],
       ),
     );
@@ -208,5 +204,23 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('上次的佇列讀不回來，已另存一份'), findsNothing);
+  });
+
+  testWidgets('when the data is from a newer version, a toast says to '
+      'update', (tester) async {
+    await tester.pumpWidget(
+      buildRoot(
+        overrides: [
+          pluginHostProvider.overrideWith((_) => host),
+          audioBackendProvider.overrideWithValue(FakeAudioBackend()),
+          storageNoticeProvider.overrideWithValue(const DatabaseFromNewerApp()),
+        ],
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('請更新 FMP'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 8));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('請更新 FMP'), findsNothing);
   });
 }

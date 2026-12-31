@@ -16,6 +16,7 @@ import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/domain/track.dart';
 import 'package:fmp/library/list_plays.dart';
 import 'package:fmp/library/playlist_sort.dart';
+import 'package:fmp/playback/network_check.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
@@ -32,6 +33,7 @@ import 'package:fmp/ui/playlist/playlist_view.dart';
 import 'package:fmp/ui/playlist/recommended_page.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_mix.dart';
 import '../support/motion.dart' as motion;
 
 /// 推薦歌單那一排、看全部與歌單頁（決定 0170、0172）。讀歌單與播放換成假的，它們
@@ -47,6 +49,7 @@ void main() {
   late _FakeReader reader;
   late _FakeRecommendations recommendations;
   late List<String> played;
+  late _FakeNetwork network;
   late List<String> temporary;
 
   setUp(() async {
@@ -62,7 +65,7 @@ void main() {
               'name': id.toUpperCase(),
               'version': '1.0.0',
               'capabilities': ['recommendedPlaylists', 'readPlaylist'],
-              'domains': ['api.example.com'],
+              'domains': ['api.$id.example.com'],
             }),
             code: '',
           ),
@@ -70,6 +73,7 @@ void main() {
       log: log,
     );
     played = [];
+    network = _FakeNetwork();
     temporary = [];
   });
   tearDown(() async {
@@ -148,6 +152,8 @@ void main() {
         overrides: [
           logProvider.overrideWithValue(log),
           pluginHostProvider.overrideWith((_) => host),
+          networkCheckProvider.overrideWithValue(network),
+          ...withoutMix,
           chartsProvider.overrideWith(_NoCharts.new),
           recommendationsProvider.overrideWith(() => recommendations),
           remotePlaylistProvider.overrideWith2(
@@ -468,7 +474,7 @@ void main() {
     ) async {
       await start(tester, desktop, state: read(95, missing: 3));
       await open(tester);
-      expect(find.text('98 首，3 首聽不到'), findsOneWidget);
+      expect(find.text('98 首，3 首無法播放'), findsOneWidget);
     });
 
     testMac('only says what was read when the numbers do not add up', (
@@ -506,7 +512,7 @@ void main() {
         ),
       );
       await open(tester);
-      expect(find.text('53 首，7 首現在聽不到'), findsOneWidget);
+      expect(find.text('53 首，7 首現在無法播放'), findsOneWidget);
       final row = find.widgetWithText(TrackRow, 'Song 000');
       expect(
         find.descendant(of: row, matching: find.text('需會員')),
@@ -585,7 +591,7 @@ void main() {
       double width(int i) =>
           tester.getSize(find.textContaining('on a phone $i')).width;
       expect([width(1), width(2), width(3)], everyElement(width(0)));
-      for (final text in ['需會員', '需付費', '聽不到']) {
+      for (final text in ['需會員', '需付費', '無法播放']) {
         expect(find.text(text), findsOneWidget);
       }
       final colors = tester.element(find.byType(PlaylistView)).fmpColors;
@@ -598,6 +604,51 @@ void main() {
         [colors.label, colors.label, colors.label2],
       );
     });
+
+    for (final (locale, label, reason) in [
+      (AppLocale.zhTw, '無法播放', 'ONE沒有提供播放，可能要登入或沒有版權'),
+      (AppLocale.zhCn, '无法播放', 'ONE没有提供播放，可能要登录或没有版权'),
+      (
+        AppLocale.en,
+        "Can't be played",
+        "ONE doesn't offer playback. It may need sign-in or lack the rights",
+      ),
+    ]) {
+      testMac('a song the source does not offer says why under the pointer and '
+          'to a screen reader (${locale.languageTag})', (tester) async {
+        final semantics = tester.ensureSemantics();
+        await start(
+          tester,
+          desktop,
+          state: RemotePlaylistState(
+            playlist: playlist(0, count: 1),
+            tracks: const [
+              Track(
+                ref: TrackRef(pluginId: 'one', trackId: '1'),
+                title: 'Song',
+                author: 'Artist',
+                duration: Duration(minutes: 3),
+                access: TrackAccess.unavailable,
+              ),
+            ],
+            atEnd: true,
+          ),
+        );
+        await open(tester);
+        LocaleSettings.setLocaleSync(locale);
+        await _settle(tester);
+        final badge = find.text(label);
+        expect(find.text(reason), findsNothing);
+        expect(find.bySemanticsLabel(RegExp('$label, |$label，')), findsWidgets);
+        expect(find.bySemanticsLabel(RegExp(reason)), findsWidgets);
+        final pointer = TestPointer(9, PointerDeviceKind.mouse);
+        await tester.sendEventToBinding(pointer.hover(tester.getCenter(badge)));
+        await tester.pump(const Duration(seconds: 1));
+        await _settle(tester);
+        expect(find.text(reason), findsOneWidget);
+        semantics.dispose();
+      });
+    }
 
     test('badges and dimmed titles have a contrast of 4.5', () {
       for (final brightness in Brightness.values) {
@@ -687,11 +738,11 @@ void main() {
     for (final (name, access, missing, text) in [
       ('one kind', 'mm--', 0, '4 首，2 首要會員'),
       ('two kinds', 'mmp-', 0, '4 首，2 首要會員，1 首要購買'),
-      ('unavailable and gone are one kind', 'mu--', 1, '5 首，1 首要會員，2 首聽不到'),
-      ('three kinds', 'mpu-', 1, '5 首，4 首現在聽不到'),
+      ('unavailable and gone are one kind', 'mu--', 1, '5 首，1 首要會員，2 首無法播放'),
+      ('three kinds', 'mpu-', 1, '5 首，4 首現在無法播放'),
       ('all paid', 'mmp', 1, '4 首，全部要會員或購買才聽得到'),
-      ('all, mostly membership', 'mmmpu', 0, '5 首，現在都聽不到，多半要會員'),
-      ('all, half membership', 'mmuu', 0, '4 首，音源現在都不給聽'),
+      ('all, mostly membership', 'mmmpu', 0, '5 首，現在都無法播放，多半要會員'),
+      ('all, half membership', 'mmuu', 0, '4 首，現在都無法播放，可能要登入或沒有版權'),
     ]) {
       testMac('the header counts what cannot be heard: $name', (tester) async {
         await start(
@@ -720,7 +771,7 @@ void main() {
         await open(tester);
         expect(find.text(text), findsOneWidget);
         final unavailable = access.split('').where((a) => a == 'u').length;
-        expect(find.text('聽不到'), findsNWidgets(unavailable));
+        expect(find.text('無法播放'), findsNWidgets(unavailable));
       });
     }
 
@@ -853,6 +904,20 @@ void main() {
       });
     }
 
+    for (final (online, text) in [(true, '連不上 ONE'), (false, '沒有網路')]) {
+      testMac('no answer from its source, the others '
+          '${online ? 'answer' : 'do not either'}: $text', (tester) async {
+        network.up = {if (online) 'api.two.example.com'};
+        await start(
+          tester,
+          desktop,
+          state: const RemotePlaylistState(error: NetworkError()),
+        );
+        await open(tester);
+        expect(find.text(text), findsOneWidget);
+      });
+    }
+
     testMac('no network with a saved one: the songs stay, one line says so', (
       tester,
     ) async {
@@ -981,6 +1046,14 @@ double opacityAbove(WidgetTester tester, Finder finder) => tester
       find.ancestor(of: finder, matching: find.byType(FadeTransition)),
     )
     .fold(1.0, (value, fade) => value * fade.opacity.value);
+
+/// 連得到的只有 [up] 裡的主機。
+class _FakeNetwork extends NetworkCheck {
+  Set<String> up = {};
+
+  @override
+  Future<bool> reaches(String host) async => up.contains(host);
+}
 
 class _NoCharts extends Charts {
   @override

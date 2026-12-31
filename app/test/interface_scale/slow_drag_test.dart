@@ -17,6 +17,8 @@ import 'package:fmp/ui/home/chart_shelf.dart';
 import 'package:fmp/ui/shell/queue_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_mix.dart';
+
 /// 慢慢把視窗拉大：介面分級放大，升一級時版面的寬度會少幾點。版面的分界（面板多寬、
 /// 榜排幾欄）不能因為這樣換過去又換回來。
 void main() {
@@ -62,6 +64,7 @@ void main() {
             savedSettingsProvider.overrideWithValue({
               'layout.queuePanelWidth': panel,
             }),
+            ...withoutMix,
             chartsProvider.overrideWith(
               () => _FixedCharts(
                 ChartsState(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:fmp/domain/chart.dart';
+import 'package:fmp/domain/playlist.dart';
 import 'package:fmp/domain/remote_playlist.dart';
 import 'package:go_router/go_router.dart';
 
@@ -10,6 +11,19 @@ const recommendedPath = '/recommended';
 
 /// 音源上的一張歌單。
 const remotePlaylistPath = '/playlist/:source/:id';
+
+/// 使用者自己的一張歌單。
+const localPlaylistPath = '/my/:id';
+
+String _localPath(LocalPlaylistRef playlist) => '/my/${playlist.id}';
+
+/// 路徑是哪一張自己的歌單；不是就 null。
+LocalPlaylistRef? localPlaylistAt(String path) {
+  final id = int.tryParse(
+    path.startsWith('/my/') ? path.substring('/my/'.length) : '',
+  );
+  return id == null ? null : LocalPlaylistRef(id);
+}
 
 void openRecommended(BuildContext context) =>
     unawaited(context.push(recommendedPath));
@@ -36,6 +50,38 @@ void openRemotePlaylist(
     extra: (coverTag: coverTag, playlist: known),
   ),
 );
+
+/// 打開自己的歌單。正開著另一張自己的歌單時換掉它，不一層一層疊；就是這一張時
+/// 不動。播放頁蓋著時先收起來（提示上的「打開」）。[rename] 是打開就改名。
+void openLocalPlaylist(
+  BuildContext context,
+  LocalPlaylistRef playlist, {
+  Object? coverTag,
+  bool rename = false,
+}) {
+  final router = GoRouter.of(context);
+  String top() =>
+      router.routerDelegate.currentConfiguration.last.matchedLocation;
+  if (top() == '/player' && router.canPop()) router.pop();
+  final path = _localPath(playlist);
+  final extra = LocalOpenedFrom(coverTag: coverTag, rename: rename);
+  final now = localPlaylistAt(top());
+  if (now == playlist && !rename) return;
+  unawaited(
+    now == null
+        ? router.push(path, extra: extra)
+        : router.pushReplacement(path, extra: extra),
+  );
+}
+
+/// 自己的歌單是從哪裡打開的：封面從哪個標籤移過去，與要不要馬上改名。
+@immutable
+class LocalOpenedFrom {
+  const LocalOpenedFrom({this.coverTag, this.rename = false});
+
+  final Object? coverTag;
+  final bool rename;
+}
 
 /// 打開整張榜；[coverTag] 同 [openRemotePlaylist]。
 void openChart(BuildContext context, ChartRef chart, {Object? coverTag}) =>

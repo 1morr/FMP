@@ -22,11 +22,13 @@
 實跑一律先用實跑驅動（2026-11-17 擁有者定，票 08b）：用 integration_test 在 Flutter 裡點擊與打字，系統游標不動，打真的音源，每一步用系統的截圖工具截 App 視窗、讀回畫面上的文字。平台工具（真滑鼠、模擬器指令）只用在 Flutter 看不到的原生行為，見下面的例外。四平台同一個情境檔、同一個指令：
 
 ```sh
-dart run tool/real_run.dart -d <macos|ios|android|windows> [--out <目錄>] [--fake] integration_test/real_run/search_and_play_run.dart
+dart run tool/real_run.dart -d <macos|ios|android|windows> [--udid <udid>] [--out <目錄>] [--fake] integration_test/real_run/search_and_play_run.dart
 ```
 
 - 結果在 `<目錄>/<平台>/`（預設 `build/real_run/`）：每一步一張 `NN-<步驟>.png` 與讀回的 `NN-<步驟>.txt`，加上 `flutter test` 的輸出（Windows 是 `test-<檔名>.log` 與 `build.log`）；讀回的文字也印在輸出裡。退出碼是情境的結果；情境綠但有截圖幾乎同一色（不到 32 種顏色，或 99.5% 是同一色）或讀不懂時也算失敗，並列出是哪幾張（`tool/src/blank_screenshot.dart`，票 06b）。
+- `--udid`：`-d ios` 時指定哪一台模擬器，沒開就開；不給時挑第一台開著的。
 - `--fake`：App 的連線都轉到本機的假 B 站、假 YouTube 與假網易雲（`fake_netease.dart`；假 B 站在 `integration_test/real_run/fake_bilibili.dart`），不聯網、播的是無聲的檔，App、插件與播放器都是真的。要重複跑、或驗的不是音源時用它，不佔真的音源的請求額度。
+- 歌單的情境：`playlists_look_run.dart`（各頁各尺寸的樣子）、`playlists_run.dart`（建立、加歌、拖動、刪除）、`playlists_restart_run.dart`（接著上一支的資料）。
 - 整段持有共用裝置鎖（只拿 `-d` 那台的；加 `--exclusive` 會把 Mac 上的三台都拿著，計時的情境用）：這個 worktree 已持有時直接用，否則自己拿、跑完放。同一個 worktree 已經拿著 Android 或 `winpc`、再要前面的裝置時會直接報錯，要在外層一次拿齊。同一個 worktree 已持鎖時內層不拿 OS 鎖，持鎖的外層一結束鎖就沒人持有（票 08），所以別在背景持鎖（`device_lock.dart -- sleep … &`）時跑它：`sleep` 可能先到期。要在同一把鎖裡前後加別的步驟（例如讀游標），整串放進一個 `device_lock.dart -- bash -c '…; dart run tool/real_run.dart …; …'`，外層等裡面全部結束才放鎖。
 - 截圖用系統的工具，連系統畫的部分（紅綠燈、狀態列、Windows 視窗框）一起截，都不動游標：macOS `screencapture -l <視窗 id>`（視窗 id 由 App 的 pid 經 CoreGraphics 的視窗清單查，被蓋住也截得到）、iOS `xcrun simctl io <udid> screenshot`、Android `adb exec-out screencap -p`、Windows `shot.ps1 -AppPid`（`PrintWindow` 加 `PW_RENDERFULLCONTENT` 請視窗把自己畫出來，不拉前景，被蓋住也截得到；2026-11-17 實測 Flutter 的畫面完整、不是黑的）。
 - 驅動走到一步（`RealRun.step`）先讓畫面畫完，向宿主要截圖，等回覆才往下做，截到的就是這一步。macOS、iOS、Android 的宿主是 `tool/real_run.dart` 在 127.0.0.1 開的截圖服務（`tool/src/real_run_host.dart`；Android 經 `adb reverse` 連回 Mac）；Windows 的 App 本身就在 `winpc` 的桌面工作階段，驅動直接跑 `shot.ps1 -AppPid` 截自己的視窗，檔案存在 `C:\fmp-wt\real_run\`，跑完 scp 回來。Windows 那條是先同步、建置（同完整閘門），再以排程工作跑 `test.ps1 -RealRunDir`。

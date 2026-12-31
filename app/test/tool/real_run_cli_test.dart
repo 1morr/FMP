@@ -23,4 +23,17 @@ void main() {
       expect(result.stderr, isNot(contains('shared-device lock')));
     }
   });
+
+  test('a simulator can only be named for iOS', () async {
+    final result = await Process.run('dart', [
+      'tool/real_run.dart',
+      '-d',
+      'macos',
+      '--udid',
+      'X',
+      'integration_test/real_run/mix_run.dart',
+    ]);
+    expect(result.exitCode, 64);
+    expect(result.stderr, contains('--udid'));
+  });
 }

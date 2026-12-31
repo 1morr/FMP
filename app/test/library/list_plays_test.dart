@@ -7,6 +7,7 @@ import 'package:fmp/core/log/log.dart';
 import 'package:fmp/data/database.dart';
 import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/played_list.dart';
+import 'package:fmp/domain/playlist.dart';
 import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/library/list_plays.dart';
 
@@ -126,6 +127,34 @@ void main() {
     play(c, hot);
     expect(await read(c), [(hot, 1)]);
     expect(await database.select(database.listPlays).get(), hasLength(2));
+  });
+
+  test('a row that cannot be read is left out, the others stay '
+      '(issue 79)', () async {
+    final first = open();
+    play(first, hot);
+    play(first, playlist);
+    await first.read(listPlaysProvider.notifier).idle;
+    await database.customStatement(
+      "UPDATE list_plays SET plays = 'many' WHERE kind = 'playlist'",
+    );
+
+    final c = open();
+    expect(await read(c), [(hot, 1)]);
+    // 再播一次就蓋好。
+    play(c, playlist);
+    await c.read(listPlaysProvider.notifier).idle;
+    expect(await read(open()), [(playlist, 1), (hot, 1)]);
+  });
+
+  test('own playlists are counted too', () async {
+    const own = LocalPlaylistRef(3);
+    final c = open();
+    play(c, own);
+    play(c, own);
+    play(c, hot);
+    await c.read(listPlaysProvider.notifier).idle;
+    expect(await read(open()), [(own, 2), (hot, 1)]);
   });
 
   test('without a database it only counts until the app closes', () async {

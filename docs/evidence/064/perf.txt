@@ -1,0 +1,10 @@
+# 第一段：dart run tool/perf.dart，9a7b7d90，2026-12-31
+ok   home, playing: CPU: 7.6% (7.4–9.6, n=5), limit 12%
+ok   home, playing: frames per second: 13.3 (13.3–14.7, n=5), limit 30
+ok   player page, playing: CPU: 10.6% (8.0–12.7, n=5), limit 18%
+ok   player page, paused: CPU: 9.2% (8.9–9.8, n=5), limit 12%
+ok   home, paused: CPU: 0.0% (0.0–0.2, n=5), limit 12%
+ok   another app in front: frames per second: 0 (0–0, n=1), limit 0
+ok   3-hour track: frames per second: 1.0 (1.0–1.0, n=1), under 2
+ok   scrolling a queue of 1,200: frames over 16.7 ms: 0 (0–0, n=1), limit 0
+ok   300 songs in a row: memory growth: 1.5 MB (Dart 0.5, malloc 0.9, graphics 0), limit 30 MB; physical memory 1 MB, limit 55 MB

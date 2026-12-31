@@ -2,12 +2,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmp/app/app.dart';
+import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/home_source.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
+import 'package:fmp/app/theme/theme.dart';
 import 'package:fmp/charts/charts.dart';
 import 'package:fmp/core/errors/app_error.dart';
 import 'package:fmp/core/log/log.dart';
@@ -16,11 +19,12 @@ import 'package:fmp/domain/chart.dart';
 import 'package:fmp/domain/queue.dart';
 import 'package:fmp/domain/temporary_play.dart';
 import 'package:fmp/domain/track.dart';
+import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/playback/play_history.dart';
 import 'package:fmp/playback/playback.dart';
 import 'package:fmp/playback/queue_controller.dart';
 import 'package:fmp/plugins/plugins.dart';
-import 'package:fmp/app/glass/glass.dart';
+import 'package:fmp/ui/common/filter_chip_button.dart';
 import 'package:fmp/ui/common/focus_ring.dart';
 import 'package:fmp/ui/common/loading_ring.dart';
 import 'package:fmp/ui/common/selection_action_bar.dart';
@@ -29,14 +33,12 @@ import 'package:fmp/ui/home/chart_shelf.dart';
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/home/home_source.dart';
 import 'package:fmp/ui/home/recent_section.dart';
-import 'package:fmp/ui/common/filter_chip_button.dart';
-import 'package:fmp/app/theme/theme.dart';
-import 'package:fmp/platform/form_factor.dart';
 import 'package:fmp/ui/queue/up_next.dart';
 import 'package:fmp/ui/shell/destination.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/a11y.dart';
+import '../support/fake_mix.dart';
 import '../support/focus.dart';
 import '../support/motion.dart' as motion;
 import '../support/reselect.dart';
@@ -86,6 +88,7 @@ void main() {
           code: '',
         ),
         PluginBundle(manifest: manifest('other', 'Other'), code: ''),
+        PluginBundle(manifest: manifest('third', 'Third'), code: ''),
       ],
       log: log,
     );
@@ -164,6 +167,7 @@ void main() {
       buildRoot(
         overrides: [
           pluginHostProvider.overrideWith((_) => host),
+          ...withoutMix,
           chartsProvider.overrideWith(() => charts),
           chartsClockProvider.overrideWithValue(() => now),
           savedPlayHistoryProvider.overrideWithValue(recent),
@@ -351,6 +355,42 @@ void main() {
       expect(find.text('重試').hitTestable(), findsOneWidget);
     });
 
+    testWidgets('two sources that cannot be reached are both named on a '
+        'phone', (tester) async {
+      await start(
+        tester,
+        phone,
+        sources: [
+          ready('demo'),
+          missing('other', error: const NetworkError()),
+          missing('third', error: const NetworkError()),
+        ],
+      );
+      final line = tester.renderObject<RenderParagraph>(
+        find.text('連不上 Other、Third'),
+      );
+      expect(line.didExceedMaxLines, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final scale in [1.9, 2.1]) {
+      testWidgets('the songs on a card fit with text at $scale', (
+        tester,
+      ) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await start(tester, phone);
+        final row = find.byType(TrackRow).first;
+        final texts = find.descendant(of: row, matching: find.byType(Text));
+        for (final text in texts.evaluate()) {
+          final rect = tester.getRect(find.byWidget(text.widget));
+          expect(rect.top, greaterThanOrEqualTo(tester.getRect(row).top));
+          expect(rect.bottom, lessThanOrEqualTo(tester.getRect(row).bottom));
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('a chart that could not update for another reason says how '
         'old it is', (tester) async {
       await start(
@@ -509,6 +549,17 @@ void main() {
       await _settle(tester);
       expect(opacityAbove(tester, age), 1);
       await mouse.removePointer();
+    });
+
+    testMac('the hidden age takes no room from a long name', (tester) async {
+      await start(tester, desktop, sources: five());
+      LocaleSettings.setLocaleSync(AppLocale.en);
+      await _settle(tester);
+      final age = find.ancestor(
+        of: find.text('5 min ago').first,
+        matching: find.byType(AnimatedAlign),
+      );
+      expect(tester.getSize(age).width, 0);
     });
 
     testMac('the arrows and a drag both move the row', (tester) async {

@@ -75,12 +75,12 @@ String playlistErrorReason(Translations t, AppError? error, String source) =>
       RateLimited() => t.search.error.rateLimited(source: source),
       Unavailable(reason: UnavailableReason.membershipRequired) =>
         t.playlist.nothingPlayable,
-      Unavailable() => t.playlist.nothingOffered,
+      Unavailable() => t.playlist.nothingOffered(source: source),
       _ => '',
     };
 
-/// 歌單有幾首，要會員、要買、聽不到的各幾首；三種都有時合成一個數字，每一列自己寫原因。
-/// 整張都聽不到時改寫為什麼。讀完了才知道後面這些；數不出少了哪些時只寫讀到幾首。還不
+/// 歌單有幾首，要會員、要買、無法播放的各幾首；三種都有時合成一個數字，每一列自己寫原因。
+/// 整張都無法播放時改寫為什麼。讀完了才知道後面這些；數不出少了哪些時只寫讀到幾首。還不
 /// 知道是 null。
 String? playlistCountText(Translations t, RemotePlaylistState state) {
   final p = t.playlist;
@@ -115,7 +115,7 @@ String? playlistCountText(Translations t, RemotePlaylistState state) {
   ].join(p.countJoin);
 }
 
-/// 整張讀完了，現在每一首都聽不到。
+/// 整張讀完了，現在每一首都無法播放。
 bool nothingPlayable(RemotePlaylistState state) =>
     state.atEnd &&
     state.tracks.isNotEmpty &&

@@ -1,5 +1,8 @@
 ---
-status: todo
+status: done
+worker: Claude Code, Opus 5.6
+reviewer: Claude Code, Opus 5.6
+reviewed: 4f4a4c33
 phase: 5
 feature: 首頁
 needs: [086, 087]
@@ -23,8 +26,10 @@ needs: [086, 087]
 - 沒有網路又沒有可以挑的：大卡不出現，捷徑補滿那一排。
 
 ## Approach
-1. 候選來自播放紀錄、推薦歌單與榜，打亂後排進佇列。
-2. 快播完時再補一批，避開最近播過的。
+1. 候選來自播放紀錄、推薦歌單與榜，一半聽過、一半沒聽過，打亂後一批 20 首排進佇列。
+2. 後面剩 5 首以下就再補一批，避開 24 小時內聽過的、按掉的與無法播放的。
+3. 佇列只留最近走過的 50 首，更早的拿掉，不會越聽越長。
+4. 記在設定表，重開 App 接得回來。完整規則在[決定 0177](../decisions/0177-how-the-mix-picks-songs.md)。
 
 ## References
 - [決定 0170](../decisions/0170-home-page-layout.md)。
@@ -33,3 +38,11 @@ needs: [086, 087]
 - 第一版只是隨機挑，不做口味推薦。
 
 ## Evidence
+- [`docs/evidence/088/README.md`](../evidence/088/README.md)，逐條驗收與在哪個 commit 上驗的。
+- 合併前和票 064 第二段、ISSUES 80 到 82 併在一起驗（`109540a8`）：整批測試、macOS 實跑、三個平台的整合測試與性能，見 [064 的證據](../evidence/064/README.md)。Windows 沒驗。
+
+## Review
+
+- 第一輪打回（d03f5202）：同一個隨心聽一直接著聽，佇列只加不減，約兩週後不再挑以前聽過的歌。
+- 第二輪核准 7051e417；另外找到自己加 7 首以上、輪到它們時大卡會消失，合併前先修。
+- 第三輪核准 4f4a4c33（claude-opus-5-6，另一位）：大卡不再消失；用併進票 064 之後的 109540a8 實跑。

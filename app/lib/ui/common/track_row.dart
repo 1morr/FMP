@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,7 +39,9 @@ class TrackRow extends ConsumerStatefulWidget {
     this.onPlay,
     this.onMenu,
     this.onSelect,
+    this.onTap,
     this.selected = false,
+    this.checked = false,
     this.focused = false,
     this.focusInset = false,
     this.selectedRow,
@@ -46,6 +49,8 @@ class TrackRow extends ConsumerStatefulWidget {
     this.dim = false,
     this.placeInQueue = false,
     this.actions = const [],
+    this.leading,
+    this.trailing,
     this.height = height66,
     this.titleLines = 2,
     this.inset = FmpSpace.s2,
@@ -65,6 +70,25 @@ class TrackRow extends ConsumerStatefulWidget {
 
   static double coverOf({required bool touch}) => touch ? 48 : 40;
 
+  /// 曲名一行加作者那一行要多高。
+  static double leastHeightOf(BuildContext context, {required bool touch}) =>
+      _heightOf(context, titleLines: 1, touch: touch);
+
+  static double _heightOf(
+    BuildContext context, {
+    required int titleLines,
+    required bool touch,
+  }) {
+    final scaler = MediaQuery.textScalerOf(context);
+    // 排版時每一行的高進位到整數。
+    double line(double font, double height) =>
+        (scaler.scale(font) * height / font - .01).ceilToDouble();
+    final (title, author) = touch
+        ? (line(15.5, 20), line(13, 17))
+        : (line(13, 17), line(12, 16));
+    return titleLines * title + FmpSpace.half + author;
+  }
+
   /// 排行榜名次那一欄的寬。
   static const rankWidth = 28.0;
 
@@ -80,7 +104,13 @@ class TrackRow extends ConsumerStatefulWidget {
   /// 按住 ⌘ 或 ⇧ 點；null 時照一般的點。
   final void Function({required bool toggle, required bool range})? onSelect;
 
+  /// 點下去不是播，例如正在選好幾首。
+  final VoidCallback? onTap;
+
   final bool selected;
+
+  /// 選了好幾列，這是其中一列：封面換成打勾。
+  final bool checked;
 
   /// 清單有鍵盤焦點、這列是選取的那列（`table_focus.dart`）。
   final bool focused;
@@ -102,6 +132,12 @@ class TrackRow extends ConsumerStatefulWidget {
   final List<Widget> actions;
   static const actionSize = 28.0;
 
+  /// 封面前面的，例如選好幾首時的圓圈。
+  final Widget? leading;
+
+  /// 最右邊一直看得到的；觸控時代替 ⋮。
+  final Widget? trailing;
+
   final double height;
   final int titleLines;
 
@@ -120,7 +156,7 @@ class TrackRow extends ConsumerStatefulWidget {
   /// 列寬到多少作者才自己一欄。
   final double authorColumnFrom;
 
-  /// 現在聽不到的（[Track.access]）在作者後面標原因；音源不給聽的，歌名也用次要字色。
+  /// 現在無法播放的（[Track.access]）在作者後面標原因；音源不給聽的，歌名也用次要字色。
   final bool showAccess;
 
   @override
@@ -130,8 +166,9 @@ class TrackRow extends ConsumerStatefulWidget {
 class _TrackRowState extends ConsumerState<TrackRow> {
   bool _hovered = false;
 
-  Future<void> _play() {
+  Future<void> _play() async {
     final row = widget;
+    if (row.onTap case final tap?) return tap();
     if (row.placeInQueue) return row.onPlay!();
     return tapTrack(context, ref, row.track, play: row.onPlay);
   }
@@ -159,9 +196,8 @@ class _TrackRowState extends ConsumerState<TrackRow> {
         ? null
         : ref.watch(nowStateFor(widget.track.ref));
     final hover = widget.hoverColor ?? colors.cellHover;
-    final row = AnimatedContainer(
+    final decorated = AnimatedContainer(
       duration: FmpMotion.fast,
-      height: widget.height,
       padding: EdgeInsets.only(
         left: widget.inset,
         right: touch ? 0 : widget.inset,
@@ -179,6 +215,8 @@ class _TrackRowState extends ConsumerState<TrackRow> {
         ),
       ),
     );
+    // 高度不放進會動的那一層：系統的字變大時要馬上跟上。
+    final row = SizedBox(height: widget.height, child: decorated);
     if (touch) {
       return ShellButton(
         onTap: () => unawaited(_play()),
@@ -265,7 +303,12 @@ class _TrackRowState extends ConsumerState<TrackRow> {
         ],
         if (locked != null) ...[
           const SizedBox(width: FmpSpace.s2),
-          AccessBadge(locked),
+          AccessBadge(
+            locked,
+            source:
+                ref.watch(pluginManifestProvider(track.ref.pluginId))?.name ??
+                '',
+          ),
         ],
       ],
     );
@@ -280,6 +323,10 @@ class _TrackRowState extends ConsumerState<TrackRow> {
               style: small.copyWith(fontSize: 13, color: colors.label3),
             ),
           ),
+        if (widget.leading case final leading?) ...[
+          leading,
+          const SizedBox(width: FmpSpace.s3),
+        ],
         _cover(context, now, touch: touch),
         const SizedBox(width: FmpSpace.s3),
         if (wide) ...[
@@ -300,19 +347,14 @@ class _TrackRowState extends ConsumerState<TrackRow> {
           ),
         const SizedBox(width: FmpSpace.s3),
         _trailing(context, small, wide: wide, touch: touch),
+        if (!touch) ?widget.trailing,
       ],
     );
   }
 
   /// 列高固定，系統的字放得很大時兩行曲名放不下，退成一行。
-  bool _twoLinesFit(BuildContext context, {required bool touch}) {
-    double scaled(double size) => MediaQuery.textScalerOf(context).scale(size);
-    final (title, author) = touch ? (20 / 15.5, 17 / 13) : (17 / 13, 16 / 12);
-    return 2 * title * scaled(touch ? 15.5 : 13) +
-            FmpSpace.half +
-            author * scaled(touch ? 13 : 12) <=
-        widget.height;
-  }
+  bool _twoLinesFit(BuildContext context, {required bool touch}) =>
+      TrackRow._heightOf(context, titleLines: 2, touch: touch) <= widget.height;
 
   /// 封面；滑過、目前這首蓋一層暗與符號。
   Widget _cover(BuildContext context, NowState? now, {required bool touch}) {
@@ -353,6 +395,24 @@ class _TrackRowState extends ConsumerState<TrackRow> {
             child: glyph,
           ),
         ),
+        PreservedFade(
+          opacity: widget.checked ? 1 : 0,
+          duration: FmpMotion.fast,
+          child: Container(
+            width: size,
+            height: size,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: context.fmpColors.accentFill,
+              borderRadius: BorderRadius.circular(radius),
+            ),
+            child: FmpIcon(
+              FmpIcons.check,
+              size: 18,
+              color: context.fmpColors.accentInk,
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -373,25 +433,32 @@ class _TrackRowState extends ConsumerState<TrackRow> {
         mainAxisSize: MainAxisSize.min,
         children: [
           time,
-          Builder(
-            builder: (context) => PlainIconButton(
-              icon: FmpIcons.more,
-              tooltip: context.t.queue.more,
-              size: 44,
-              focusable: true,
-              onTap: () {
-                final box = context.findRenderObject()! as RenderBox;
-                _menu(box.localToGlobal(box.size.bottomRight(Offset.zero)));
-              },
+          if (widget.trailing case final trailing?)
+            trailing
+          else
+            Builder(
+              builder: (context) => PlainIconButton(
+                icon: FmpIcons.more,
+                tooltip: context.t.queue.more,
+                size: 44,
+                focusable: true,
+                onTap: () {
+                  final box = context.findRenderObject()! as RenderBox;
+                  _menu(box.localToGlobal(box.size.bottomRight(Offset.zero)));
+                },
+              ),
             ),
-          ),
         ],
       );
     }
     final swap = _hovered && widget.actions.isNotEmpty;
     return ConstrainedBox(
       constraints: BoxConstraints(
-        minWidth: wide ? 64 : widget.actions.length * TrackRow.actionSize,
+        // 按鈕比時長寬時先留好，滑過去作者那一欄不會動。
+        minWidth: math.max(
+          wide ? 64 : 0,
+          widget.actions.length * TrackRow.actionSize,
+        ),
       ),
       child: Stack(
         alignment: Alignment.centerRight,

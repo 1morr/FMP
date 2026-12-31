@@ -526,25 +526,109 @@ integration_test 的介面大小永遠是 100%。最大化動畫前的 `resizing
 「斷網比緩衝短：聲音不斷」在 Android 上也抓不到太晚重試：改成 60 秒才重試照樣過，macOS 抓得到。
 
 ## 76: 介面選英文時，首頁榜卡的榜名只剩「Music…」
-- status: open
+- status: fixed
 - from: agent
 
 看不見的「多久前更新」佔著寬度，B 站和 YouTube 兩張看起來一樣。位置：`app/lib/ui/home/chart_shelf.dart` 的 `_title`。
 
 ## 77: 只有 YouTube 連不上時，打開它的歌單寫「沒有網路」
-- status: open
+- status: fixed
 - from: agent
 
 首頁已經會寫是哪個音源，歌單頁還沒改。
 
 ## 78: 手機上的長字放不下：兩個音源同時連不上的那句話會截斷；字放到很大時榜卡的歌名超出一點
-- status: open
+- status: fixed
 - from: agent
 
 前者寫成「連不上 YouTube、網…」。後者是系統字放到 1.9 倍時，兩行歌名超出列高 8。
 
-## 79: 播放次數有一列讀不懂時，捷徑的次數整份讀不回來
+## 79: 慢慢拖視窗的測試沒有量捷徑的高度
 - status: open
 - from: agent
 
-正常操作寫不出這種列；再播一次就會蓋好，資料沒有丟。位置：`app/lib/data/list_play_store.dart` 的 `load`。慢慢拖視窗的測試也沒有量捷徑的高度（`slow_drag_test`）。
+`slow_drag_test` 每步要推進時間，高度才會動；現在量過是好的，之後改壞不會有測試擋。（這條原本還有「播放次數有一列讀不懂時，捷徑整份讀不回來」，票 064 修好了。）
+
+## 80: YouTube 的榜和推薦歌單空著，只寫「這個音源暫時給不了排行榜」
+- status: fixed
+- from: you
+
+> youtube為什麼沒有
+
+（指 YouTube 音樂影片排行榜。）YouTube Music 在有些網路位置不提供，榜單頁只回一句說明；一般的 YouTube 沒有這個限制，搜尋不受影響。App 把它當成讀不懂，所以說「暫時」、還給「重試」。要改成說清楚原因、不再一直重試；推薦歌單同一個原因。2026-12-31 匿名問過一次確認。
+
+## 81: 看不出每張榜差在哪，同一個音源的榜也沒排在一起
+- status: fixed
+- from: you
+
+> 當前這麼多榜有什麼區別，特別是同一個平台的
+
+六張榜的按鈕把三個音源交錯排，名字又像：「音樂區排行榜」和「音樂熱榜」都是 B 站的。
+
+## 82: 「聽不到」看不懂是什麼意思
+- status: fixed
+- from: you
+
+> 下面的聽不到是什麼意思
+
+指音源現在不給這首歌的播放網址，可能要登入、要會員或沒有版權，音源沒說是哪一種。
+
+## 83: Windows 上中文字粗細不一，同一個按鈕裡「重」細、「試」粗
+- status: open
+- from: agent
+
+擁有者的截圖上看到的：英文是粗的，中文有的細有的粗。`DESIGN.md` 只寫用系統字型，Windows 上缺字時換到別的字型，粗細就對不上。
+
+## 84: Windows 上三個自動測試沒過
+- status: open
+- from: agent
+
+2026-12-31 第一次在 Windows 補跑：八個檔過五個，沒過的是 `app_test`、`after_the_end_test`、`stream_duration_test`，還不知道是 App 還是測試的錯；另外三個還沒跑。
+
+## 85: 資料庫檔有幾種很少見的壞法，不會自動還原
+- status: open
+- from: agent
+
+正常操作碰不到。檔頭的版本號或格式欄位剛好壞掉時，每次都開不了、也不還原（分不出是壞了還是版本較新），原檔沒有動；第 18 位元組壞掉時打得開但寫不進去，沒有提示。只用 SQL 把整張表刪掉時也不還原。
+
+## 86: 還原歌單後，畫面沒說還留著比較新的備份
+- status: open
+- from: agent
+
+只有退回舊版 App、資料庫又壞掉時才會遇到：用較舊的那份還原，較新的留著，但提示沒說，更新 App 之後也不會自動改用它。另外，還原的鎖被另一個 FMP 卡住時，啟動停 5 秒，提示沒說原因。
+
+## 87: 連移除兩首，先復原較早的那首，順序會錯
+- status: open
+- from: agent
+
+應該是 a b c d，變成 a c b d。歌沒有少（`app/lib/data/playlist_store.dart` 的 `putBack`）。
+
+## 88: 完整檢查會挑到別的項目開著的 iPhone 模擬器
+- status: open
+- from: agent
+
+它挑第一台開著的。2026-12-31 發生三次，兩邊的 App 互相蓋掉，測試變紅，也打斷別人。要能指定 UDID，沒指定時只用名字屬於這個項目的，找不到就自己開，不碰別人的。位置：`app/tool/src/gate.dart` 與 `app/tool/real_run.dart`。
+
+## 89: 換了網路位置，YouTube 音樂影片榜最多 6 小時後才出現
+- status: open
+- from: agent
+
+這個地區不提供時每 6 小時才再問一次。重開 App 會馬上問，手機可以下拉；桌面沒有手動重問的地方。
+
+## 90: 「無法播放」的原因只有滑鼠停上去才看得到
+- status: open
+- from: agent
+
+只用鍵盤，或在手機上，看不到原因；螢幕閱讀器讀得到。整張都不能播時，標頭會寫。
+
+## 91: 手機的系統字放到很大時，迷你播放器與底部導覽的字超出
+- status: open
+- from: agent
+
+放到 1.9 倍時迷你播放器第二行超出 12；2.4 倍以上時底部導覽的字也超出。票 088 之前就這樣。
+
+## 92: log 換檔的測試偶爾會紅
+- status: open
+- from: agent
+
+`test/core/log_test.dart` 的「a file that grows past the limit while running is rotated」，2026-12-31 整批跑時紅過一次（三個 log 檔都是空的），單獨重跑沒有重現，原因沒查。

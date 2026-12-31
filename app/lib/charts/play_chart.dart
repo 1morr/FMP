@@ -36,7 +36,11 @@ class PlayChart {
       today,
       tracks: () => now().todayHot,
       load: () => _ref.read(chartsProvider.notifier).refresh(),
-      error: () => now().charts.map((c) => c.error).nonNulls.firstOrNull,
+      error: () => now().charts
+          .where((c) => !c.notHere)
+          .map((c) => c.error)
+          .nonNulls
+          .firstOrNull,
       shuffle: shuffle,
     );
   }

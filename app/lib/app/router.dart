@@ -1,9 +1,11 @@
 import 'package:fmp/ui/home/chart_page.dart';
 import 'package:fmp/ui/home/home_page.dart';
 import 'package:fmp/ui/library/library_page.dart';
+import 'package:fmp/domain/playlist.dart';
 import 'package:fmp/domain/remote_playlist.dart';
 import 'package:fmp/ui/player/player_page.dart';
 import 'package:fmp/ui/player/player_transition.dart';
+import 'package:fmp/ui/playlist/local_playlist_page.dart';
 import 'package:fmp/ui/playlist/playlist_routes.dart';
 import 'package:fmp/ui/playlist/recommended_page.dart';
 import 'package:fmp/ui/playlist/remote_playlist_page.dart';
@@ -60,6 +62,22 @@ GoRouter buildRouter() => GoRouter(
           path: recommendedPath,
           pageBuilder: (context, state) =>
               _openedPage(context, state, const RecommendedPage()),
+        ),
+        GoRoute(
+          path: localPlaylistPath,
+          pageBuilder: (context, state) => _openedPage(
+            context,
+            state,
+            LocalPlaylistPage(
+              playlist: LocalPlaylistRef(
+                int.tryParse(state.pathParameters['id']!) ?? -1,
+              ),
+              from: switch (state.extra) {
+                final LocalOpenedFrom from => from,
+                _ => null,
+              },
+            ),
+          ),
         ),
         GoRoute(
           path: remotePlaylistPath,

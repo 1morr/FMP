@@ -4,15 +4,17 @@ import 'package:fmp/app/glass/glass.dart';
 import 'package:fmp/app/i18n/strings.g.dart';
 import 'package:fmp/app/icons/fmp_icons.dart';
 import 'package:fmp/app/theme/theme.dart';
+import 'package:fmp/domain/playlist.dart';
 import 'package:fmp/platform/traffic_lights.dart';
 import 'package:fmp/platform/window_drag.dart';
 import 'package:fmp/ui/search/search_field.dart';
 import 'package:fmp/ui/shell/destination.dart';
+import 'package:fmp/ui/shell/playlist_nav.dart';
 import 'package:fmp/ui/shell/shell_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 桌面左側的浮動玻璃側欄（`FMP.side`，`docs/design/DESIGN.md`〈桌面〉）：搜尋欄、
-/// 首頁、音樂庫，底部設定。還沒有歌單，那一段不出現。外框寬
+/// 首頁、音樂庫、自己的歌單（[PlaylistNav]），底部設定。外框寬
 /// [width]，圓角 18。
 class SideBar extends StatelessWidget {
   const SideBar({
@@ -20,6 +22,7 @@ class SideBar extends StatelessWidget {
     required this.current,
     required this.onSelect,
     required this.onSearch,
+    this.playlist,
     this.touch = false,
   });
 
@@ -27,6 +30,9 @@ class SideBar extends StatelessWidget {
   static const double width = 248;
 
   final Destination current;
+
+  /// 正開著的自己的歌單。
+  final LocalPlaylistRef? playlist;
   final ValueChanged<Destination> onSelect;
 
   /// 點搜尋欄或送出時：進搜尋頁。
@@ -42,7 +48,7 @@ class SideBar extends StatelessWidget {
     Widget item(Destination d) => _NavItem(
       destination: d,
       label: d.label(t),
-      selected: d == current,
+      selected: d == current && playlist == null,
       touch: touch,
       onTap: () => onSelect(d),
     );
@@ -82,7 +88,9 @@ class SideBar extends StatelessWidget {
                 children: [item(Destination.home), item(Destination.library)],
               ),
             ),
-            const Spacer(),
+            Expanded(
+              child: PlaylistNav(current: playlist, touch: touch),
+            ),
             Padding(
               padding: EdgeInsets.only(top: touch ? 2 : 8),
               child: item(Destination.settings),

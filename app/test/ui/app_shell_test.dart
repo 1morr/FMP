@@ -282,8 +282,10 @@ void main() {
       expect(find.byType(NavRail), findsOneWidget);
       expect(find.byType(PhoneDock), findsNothing);
 
-      Finder inRail(String text) =>
-          find.descendant(of: find.byType(NavRail), matching: find.text(text));
+      Finder inRail(String label) => find.descendant(
+        of: find.byType(NavRail),
+        matching: find.byTooltip(label),
+      );
       for (final (label, page) in [
         ('音樂庫', LibraryPage),
         ('設定', SettingsPage),

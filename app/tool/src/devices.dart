@@ -73,16 +73,21 @@ Future<String> ensureBootedIPhone(
     "e.g. by Orca's emulator pane switching devices; docs/development.md"
     '〈iOS 模擬器〉); booting ${recent.name} (${recent.udid}).',
   );
+  return bootIPhone(shell, app, recent.udid);
+}
+
+/// 開 [udid] 那台模擬器並等到開好（已經開著就直接回來），回傳 [udid]。
+Future<String> bootIPhone(Shell shell, Directory app, String udid) async {
   final booted = await shell.run('xcrun', [
     'simctl',
     'bootstatus',
-    recent.udid,
+    udid,
     '-b',
   ], workingDirectory: app);
   if (booted != 0) {
-    throw StateError('`xcrun simctl bootstatus ${recent.udid} -b` failed.');
+    throw StateError('`xcrun simctl bootstatus $udid -b` failed.');
   }
-  return recent.udid;
+  return udid;
 }
 
 /// `flutter devices --machine` 裡第一台 Android 模擬器的 id，不挑實機。
