@@ -163,19 +163,31 @@ void main() {
     // 斷網：榜留著，旁邊一行字；網路回來自己消失。
     FakeBilibili.offline = true;
     await container.read(chartsProvider.notifier).refresh();
-    await run.waitFor(find.text(t.home.offline));
+    // 螢幕矮時排行榜那行字在畫面外，要捲過去。
+    final offline = find.text(t.home.offline, skipOffstage: false);
+    await run.waitFor(offline);
+    await Scrollable.ensureVisible(tester.element(offline), alignment: .4);
+    await run.wait(const Duration(milliseconds: 500));
+    expect(find.text(t.home.offline), findsOneWidget);
     await run.step('offline');
     expect(charts().charts.every((c) => c.chart != null), isTrue);
     FakeBilibili.offline = false;
     await until(() => !charts().offline);
     await run.wait(const Duration(seconds: 1));
-    expect(find.text(t.home.offline), findsNothing);
+    expect(offline, findsNothing);
     await run.step('back-online');
 
     // 只看 YouTube；重開後還是它。
-    await tester.tap(find.widgetWithText(FilterChipButton, 'YouTube').first);
+    final chip = find.widgetWithText(
+      FilterChipButton,
+      'YouTube',
+      skipOffstage: false,
+    );
+    await Scrollable.ensureVisible(tester.element(chip.first), alignment: .5);
+    await run.wait(const Duration(milliseconds: 500));
+    await tester.tap(chip.first);
     await run.wait(const Duration(seconds: 1));
     await run.step('youtube-only');
-    expect(find.byType(ChartCard), findsNWidgets(2));
+    expect(find.byType(ChartCard, skipOffstage: false), findsNWidgets(2));
   });
 }

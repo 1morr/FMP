@@ -45,6 +45,8 @@ Windows 測試機：Windows 11（10.0.26300）、繁體中文、Flutter 3.47.5�
 
 Segoe UI Variable Text → Segoe UI（Windows 10）→ Microsoft YaHei UI → Malgun Gothic，三種介面語言一樣（`app/lib/platform/ui_font.dart`）。其他平台不指定，和之前一樣（`test/app/theme_test.dart`）。
 
+真的 App（Windows，假資料，1920×1080 縮成 1440 寬）：[首頁](windows-home.jpg)、[排行榜](windows-chart.jpg)。
+
 還在的差別：
 
 - w600 時雅黑沒有半粗，用的是粗體，所以英文比中文細一點。
@@ -98,4 +100,49 @@ Segoe UI Variable Text → Segoe UI（Windows 10）→ Microsoft YaHei UI → Ma
 
 重跑：兩個檔放進 `app/test/`，`MPV` 指向 libmpv、`DIR` 指向放音檔的資料夾（`a.wav` 6 秒、`b.wav` 8 秒，與上表各長度的 `s100.wav` 到 `s300.wav`、`over.wav`），用 `flutter test` 跑。
 
-`after_the_end_test` 加了「再拖到最尾仍是播完，再拖回中間要出聲」與「暫停中拖到最尾，按播放就播完」：macOS 12 條全過（跑 1 次）。Windows、Android、iOS 還沒跑這一版。
+`after_the_end_test` 加了「再拖到最尾仍是播完，再拖回中間要出聲」與「暫停中拖到最尾，按播放就播完」：macOS、iPhone、Android 都過；Windows 過 11 條，沒過的那條見下。
+
+### 播完那一下，Windows 的位置還會走約 0.2 秒
+
+Windows 沒過的是 `after_the_end_test` 的「after the end: shuffling stays quiet…」，三次都是同一條。加了標籤重跑，是第一次 `quiet()`，還沒有拖動：歌自然播完，測試馬上量位置，2 秒後再量就多了 0.17 到 0.25 秒。這條是測試的錯。改測試時另外查到 App 的一個錯，見下一段。
+
+用 [`end_trace_test.dart`](end_trace_test.dart) 在測試機上記（真的音訊裝置，10 秒的歌，自然播完 4 次、播完後拖到最尾 8 次），第一次自然播完（毫秒）：
+
+```text
+10565.6  後端 ready, playing: true, 9.730
+10587.6  media_kit completed=true（mpv 的 eof-reached 變成 yes，pause 還是 no）
+10589.2  後端 completed, playing: false, 9.730
+10590.9  mpv 的 log：audio EOF reached
+10631.0  後端 completed, 9.795
+10756.1  後端 completed, 9.920
+10810.3  mpv 自己暫停，停在 9.957
+```
+
+- mpv 解完、交給音訊裝置就報播完；裝置裡還有約 0.2 秒，位置跟著走到底才停。
+- 「播完」是新的：12 次都有新的 `completed=true`，拖動的 8 次都先有 `completed=false`（這 8 次拖動前都等了 2 秒以上）。拖動後畫面要等後端離開播完、再播完，才會再說播完（`playback.dart` 的 `_staleEnd`）。
+- 從報播完到後端最後一次報位置：自然播完 0.17 秒（4 次，差不到 4 毫秒）；拖到最尾 8 次，6 次約 0.5 秒、2 次約 1 秒。位置最多多走 0.25 秒，後面那段是停下之後才補報最後的位置。
+- 使用者看到的：進度條寫播完時離結尾約 0.3 秒，接著走到底。聲音沒有錄，從位置與 mpv 的 log 推論：最後約 0.2 秒在畫面寫播完之後才放完，不會再放別的。
+
+測試改成等播放器停下、2 秒沒動，並且只准多走不到 0.5 秒；直接測後端的那兩條等它先離開播完，再等播完，不再固定等 1 秒。故意在這段時間讓播放器再播起來，新的 `quiet()` 會失敗（macOS，跑 1 次）。
+
+### 一播完馬上再拖到最尾，畫面等不到新的「播完」
+
+改好的測試在 Windows 第一次跑就沒過「dragged to the very end again…」。是 App 的錯：`MediaKitBackend.seek` 拖回去到按下播放之間不報狀態，剩下的 0.25 秒若在這之間就報了播完，後端就從播完直接到播完；`_staleEnd` 把它當成上一次的，畫面會一直等。這一段由讀碼與後端的紀錄得出，沒有在畫面上看到。
+
+[`again_test.dart`](again_test.dart) 在測試機上連拖 60 次，每次一播完就再拖到最尾：
+
+| | 沒有離開播完就又播完 |
+| --- | --- |
+| 改之前 | 60 次有 5 次 |
+| 改之後 | 60 次有 0 次 |
+
+改法：跳過去之後、按播放之前，先報 ready、在播、拖到的位置。三個要一次報：先試過不帶位置，`after_the_end_test` 在 Windows 抓到「在播」卻還是結尾的位置（該是 6 秒，報 9 秒）。兩種錯各有一條單元測試，拿掉修法都會失敗。
+
+最後的版本：`after_the_end_test` 在 Windows 連跑 3 次，每次 12 條全過；macOS 跑 1 次，12 條全過。iPhone、Android 沒有重跑改過的測試；它們不用這個後端。
+
+### Windows 上的其他測試
+
+| 測試 | 結果 |
+| --- | --- |
+| `app_test`、`stream_duration_test` | 過（在 549829a1，上面那個改動之前） |
+| `charts_run`、`charts_restart_run` | 過（也在那個改動之前）。`charts_run` 第一次沒過：這台的螢幕矮，排行榜在畫面外，情境改成先捲過去 |

@@ -86,10 +86,14 @@ void main() {
     test('dragged to the very end again it ends again, and dragged back it '
         'sounds', () async {
       for (var i = 0; i < 3; i++) {
+        seen.clear();
         await backend.seek(backend.state.duration!);
-        // 有的平台跳過去時還報著播完：等它安定下來再看。
-        await Future<void>.delayed(const Duration(seconds: 1));
-        await until(() => backend.state.status == AudioBackendStatus.completed);
+        // 跳過去時還報著上一次的播完：先離開它，再播完，才是這一次的。
+        await until(
+          () =>
+              seen.any((s) => s.status != AudioBackendStatus.completed) &&
+              backend.state.status == AudioBackendStatus.completed,
+        );
       }
       await backend.seek(const Duration(seconds: 1));
       await until(
@@ -103,7 +107,7 @@ void main() {
     test('dragged to the very end while paused, play ends it', () async {
       await backend.pause();
       await backend.seek(backend.state.duration!);
-      await Future<void>.delayed(const Duration(seconds: 1));
+      await until(() => backend.state.status != AudioBackendStatus.completed);
       await backend.play();
       await until(() => backend.state.status == AudioBackendStatus.completed);
     });
@@ -230,16 +234,29 @@ void main() {
     final backend = container.read(audioBackendProvider);
     PlaybackState playback() => container.read(playbackProvider)!;
 
-    /// 兩秒後還是播完停著，真的播放器也沒有在走。
+    /// 真的播放器停下來、兩秒都沒動，畫面還是播完。Windows 報播完時裝置裡還有
+    /// 約 0.2 秒的聲音，位置會走到底才停：只准多走這一點。
     Future<void> quiet() async {
-      final before = backend.state.position;
-      await w.wait(2000);
+      final ended = backend.state.position;
+      var last = ended;
+      final still = Stopwatch()..start();
+      await w.until(
+        () {
+          final now = backend.state.position;
+          if (now != last) still.reset();
+          last = now;
+          return still.elapsed >= const Duration(seconds: 2);
+        },
+        '播放器停下來',
+        seconds: 10,
+      );
       expect(playback().status, PlaybackStatus.completed);
-      expect(backend.state.position, before);
+      expect((last - ended).inMilliseconds.abs(), lessThan(500));
     }
 
     queue.toggleShuffle();
     await quiet();
+    // 拖動後畫面要等播放器真的又播完，才會再說播完。
     await player.seek(const Duration(seconds: 10));
     await w.until(
       () => playback().status == PlaybackStatus.completed,
@@ -248,7 +265,6 @@ void main() {
     await quiet();
     // 再拖到最尾一次仍是播完；再拖回中間要出聲。
     await player.seek(playback().duration!);
-    await w.wait(1000);
     await w.until(
       () => playback().status == PlaybackStatus.completed,
       '再拖到最尾後播完',
